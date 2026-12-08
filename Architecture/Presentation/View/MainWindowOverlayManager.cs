@@ -27,6 +27,18 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         /// <summary>True while this manager has hidden the OS cursor for fullscreen playback (issue #49).</summary>
         private bool _fullscreenCursorHidden;
 
+        /// <summary>Fullscreen pointer auto-hide watcher (issue #49). It polls the real pointer position
+        /// instead of listening to mouse events because mpv renders into a child HWND of the WinForms
+        /// host, which swallows most WPF mouse events: the pointer used to stay visible whenever it was
+        /// not moved.</summary>
+        private DispatcherTimer? _cursorIdleTimer;
+        private POINT _lastCursorPos;
+        private DateTime _lastCursorMoveUtc = DateTime.UtcNow;
+
+        /// <summary>Hide the pointer after this long without movement while fullscreen shows no UI.</summary>
+        private const int CursorAutoHideMs = 3000;
+        private const int CursorIdlePollMs = 150;
+
         /// <summary>Distance (DIPs) between the channel number badge and the video area corner.</summary>
         private const double ChannelNumberMarginX = 38;
         private const double ChannelNumberMarginY = 32;
@@ -90,6 +102,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 _channelNumberWpf = null;
                 _overlayHideTimer.Stop();
                 _overlayPollTimer.Stop();
+                _cursorIdleTimer?.Stop();
+                _cursorIdleTimer = null;
+                UpdateFullscreenCursor(false);
             }
             catch { }
         }
@@ -147,6 +162,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         /// instead of being closed and recreated (that rebuild used to flash the top-most layer).</summary>
         public void ResetOverlayForOwner(Window owner, bool fullscreen, Action playPause, Action stop, Action rew, Action fwd, Action openSourceMenu)
         {
+            // Issue #49: the pointer auto-hide watcher belongs to fullscreen only.
+            try
+            {
+                if (fullscreen) StartCursorAutoHide();
+                else StopCursorAutoHide();
+            }
+            catch { }
+
             if (_overlayWpf == null)
             {
                 BuildOverlayWindow(playPause, stop, rew, fwd, openSourceMenu);
@@ -693,34 +716,142 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 
                 HandleFullscreenSidebars(relX, screenW, preferTopOverlay, insideWindow);
 
-                // Issue #49: hide the OS pointer while fullscreen playback shows no UI at all; it
-                // reappears as soon as any overlay/sidebar is on screen. The WPF Cursor property cannot
-                // hide it here because mpv draws into a child HWND of the WinForms host.
-                bool sidebarsVisible = false;
-                try
+                // Issue #49: the pointer is hidden by the idle watcher (StartCursorAutoHide/OnCursorIdleTick)
+                // once it has been still for three seconds and no UI is on screen; it is not hidden here on
+                // every evaluation, so a pointer that stops moving right after the bar disappears still hides.
+                if (IsFullscreenUiVisible())
                 {
-                    var epg = _shell.WindowStateActions.FullscreenEpg;
-                    var drawer = _shell.WindowStateActions.FullscreenDrawer;
-                    sidebarsVisible = (epg != null && epg.IsVisible) || (drawer != null && drawer.IsVisible);
+                    UpdateFullscreenCursor(false);
                 }
-                catch { }
-                bool overlayVisible = _overlayWpf != null && _overlayWpf.IsVisible;
-                bool topVisible = _shell.WindowStateActions.TopOverlay != null && _shell.WindowStateActions.TopOverlay.IsVisible;
-                UpdateFullscreenCursor(insideWindow && !overlayVisible && !topVisible && !sidebarsVisible && !keepBottomForMenu && !keepTopForMenu);
             }
         }
 
-        /// <summary>Hides or restores the OS cursor (issues #49). Balanced by <see cref="_fullscreenCursorHidden"/>.</summary>
+        /// <summary>Hides or restores the OS cursor (issue #49). It keeps polling the real cursor state
+        /// instead of trusting a flag, because mpv shows the pointer again on its own input events; the
+        /// adjustment loop is balanced so the pointer never stays hidden after leaving fullscreen.</summary>
         private void UpdateFullscreenCursor(bool hide)
         {
-            if (hide == _fullscreenCursorHidden) return;
             try
             {
-                if (hide) System.Windows.Forms.Cursor.Hide();
-                else System.Windows.Forms.Cursor.Show();
+                bool wasHidden = _fullscreenCursorHidden;
                 _fullscreenCursorHidden = hide;
+
+                bool desiredVisible = !hide;
+                bool visibleBefore = IsOsCursorVisible();
+                // Hiding needs a few attempts because mpv shows the pointer from its own thread; restoring
+                // may have to drain several shows of that counter, so allow more attempts to come back.
+                int limit = hide ? 8 : 64;
+                int attempts = 0;
+                for (; attempts < limit && IsOsCursorVisible() != desiredVisible; attempts++)
+                {
+                    if (desiredVisible) System.Windows.Forms.Cursor.Show();
+                    else System.Windows.Forms.Cursor.Hide();
+                }
+
+                bool visibleAfter = IsOsCursorVisible();
+                if (wasHidden != hide || visibleAfter != desiredVisible)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Info(
+                        $"[Cursor] {(hide ? "hide" : "show")} pointer, before={visibleBefore} attempts={attempts} after={visibleAfter}");
+                }
             }
             catch { }
+        }
+
+        /// <summary>Starts the fullscreen pointer idle watcher (issue #49): poll the real pointer position
+        /// every 150 ms and hide the pointer after three seconds without movement while no UI is on screen.</summary>
+        public void StartCursorAutoHide()
+        {
+            if (_cursorIdleTimer == null)
+            {
+                _cursorIdleTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(CursorIdlePollMs) };
+                _cursorIdleTimer.Tick += (s, e) => OnCursorIdleTick();
+            }
+
+            if (GetCursorPos(out POINT p)) _lastCursorPos = p;
+            _lastCursorMoveUtc = DateTime.UtcNow;
+            _cursorIdleTimer.Start();
+            LibmpvIptvClient.Diagnostics.Logger.Info("[Cursor] fullscreen idle watcher started");
+        }
+
+        /// <summary>Stops the watcher and restores the pointer (fullscreen exit / window close).</summary>
+        public void StopCursorAutoHide()
+        {
+            try { _cursorIdleTimer?.Stop(); } catch { }
+            UpdateFullscreenCursor(false);
+        }
+
+        private void OnCursorIdleTick()
+        {
+            try
+            {
+                if (!_shell.WindowStateActions.IsFullscreen)
+                {
+                    StopCursorAutoHide();
+                    return;
+                }
+
+                if (!GetCursorPos(out POINT p)) return;
+
+                if (p.X != _lastCursorPos.X || p.Y != _lastCursorPos.Y)
+                {
+                    // The pointer moved: the user is interacting, so keep it visible and restart the wait.
+                    _lastCursorPos = p;
+                    _lastCursorMoveUtc = DateTime.UtcNow;
+                    UpdateFullscreenCursor(false);
+                    return;
+                }
+
+                // Any floating bar, top bar or fullscreen sidebar on screen keeps the pointer usable.
+                if (IsFullscreenUiVisible())
+                {
+                    UpdateFullscreenCursor(false);
+                    return;
+                }
+
+                // Do not hide the pointer while the app is in the background (alt-tab): it belongs to
+                // whichever window is active then.
+                if (!_window.IsActive)
+                {
+                    UpdateFullscreenCursor(false);
+                    return;
+                }
+
+                if ((DateTime.UtcNow - _lastCursorMoveUtc).TotalMilliseconds >= CursorAutoHideMs)
+                {
+                    UpdateFullscreenCursor(true);
+                }
+            }
+            catch { }
+        }
+
+        /// <summary>True when any fullscreen UI element that needs the pointer is currently visible.</summary>
+        private bool IsFullscreenUiVisible()
+        {
+            try
+            {
+                if (_overlayWpf != null && _overlayWpf.IsVisible) return true;
+                if (_shell.WindowStateActions.TopOverlay != null && _shell.WindowStateActions.TopOverlay.IsVisible) return true;
+                var epg = _shell.WindowStateActions.FullscreenEpg;
+                if (epg != null && epg.IsVisible) return true;
+                var drawer = _shell.WindowStateActions.FullscreenDrawer;
+                if (drawer != null && drawer.IsVisible) return true;
+            }
+            catch { }
+            return false;
+        }
+
+        /// <summary>Reads the real OS cursor visibility (GetCursorInfo CURSOR_SHOWING).</summary>
+        private static bool IsOsCursorVisible()
+        {
+            try
+            {
+                var ci = new CURSORINFO { cbSize = Marshal.SizeOf<CURSORINFO>() };
+                if (!GetCursorInfo(ref ci)) return true;
+                return (ci.flags & CURSOR_SHOWING) != 0;
+            }
+            catch { }
+            return true;
         }
 
         /// <summary>
@@ -906,6 +1037,21 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
         static extern bool GetCursorPos(out POINT lpPoint);
+
+        const uint CURSOR_SHOWING = 0x0001;
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool GetCursorInfo(ref CURSORINFO pci);
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct CURSORINFO
+        {
+            public int cbSize;
+            public uint flags;
+            public IntPtr hCursor;
+            public POINT ptScreenPos;
+        }
 
         const uint MONITOR_DEFAULTTONEAREST = 2;
 
