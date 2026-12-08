@@ -1061,6 +1061,38 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             }
         }
 
+        /// <summary>
+        /// Startup resume: plays the channel the user last watched in the auto-loaded playlist. Called
+        /// by the startup manager only after the window is shown and the list is ready, so a launch
+        /// never starts playback on the critical path (the #51/#46 hang). No-op when something already
+        /// plays (the user picked a channel first) or when the playlist memory is off.
+        /// </summary>
+        public void TryResumeLastChannel()
+        {
+            try
+            {
+                if (!AppSettings.Current.AutoLoadLastSource) return;
+                if (!AppSettings.Current.RememberChannelPerPlaylist) return;
+                if (PlayerEngine == null || CurrentChannel != null) return;
+                if (string.IsNullOrWhiteSpace(CurrentSourceUrl) || Channels == null || Channels.Count == 0) return;
+
+                var key = AppSettings.Current.SavedSources?
+                    .FirstOrDefault(s => string.Equals(s.Url, CurrentSourceUrl, StringComparison.OrdinalIgnoreCase))?
+                    .LastChannelKey;
+                if (string.IsNullOrWhiteSpace(key)) return;
+
+                var target = MainWindowSourceLoaderViewModel.FindChannelByKey(Channels, key);
+                if (target == null) return;
+
+                LibmpvIptvClient.Diagnostics.Logger.Info("[SourceLoader] 启动恢复上次频道 " + target.Name);
+                ChannelPlaybackActions.PlayChannel(target);
+            }
+            catch (Exception ex)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Error("[TryResumeLastChannel] " + ex.Message);
+            }
+        }
+
         public async System.Threading.Tasks.Task ForceRefreshChannels(string url)
         {
             LibmpvIptvClient.Diagnostics.Logger.Info("强制刷新频道列表...");

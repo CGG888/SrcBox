@@ -61,9 +61,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
 
         public void InitializeAutoLoad()
         {
-            // Startup never resumes a channel: drop any pending per-playlist restore arm before the
-            // silent load, otherwise a leftover arm (or the constructor's combo-box selection) would
-            // start playback on launch and freeze the UI while the dialog has not appeared yet.
+            // Startup never resumes a channel synchronously: drop any pending per-playlist restore arm
+            // before the silent load, otherwise a leftover arm (or the constructor's combo-box
+            // selection) would start playback on launch and freeze the UI while the dialog has not
+            // appeared yet. The remembered channel is resumed later, after the window is shown
+            // (see ScheduleResumeLastChannel).
             try { _shell.SourceLoader.ClearPendingRestore(); } catch { }
 
             if (!AppSettings.Current.AutoLoadLastSource)
@@ -73,11 +75,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 return;
             }
 
+            var loadStarted = false;
             if (!string.IsNullOrWhiteSpace(AppSettings.Current.LastLocalM3uPath) &&
                 File.Exists(AppSettings.Current.LastLocalM3uPath))
             {
                 Logger.Info("正在自动加载上次本地 M3U...");
                 _ = _shell.LoadChannels(AppSettings.Current.LastLocalM3uPath);
+                loadStarted = true;
             }
             else if (AppSettings.Current.SavedSources != null)
             {
@@ -85,15 +89,69 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 if (lastSelected != null)
                 {
                     Logger.Info("正在自动加载上次选择的源: " + lastSelected.Name);
-                    // Startup auto-load must not start playback: only a manual playlist switch resumes
-                    // the channel remembered for that playlist.
+                    // The load itself must not start playback; the channel memory is resumed afterwards.
                     _shell.MenuActions.LoadM3u(lastSelected, restoreChannel: false);
+                    loadStarted = true;
                 }
+            }
+
+            if (loadStarted)
+            {
+                ScheduleResumeLastChannel();
             }
 
             // No full-list source health scan on startup: sources are probed only when their
             // channel starts playing (SourceHealthService.ProbeChannelSourcesAsync) so ONU /
             // modem line limits are not consumed at launch.
+        }
+
+        private bool _resumeScheduled;
+
+        /// <summary>
+        /// Resumes the channel the user last watched, but only once the window is up and the
+        /// auto-loaded playlist is ready. Issue #51/#46: the old launch path played a channel while
+        /// the main window was still initialising (mpv init and the EPG title sync on the UI thread),
+        /// which could leave the second launch frozen. Delaying the playback past that window keeps
+        /// the convenience without the hang.
+        /// </summary>
+        private void ScheduleResumeLastChannel()
+        {
+            if (_resumeScheduled) return;
+            if (!AppSettings.Current.RememberChannelPerPlaylist) return;
+            _resumeScheduled = true;
+            _ = ResumeLastChannelAsync();
+        }
+
+        private async System.Threading.Tasks.Task ResumeLastChannelAsync()
+        {
+            if (!AppSettings.Current.RememberChannelPerPlaylist) return;
+            try
+            {
+                // The auto-load runs asynchronously: wait (bounded) for the channel list, bailing out
+                // as soon as the user starts something themselves.
+                for (var attempt = 0; attempt < 40; attempt++)
+                {
+                    await System.Threading.Tasks.Task.Delay(250);
+                    if (!_window.IsLoaded) return;
+                    if (_shell.CurrentChannel != null) return;
+                    if (_shell.Channels != null && _shell.Channels.Count > 0) break;
+                }
+                if (!_window.IsLoaded) return;
+                if (_shell.CurrentChannel != null) return;
+                if (_shell.Channels == null || _shell.Channels.Count == 0) return;
+
+                // Give the startup I/O (EPG download, logo warmup) a moment so the resume does not
+                // compete with it, then play through the dispatcher.
+                await System.Threading.Tasks.Task.Delay(1200);
+                if (!_window.IsLoaded || _shell.CurrentChannel != null) return;
+                var dispatcher = _window.Dispatcher;
+                if (dispatcher.CheckAccess()) _shell.TryResumeLastChannel();
+                else dispatcher.BeginInvoke(new Action(() => _shell.TryResumeLastChannel()));
+            }
+            catch (Exception ex)
+            {
+                try { Logger.Debug("[Startup] resume last channel failed: " + ex.Message); } catch { }
+            }
         }
 
         /// <summary>
