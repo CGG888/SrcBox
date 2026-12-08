@@ -61,6 +61,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
 
         public void InitializeAutoLoad()
         {
+            // Startup never resumes a channel: drop any pending per-playlist restore arm before the
+            // silent load, otherwise a leftover arm (or the constructor's combo-box selection) would
+            // start playback on launch and freeze the UI while the dialog has not appeared yet.
+            try { _shell.SourceLoader.ClearPendingRestore(); } catch { }
+
             if (!AppSettings.Current.AutoLoadLastSource)
             {
                 // "Remember the last playlist source" is off: the user picks the source manually.

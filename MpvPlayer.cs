@@ -438,14 +438,21 @@ namespace LibmpvIptvClient
         public void LoadFile(string url)
         {
             SetupProtocolOptions(url);
+            // Clear the playlist before loading: a bare "loadfile" keeps the previous entry around,
+            // so zapping between two streams that share an upstream port left the old socket alive
+            // and the new demuxer often received nothing (issue #50). "replace" makes mpv tear the
+            // previous stream (and its socket) down first.
+            var clear = new string[] { "playlist-clear", null! };
+            mpv_command(_handle, clear);
             // mpv expects UTF-8. The string[] overload of mpv_command marshals as
             // UnmanagedType.LPStr (system ANSI code page), which re-encodes non-ASCII
             // URLs to GBK and breaks proxies such as rtp2httpd, so use the explicit
             // UTF-8 marshalling path instead.
-            Command("loadfile", ToMpvUrlWithAuth(url));
+            Command("loadfile", ToMpvUrlWithAuth(url), "replace");
             _prefetchedNextUrl = null;
             Logger.Log("mpv loadfile 调用完成");
         }
+
         public void LoadWithPrefetch(string url, string? nextUrl)
         {
             SetFlag("prefetch-playlist", true);

@@ -15,6 +15,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         // True after one failed degrade attempt while the channel probe was still running;
         // allows a single delayed retry so freshly probed fallbacks can be picked up.
         private bool _degradeRetried;
+        // True after the one-shot rebuild retry for a single-source (multicast) channel, so a dead
+        // stream is not reloaded forever (issue #50). Reset on every user/auto channel switch.
+        private bool _singleSourceRetryDone;
 
         // ---- Fast zap (方案 A: playlist prefetch + debounce) ----
         // Collapse burst key presses while a zap is still loading; the latest intent is
@@ -150,6 +153,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
                 _sourceTimeoutTimer.Stop();
                 _degradeRetried = false;
+                _singleSourceRetryDone = false;
                 _sourceTimeoutTimer.Interval = TimeSpan.FromSeconds(Math.Max(1, AppSettings.Current.SourceTimeoutSec));
                 _sourceTimeoutTimer.Start();
 
@@ -238,10 +242,19 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         private void OnSourceTimeout(object? sender, EventArgs e)
         {
             _sourceTimeoutTimer.Stop();
-            if (_shell.PlayerEngine == null || _shell.CurrentChannel == null || _shell.CurrentSources == null || _shell.CurrentSources.Count <= 1) return;
+            if (_shell.PlayerEngine == null || _shell.CurrentChannel == null || _shell.CurrentSources == null) return;
 
             var t = _shell.PlayerEngine.GetTimePos();
             if (t.HasValue && t.Value > 0) return;
+
+            // Issue #50: a channel with a single source (typically a udp multicast group) used to be
+            // dropped silently here. Reload once instead: the first attempt can fail while the socket
+            // of the previously tuned group on a shared port (5140) is still draining.
+            if (_shell.CurrentSources.Count <= 1)
+            {
+                RetrySingleSourceOnce();
+                return;
+            }
 
             var currentUrl = _shell.SourceLoader.SanitizeUrl(_shell.CurrentChannel.Tag is Source src ? src.Url : "");
 
@@ -296,6 +309,42 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             }
         }
 
+        /// <summary>
+        /// One-shot rebuild for a single-source multicast channel that produced no frame (issue #50):
+        /// stop the current stream and load it again. The retry is guarded so a channel that is
+        /// really dead does not reload in a loop; the guard is cleared when a frame shows or the
+        /// user switches again. A full mpv instance rebuild is not done here because mpv init is
+        /// synchronous on the UI thread (see #46/#51).
+        /// </summary>
+        private void RetrySingleSourceOnce()
+        {
+            if (_singleSourceRetryDone) return;
+            if (_shell.PlayerEngine == null) return;
+            var ch = _shell.CurrentChannel;
+            var url = _shell.CurrentUrl;
+            if (ch == null || string.IsNullOrWhiteSpace(url)) return;
+            if (!_shell.SourceLoader.IsMulticast(url)) return;
+
+            LibmpvIptvClient.Diagnostics.Logger.Warn(
+                $"[Source] Single multicast source produced no frame, rebuilding once: {ch.Name} URL={url}");
+            try
+            {
+                // Stop first so mpv closes the old demuxer/socket before the new group is joined;
+                // the reload path then does playlist-clear + "loadfile replace" as well.
+                _shell.PlayerEngine.Stop();
+                PlayChannel(ch);
+            }
+            catch (Exception ex)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Source] Single source retry failed: {ex.Message}");
+            }
+            finally
+            {
+                // PlayChannel resets the flag, so re-arm the guard after the reload.
+                _singleSourceRetryDone = true;
+            }
+        }
+
         private static string ShortenUrl(string url)
         {
             if (string.IsNullOrWhiteSpace(url)) return "(空)";
@@ -307,6 +356,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             if (timePos <= 0) return;
             _sourceTimeoutTimer.Stop();
             _degradeRetried = false;
+            _singleSourceRetryDone = false;
             // Zero-traffic health confirmation: the channel's current source really plays,
             // so mark it healthy without spending an HTTP probe / ONU stream slot.
             try

@@ -501,7 +501,9 @@ namespace LibmpvIptvClient
                 var selected = AppSettings.Current.SavedSources?.FirstOrDefault(s => s.IsSelected);
                 if (selected != null)
                 {
-                    _shell.MenuActions.LoadM3u(selected);
+                    // Drawer refresh refresh is an explicit user request: bypass the M3U cache TTL,
+                    // otherwise an updated playlist looks unchanged for up to M3uCacheTtlHours.
+                    _ = _shell.ForceRefreshChannels(selected.Url);
                 }
                 else
                 {
