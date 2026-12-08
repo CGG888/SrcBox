@@ -147,6 +147,7 @@ namespace LibmpvIptvClient
                 CbRememberChannel.IsChecked = current.RememberChannelPerPlaylist;
                 CbRememberChannelSource.IsChecked = current.RememberChannelSource;
                 SetComboByTag(CbSeekBarStyle, current.SeekBar.ToString());
+                SetComboByTag(CbChannelSwitchClick, current.ChannelSwitchClick.ToString());
             }
             catch { }
 
@@ -353,7 +354,16 @@ namespace LibmpvIptvClient
                 CbRememberPlaylistSource?.IsChecked == true,
                 CbRememberChannel?.IsChecked == true,
                 CbRememberChannelSource?.IsChecked == true,
-                ParseSeekBarStyle(GetComboTag(CbSeekBarStyle, "EpgTimeline")));
+                ParseSeekBarStyle(GetComboTag(CbSeekBarStyle, "EpgTimeline")),
+                ParseChannelSwitchClick(GetComboTag(CbChannelSwitchClick, "DoubleClick")));
+        }
+
+        /// <summary>Maps the combo tag onto the persisted enum; anything unknown keeps double click.</summary>
+        static ChannelSwitchClickMode ParseChannelSwitchClick(string? tag)
+        {
+            return string.Equals(tag, nameof(ChannelSwitchClickMode.SingleClick), StringComparison.OrdinalIgnoreCase)
+                ? ChannelSwitchClickMode.SingleClick
+                : ChannelSwitchClickMode.DoubleClick;
         }
 
         /// <summary>Maps the combo tag onto the persisted enum; anything unknown keeps the EPG timeline.</summary>
@@ -436,6 +446,7 @@ namespace LibmpvIptvClient
                 CbRememberChannel.IsChecked = pState.RememberChannel;
                 CbRememberChannelSource.IsChecked = pState.RememberChannelSource;
                 SetComboByTag(CbSeekBarStyle, pState.SeekBar.ToString());
+                SetComboByTag(CbChannelSwitchClick, pState.ChannelSwitchClick.ToString());
                 // EPG/Logo/Replay/Timeshift 控件刷新
                 _tempReplay = _replayDrawerViewModel.BuildTempConfig(s.Replay);
                 _tempTimeshift = _timeshiftDrawerViewModel.BuildTempConfig(s.Timeshift);

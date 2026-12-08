@@ -684,14 +684,36 @@ namespace LibmpvIptvClient
         {
             try
             {
-                var ch = _shell.ChannelInteractionActions.ResolveDoubleClickChannel(e, sender);
+                // Clicks on the row's own buttons (favourite star) must not count as a channel click.
+                if (IsClickOnInteractiveControl(e.OriginalSource as System.Windows.DependencyObject)) return;
+
+                var clicked = sender is System.Windows.FrameworkElement fe && fe.DataContext is Channel rowCh ? rowCh : null;
+                var mode = AppSettings.Current.ChannelSwitchClick;
+                var ch = _shell.ChannelInteractionActions.ResolveClickChannel(e.ClickCount, clicked, mode);
                 if (ch != null)
                 {
+                    // Single-click mode: clicking the channel that is already playing must not reload it.
+                    if (mode == ChannelSwitchClickMode.SingleClick && ReferenceEquals(ch, _shell.CurrentChannel)) return;
                     PlayChannel(ch);
                     e.Handled = true;
                 }
             }
             catch { }
+        }
+
+        /// <summary>True when the click landed on a control inside the row that handles the click itself
+        /// (favourite star, editable field): switching the channel then would steal that interaction.</summary>
+        static bool IsClickOnInteractiveControl(System.Windows.DependencyObject? source)
+        {
+            while (source != null)
+            {
+                if (source is System.Windows.Controls.Primitives.ButtonBase) return true;
+                if (source is System.Windows.Controls.Primitives.TextBoxBase) return true;
+                if (source is System.Windows.Controls.ComboBox) return true;
+                if (source is System.Windows.Controls.Primitives.ScrollBar) return true;
+                source = System.Windows.Media.VisualTreeHelper.GetParent(source);
+            }
+            return false;
         }
         void ToggleFavorite_Click(object sender, RoutedEventArgs e)
         {

@@ -100,6 +100,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             AppSettings.Current.Decoder = settings.Decoder;
             AppSettings.Current.CacheSecs = settings.CacheSecs;
             AppSettings.Current.SeekBar = settings.SeekBar;
+            AppSettings.Current.ChannelSwitchClick = settings.ChannelSwitchClick;
             ApplyMemorySwitches(AppSettings.Current, settings);
             AppSettings.Current.DemuxerMaxBytesMiB = settings.DemuxerMaxBytesMiB;
             AppSettings.Current.DemuxerMaxBackBytesMiB = settings.DemuxerMaxBackBytesMiB;

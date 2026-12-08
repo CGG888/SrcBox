@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Windows;
-using System.Windows.Input;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm;
 using LibmpvIptvClient.Models;
 
@@ -9,19 +7,22 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
 
 public sealed class MainWindowChannelInteractionActionsViewModel : ViewModelBase
 {
-    public Channel? ResolveDoubleClickChannel(MouseButtonEventArgs e, object? sender)
+    /// <summary>
+    /// Resolves the channel row that was clicked for switching. <paramref name="mode"/> decides which
+    /// click gesture switches: the first click in single-click mode, the second one in double-click mode.
+    /// Returns null when this click must be ignored (wrong click count, or no channel row under the pointer).
+    /// </summary>
+    public Channel? ResolveClickChannel(int clickCount, Channel? clicked, ChannelSwitchClickMode mode)
     {
-        if (e == null || e.ClickCount != 2)
+        if (clicked == null)
         {
             return null;
         }
 
-        if (sender is FrameworkElement fe && fe.DataContext is Channel ch)
-        {
-            return ch;
-        }
-
-        return null;
+        // Single-click mode reacts to the first click, double-click mode to the second one.
+        return mode == ChannelSwitchClickMode.SingleClick
+            ? (clickCount == 1 ? clicked : null)
+            : (clickCount == 2 ? clicked : null);
     }
 
     public bool ToggleFavorite(Channel channel, Func<Channel, string> computeKey, Action<string, bool> persistFavorite)
