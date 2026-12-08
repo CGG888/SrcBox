@@ -238,6 +238,10 @@
   <sys:String x:Key="UI_Playback_SeekBar_EpgTimeline">Шкала EPG</sys:String>
   <sys:String x:Key="UI_Playback_SeekBar_Standard">Обычная полоса</sys:String>
   <sys:String x:Key="UI_Playback_SeekBarStyle_Hint">Шкала EPG показывает передачи, деления и значки состояния: клик по делению включает таймшифт, клик по названию передачи - архив. Обычная полоса всегда показывает только индикатор.</sys:String>
+  <sys:String x:Key="UI_Playback_ChannelSwitchClick">Переключение канала кликом</sys:String>
+  <sys:String x:Key="UI_Playback_ChannelSwitchClick_Double">Двойной клик</sys:String>
+  <sys:String x:Key="UI_Playback_ChannelSwitchClick_Single">Одинарный клик</sys:String>
+  <sys:String x:Key="UI_Playback_ChannelSwitchClick_Hint">Действует на все списки каналов: все каналы, группы, избранное и полноэкранную панель. Одинарный клик переключает канал первым нажатием; двойной клик защищает от случайного переключения при просмотре списка.</sys:String>
   <sys:String x:Key="UI_Playback_CacheSecs">Кэш (сек)</sys:String>
   <sys:String x:Key="UI_Playback_DemuxerMaxBytes">demuxer-max-bytes (MiB)</sys:String>
   <sys:String x:Key="UI_Playback_DemuxerMaxBackBytes">demuxer-max-back-bytes (MiB)</sys:String>

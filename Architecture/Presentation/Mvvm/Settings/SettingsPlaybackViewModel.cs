@@ -19,7 +19,8 @@ public sealed record SettingsPlaybackFormState(
     bool RememberPlaylistSource,
     bool RememberChannel,
     bool RememberChannelSource,
-    SeekBarStyle SeekBar);
+    SeekBarStyle SeekBar,
+    ChannelSwitchClickMode ChannelSwitchClick);
 
 public sealed class SettingsPlaybackViewModel : ViewModelBase
 {
@@ -41,7 +42,8 @@ public sealed class SettingsPlaybackViewModel : ViewModelBase
             settings.AutoLoadLastSource,
             settings.RememberChannelPerPlaylist,
             settings.RememberChannelSource,
-            settings.SeekBar
+            settings.SeekBar,
+            settings.ChannelSwitchClick
         );
     }
 
@@ -82,5 +84,10 @@ public sealed class SettingsPlaybackViewModel : ViewModelBase
 
         // An unknown value can only arrive from a hand-edited settings file; fall back to the default timeline.
         settings.SeekBar = form.SeekBar == SeekBarStyle.Standard ? SeekBarStyle.Standard : SeekBarStyle.EpgTimeline;
+
+        // Same protection for the click gesture: anything but a known single click keeps double click.
+        settings.ChannelSwitchClick = form.ChannelSwitchClick == ChannelSwitchClickMode.SingleClick
+            ? ChannelSwitchClickMode.SingleClick
+            : ChannelSwitchClickMode.DoubleClick;
     }
 }

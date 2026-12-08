@@ -380,6 +380,18 @@
           <TabItem Header="{DynamicResource UI_TabPlayback}">
             <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
               <StackPanel Margin="16,8,24,8">
+                <!-- 换台点击方式：单击 / 双击（放在进度条样式上方） -->
+                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
+                  <StackPanel>
+                    <TextBlock Text="{DynamicResource UI_Playback_ChannelSwitchClick}" FontWeight="SemiBold" Margin="0,0,0,8" TextWrapping="Wrap"/>
+                    <ComboBox x:Name="CbChannelSwitchClick" Width="220" HorizontalAlignment="Left">
+                      <ComboBoxItem Content="{DynamicResource UI_Playback_ChannelSwitchClick_Double}" Tag="DoubleClick"/>
+                      <ComboBoxItem Content="{DynamicResource UI_Playback_ChannelSwitchClick_Single}" Tag="SingleClick"/>
+                    </ComboBox>
+                    <TextBlock Text="{DynamicResource UI_Playback_ChannelSwitchClick_Hint}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </Border>
+
                 <!-- 进度条样式：标准进度条 / EPG 时间轴 -->
                 <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
                   <StackPanel>

@@ -294,6 +294,10 @@
   <sys:String x:Key="UI_Playback_SeekBar_EpgTimeline">EPG 时间轴</sys:String>
   <sys:String x:Key="UI_Playback_SeekBar_Standard">标准进度条</sys:String>
   <sys:String x:Key="UI_Playback_SeekBarStyle_Hint">EPG 时间轴显示节目段、刻度与状态角标，点刻度进入时移、点节目名进入回放；标准进度条始终只显示一条进度条。</sys:String>
+  <sys:String x:Key="UI_Playback_ChannelSwitchClick">换台点击方式</sys:String>
+  <sys:String x:Key="UI_Playback_ChannelSwitchClick_Double">双击换台</sys:String>
+  <sys:String x:Key="UI_Playback_ChannelSwitchClick_Single">单击换台</sys:String>
+  <sys:String x:Key="UI_Playback_ChannelSwitchClick_Hint">对全部频道、分组、收藏和全屏抽屉统一生效。单击换台点一次即切换，适合习惯单击换台的其他播放器用户；双击换台可避免浏览列表时误切换。</sys:String>
   <sys:String x:Key="UI_Playback_CacheSecs">缓存秒数</sys:String>
   <sys:String x:Key="UI_Playback_DemuxerMaxBytes">demuxer-max-bytes (MiB)</sys:String>
   <sys:String x:Key="UI_Playback_DemuxerMaxBackBytes">demuxer-max-back-bytes (MiB)</sys:String>

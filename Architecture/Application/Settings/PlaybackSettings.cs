@@ -176,6 +176,20 @@ namespace LibmpvIptvClient
         Standard = 1
     }
 
+    /// <summary>
+    /// Which click gesture switches the channel from a channel list: a double click (the long-standing
+    /// default) or a single click. Persisted as its numeric value, so an existing mode must never be
+    /// renumbered.
+    /// </summary>
+    public enum ChannelSwitchClickMode
+    {
+        /// <summary>A double click on a channel row switches (the default, keeps the familiar gesture).</summary>
+        DoubleClick = 0,
+
+        /// <summary>A single click anywhere on a channel row switches immediately.</summary>
+        SingleClick = 1
+    }
+
     public class PlaybackSettings
     {
         public string Decoder { get; set; } = "auto";
@@ -233,6 +247,12 @@ namespace LibmpvIptvClient
         /// programme timeline; <see cref="SeekBarStyle.Standard"/> forces the plain progress bar instead.
         /// </summary>
         public SeekBarStyle SeekBar { get; set; } = SeekBarStyle.EpgTimeline;
+
+        /// <summary>
+        /// Click gesture that switches channels from every channel list (all channels, groups, favourites
+        /// and the fullscreen drawer). Default = double click, so upgrading users keep the familiar gesture.
+        /// </summary>
+        public ChannelSwitchClickMode ChannelSwitchClick { get; set; } = ChannelSwitchClickMode.DoubleClick;
 
         public EpgConfig Epg { get; set; } = new EpgConfig();
         public LogoConfig Logo { get; set; } = new LogoConfig();

@@ -246,6 +246,10 @@
   <sys:String x:Key="UI_Playback_SeekBar_EpgTimeline">EPG timeline</sys:String>
   <sys:String x:Key="UI_Playback_SeekBar_Standard">Standard progress bar</sys:String>
   <sys:String x:Key="UI_Playback_SeekBarStyle_Hint">The EPG timeline shows programme segments, ticks and status badges - click a tick to start timeshift, click a programme name to replay. The standard bar always shows a single meter.</sys:String>
+  <sys:String x:Key="UI_Playback_ChannelSwitchClick">Channel switch click</sys:String>
+  <sys:String x:Key="UI_Playback_ChannelSwitchClick_Double">Double click</sys:String>
+  <sys:String x:Key="UI_Playback_ChannelSwitchClick_Single">Single click</sys:String>
+  <sys:String x:Key="UI_Playback_ChannelSwitchClick_Hint">Applies to every channel list: all channels, groups, favourites and the fullscreen drawer. Single click switches after the first click, matching other players that switch on click; double click avoids accidental switches while browsing.</sys:String>
   <sys:String x:Key="UI_Playback_CacheSecs">Cache seconds</sys:String>
   <sys:String x:Key="UI_Playback_DemuxerMaxBytes">demuxer-max-bytes (MiB)</sys:String>
   <sys:String x:Key="UI_Playback_DemuxerMaxBackBytes">demuxer-max-back-bytes (MiB)</sys:String>
