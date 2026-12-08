@@ -21,6 +21,10 @@ namespace LibmpvIptvClient.Tests
             Assert.IsTrue(_loader.IsMulticast("rtp://233.5.5.5:5140"));
             Assert.IsTrue(_loader.IsMulticast("http://host/rtp/233.50.201.118:5140"));
             Assert.IsTrue(_loader.IsMulticast("http://host/udp/239.1.1.1:1234"));
+            // The player-facing proxy host comes first and the multicast group sits in the path.
+            Assert.IsTrue(_loader.IsMulticast(
+                "http://192.168.88.254:8089/rtp/239.77.1.158:5146?fcc=183.59.168.166:8027&fcc-type=telecom"));
+            Assert.IsTrue(_loader.IsMulticast("http://192.168.88.254:8089/rtp/233.50.201.118:5140"));
         }
 
         [TestMethod]
@@ -32,6 +36,7 @@ namespace LibmpvIptvClient.Tests
             Assert.IsFalse(_loader.IsMulticast("udp://202.96.1.1:5140"));
             Assert.IsFalse(_loader.IsMulticast("rtsp://192.168.1.1/stream"));
             Assert.IsFalse(_loader.IsMulticast("udp://240.1.1.1:5140"));
+            Assert.IsFalse(_loader.IsMulticast("http://192.168.88.254:8089/rtp/10.0.0.1:5146"));
         }
     }
 }

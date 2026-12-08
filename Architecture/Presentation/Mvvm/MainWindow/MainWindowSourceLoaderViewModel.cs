@@ -166,15 +166,21 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 if (!s.StartsWith("udp://") && !s.StartsWith("rtp://") &&
                     !s.Contains("/rtp/") && !s.Contains("/udp/"))
                     return false;
-                var m = System.Text.RegularExpressions.Regex.Match(
-                    url, @"(?:^|[/@,])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?=[:?/&#]|$)");
-                if (!m.Success) return false;
-                if (!int.TryParse(m.Groups[1].Value, out var first) || first < 224 || first > 239) return false;
-                for (var i = 2; i <= 4; i++)
+                // A proxy url puts the player-facing host first and the multicast group in the path,
+                // e.g. "http://192.168.88.254:8089/rtp/239.77.1.158:5146": inspect every candidate,
+                // not just the first one, or the proxy address hides the multicast address (#50).
+                foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(
+                    url, @"(?:^|[/@,])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?=[:?/&#]|$)"))
                 {
-                    if (!int.TryParse(m.Groups[i].Value, out var octet) || octet > 255) return false;
+                    if (!int.TryParse(m.Groups[1].Value, out var first) || first < 224 || first > 239) continue;
+                    var valid = true;
+                    for (var i = 2; i <= 4; i++)
+                    {
+                        if (!int.TryParse(m.Groups[i].Value, out var octet) || octet > 255) { valid = false; break; }
+                    }
+                    if (valid) return true;
                 }
-                return true;
+                return false;
             }
             catch { }
             return false;
