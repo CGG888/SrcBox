@@ -1000,11 +1000,25 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                         {
                             // The service reports after every merged source: the channel titles and the
                             // guide panel are updated with the first source instead of the last one.
-                            await _epgService.LoadEpgAsync(epgUrls, () => System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                            // The report runs on the EPG background thread, so Post instead of Invoke and
+                            // coalesce overlapping updates: a sync Invoke here blocks on the UI thread
+                            // right after a channel load and is the suspected cause of the startup hang
+                            // reported in issue #46.
+                            var titleSyncQueued = 0;
+                            await _epgService.LoadEpgAsync(epgUrls, () =>
                             {
-                                EpgActions.SyncChannelCurrentProgramTitles(loadedChannels, ch => _epgService.GetCurrentProgram(ch.TvgId, ch.TvgName, ch.Name));
-                                EpgLoaded?.Invoke();
-                            }));
+                                if (System.Threading.Interlocked.Exchange(ref titleSyncQueued, 1) == 1) return;
+                                System.Windows.Application.Current.Dispatcher.BeginInvoke(new Action(() =>
+                                {
+                                    System.Threading.Interlocked.Exchange(ref titleSyncQueued, 0);
+                                    try
+                                    {
+                                        EpgActions.SyncChannelCurrentProgramTitles(loadedChannels, ch => _epgService.GetCurrentProgram(ch.TvgId, ch.TvgName, ch.Name));
+                                        EpgLoaded?.Invoke();
+                                    }
+                                    catch { }
+                                }));
+                            });
                             System.Windows.Application.Current.Dispatcher.Invoke(async () =>
                             {
                                 try { await RecordingActions.LoadRecordingsLocalGroupedAsync(loadedChannels, _epgService); } catch { }

@@ -95,6 +95,15 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             return string.Equals(armedUrl, loadedUrl, StringComparison.OrdinalIgnoreCase) ? key : "";
         }
 
+        /// <summary>Drops any armed channel restore without consuming it. Startup calls this before the
+        /// silent auto-load so a stray arm (e.g. from a previous playlist switch) can never start
+        /// playback at launch.</summary>
+        public void ClearPendingRestore()
+        {
+            _pendingRestoreUrl = "";
+            _pendingRestoreChannelKey = "";
+        }
+
         /// <summary>Persists the channel the user is watching under the playlist it came from. A null
         /// channel is a no-op: stopping playback must not erase what the playlist remembers.</summary>
         public void RememberChannel(string? sourceUrl, Channel? channel)
@@ -142,15 +151,30 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         /// </summary>
         public string SanitizeUrl(string input) => LibmpvIptvClient.Services.PlayUrlSanitizer.Clean(input)!;
 
+        /// <summary>
+        /// True when the url addresses an IPTV multicast stream: a udp/rtp socket or a proxy path
+        /// such as "/rtp/233.50.201.118:5140". Any IPv4 multicast address (224.0.0.0/4) counts:
+        /// China Telecom IPTV uses 233.x/234.x as well as 239.x, and only recognizing 239.x made
+        /// those channels look unicast (no FCC prefetch, wrong log stream type, issue #50).
+        /// </summary>
         public bool IsMulticast(string url)
         {
             try
             {
                 if (string.IsNullOrEmpty(url)) return false;
                 var s = url.ToLowerInvariant();
-                if (s.StartsWith("udp://239.")) return true;
-                if (s.Contains("/rtp/239.")) return true;
-                if (System.Text.RegularExpressions.Regex.IsMatch(url, @"239\.\d+\.\d+\.\d+")) return true;
+                if (!s.StartsWith("udp://") && !s.StartsWith("rtp://") &&
+                    !s.Contains("/rtp/") && !s.Contains("/udp/"))
+                    return false;
+                var m = System.Text.RegularExpressions.Regex.Match(
+                    url, @"(?:^|[/@,])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?=[:?/&#]|$)");
+                if (!m.Success) return false;
+                if (!int.TryParse(m.Groups[1].Value, out var first) || first < 224 || first > 239) return false;
+                for (var i = 2; i <= 4; i++)
+                {
+                    if (!int.TryParse(m.Groups[i].Value, out var octet) || octet > 255) return false;
+                }
+                return true;
             }
             catch { }
             return false;

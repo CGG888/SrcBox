@@ -736,7 +736,8 @@ namespace LibmpvIptvClient
             _shell.ShortcutActions.RequestManageM3u += () => { LibmpvIptvClient.Helpers.M3uWindowManager.OpenOrActivate(); };
             _shell.ShortcutActions.RequestRefreshChannels += () => {
                 var selected = AppSettings.Current.SavedSources?.FirstOrDefault(s => s.IsSelected);
-                if (selected != null) _shell.MenuActions.LoadM3u(selected);
+                // F5 is an explicit refresh: bypass the M3U cache TTL like the app menu does.
+                if (selected != null) _ = _shell.ForceRefreshChannels(selected.Url);
             };
             _shell.ShortcutActions.RequestVolumeUp += () => AdjustVolumeByWheel(120);
             _shell.ShortcutActions.RequestVolumeDown += () => AdjustVolumeByWheel(-120);

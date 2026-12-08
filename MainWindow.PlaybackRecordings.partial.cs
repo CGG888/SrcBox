@@ -251,7 +251,8 @@ namespace LibmpvIptvClient
                 var selected = AppSettings.Current.SavedSources?.FirstOrDefault(s => s.IsSelected);
                 if (selected != null)
                 {
-                    _shell.MenuActions.LoadM3u(selected);
+                    // Explicit refresh must bypass the M3U cache TTL so a playlist update is visible.
+                    _ = _shell.ForceRefreshChannels(selected.Url);
                 }
                 else
                 {

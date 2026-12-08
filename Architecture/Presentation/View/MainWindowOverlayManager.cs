@@ -24,6 +24,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         private bool _lastBottomVisible = false;
         private bool _lastTopVisible = false;
 
+        /// <summary>True while this manager has hidden the OS cursor for fullscreen playback (issue #49).</summary>
+        private bool _fullscreenCursorHidden;
+
         /// <summary>Distance (DIPs) between the channel number badge and the video area corner.</summary>
         private const double ChannelNumberMarginX = 38;
         private const double ChannelNumberMarginY = 32;
@@ -495,6 +498,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         {
             if (!_shell.WindowStateActions.IsFullscreen)
             {
+                // Leaving fullscreen must always bring the pointer back.
+                UpdateFullscreenCursor(false);
                 if (_shell.IsMinimalMode)
                 {
                     try
@@ -687,7 +692,35 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 // Option B: Re-implement them here (they call _shell.WindowStateActions anyway).
                 
                 HandleFullscreenSidebars(relX, screenW, preferTopOverlay, insideWindow);
+
+                // Issue #49: hide the OS pointer while fullscreen playback shows no UI at all; it
+                // reappears as soon as any overlay/sidebar is on screen. The WPF Cursor property cannot
+                // hide it here because mpv draws into a child HWND of the WinForms host.
+                bool sidebarsVisible = false;
+                try
+                {
+                    var epg = _shell.WindowStateActions.FullscreenEpg;
+                    var drawer = _shell.WindowStateActions.FullscreenDrawer;
+                    sidebarsVisible = (epg != null && epg.IsVisible) || (drawer != null && drawer.IsVisible);
+                }
+                catch { }
+                bool overlayVisible = _overlayWpf != null && _overlayWpf.IsVisible;
+                bool topVisible = _shell.WindowStateActions.TopOverlay != null && _shell.WindowStateActions.TopOverlay.IsVisible;
+                UpdateFullscreenCursor(insideWindow && !overlayVisible && !topVisible && !sidebarsVisible && !keepBottomForMenu && !keepTopForMenu);
             }
+        }
+
+        /// <summary>Hides or restores the OS cursor (issues #49). Balanced by <see cref="_fullscreenCursorHidden"/>.</summary>
+        private void UpdateFullscreenCursor(bool hide)
+        {
+            if (hide == _fullscreenCursorHidden) return;
+            try
+            {
+                if (hide) System.Windows.Forms.Cursor.Hide();
+                else System.Windows.Forms.Cursor.Show();
+                _fullscreenCursorHidden = hide;
+            }
+            catch { }
         }
 
         /// <summary>

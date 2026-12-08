@@ -70,6 +70,18 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void ClearPendingRestore_DropsArmedKeyWithoutLoadingPlaylist()
+        {
+            var loader = new MainWindowSourceLoaderViewModel();
+            var a = new M3uSource { Name = "A", Url = "http://example/a.m3u", LastChannelKey = "cctv1" };
+
+            loader.ArmChannelRestore(a);
+            loader.ClearPendingRestore();
+
+            Assert.AreEqual("", loader.TakePendingRestoreKey(a.Url), "startup must never resume a channel");
+        }
+
+        [TestMethod]
         public void FindChannelByKey_ResolvesByTvgIdAndByNameUrlFallback()
         {
             var byTvgId = new Channel { Name = "CCTV1", TvgId = "cctv1" };

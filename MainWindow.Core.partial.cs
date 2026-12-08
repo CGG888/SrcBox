@@ -57,7 +57,13 @@ namespace LibmpvIptvClient
             this.Loaded += (s, e) => UpdateIconBrushes();
             CbM3uList.ItemsSource = AppSettings.Current.SavedSources;
             //CbM3uListGroups.ItemsSource = AppSettings.Current.SavedSources;
-            SyncM3uComboBoxSelection();
+            // Selecting the remembered playlist in the constructor must not go through
+            // CbM3uList_SelectionChanged: that path calls LoadM3u with restoreChannel:true, which arms
+            // the remembered-channel restore and starts playback (hangs) even though startup must stay
+            // silent. The startup auto-load owns the first load; this is only UI state sync.
+            _isRefreshingM3uList = true;
+            try { SyncM3uComboBoxSelection(); }
+            finally { _isRefreshingM3uList = false; }
             CbM3uList.Loaded += (s, e) => {
                 if (CbM3uList.Template.FindName("PART_EditableTextBox", CbM3uList) is System.Windows.Controls.TextBox tb) {
                     tb.FontSize = 10;
