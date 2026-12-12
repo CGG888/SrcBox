@@ -159,6 +159,14 @@ namespace LibmpvIptvClient
             if (!on)
             {
                 RestoreDrawerEpgLayoutForWindow();
+                // Panels may have been toggled while fullscreen (they float there, so no column space
+                // was reserved). Re-apply the windowed width so the playback area keeps the size the
+                // user chose instead of shrinking into columns opened during fullscreen.
+                try
+                {
+                    if (WindowState == WindowState.Normal) ApplyWindowWidthForPanels();
+                }
+                catch { }
                 // 延迟刷新，等 layout 完成后再刷新频道列表
                 Dispatcher.InvokeAsync(() =>
                 {

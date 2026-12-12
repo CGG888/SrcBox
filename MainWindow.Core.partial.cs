@@ -72,6 +72,9 @@ namespace LibmpvIptvClient
             DataContext = _shell;
             _overlayManager = new LibmpvIptvClient.Architecture.Presentation.View.MainWindowOverlayManager(this, _shell);
             _menuManager = new LibmpvIptvClient.Architecture.Presentation.View.MainWindowMenuManager(this, _shell, _overlayManager);
+            // Re-apply the picture ratio remembered for the channel that is about to play. The channel is
+            // already current when this runs, so the resolver sees the right per-channel entry.
+            _shell.ChannelPlaybackActions.PlaybackStarting += OnPlaybackStartingForAspect;
             _settingsManager = new LibmpvIptvClient.Architecture.Presentation.View.MainWindowSettingsManager(this, _shell, _overlayManager);
             _startupManager = new LibmpvIptvClient.Architecture.Presentation.View.MainWindowStartupManager(this, _shell);
             _historyManager = new LibmpvIptvClient.Architecture.Presentation.View.MainWindowHistoryManager(this, _shell, _userDataStore);
