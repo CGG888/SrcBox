@@ -35,6 +35,21 @@
             <local:BoolToStarConverter x:Key="BoolToStar"/>
             <local:SourceHealthToColorConverter x:Key="SourceHealthToColor"/>
             <local:SourceHealthToColorMultiConverter x:Key="SourceHealthToColorMulti"/>
+
+            <!-- 频道卡片：悬停/选中时像节目指南的行一样给出跟随鼠标的视觉反馈。
+                 背景/边框只能由这个 Style 设置，模板里再写局部值会让触发器失效。 -->
+            <Style x:Key="ChannelCard" TargetType="Border">
+                <Setter Property="Margin" Value="6,4,18,4"/>
+                <Setter Property="CornerRadius" Value="6"/>
+                <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushCommon}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
             
             <!-- 基础按钮样式 -->
             <Style x:Key="BarButtonBase" TargetType="{x:Type ButtonBase}">
@@ -893,23 +908,21 @@
                                     </ListBox.ItemContainerStyle>
                                     <ListBox.ItemTemplate>
                                         <DataTemplate>
-                                            <Border x:Name="ItemBorder" Margin="6,4,18,4" Background="{DynamicResource CardBackgroundBrush}" CornerRadius="6" PreviewMouseLeftButtonDown="OnPreviewMouseLeftButtonDown" BorderThickness="1" BorderBrush="{DynamicResource BorderBrushCommon}" PreviewMouseRightButtonUp="ListChannelItem_ContextMenu">
-                                                <i:Interaction.Behaviors>
-                                                    <behaviors:ChannelPreviewBehavior/>
-                                                </i:Interaction.Behaviors>
+                                            <Border x:Name="ItemBorder" PreviewMouseLeftButtonDown="OnPreviewMouseLeftButtonDown" PreviewMouseRightButtonUp="ListChannelItem_ContextMenu">
                                                 <Border.Style>
-                                                    <Style TargetType="Border">
+                                                    <!-- 选中态只在 ListBox 里成立，分组/收藏是 ItemsControl，不能共用同一份绑定 -->
+                                                    <Style TargetType="Border" BasedOn="{StaticResource ChannelCard}">
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=IsSelected}" Value="True">
                                                                 <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                                                                 <Setter Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
                                                             </DataTrigger>
-                                                            <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=IsMouseOver}" Value="True">
-                                                                <Setter Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
-                                                            </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
                                                 </Border.Style>
+                                                <i:Interaction.Behaviors>
+                                                    <behaviors:ChannelPreviewBehavior/>
+                                                </i:Interaction.Behaviors>
                                                 <Grid Margin="8,8">
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="28"/>
@@ -1004,7 +1017,7 @@
                                             <ItemsControl ItemsSource="{Binding Items}" AlternationCount="2">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate>
-                                                        <Border Margin="6,4,18,4" Background="{DynamicResource CardBackgroundBrush}" CornerRadius="6" PreviewMouseLeftButtonDown="OnPreviewMouseLeftButtonDown" PreviewMouseRightButtonUp="GroupChannelItem_ContextMenu" BorderThickness="1" BorderBrush="{DynamicResource BorderBrushCommon}">
+                                                        <Border Style="{StaticResource ChannelCard}" PreviewMouseLeftButtonDown="OnPreviewMouseLeftButtonDown" PreviewMouseRightButtonUp="GroupChannelItem_ContextMenu">
                                                             <i:Interaction.Behaviors>
                                                                 <behaviors:ChannelPreviewBehavior/>
                                                             </i:Interaction.Behaviors>
@@ -1093,7 +1106,7 @@
                                 </ListBox.ItemContainerStyle>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Margin="6,4,18,4" Background="{DynamicResource CardBackgroundBrush}" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource BorderBrushCommon}">
+                                        <Border Style="{StaticResource ChannelCard}">
                                             <Grid Margin="8,8">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="28"/>
@@ -1324,7 +1337,7 @@
                             </ListBox.ItemContainerStyle>
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Margin="6,4,18,4" Background="{DynamicResource CardBackgroundBrush}" CornerRadius="6" PreviewMouseLeftButtonDown="OnPreviewMouseLeftButtonDown" BorderThickness="1" BorderBrush="{DynamicResource BorderBrushCommon}" PreviewMouseRightButtonUp="ListChannelItem_ContextMenu">
+                                    <Border Style="{StaticResource ChannelCard}" PreviewMouseLeftButtonDown="OnPreviewMouseLeftButtonDown" PreviewMouseRightButtonUp="ListChannelItem_ContextMenu">
                                         <i:Interaction.Behaviors>
                                             <behaviors:ChannelPreviewBehavior/>
                                         </i:Interaction.Behaviors>
