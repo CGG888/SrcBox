@@ -347,6 +347,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 try { _window.ActivateTimelineTime(time); } catch { }
             };
 
+            // The marker at a block start replays that programme from its beginning; same handler on both bars.
+            _overlayWpf.ProgrammeReplayRequested += (programme) =>
+            {
+                try { _window.ActivateTimelineReplay(programme); } catch { }
+            };
+
             // Both bars now exist, so the persisted seek bar style can be pushed onto them.
             try { _window.ApplySeekBarStyle(); } catch { }
         }

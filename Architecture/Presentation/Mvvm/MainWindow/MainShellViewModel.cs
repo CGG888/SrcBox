@@ -251,6 +251,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 }
             }
 
+            // Timeshift restarts the next catch-up window when this one reaches the live edge, before the tick
+            // machinery freezes the meter at the window end.
+            if (IsTimeshiftActive && TryChainTimeshiftAtStreamEnd()) return;
+
             if (IsTimeshiftActive)
             {
                 TimeshiftMax = DateTime.Now;
@@ -327,6 +331,43 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             UpdateHistoryProgress();
         }
 
+        /// <summary>
+        /// The catch-up url behind a timeshift session is a bounded window: it ends at the live edge that existed
+        /// when it was requested. When playback reaches that end, re-open the next window from where it stopped,
+        /// so timeshift keeps rolling across programme boundaries instead of freezing on one programme. A stop
+        /// that is already inside the enter-back margin of the live edge is handed back to the live stream.
+        /// </summary>
+        bool TryChainTimeshiftAtStreamEnd()
+        {
+            try
+            {
+                if (IsSeeking || CurrentChannel == null) return false;
+                if (PlayerEngine?.IsEofReached() != true) return false;
+                if ((DateTime.UtcNow - _timeshiftChainUtc).TotalSeconds < 3) return false;
+                _timeshiftChainUtc = DateTime.UtcNow;
+
+                // The requested window end is where the stream stopped; mpv may already have reset time-pos to
+                // zero when the tick observes the eof flag, so fall back to the last loaded window end.
+                var reached = ArchiveWindowEnd ?? TimeshiftStart.AddSeconds(Math.Max(0, CurrentTimePos));
+                if (reached <= TimeshiftStart) reached = TimeshiftStart;
+
+                var lag = (DateTime.Now - reached).TotalSeconds;
+                if (lag <= TimeshiftEnterBackSeconds + 15)
+                {
+                    Diagnostics.Logger.Info("时移已追到直播边缘，切回直播");
+                    IsTimeshiftActive = false;
+                    return true;
+                }
+
+                Diagnostics.Logger.Info($"时移续窗 {reached:yyyy-MM-dd HH:mm:ss}");
+                TimeshiftStart = reached;
+                TimeshiftCursorSec = Math.Max(0, (reached - TimeshiftMin).TotalSeconds);
+                ChannelPlaybackActions.PlayCatchupAt(CurrentChannel, reached, keepTimeshiftMode: true);
+                return true;
+            }
+            catch { return false; }
+        }
+
         private bool _isTimeshiftActive;
         private bool _timeshiftSeeked;
         private bool _timeshiftSeekedForUi;
@@ -337,7 +378,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
         /// <summary>How far behind the live edge a timeshift session starts, so there is archive
         /// content to pause/rewind right away (and the requested window is not zero length).</summary>
-        const int TimeshiftEnterBackSeconds = 30;
+        internal const int TimeshiftEnterBackSeconds = 30;
+        /// <summary>Last time a timeshift window was chained, so a sticky eof flag cannot spin the chain loop.</summary>
+        private DateTime _timeshiftChainUtc;
         private PlaybackState _playbackState = PlaybackState.Default;
         public bool IsTimeshiftActive
         {

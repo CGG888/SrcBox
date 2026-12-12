@@ -43,6 +43,12 @@ namespace LibmpvIptvClient
             ActivateTimelineTime(time);
         }
 
+        /// <summary>Windowed bar: the marker at a programme block start replays that programme from its start.</summary>
+        void TimelineWindowed_ProgrammeReplayRequested(TimelineProgramme programme)
+        {
+            ActivateTimelineReplay(programme);
+        }
+
         /// <summary>
         /// The one place a timeline segment click turns into playback or a booking, shared by the windowed bottom
         /// bar and the fullscreen overlay. Order: the live slot returns to the live edge, a slot inside the running
@@ -87,10 +93,46 @@ namespace LibmpvIptvClient
         }
 
         /// <summary>
-        /// A click on the ruler row, shared by both bars. In the live state this is the "open timeshift here"
-        /// gesture: the shell is switched into timeshift first (the same path as ticking the overlay checkbox),
-        /// then the buffer jumps onto the clicked wall clock. A channel that cannot timeshift falls back to
-        /// catchup playback when the time is still inside the replay window, and is left alone otherwise.
+        /// The marker at the start of a programme block: replay that programme from its beginning. In a running
+        /// timeshift session the same gesture seeks the buffer back to the programme start (clamped to the oldest
+        /// buffered instant), so the marker means the same thing in every state.
+        /// </summary>
+        internal void ActivateTimelineReplay(TimelineProgramme? programme)
+        {
+            try
+            {
+                var channel = _shell.CurrentChannel;
+                if (channel == null || programme == null) return;
+
+                var target = programme.Start;
+                var now = DateTime.Now;
+                if (target >= now) return; // a slot that has not started has nothing to replay yet
+
+                if (_shell.IsTimeshiftActive)
+                {
+                    if (target < _shell.TimeshiftMin) target = _shell.TimeshiftMin;
+                    if (_shell.TimeshiftMax > _shell.TimeshiftMin && target > _shell.TimeshiftMax) target = _shell.TimeshiftMax;
+                    Diagnostics.Logger.Info($"节目重播（时移） {target:yyyy-MM-dd HH:mm:ss}");
+                    _shell.TimeshiftCursorSec = Math.Max(0, (target - _shell.TimeshiftMin).TotalSeconds);
+                    _shell.TimeshiftStart = target;
+                    _shell.ChannelPlaybackActions.PlayCatchupAt(channel, target, keepTimeshiftMode: true);
+                    return;
+                }
+
+                if (target > Services.ArchiveWindow.ReplayFloor)
+                {
+                    Diagnostics.Logger.Info($"节目重播 {target:yyyy-MM-dd HH:mm:ss}");
+                    _shell.ChannelPlaybackActions.PlayCatchupAt(channel, target, keepTimeshiftMode: false);
+                }
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// A click on the band's ruler or programme row, shared by both bars. The clicked instant is the target:
+        /// replay starts at that exact second (or seeks the running timeshift buffer to it), and an instant on the
+        /// live edge returns to the live stream. Only a future slot on the band is turned into a booking, and that
+        /// path is filtered before it reaches this method.
         /// </summary>
         internal void ActivateTimelineTime(DateTime target)
         {
@@ -99,16 +141,22 @@ namespace LibmpvIptvClient
                 var channel = _shell.CurrentChannel;
                 if (channel == null) return;
 
-                // A future instant is a booking and is turned away by the ruler before it ever reaches this method
-                // (see TimeshiftTimeline.RulerCanvas_MouseLeftButtonDown); a stray one must not drag the buffer
-                // forward, where there is nothing to seek to.
-                if (target > DateTime.Now)
+                var now = DateTime.Now;
+                // An instant on (or past) the live edge cannot open an archive window: it means "follow the live
+                // stream again", exactly like the live segment of the band.
+                if (target >= now.AddSeconds(-MainShellViewModel.TimeshiftEnterBackSeconds))
                 {
-                    Diagnostics.Logger.Info($"时间轴跳转被忽略（未来时间点）{target:yyyy-MM-dd HH:mm:ss}");
+                    if (_shell.IsTimeshiftActive)
+                    {
+                        Diagnostics.Logger.Info($"时间轴跳转（回到直播） {target:yyyy-MM-dd HH:mm:ss}");
+                        _shell.IsTimeshiftActive = false;
+                    }
+                    else if (_shell.PlaybackMode != PlaybackMode.Live)
+                    {
+                        _shell.ChannelPlaybackActions.PlayChannel(channel);
+                    }
                     return;
                 }
-
-                if (!_shell.IsTimeshiftActive) _shell.IsTimeshiftActive = true;
 
                 if (_shell.IsTimeshiftActive)
                 {
@@ -123,10 +171,10 @@ namespace LibmpvIptvClient
                     return;
                 }
 
-                // No timeshift buffer on this source: a still-replayable instant becomes ordinary catchup playback.
-                if (target < DateTime.Now && target > Services.ArchiveWindow.ReplayFloor)
+                // Live playback: the click starts ordinary catchup at the exact second under the pointer.
+                if (target > Services.ArchiveWindow.ReplayFloor)
                 {
-                    Diagnostics.Logger.Info($"时间轴跳转（回看）{target:yyyy-MM-dd HH:mm:ss}");
+                    Diagnostics.Logger.Info($"时间轴跳转（回看） {target:yyyy-MM-dd HH:mm:ss}");
                     _shell.ChannelPlaybackActions.PlayCatchupAt(channel, target, keepTimeshiftMode: false);
                     return;
                 }

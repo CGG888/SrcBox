@@ -727,6 +727,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 }
                 catch { }
 
+                // A timeshift request must cover everything from the seek point up to the live edge: bounding it
+                // to the programme that contains the start made playback freeze at the next programme boundary,
+                // which is exactly why timeshift could not roll across programmes. Replay keeps its programme
+                // window, because its meter and labels describe one programme.
+                if (keepTimeshiftMode) end = DateTime.Now;
+
                 // The catch-up url carries a [start, end] window. A seek that lands in the last second
                 // of a programme collapses it to about a second and the relay answers with a stream that
                 // ends immediately, so playback stopped a few seconds after the seek. Keep it usable.

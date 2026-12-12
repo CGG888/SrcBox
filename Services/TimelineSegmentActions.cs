@@ -199,6 +199,47 @@ namespace LibmpvIptvClient.Services
             => value.Date == reference.Date ? value.ToString("HH:mm") : value.ToString("MM-dd HH:mm");
 
         /// <summary>
+        /// "HH:mm:ss" (dated when the instant runs into another day). The hover cursor names the exact second
+        /// under the pointer, not the span of the programme block that happens to contain it.
+        /// </summary>
+        public static string FormatClockSeconds(DateTime value, DateTime reference)
+            => value.Date == reference.Date ? value.ToString("HH:mm:ss") : value.ToString("MM-dd HH:mm:ss");
+
+        /// <summary>
+        /// The verdict of clicking one instant on the band. A tap needs no programme window: the wall clock under
+        /// the pointer decides, exactly like the web player's progress bar. An instant on the live edge (or in the
+        /// future) follows the live stream, an instant inside the running buffer seeks the timeshift session, and an
+        /// older but still replayable instant starts catchup playback at that exact second.
+        /// </summary>
+        public static TimelineSegmentVerdict ResolveInstant(DateTime time, DateTime now,
+                                                            bool replayAvailable, DateTime replayFloor,
+                                                            bool timeshiftActive, DateTime timeshiftMin, DateTime timeshiftMax,
+                                                            TimelineSegmentLabels? labels = null)
+        {
+            var captions = labels ?? TimelineSegmentLabels.Default;
+            // A one-second slot is enough to classify a single instant with the same rules the programme
+            // segments use; the live rule then only fires for the live edge itself.
+            var mode = time >= now
+                ? TimelineSegmentMode.Live
+                : Classify(time, time.AddSeconds(1), now, replayAvailable, replayFloor, timeshiftActive, timeshiftMin, timeshiftMax);
+
+            switch (mode)
+            {
+                case TimelineSegmentMode.Live:
+                    return new TimelineSegmentVerdict(TimelineSegmentAction.GoLive, time, false,
+                        "点击：" + captions.Live);
+                case TimelineSegmentMode.Timeshift:
+                    return new TimelineSegmentVerdict(TimelineSegmentAction.SeekTimeshift, time, true,
+                        "点击：" + captions.Timeshift + " " + FormatClockSeconds(time, now));
+                case TimelineSegmentMode.Replay:
+                    return new TimelineSegmentVerdict(TimelineSegmentAction.PlayReplay, time, false,
+                        "点击：" + captions.Replay + " " + FormatClockSeconds(time, now));
+                default:
+                    return new TimelineSegmentVerdict(TimelineSegmentAction.None, time, false, captions.Scheduled);
+            }
+        }
+
+        /// <summary>
         /// What releasing the pointer over the band means. A tap always selects the segment under the pointer -
         /// waiting for the seek drag to arm itself first would swallow every click on a segment that is not
         /// seekable yet, which is exactly the live state.
