@@ -34,6 +34,8 @@ namespace LibmpvIptvClient
         public event Action<TimelineProgramme>? ProgrammeSelected;
         /// <summary>Raised when a time on the ruler is clicked; the host turns it into a timeshift jump.</summary>
         public event Action<DateTime>? TimeSeekRequested;
+        /// <summary>Raised when the marker at a block start is clicked; the host replays that programme.</summary>
+        public event Action<TimelineProgramme>? ProgrammeReplayRequested;
         private bool _timeshiftOn = false;
         private bool _muted = false;
 
@@ -59,6 +61,7 @@ namespace LibmpvIptvClient
                 Timeline.SeekEnd += v => SeekEnd?.Invoke(v);
                 Timeline.ProgrammeSelected += programme => ProgrammeSelected?.Invoke(programme);
                 Timeline.TimeSeekRequested += time => TimeSeekRequested?.Invoke(time);
+                Timeline.ProgrammeReplayRequested += programme => ProgrammeReplayRequested?.Invoke(programme);
                 Timeline.VolumeChanged += v => VolumeChanged?.Invoke(v);
                 Timeline.MuteChanged += m => { _muted = m; MuteChanged?.Invoke(m); };
                 Timeline.LayoutChanged += ApplyBarHeight;

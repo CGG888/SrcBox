@@ -85,6 +85,25 @@
         <Ellipse x:Name="BlockNowDot" Width="5" Height="5" Margin="0,2,3,0" Visibility="Collapsed"
                  HorizontalAlignment="Right" VerticalAlignment="Top"
                  Fill="{DynamicResource StatusLiveBrush}"/>
+        <!-- 块首重播标识：点击从本节目开头重新播放（整块点击则回放到指针所在的确切时刻） -->
+        <Border x:Name="ReplayGlyph" Width="13" Height="13" Margin="2,0,0,0" CornerRadius="2"
+                HorizontalAlignment="Left" VerticalAlignment="Center" Cursor="Hand" Visibility="Collapsed"
+                ToolTip="{DynamicResource Timeline_ReplayProgramme}">
+          <Border.Style>
+            <Style TargetType="Border">
+              <Setter Property="Background" Value="Transparent"/>
+              <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
+                </Trigger>
+              </Style.Triggers>
+            </Style>
+          </Border.Style>
+          <Viewbox Width="9" Height="9">
+            <Path Fill="{DynamicResource TextSecondaryBrush}"
+                  Data="M12,5 V1 L7,6 L12,11 V7 A5,5 0 1 1 7,12 H4 A8,8 0 1 0 12,5 Z"/>
+          </Viewbox>
+        </Border>
       </Grid>
       <DataTemplate.Triggers>
         <!-- 正在直播的节目 -->
@@ -130,6 +149,11 @@
         <DataTrigger Binding="{Binding SegmentMode}" Value="Unavailable">
           <Setter TargetName="BlockBadge" Property="Background" Value="{DynamicResource StatusBookBrush}"/>
         </DataTrigger>
+        <!-- 块首重播标识：块起点仍可回看/时移时才出现，节目名让出左侧位置 -->
+        <DataTrigger Binding="{Binding ShowReplayGlyph}" Value="True">
+          <Setter TargetName="ReplayGlyph" Property="Visibility" Value="Visible"/>
+          <Setter TargetName="BlockName" Property="Margin" Value="15,0,3,0"/>
+        </DataTrigger>
         <!-- 不可点击（未来的预约段、超期段）：虚线 + 弱化，放在最后以覆盖上面的状态 -->
         <DataTrigger Binding="{Binding CanPlay}" Value="False">
           <Setter TargetName="BlockDash" Property="Visibility" Value="Visible"/>
@@ -139,6 +163,7 @@
           <Setter TargetName="BlockAccentTint" Property="Opacity" Value="0"/>
           <Setter TargetName="BlockReplayBar" Property="Opacity" Value="0"/>
           <Setter TargetName="BlockTimeshiftBar" Property="Opacity" Value="0"/>
+          <Setter TargetName="ReplayGlyph" Property="Visibility" Value="Collapsed"/>
           <Setter TargetName="BlockName" Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
           <Setter TargetName="BlockName" Property="FontWeight" Value="Normal"/>
           <!-- Dim the plate, not the label: fading the whole block pushed the expired title below 4.5:1

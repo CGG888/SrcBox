@@ -51,6 +51,12 @@ namespace LibmpvIptvClient
         /// </summary>
         public event Action<DateTime>? TimeSeekRequested;
 
+        /// <summary>
+        /// Raised when the small marker at the start of a programme block is clicked: the host replays that
+        /// programme from its beginning, the one gesture the whole-block click used to carry.
+        /// </summary>
+        public event Action<TimelineProgramme>? ProgrammeReplayRequested;
+
         /// <summary>Raised whenever the preferred height changes (band shown/hidden, compact toggled).</summary>
         public event Action? LayoutChanged;
 
@@ -142,6 +148,7 @@ namespace LibmpvIptvClient
         // Hover cursor state.
         private bool _hoverCursorVisible;
         private DateTime _hoverCursorTime = DateTime.Now;
+        private TimelineProgramme? _hoverGlyphProgramme;
 
         private const string VolumeData = "M2,5 L2,11 L5,11 L9,15 L9,1 L5,5 Z M11,5 Q13,8 11,11 M14,3 Q17,8 14,13";
         private const string MuteData = "M2,5 L2,11 L5,11 L9,15 L9,1 L5,5 Z M11,3 L15,13 M15,3 L11,13";
@@ -475,6 +482,11 @@ namespace LibmpvIptvClient
                     : TimelineSegmentActions.GetBadgeText(mode, _segmentLabels);
                 p.Replayable = mode == TimelineSegmentMode.Replay;
                 p.Timeshiftable = mode == TimelineSegmentMode.Timeshift;
+                // The "replay from the start" marker only appears when that start is reachable: inside the
+                // running buffer while timeshifting, inside the channel's archive otherwise.
+                bool startReachable = _stateReplayAvailable && p.Start < _stateNow
+                    && (_timeshiftOn ? p.Start >= _tsMin : p.Start > _stateReplayFloor);
+                p.ShowReplayGlyph = p.CanPlay && startReachable && mode != TimelineSegmentMode.Unavailable;
             }
         }
 
@@ -860,28 +872,64 @@ namespace LibmpvIptvClient
             catch { }
         }
 
-        /// <summary>Fills and places the bubble above the track: time, programme, state and the click outcome.</summary>
+        /// <summary>
+        /// Walks up from a hit-test source to the marker button at a block start and returns the programme it
+        /// belongs to; null when the pointer is anywhere else on the band.
+        /// </summary>
+        static TimelineProgramme? FindReplayGlyph(DependencyObject? source)
+        {
+            var node = source;
+            while (node != null)
+            {
+                if (node is FrameworkElement fe)
+                {
+                    if (string.Equals(fe.Name, "ReplayGlyph", StringComparison.Ordinal))
+                        return fe.DataContext as TimelineProgramme;
+                    if (string.Equals(fe.Name, "TrackCanvas", StringComparison.Ordinal)) break;
+                }
+                node = VisualTreeHelper.GetParent(node);
+            }
+            return null;
+        }
+
+        /// <summary>Fills and places the bubble above the track: the exact second, the programme, and the click outcome.</summary>
         void UpdateHoverBubble(double x, double width)
         {
             var time = _hoverCursorTime;
+            var now = DateTime.Now;
             int index = TimelineBandMetrics.FindProgrammeIndex(_programmes, time);
             var programme = index >= 0 ? _programmes[index] : null;
             var mode = programme?.SegmentMode ?? TimelineSegmentMode.Unavailable;
 
-            TxtHoverTime.Text = TimelineSegmentActions.FormatClock(time, _windowStart);
+            // The time under the pointer, with seconds: the follower line names the instant its click plays,
+            // not the start of the programme block that happens to contain it.
+            TxtHoverTime.Text = TimelineSegmentActions.FormatClockSeconds(time, _windowStart);
             // Some EPG feeds ship placeholder entries with no title; fall back to the state word so the bubble
             // always answers "what is at this instant" instead of showing a bare clock.
             string name = programme?.Name ?? string.Empty;
             if (name.Length == 0) name = TimelineSegmentActions.GetStatusLabel(mode, _segmentLabels);
             TxtHoverName.Text = name;
 
-            var verdict = programme == null
-                ? default
-                : ResolveAt(programme.Start, programme.End);
-            // The hint is the click outcome: "点击：回放 20:00-20:30" or "点击：预约 20:00-20:30". The verdict
-            // already spells the outcome, including the live slot, which returns to the live edge instead of
-            // replaying its span.
-            string hint = verdict.CanAct ? verdict.Hint : _segmentLabels.Scheduled;
+            string hint;
+            if (_hoverGlyphProgramme != null)
+            {
+                // The pointer is on the small marker at a block start: that gesture replays the whole programme.
+                hint = LibmpvIptvClient.Helpers.ResxLocalizer.Get("Timeline_ReplayProgramme", "重播本节目");
+            }
+            else if (programme == null)
+            {
+                hint = string.Empty;
+            }
+            else if (programme.Start > now)
+            {
+                hint = ResolveAt(programme.Start, programme.End).Hint;
+            }
+            else
+            {
+                // The click outcome of the instant itself: "点击：回放 20:14:37", "点击：时移 ...", "点击：直播".
+                hint = TimelineSegmentActions.ResolveInstant(time, now, _stateReplayAvailable, _stateReplayFloor,
+                                                             _timeshiftOn, _tsMin, _tsMax, _segmentLabels).Hint;
+            }
             TxtHoverHint.Text = hint ?? string.Empty;
 
             // The bubble overflows upward into the ruler row and flips to whichever side has room, so it is
@@ -999,9 +1047,11 @@ namespace LibmpvIptvClient
             double min, max, value;
             if (_timeshiftOn && _tsMin != default(DateTime))
             {
-                // Timeshift: SeekEnd consumers expect seconds measured from the timeshift window start.
-                min = (current.Start - _tsMin).TotalSeconds;
-                max = (current.End - _tsMin).TotalSeconds;
+                // Timeshift is one continuous buffer, not a per-programme window: the meter - and the click math
+                // that reuses it - spans everything up to the live edge, so a seek can cross programme blocks.
+                var bufferEnd = _tsMax > _tsMin ? _tsMax : current.End;
+                min = 0;
+                max = Math.Max(1, (bufferEnd - _tsMin).TotalSeconds);
                 value = (state.Cursor - _tsMin).TotalSeconds;
             }
             else
@@ -1017,7 +1067,7 @@ namespace LibmpvIptvClient
                 return;
             }
 
-            _meterWindowStart = current.Start;
+            _meterWindowStart = _timeshiftOn && _tsMin != default(DateTime) ? _tsMin : current.Start;
             _meterHasProgrammeWindow = true;
             SliderSeek.Minimum = min;
             SliderSeek.Maximum = max;
@@ -1143,6 +1193,7 @@ namespace LibmpvIptvClient
                 _hoverCursorTime = TimelineBandMetrics.TimeAtPercent(_windowStart, _windowSpan,
                                                                      TimelineBandMetrics.ClampPercent(p.X / width));
                 _hoverCursorVisible = true;
+                _hoverGlyphProgramme = null;
                 UpdateHoverCursor();
             }
             catch { }
@@ -1165,6 +1216,16 @@ namespace LibmpvIptvClient
             if (_compactMode) return;
             double width = TrackCanvas.ActualWidth;
             if (width <= 0) return;
+
+            // The small marker at a block start is a button of its own: replay that programme instead of
+            // treating the press as the beginning of a seek or a window pan.
+            var glyphProgramme = FindReplayGlyph(e.OriginalSource as DependencyObject);
+            if (glyphProgramme != null)
+            {
+                e.Handled = true;
+                ProgrammeReplayRequested?.Invoke(glyphProgramme);
+                return;
+            }
 
             var p = e.GetPosition(TrackCanvas);
             _pointerDown = true;
@@ -1193,17 +1254,20 @@ namespace LibmpvIptvClient
 
                 if (!_pointerDown)
                 {
-                    // Hover: the dashed cursor tracks the pointer 1:1 - picking a time never snaps to a tick - and
-                    // previews what a click would do.
+                    // Hover: the dashed cursor tracks the pointer 1:1 - picking a time never snaps to a tick -
+                    // and previews what a click would do. The marker at a block start gets its own hint.
                     if (width > 0)
                     {
                         _hoverCursorTime = TimelineBandMetrics.TimeAtPercent(_windowStart, _windowSpan,
                                                                             TimelineBandMetrics.ClampPercent(p.X / width));
                         _hoverCursorVisible = true;
+                        _hoverGlyphProgramme = FindReplayGlyph(TrackCanvas.InputHitTest(p) as DependencyObject);
                         UpdateHoverCursor();
                     }
                     return;
                 }
+
+                _hoverGlyphProgramme = null;
 
                 if (width <= 0) return;
                 double dx = p.X - _dragStartX;
@@ -1257,13 +1321,19 @@ namespace LibmpvIptvClient
                         break;
 
                     case TimelineReleaseIntent.Select:
-                        // A tap: select the programme under the pointer instead of seeking into it. The host
-                        // re-resolves the verdict with the wall clock at tap time, so a stale push can never
-                        // make the click act on a segment state that has already moved on.
+                        // A tap is a time pick, not a programme pick: the exact instant under the pointer is
+                        // replayed (or sought in the running buffer), and only a slot that has not started
+                        // yet keeps the whole-block booking gesture.
                         _previewTime = null;
                         UpdateMarkers();
                         int index = TimelineBandMetrics.FindProgrammeIndexAtPercent(_programmes, _windowStart, _windowSpan, _dragStartPercent);
-                        if (index >= 0) ProgrammeSelected?.Invoke(_programmes[index]);
+                        var time = TimelineBandMetrics.TimeAtPercent(_windowStart, _windowSpan, _dragStartPercent);
+                        if (index >= 0 && _programmes[index].Start > DateTime.Now)
+                        {
+                            ProgrammeSelected?.Invoke(_programmes[index]);
+                            break;
+                        }
+                        TimeSeekRequested?.Invoke(time);
                         break;
                 }
             }
@@ -1284,6 +1354,7 @@ namespace LibmpvIptvClient
             {
                 TrackCanvas.ClearValue(ToolTipProperty);
                 _hoverCursorVisible = false;
+                _hoverGlyphProgramme = null;
                 HideHoverCursor();
             }
             catch { }
@@ -1398,6 +1469,7 @@ namespace LibmpvIptvClient
         private bool _isLive;
         private bool _replayable;
         private bool _timeshiftable;
+        private bool _showReplayGlyph;
         private bool _wideBlock;
         private string _badgeText = string.Empty;
         private Services.TimelineSegmentMode _segmentMode = Services.TimelineSegmentMode.Unavailable;
@@ -1481,6 +1553,13 @@ namespace LibmpvIptvClient
         {
             get => _timeshiftable;
             set { if (_timeshiftable != value) { _timeshiftable = value; OnPropertyChanged(nameof(Timeshiftable)); } }
+        }
+
+        /// <summary>True when the block shows the small "replay this programme from its start" marker.</summary>
+        public bool ShowReplayGlyph
+        {
+            get => _showReplayGlyph;
+            set { if (_showReplayGlyph != value) { _showReplayGlyph = value; OnPropertyChanged(nameof(ShowReplayGlyph)); } }
         }
 
         /// <summary>True when the segment is wide enough to wrap its name onto a second line.</summary>

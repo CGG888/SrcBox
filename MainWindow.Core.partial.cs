@@ -256,6 +256,7 @@ private void InitializeSourceRatioIcons()
                 TimelineWindowed.SeekEnd += TimelineWindowed_SeekEnd;
                 TimelineWindowed.ProgrammeSelected += TimelineWindowed_ProgrammeSelected;
                 TimelineWindowed.TimeSeekRequested += TimelineWindowed_TimeSeekRequested;
+                TimelineWindowed.ProgrammeReplayRequested += TimelineWindowed_ProgrammeReplayRequested;
                 TimelineWindowed.VolumeChanged += (val) => { try { _shell.Volume = val; } catch { } };
                 TimelineWindowed.MuteChanged += (on) => { try { _shell.IsMuted = on; } catch { } };
                 TimelineWindowed.LayoutChanged += UpdateWindowedBarHeight;
