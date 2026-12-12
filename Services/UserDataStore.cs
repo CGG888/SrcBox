@@ -40,6 +40,7 @@ namespace LibmpvIptvClient.Services
                 if (_data.Favorites == null) _data.Favorites = new List<string>();
                 if (_data.History == null) _data.History = new List<HistoryItem>();
                 if (_data.PreferredSources == null) _data.PreferredSources = new Dictionary<string, string>();
+                if (_data.AspectRatios == null) _data.AspectRatios = new Dictionary<string, string>();
                 Logger.Debug($"[UserDataStore.Load] favorites={_data.Favorites.Count} history={_data.History.Count} preferredSources={_data.PreferredSources.Count}");
             }
             catch (Exception ex)
@@ -125,6 +126,37 @@ namespace LibmpvIptvClient.Services
             Save();
         }
 
+        /// <summary>Aspect ratio the user last picked for a channel; null when the channel has none.</summary>
+        public string? GetAspectRatio(string channelKey)
+        {
+            if (string.IsNullOrWhiteSpace(channelKey)) return null;
+            return _data.AspectRatios.TryGetValue(channelKey, out var ratio) && !string.IsNullOrWhiteSpace(ratio)
+                ? ratio
+                : null;
+        }
+
+        /// <summary>
+        /// Remembers the aspect ratio picked for a channel. "default" removes the entry, so the file only
+        /// carries channels the user actually adjusted. Persists only when the stored value changes.
+        /// </summary>
+        public void SetAspectRatio(string channelKey, string ratio)
+        {
+            if (string.IsNullOrWhiteSpace(channelKey)) return;
+            var value = string.IsNullOrWhiteSpace(ratio) ? "default" : ratio.Trim();
+            if (value.Equals("default", StringComparison.OrdinalIgnoreCase))
+            {
+                if (_data.AspectRatios.Remove(channelKey)) Save();
+                return;
+            }
+            if (_data.AspectRatios.TryGetValue(channelKey, out var existing) &&
+                string.Equals(existing, value, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+            _data.AspectRatios[channelKey] = value;
+            Save();
+        }
+
         public IReadOnlyList<HistoryItem> GetHistory() => _data.History.OrderByDescending(h => h.LastPlayedAtUtc).ToList();
 
         public void AddOrUpdateHistory(HistoryItem item)
@@ -161,6 +193,8 @@ namespace LibmpvIptvClient.Services
         public List<HistoryItem> History { get; set; } = new List<HistoryItem>();
         /// <summary>Per-channel memory of the source variant the user picked (channel key → source url).</summary>
         public Dictionary<string, string> PreferredSources { get; set; } = new Dictionary<string, string>();
+        /// <summary>Per-channel memory of the picture aspect ratio (channel key → ratio).</summary>
+        public Dictionary<string, string> AspectRatios { get; set; } = new Dictionary<string, string>();
     }
 
     public class HistoryItem

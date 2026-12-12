@@ -364,8 +364,13 @@ namespace LibmpvIptvClient
             {
                 var s = AppSettings.Current;
                 if (s == null || !s.RememberWindowGeometry) return;
-                // Minimal mode shrinks the window on purpose; keep the previous geometry.
-                if (_shell.IsMinimalMode) return;
+                // Minimal mode must not overwrite the normal geometry, but its own (user resized) size is
+                // a preference too: remember it separately so reopening minimal mode keeps that size.
+                if (_shell.IsMinimalMode)
+                {
+                    RememberMinimalWindowSize();
+                    return;
+                }
 
                 // Fullscreen takes over the whole screen: persisting that rectangle as the user's window
                 // geometry would make the next launch come back screen-sized. Write what the window had
@@ -400,6 +405,60 @@ namespace LibmpvIptvClient
                 s.Save();
             }
             catch { }
+        }
+
+        /// <summary>Stores the current minimal-mode window size (playback area only).</summary>
+        void RememberMinimalWindowSize()
+        {
+            try
+            {
+                var s = AppSettings.Current;
+                if (s == null || !s.RememberWindowGeometry) return;
+                var bounds = WindowState == WindowState.Normal
+                    ? new System.Windows.Rect(Left, Top, Width, Height)
+                    : RestoreBounds;
+                if (bounds.IsEmpty || bounds.Width < 200 || bounds.Height < 150) return;
+                s.MinimalWindowWidth = bounds.Width;
+                s.MinimalWindowHeight = bounds.Height;
+                s.Save();
+            }
+            catch { }
+        }
+
+        /// <summary>The picture ratio remembered for a channel, falling back to the player default.</summary>
+        string AspectRatioForChannel(Channel channel)
+        {
+            try
+            {
+                var stored = channel == null
+                    ? null
+                    : _userDataStore.GetAspectRatio(UserDataStore.ComputeChannelKey(channel));
+                return string.IsNullOrWhiteSpace(stored) ? "default" : stored;
+            }
+            catch { return "default"; }
+        }
+
+        void OnPlaybackStartingForAspect(Channel channel)
+        {
+            try { ApplyAspectRatio(AspectRatioForChannel(channel)); } catch { }
+        }
+
+        /// <summary>
+        /// Applies a picture ratio to every surface that shows it (mpv, app menu, overlays). The
+        /// per-channel persistence itself lives in <c>MainShellViewModel.CurrentAspect</c>, so the
+        /// existing user-facing ratio callbacks keep working unchanged.
+        /// </summary>
+        void ApplyAspectRatio(string ratio)
+        {
+            if (string.IsNullOrWhiteSpace(ratio)) ratio = "default";
+            if (!string.Equals(_shell.CurrentAspect, ratio, StringComparison.OrdinalIgnoreCase))
+            {
+                _shell.CurrentAspect = ratio;
+            }
+            MenuBuilder.SetCurrentAspectRatio(ratio);
+            MenuBuilder.RefreshAllRatioChecks(ratio);
+            try { _shell.PlayerEngine?.SetAspectRatio(ratio); } catch { }
+            try { _overlayManager.SetOverlayAspectRatio(ratio); } catch { }
         }
 
         /// <summary>

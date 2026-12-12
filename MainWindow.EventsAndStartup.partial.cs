@@ -25,6 +25,9 @@ namespace LibmpvIptvClient
         bool _minimalPrevEpgChecked;
         bool _minimalPrevDrawerCollapsed;
         bool _minimalStateCaptured;
+        // Normal-layout window height before minimal mode took over, so leaving minimal restores the
+        // playback area height instead of keeping the (possibly resized) minimal one.
+        double _minimalPrevHeight;
         System.Windows.Forms.Panel? _minimalToolbarPanel;
         System.Windows.Forms.Button? _minimalBtnFullscreen;
         System.Windows.Forms.Button? _minimalBtnWindow;
@@ -789,6 +792,7 @@ namespace LibmpvIptvClient
                 {
                     _minimalPrevEpgChecked = CbEpg.IsChecked == true;
                     _minimalPrevDrawerCollapsed = _shell.IsDrawerCollapsed;
+                    _minimalPrevHeight = Height;
                     _minimalStateCaptured = true;
 
                     try
@@ -809,9 +813,22 @@ namespace LibmpvIptvClient
 
                     // Minimal mode shows the playback area only, so the window shrinks to the same
                     // video area width the normal layout uses instead of absorbing the freed panels.
+                    // A size the user picked while in minimal mode before is restored as-is.
                     if (!_shell.WindowStateActions.IsFullscreen && WindowState == WindowState.Normal)
                     {
-                        try { Width = Helpers.PanelWindowLayout.MinimalWindowWidth(_baseWindowWidth); } catch { }
+                        try
+                        {
+                            var saved = AppSettings.Current;
+                            var width = saved?.MinimalWindowWidth is >= 200 and <= 10000
+                                ? saved.MinimalWindowWidth.Value
+                                : Helpers.PanelWindowLayout.MinimalWindowWidth(_baseWindowWidth);
+                            var height = saved?.MinimalWindowHeight is >= 150 and <= 10000
+                                ? saved.MinimalWindowHeight.Value
+                                : Height;
+                            Width = width;
+                            Height = height;
+                        }
+                        catch { }
                     }
                     
                     try
@@ -881,6 +898,10 @@ namespace LibmpvIptvClient
                 }
                 else
                 {
+                    // The minimal window size is a preference of its own: remember it before the
+                    // normal layout replaces it, so reopening minimal keeps the user's size.
+                    try { RememberMinimalWindowSize(); } catch { }
+
                     if (_minimalStateCaptured)
                     {
                         try
@@ -905,6 +926,18 @@ namespace LibmpvIptvClient
                         {
                             _shell.WindowStateActions.TopOverlay.Close();
                             _shell.WindowStateActions.TopOverlay = null;
+                        }
+                    }
+                    catch { }
+
+                    // Restore the normal-layout height captured on entry: a minimal window resized by
+                    // the user must not leak its height into the normal playback area.
+                    try
+                    {
+                        if (!_shell.WindowStateActions.IsFullscreen && WindowState == WindowState.Normal &&
+                            _minimalPrevHeight is >= 150 and <= 10000)
+                        {
+                            Height = _minimalPrevHeight;
                         }
                     }
                     catch { }

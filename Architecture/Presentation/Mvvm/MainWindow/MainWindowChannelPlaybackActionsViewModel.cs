@@ -49,6 +49,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         public event Action? RequestHistoryRefresh;
         public event Action<Channel, DateTime?>? RequestEpgReload;
         public event Action? RequestVideoShow;
+        /// <summary>Raised right after the channel becomes current (before the stream is loaded) so the
+        /// window can restore that channel's own playback preferences, such as the picture ratio.</summary>
+        public event Action<Channel>? PlaybackStarting;
 
         public MainWindowChannelPlaybackActionsViewModel(MainShellViewModel shell)
         {
@@ -147,6 +150,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 }
 
                 _shell.CurrentChannel = ch;
+                try { PlaybackStarting?.Invoke(ch); } catch { }
                 _shell.ArchiveWindowEnd = null;   // live playback has no archive window behind the meter
                 _shell.CurrentSources = _shell.SourceLoader.BuildSourcesForChannel(ch, _shell.Channels);
                 _shell.CurrentUrl = url;

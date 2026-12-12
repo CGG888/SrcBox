@@ -1279,7 +1279,21 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         public string CurrentAspect
         {
             get => _currentAspect;
-            set => SetProperty(ref _currentAspect, value);
+            set
+            {
+                if (!SetProperty(ref _currentAspect, value)) return;
+                // Picture ratio is a per-channel preference: remember the pick so reopening that
+                // channel (or the app) restores it instead of falling back to the default.
+                try
+                {
+                    var channel = CurrentChannel;
+                    if (channel != null && _userDataStore != null)
+                    {
+                        _userDataStore.SetAspectRatio(UserDataStore.ComputeChannelKey(channel), value);
+                    }
+                }
+                catch { }
+            }
         }
 
         private string _currentUrl = "";

@@ -320,6 +320,10 @@ namespace LibmpvIptvClient
         public double? WindowLeft { get; set; }
         public double? WindowTop { get; set; }
         public bool WindowMaximized { get; set; }
+        // Minimal mode has its own remembered size: the user may resize the playback-area-only window
+        // independently of the normal layout.
+        public double? MinimalWindowWidth { get; set; }
+        public double? MinimalWindowHeight { get; set; }
 
         // Panel state memory: the next launch opens the same panels as the last session
         public bool ShowChannelList { get; set; } = true;
