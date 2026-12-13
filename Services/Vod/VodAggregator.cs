@@ -227,6 +227,33 @@ namespace LibmpvIptvClient.Services.Vod
             _cache[key] = new CacheEntry(result.Items, result.Statuses, DateTime.UtcNow + CacheTtl);
         }
 
+        /// <summary>
+        /// Loads the detail record for one merged source (used when the user switches site in the
+        /// detail window). Returns null when the site is gone or no provider supports it.
+        /// </summary>
+        public async Task<VodItem?> LoadDetailAsync(VodSettings? settings, VodSourceRef source, CancellationToken cancellationToken)
+        {
+            if (settings == null || source == null || string.IsNullOrWhiteSpace(source.VodId)) return null;
+            var site = settings.Sites?.FirstOrDefault(s => string.Equals(s.Id, source.SiteId, StringComparison.Ordinal));
+            if (site == null || !site.Enabled) return null;
+            var provider = _providerFactory(site.Format);
+            if (provider == null) return null;
+
+            var timeout = Math.Clamp(settings.TimeoutSeconds, VodSettings.MinTimeoutSeconds, VodSettings.MaxTimeoutSeconds);
+            try
+            {
+                return await provider.LoadDetailAsync(site, source.VodId, timeout, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                return null;
+            }
+            catch (Exception ex)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] detail load failed ({site.Name}): {ex.Message}");
+                return null;
+            }
+        }
         /// <summary>Called when sites/settings change so a stale aggregate is not shown.</summary>
         public void ClearCache() => _cache.Clear();
 

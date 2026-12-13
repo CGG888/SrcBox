@@ -64,12 +64,31 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             ManageSitesCommand = new RelayCommand(() => ManageSitesRequested?.Invoke());
             SelectSiteCommand = new RelayCommand<string?>(SelectSite);
             RefreshCommand = new RelayCommand(Refresh);
+            OpenCardCommand = new RelayCommand<VodDockCard?>(card =>
+            {
+                if (card != null) OpenDetailRequested?.Invoke(card);
+            });
+            NextEpisodeCommand = new RelayCommand(() => NextEpisodeRequested?.Invoke());
+            BackToLiveCommand = new RelayCommand(() => BackToLiveRequested?.Invoke());
+            ShowNowPlayingDetailCommand = new RelayCommand(() => ShowNowPlayingDetailRequested?.Invoke());
 
             OnSettingsChanged();
         }
 
         /// <summary>Raised when the footer link is clicked; the host opens Settings → VOD.</summary>
         public event Action? ManageSitesRequested;
+
+        /// <summary>Raised when a result card is clicked; the host opens the detail dialog.</summary>
+        public event Action<VodDockCard>? OpenDetailRequested;
+
+        /// <summary>Raised by the now-playing strip; the host asks the coordinator for the next episode.</summary>
+        public event Action? NextEpisodeRequested;
+
+        /// <summary>Raised by the now-playing strip; the host stops the VOD and resumes the live channel.</summary>
+        public event Action? BackToLiveRequested;
+
+        /// <summary>Raised by the now-playing strip; the host reopens the detail dialog.</summary>
+        public event Action? ShowNowPlayingDetailRequested;
 
         public ObservableCollection<VodDockCard> Cards { get; } = new();
 
@@ -82,6 +101,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         public ICommand ManageSitesCommand { get; }
         public ICommand SelectSiteCommand { get; }
         public ICommand RefreshCommand { get; }
+        public ICommand OpenCardCommand { get; }
+        public ICommand NextEpisodeCommand { get; }
+        public ICommand BackToLiveCommand { get; }
+        public ICommand ShowNowPlayingDetailCommand { get; }
 
         /// <summary>
         /// True when VOD aggregation is switched on and at least one site is enabled. When this is
@@ -201,7 +224,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 _suppressSearch = false;
             }
 
-            IsVisible = settings?.Enabled == true && enabled.Count > 0;
+            IsVisible = _isVodPlaying || (settings?.Enabled == true && enabled.Count > 0);
             OnPropertyChanged(nameof(OnlyPrimary));
 
             if (!IsVisible)
@@ -403,6 +426,69 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             _runningSearch = null;
             if (running == null) return;
             try { running.Cancel(); } catch { }
+        }
+
+        // ---- "now playing" strip (third dock state, 56px) ----------------------------------
+
+        bool _isVodPlaying;
+        string _nowTitle = string.Empty;
+        string _nowMeta = string.Empty;
+
+        /// <summary>True while a VOD episode owns the dock; the search UI is replaced by the strip.</summary>
+        public bool IsVodPlaying
+        {
+            get => _isVodPlaying;
+            private set => SetProperty(ref _isVodPlaying, value);
+        }
+
+        public string NowTitle
+        {
+            get => _nowTitle;
+            private set => SetProperty(ref _nowTitle, value);
+        }
+
+        public string NowMeta
+        {
+            get => _nowMeta;
+            private set => SetProperty(ref _nowMeta, value);
+        }
+
+        public VodItem? NowPlayingItem { get; private set; }
+
+        public int NowPlayingEpisode { get; private set; }
+
+        /// <summary>Updates the strip and collapses the search UI; the host does not close the dock.</summary>
+        public void SetNowPlaying(VodItem item, int episodeNumber, string sourceName)
+        {
+            if (item == null) return;
+            NowPlayingItem = item;
+            NowPlayingEpisode = episodeNumber;
+            NowTitle = item.Title;
+            NowMeta = string.Format(
+                Localize("Vod_Dock_NowMeta", "第 {0} 集 · {1}"),
+                episodeNumber,
+                string.IsNullOrWhiteSpace(sourceName) ? item.SiteName : sourceName);
+            IsVisible = true;
+            IsExpanded = false;
+            IsVodPlaying = true;
+        }
+
+        /// <summary>Leaves the VOD strip and returns to the normal collapsed dock.</summary>
+        public void ClearNowPlaying()
+        {
+            NowPlayingItem = null;
+            NowPlayingEpisode = 0;
+            IsVodPlaying = false;
+            NowTitle = string.Empty;
+            NowMeta = string.Empty;
+        }
+
+        /// <summary>Shows a one-line status message (used by the host when playback fails).</summary>
+        public void Notify(string message)
+        {
+            if (string.IsNullOrWhiteSpace(message)) return;
+            StatusText = message;
+            if (IsVisible) IsExpanded = true;
         }
 
         static string Localize(string key, string fallback) =>

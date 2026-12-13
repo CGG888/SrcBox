@@ -545,7 +545,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             PlaybackMode = next.Mode;
             PlaybackWindowForm = next.WindowForm;
             PlaybackFocusTime = next.FocusTime;
-            if (ev is StartLivePlayback or StartReplayPlayback or StartTimeshiftPlayback or StartRecordingPlayback or StartLocalFilePlayback)
+            if (ev is StartLivePlayback or StartReplayPlayback or StartTimeshiftPlayback or StartRecordingPlayback or StartLocalFilePlayback or StartVodPlayback)
             {
                 IsPaused = false;
                 UpdatePlayPauseSymbol();
@@ -605,6 +605,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 PlaybackMode.Replay => LibmpvIptvClient.Helpers.ResxLocalizer.Get("EPG_Status_Playback", "回放"),
                 PlaybackMode.RecordingPlayback => LibmpvIptvClient.Helpers.ResxLocalizer.Get("EPG_Status_Record", "录播"),
                 PlaybackMode.LocalFile => LibmpvIptvClient.Helpers.ResxLocalizer.Get("EPG_Status_LocalFile", "本地"),
+            PlaybackMode.Vod => LibmpvIptvClient.Helpers.ResxLocalizer.Get("EPG_Status_Vod", "点播"),
                 _ => LibmpvIptvClient.Helpers.ResxLocalizer.Get("EPG_Status_Live", "直播")
             };
         }

@@ -892,4 +892,24 @@
   <sys:String x:Key="Vod_Dock_SourceCount">{0} 個來源</sys:String>
   <sys:String x:Key="Vod_Dock_PrimaryBadge">主要來源</sys:String>
     <sys:String x:Key="Shortcuts_VodSearch">搜尋隨選資源</sys:String>
+  <sys:String x:Key="Vod_Dock_VodTag">點播</sys:String>
+  <sys:String x:Key="Vod_Dock_NowPlayingLabel">正在播放</sys:String>
+  <sys:String x:Key="Vod_Dock_NowMeta">第 {0} 集 · {1}</sys:String>
+  <sys:String x:Key="Vod_Dock_Details">詳情</sys:String>
+  <sys:String x:Key="Vod_Dock_Next">下一集</sys:String>
+  <sys:String x:Key="Vod_Dock_BackLive">返回直播</sys:String>
+  <sys:String x:Key="Vod_Detail_Title">點播詳情</sys:String>
+  <sys:String x:Key="Vod_Detail_Source">播放來源</sys:String>
+  <sys:String x:Key="Vod_Detail_Line">線路</sys:String>
+  <sys:String x:Key="Vod_Detail_Episodes">選集</sys:String>
+  <sys:String x:Key="Vod_Detail_Play">播放第 {0} 集</sys:String>
+  <sys:String x:Key="Vod_Detail_OpenBrowser">在瀏覽器打開</sys:String>
+  <sys:String x:Key="Vod_Detail_Refresh">刷新來源</sys:String>
+  <sys:String x:Key="Vod_Detail_Loading">正在載入來源…</sys:String>
+  <sys:String x:Key="Vod_Detail_NoEpisodes">該來源暫無可用劇集</sys:String>
+  <sys:String x:Key="Vod_Detail_LoadFailed">來源載入失敗：{0}</sys:String>
+  <sys:String x:Key="Vod_Detail_Resume">上次看到第 {0} 集</sys:String>
+  <sys:String x:Key="Vod_Playback_Failed">點播失敗：{0}</sys:String>
+  <sys:String x:Key="Vod_Playback_BrowserOpened">已在瀏覽器打開播放頁</sys:String>
+  <sys:String x:Key="EPG_Status_Vod">點播</sys:String>
 </ResourceDictionary>

@@ -13,6 +13,13 @@ namespace LibmpvIptvClient.Services.Vod
         VodSiteFormat Format { get; }
 
         Task<IReadOnlyList<VodItem>> SearchAsync(VodSite site, string keyword, int page, int timeoutSeconds, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Loads one title from a site (<c>ac=detail&amp;ids=</c>). Default implementation returns
+        /// null so lightweight test doubles only need the search half of the protocol.
+        /// </summary>
+        Task<VodItem?> LoadDetailAsync(VodSite site, string vodId, int timeoutSeconds, CancellationToken cancellationToken)
+            => Task.FromResult<VodItem?>(null);
     }
 
     /// <summary>AppleCMS style query string handling shared by the JSON and XML providers.</summary>

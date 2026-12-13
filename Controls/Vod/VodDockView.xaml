@@ -108,6 +108,9 @@
                     </MultiDataTrigger.Conditions>
                     <Setter Property="Height" Value="316"/>
                 </MultiDataTrigger>
+                <DataTrigger Binding="{Binding IsVodPlaying}" Value="True">
+                    <Setter Property="Height" Value="56"/>
+                </DataTrigger>
             </Style.Triggers>
         </Style>
     </UserControl.Style>
@@ -122,6 +125,16 @@
 
             <!-- Header: always visible, 44px when collapsed. -->
             <Grid Grid.Row="0" Margin="12,0,8,0">
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Setter Property="Visibility" Value="Visible"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsVodPlaying}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
@@ -208,6 +221,55 @@
                 </StackPanel>
             </Grid>
 
+            <!-- Now-playing strip: replaces the search UI while a VOD episode owns playback. -->
+            <Grid Grid.Row="0" Margin="12,0,8,0">
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsVodPlaying}" Value="True">
+                                <Setter Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Column="0" Text="&#xE768;" FontFamily="{StaticResource DockIconFont}"
+                           FontSize="15" Foreground="{DynamicResource AccentBrush}"
+                           VerticalAlignment="Center" Margin="2,0,8,0"/>
+
+                <Border Grid.Column="1" Background="{DynamicResource AccentBrush}" CornerRadius="3"
+                        Padding="5,2" VerticalAlignment="Center" Margin="0,0,10,0">
+                    <TextBlock Text="{DynamicResource Vod_Dock_VodTag}" FontSize="10" Foreground="White"/>
+                </Border>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" ClipToBounds="True">
+                    <TextBlock Text="{DynamicResource Vod_Dock_NowPlayingLabel}" FontSize="12"
+                               Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding NowTitle}" FontSize="13" FontWeight="SemiBold" Margin="6,0,0,0"
+                               Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" MaxWidth="320"/>
+                    <TextBlock Text="{Binding NowMeta}" FontSize="11.5" Margin="8,0,0,0"
+                               Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" MaxWidth="220"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource DockTextButton}" Content="{DynamicResource Vod_Dock_Details}"
+                            Command="{Binding ShowNowPlayingDetailCommand}" Margin="0,0,2,0"/>
+                    <Button Style="{StaticResource DockTextButton}" Content="{DynamicResource Vod_Dock_Next}"
+                            Command="{Binding NextEpisodeCommand}" Margin="0,0,2,0"/>
+                    <Button Style="{StaticResource DockTextButton}" Content="{DynamicResource Vod_Dock_BackLive}"
+                            Command="{Binding BackToLiveCommand}"/>
+                </StackPanel>
+            </Grid>
+
             <!-- Body: filters, cards, status. Hidden while collapsed. -->
             <Grid Grid.Row="1" Margin="12,0,12,0">
                 <Grid.Style>
@@ -216,6 +278,9 @@
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding IsExpanded}" Value="True">
                                 <Setter Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsVodPlaying}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed"/>
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
@@ -280,6 +345,7 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Border Width="118" Margin="0,0,10,0" Padding="0" CornerRadius="6"
+                                            Cursor="Hand" MouseLeftButtonUp="OnCardClick"
                                             Background="{DynamicResource ChipButtonBackgroundBrush}"
                                             BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1"
                                             ToolTip="{Binding Title}">

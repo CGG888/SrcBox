@@ -12,7 +12,8 @@ public enum PlaybackMode
     Timeshift = 2,
     RecordingPlayback = 3,
     LocalFile = 4,
-    Stopped = 5
+    Stopped = 5,
+    Vod = 6
 }
 
 public enum PlaybackWindowForm
@@ -56,6 +57,7 @@ public sealed record StartReplayPlayback(string ChannelId, EpgProgram? Program, 
 public sealed record StartTimeshiftPlayback(string ChannelId, DateTime CursorTime, EpgProgram? Program, string SourceUrl) : PlaybackEvent;
 public sealed record StartRecordingPlayback(string SourceUrl) : PlaybackEvent;
 public sealed record StartLocalFilePlayback(string SourceUrl) : PlaybackEvent;
+public sealed record StartVodPlayback(string SourceUrl, string Title, int EpisodeIndex) : PlaybackEvent;
 public sealed record StopPlayback(bool IsAuto) : PlaybackEvent;
 public sealed record WindowFormChanged(PlaybackWindowForm Form) : PlaybackEvent;
 public sealed record ThemeChanged(PlaybackTheme Theme) : PlaybackEvent;
@@ -110,6 +112,16 @@ public static class PlaybackStateReducer
                 {
                     Mode = PlaybackMode.LocalFile,
                     IsPlaying = true,
+                    CurrentProgram = null,
+                    FocusTime = null,
+                    SourceUrl = e.SourceUrl ?? ""
+                };
+            case StartVodPlayback e:
+                return current with
+                {
+                    Mode = PlaybackMode.Vod,
+                    IsPlaying = true,
+                    CurrentChannelId = "",
                     CurrentProgram = null,
                     FocusTime = null,
                     SourceUrl = e.SourceUrl ?? ""

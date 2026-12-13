@@ -1,0 +1,213 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod;
+
+namespace LibmpvIptvClient.Services.Vod
+{
+    public enum VodPlayOutcome
+    {
+        Direct,
+        Extracted,
+        BrowserOpened,
+        Failed
+    }
+
+    /// <summary>Result of one press of "播放": what was resolved and which episode got clamped in.</summary>
+    public sealed record VodPlaybackResult(
+        VodPlayOutcome Outcome,
+        VodItem Detail,
+        VodSourceRef Source,
+        int LineIndex,
+        int EpisodeIndex,
+        string? MediaUrl,
+        string? PageUrl,
+        int TriedSites);
+
+    /// <summary>
+    /// Turns a detail-dialog request into a playable URL: preferred site first, then the other
+    /// enabled sites by order (max 3), extracting the smart m3u8 from player pages when needed.
+    /// Pure C# so the whole flow can be unit tested without mpv or WPF.
+    /// </summary>
+    public sealed class VodPlaybackCoordinator
+    {
+        const int MaxSites = 3;
+
+        readonly VodAggregator _aggregator;
+        readonly VodResumeStore _resume;
+        readonly Func<VodSettings?> _settingsProvider;
+        readonly Func<string, bool> _openInBrowser;
+        readonly Func<string, int, CancellationToken, Task<string>> _extractUrl;
+
+        public VodPlaybackCoordinator(
+            VodAggregator aggregator,
+            VodResumeStore resume,
+            Func<VodSettings?>? settingsProvider = null,
+            Func<string, bool>? openInBrowser = null,
+            Func<string, int, CancellationToken, Task<string>>? extractUrl = null)
+        {
+            _aggregator = aggregator ?? throw new ArgumentNullException(nameof(aggregator));
+            _resume = resume ?? throw new ArgumentNullException(nameof(resume));
+            _settingsProvider = settingsProvider ?? (() => AppSettings.Current.Vod);
+            _openInBrowser = openInBrowser ?? OpenWithShell;
+            _extractUrl = extractUrl ?? VodPlayUrlExtractor.ExtractAsync;
+        }
+
+        /// <summary>Raised on the thread that called <see cref="PlayAsync"/> when a URL was resolved.</summary>
+        public event Action<VodPlaybackResult>? Started;
+
+        public async Task<VodPlaybackResult> PlayAsync(VodPlaybackRequest request, CancellationToken cancellationToken = default)
+        {
+            if (request == null) throw new ArgumentNullException(nameof(request));
+
+            var settings = _settingsProvider();
+            var pageUrl = FirstEpisodeUrl(request.Detail, request.LineIndex, request.EpisodeIndex) ?? request.Detail.PlayUrl;
+
+            // A site that is disabled must not be played from a stale card: the dock hides itself and
+            // the next search no longer returns that site, so fail fast instead of playing an old URL.
+            if (settings == null || !settings.HasEnabledSites)
+            {
+                return new VodPlaybackResult(VodPlayOutcome.Failed, request.Detail, request.Source,
+                    request.LineIndex, request.EpisodeIndex, null, pageUrl, 0);
+            }
+
+            if (request.OpenInBrowser)
+            {
+                if (!string.IsNullOrWhiteSpace(pageUrl)) _openInBrowser(pageUrl);
+                return new VodPlaybackResult(VodPlayOutcome.BrowserOpened, request.Detail, request.Source,
+                    request.LineIndex, request.EpisodeIndex, null, pageUrl, 0);
+            }
+
+            var candidates = BuildCandidates(settings, request);
+            var tried = 0;
+            foreach (var candidate in candidates)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                tried++;
+
+                var detail = candidate.Detail;
+                if (detail == null)
+                {
+                    detail = await _aggregator.LoadDetailAsync(settings, candidate.Source, cancellationToken).ConfigureAwait(false);
+                    if (detail == null) continue;
+                }
+
+                var groups = VodPlayUrlParser.Parse(detail.PlayUrl);
+                if (groups.Count == 0) continue;
+
+                var lineIndex = Math.Clamp(request.LineIndex, 0, groups.Count - 1);
+                var group = groups[lineIndex];
+                if (group.Episodes.Count == 0) continue;
+                var episodeIndex = Math.Clamp(request.EpisodeIndex, 0, group.Episodes.Count - 1);
+                var playUrl = group.Episodes[episodeIndex].Url;
+                if (string.IsNullOrWhiteSpace(playUrl)) continue;
+
+                var resolution = VodUrlResolver.Resolve(playUrl);
+                if (resolution.Kind == VodPlayKind.Empty) continue;
+                if (resolution.Kind == VodPlayKind.Direct)
+                {
+                    return Finish(VodPlayOutcome.Direct, request, candidate.Source, detail, lineIndex, episodeIndex,
+                        playUrl, playUrl, tried);
+                }
+
+                if (settings == null || settings.DefaultPlayMode == VodPlayMode.SmartM3u8)
+                {
+                    var timeout = Math.Clamp(settings?.TimeoutSeconds ?? 8, 3, 30);
+                    var extracted = await _extractUrl(playUrl, timeout, cancellationToken)
+                        .ConfigureAwait(false);
+                    if (!string.IsNullOrWhiteSpace(extracted))
+                    {
+                        return Finish(VodPlayOutcome.Extracted, request, candidate.Source, detail, lineIndex, episodeIndex,
+                            extracted, playUrl, tried);
+                    }
+                }
+
+                // Player page without an extractable stream: open it in the browser instead of failing hard.
+                if (_openInBrowser(playUrl))
+                {
+                    return new VodPlaybackResult(VodPlayOutcome.BrowserOpened, detail, candidate.Source,
+                        lineIndex, episodeIndex, null, playUrl, tried);
+                }
+
+                return new VodPlaybackResult(VodPlayOutcome.Failed, detail, candidate.Source,
+                    lineIndex, episodeIndex, null, playUrl, tried);
+            }
+
+            return new VodPlaybackResult(VodPlayOutcome.Failed, request.Detail, request.Source,
+                request.LineIndex, request.EpisodeIndex, null, pageUrl, tried);
+        }
+
+        VodPlaybackResult Finish(
+            VodPlayOutcome outcome,
+            VodPlaybackRequest request,
+            VodSourceRef source,
+            VodItem detail,
+            int lineIndex,
+            int episodeIndex,
+            string mediaUrl,
+            string pageUrl,
+            int tried)
+        {
+            _resume.Save(detail.SiteId, detail.VodId, detail.Title, lineIndex, episodeIndex);
+
+            var result = new VodPlaybackResult(outcome, detail, source, lineIndex, episodeIndex,
+                mediaUrl, pageUrl, tried);
+            Started?.Invoke(result);
+            return result;
+        }
+
+        IEnumerable<(VodSourceRef Source, VodItem? Detail)> BuildCandidates(VodSettings? settings, VodPlaybackRequest request)
+        {
+            var sources = new List<VodSourceRef>();
+            var preferred = request.Source;
+            sources.Add(preferred);
+
+            if (settings?.FallbackEnabled != false && request.Detail != null)
+            {
+                foreach (var source in request.Detail.Sources
+                             .Where(s => !string.Equals(s.SiteId, preferred.SiteId, StringComparison.Ordinal))
+                             .OrderBy(s => s.SiteOrder))
+                {
+                    if (sources.Count >= MaxSites) break;
+                    sources.Add(source);
+                }
+            }
+
+            foreach (var source in sources.Take(MaxSites))
+            {
+                var isPreferred = string.Equals(source.SiteId, preferred.SiteId, StringComparison.Ordinal);
+                yield return (source, isPreferred ? request.Detail : null);
+            }
+        }
+
+        static string? FirstEpisodeUrl(VodItem? detail, int lineIndex, int episodeIndex)
+        {
+            if (detail == null || string.IsNullOrWhiteSpace(detail.PlayUrl)) return null;
+            var groups = VodPlayUrlParser.Parse(detail.PlayUrl);
+            if (groups.Count == 0) return null;
+            var group = groups[Math.Clamp(lineIndex, 0, groups.Count - 1)];
+            if (group.Episodes.Count == 0) return null;
+            return group.Episodes[Math.Clamp(episodeIndex, 0, group.Episodes.Count - 1)].Url;
+        }
+
+        static bool OpenWithShell(string url)
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = url,
+                    UseShellExecute = true
+                });
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Warn($"[VodPlayback] open browser failed: {ex.Message}");
+                return false;
+            }
+        }
+    }
+}
