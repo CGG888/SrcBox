@@ -3,32 +3,11 @@ using System;
 namespace LibmpvIptvClient.Services.Vod
 {
     /// <summary>
-    /// Client-side matching shared by the dock's search-scope filter and the providers' catalog
-    /// fallback. The dock's keyword can target the title, the cast list or the director; the scope is
-    /// stored as a request parameter (not as a setting) because it only affects one search.
+    /// Client-side filtering for the dock. Keyword searches go to the site's `wd` parameter, which
+    /// only matches titles on every known AppleCMS fork, so the only local filter left is the year.
     /// </summary>
     public static class VodSearchFilter
     {
-        public static bool Matches(VodItem? item, string? normalizedNeedle, VodSearchScope scope)
-        {
-            if (item == null) return false;
-            if (string.IsNullOrEmpty(normalizedNeedle)) return true;
-
-            var title = VodText.Normalize(item.Title);
-            var actor = VodText.Normalize(item.Actor);
-            var director = VodText.Normalize(item.Director);
-
-            return scope switch
-            {
-                VodSearchScope.Name => title.Contains(normalizedNeedle, StringComparison.Ordinal),
-                VodSearchScope.Actor => actor.Contains(normalizedNeedle, StringComparison.Ordinal),
-                VodSearchScope.Director => director.Contains(normalizedNeedle, StringComparison.Ordinal),
-                _ => title.Contains(normalizedNeedle, StringComparison.Ordinal)
-                     || actor.Contains(normalizedNeedle, StringComparison.Ordinal)
-                     || director.Contains(normalizedNeedle, StringComparison.Ordinal)
-            };
-        }
-
         /// <summary>
         /// Matches the dock's year filter. Empty/"all" accepts everything, "older" means before the
         /// oldest year offered by the combo box, and a numeric token is compared against the digits of

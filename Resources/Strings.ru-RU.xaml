@@ -935,5 +935,4 @@
   <sys:String x:Key="Vod_Playback_SwitchSite">Переключение источника…</sys:String>
   <sys:String x:Key="Vod_Playback_Reconnect">Переподключение…</sys:String>
   <sys:String x:Key="Vod_Playback_StartFailed">Не удалось запустить VOD — выберите другой источник или повторите позже</sys:String>
-  <sys:String x:Key="Vod_Dock_ActorHint">Эти сайты ищут только по названию — поиск по актёру зависит от сайта</sys:String>
 </ResourceDictionary>

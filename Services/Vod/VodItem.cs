@@ -54,7 +54,7 @@ namespace LibmpvIptvClient.Services.Vod
         public IReadOnlyList<VodSourceRef> Sources { get; init; } = Array.Empty<VodSourceRef>();
 
         /// <summary>Returns a copy carrying aggregation metadata (the original stays untouched).</summary>
-        public VodItem WithMerge(int sourceCount, int groupIndex, int matchScore, IReadOnlyList<VodSourceRef> sources) => new VodItem
+        public VodItem WithMerge(int sourceCount, int groupIndex, int matchScore, IReadOnlyList<VodSourceRef> sources, VodItem? fallback = null) => new VodItem
         {
             SiteId = SiteId,
             SiteName = SiteName,
@@ -63,16 +63,16 @@ namespace LibmpvIptvClient.Services.Vod
             Format = Format,
             VodId = VodId,
             Title = Title,
-            Year = Year,
-            TypeName = TypeName,
-            Area = Area,
-            Lang = Lang,
-            Remarks = Remarks,
-            Pic = Pic,
-            Actor = Actor,
-            Director = Director,
-            Description = Description,
-            UpdateTime = UpdateTime,
+            Year = FirstNonEmpty(Year, fallback?.Year),
+            TypeName = FirstNonEmpty(TypeName, fallback?.TypeName),
+            Area = FirstNonEmpty(Area, fallback?.Area),
+            Lang = FirstNonEmpty(Lang, fallback?.Lang),
+            Remarks = FirstNonEmpty(Remarks, fallback?.Remarks),
+            Pic = FirstNonEmpty(Pic, fallback?.Pic),
+            Actor = FirstNonEmpty(Actor, fallback?.Actor),
+            Director = FirstNonEmpty(Director, fallback?.Director),
+            Description = FirstNonEmpty(Description, fallback?.Description),
+            UpdateTime = FirstNonEmpty(UpdateTime, fallback?.UpdateTime),
             UpdateTicks = UpdateTicks,
             PlayUrl = PlayUrl,
             DetailApiUrl = DetailApiUrl,
@@ -81,6 +81,9 @@ namespace LibmpvIptvClient.Services.Vod
             MatchScore = matchScore,
             Sources = sources
         };
+
+        static string FirstNonEmpty(string? value, string? fallback)
+            => string.IsNullOrWhiteSpace(value) ? (fallback ?? string.Empty) : value;
 
         /// <summary>
         /// De-duplication key: title with width/case/space/parenthesis noise removed plus the year,
@@ -194,8 +197,16 @@ namespace LibmpvIptvClient.Services.Vod
             if (value.Length == 0) return string.Empty;
             if (value.StartsWith("//", StringComparison.Ordinal)) return "https:" + value;
             if (Uri.TryCreate(value, UriKind.Absolute, out _)) return value;
-            if (Uri.TryCreate(api, UriKind.Absolute, out var apiUri) && value.StartsWith("/", StringComparison.Ordinal))
-                return apiUri.GetLeftPart(UriPartial.Authority) + value;
+            if (Uri.TryCreate(api, UriKind.Absolute, out var apiUri))
+            {
+                if (value.StartsWith("/", StringComparison.Ordinal))
+                    return apiUri.GetLeftPart(UriPartial.Authority) + value;
+
+                // Some CMSes return "upload/pic.jpg" without the leading slash; resolving against
+                // the api url keeps those posters alive instead of silently dropping them.
+                if (Uri.TryCreate(apiUri, value, out var resolved))
+                    return resolved.ToString();
+            }
             return string.Empty;
         }
     }

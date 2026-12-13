@@ -34,15 +34,6 @@ public enum VodPlayMode
     PlayerPage = 1
 }
 
-/// <summary>Which field the keyword is matched against. Persisted by numeric value: never renumber.</summary>
-public enum VodSearchScope
-{
-    All = 0,
-    Name = 1,
-    Actor = 2,
-    Director = 3
-}
-
 /// <summary>A third-party AppleCMS collection site added by the user.</summary>
 public sealed class VodSite
 {

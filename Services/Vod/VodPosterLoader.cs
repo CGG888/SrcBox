@@ -33,7 +33,19 @@ namespace LibmpvIptvClient.Services.Vod
             if (absolute == null) return Task.FromResult<BitmapImage?>(null);
 
             var key = absolute + "|" + Math.Clamp(decodePixelWidth, 64, 960);
-            return Cache.GetOrAdd(key, _ => LoadAsync(absolute, decodePixelWidth));
+            return LoadOnceAsync(Cache.GetOrAdd(key, _ => LoadAsync(absolute, decodePixelWidth)), key, absolute);
+        }
+
+        /// <summary>A failed poster is not cached: a later search may succeed after a transient CDN error.</summary>
+        static async Task<BitmapImage?> LoadOnceAsync(Task<BitmapImage?> load, string key, string url)
+        {
+            var bitmap = await load.ConfigureAwait(false);
+            if (bitmap == null)
+            {
+                Cache.TryRemove(key, out _);
+                Diagnostics.Logger.Debug($"[Vod] poster unavailable ({url})");
+            }
+            return bitmap;
         }
 
         static async Task<BitmapImage?> LoadAsync(string url, int decodePixelWidth)
@@ -43,22 +55,8 @@ namespace LibmpvIptvClient.Services.Vod
                 await Gate.WaitAsync().ConfigureAwait(false);
                 try
                 {
-                    using var request = new HttpRequestMessage(HttpMethod.Get, url);
-                    request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
-                    request.Headers.TryAddWithoutValidation("Accept", "image/avif,image/webp,image/*,*/*;q=0.8");
-
-                    using var response = await HttpClientService.Instance.Client
-                        .SendAsync(request, HttpCompletionOption.ResponseContentRead)
-                        .ConfigureAwait(false);
-                    if (!response.IsSuccessStatusCode) return null;
-
-                    var length = response.Content.Headers.ContentLength ?? 0;
-                    if (length > MaxBytes) return null;
-
-                    var bytes = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
-                    if (bytes.Length == 0 || bytes.Length > MaxBytes) return null;
-
-                    return Decode(bytes, decodePixelWidth);
+                    var bytes = await DownloadAsync(url).ConfigureAwait(false);
+                    return bytes == null ? null : Decode(bytes, decodePixelWidth);
                 }
                 finally
                 {
@@ -71,6 +69,64 @@ namespace LibmpvIptvClient.Services.Vod
                 return null;
             }
         }
+
+        const int DownloadAttempts = 2;
+
+        static async Task<byte[]?> DownloadAsync(string url)
+        {
+            Exception? lastError = null;
+            for (var attempt = 1; attempt <= DownloadAttempts; attempt++)
+            {
+                try
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Get, url);
+                    request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
+                    request.Headers.TryAddWithoutValidation("Accept", "image/avif,image/webp,image/*,*/*;q=0.8");
+                    try
+                    {
+                        if (Uri.TryCreate(url, UriKind.Absolute, out var uri))
+                            request.Headers.TryAddWithoutValidation("Referer", uri.GetLeftPart(UriPartial.Authority) + "/");
+                    }
+                    catch { }
+
+                    using var response = await HttpClientService.Instance.Client
+                        .SendAsync(request, HttpCompletionOption.ResponseContentRead)
+                        .ConfigureAwait(false);
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        Diagnostics.Logger.Debug($"[Vod] poster http {(int)response.StatusCode} ({url})");
+                        if (attempt < DownloadAttempts && IsTransient(response.StatusCode))
+                        {
+                            await Task.Delay(250).ConfigureAwait(false);
+                            continue;
+                        }
+                        return null;
+                    }
+
+                    var length = response.Content.Headers.ContentLength ?? 0;
+                    if (length > MaxBytes) return null;
+
+                    var bytes = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                    return bytes.Length == 0 || bytes.Length > MaxBytes ? null : bytes;
+                }
+                catch (Exception ex)
+                {
+                    lastError = ex;
+                    if (attempt < DownloadAttempts)
+                        await Task.Delay(250).ConfigureAwait(false);
+                }
+            }
+
+            if (lastError != null)
+                Diagnostics.Logger.Debug($"[Vod] poster load failed ({url}): {lastError.Message}");
+            return null;
+        }
+
+        static bool IsTransient(System.Net.HttpStatusCode status) =>
+            status is System.Net.HttpStatusCode.Forbidden
+                   or System.Net.HttpStatusCode.RequestTimeout
+                   or System.Net.HttpStatusCode.TooManyRequests
+            || (int)status >= 500;
 
         static BitmapImage? Decode(byte[] bytes, int decodePixelWidth)
         {

@@ -58,7 +58,6 @@ namespace LibmpvIptvClient.Services.Vod
             bool primaryOnly,
             CancellationToken cancellationToken,
             IReadOnlyCollection<string>? siteIds = null,
-            VodSearchScope scope = VodSearchScope.All,
             string? yearToken = null)
         {
             var needle = VodText.Normalize(keyword);
@@ -68,13 +67,13 @@ namespace LibmpvIptvClient.Services.Vod
             if (needle.Length == 0 || sites.Count == 0)
                 return new VodSearchResult { Keyword = keyword ?? string.Empty };
 
-            var key = BuildCacheKey(settings, needle, sites, primaryOnly, scope, yearToken);
+            var key = BuildCacheKey(settings, needle, sites, primaryOnly, yearToken);
             if (_cache.TryGetValue(key, out var cached) && !cached.Expired)
                 return new VodSearchResult { Keyword = keyword, Items = cached.Items, Statuses = cached.Statuses, FromCache = true };
 
             using var gate = new SemaphoreSlim(MaxConcurrency, MaxConcurrency);
             var timeout = Math.Clamp(settings!.TimeoutSeconds, 3, 30);
-            var tasks = sites.Select(site => SearchSiteAsync(site, keyword!, scope, timeout, gate, cancellationToken)).ToList();
+            var tasks = sites.Select(site => SearchSiteAsync(site, keyword!, timeout, gate, cancellationToken)).ToList();
 
             SearchSiteOutcome[] outcomes;
             try
@@ -107,7 +106,7 @@ namespace LibmpvIptvClient.Services.Vod
             return result;
         }
 
-        async Task<SearchSiteOutcome> SearchSiteAsync(VodSite site, string keyword, VodSearchScope scope, int timeoutSeconds, SemaphoreSlim gate, CancellationToken cancellationToken)
+        async Task<SearchSiteOutcome> SearchSiteAsync(VodSite site, string keyword, int timeoutSeconds, SemaphoreSlim gate, CancellationToken cancellationToken)
         {
             var watch = Stopwatch.StartNew();
             await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -121,7 +120,7 @@ namespace LibmpvIptvClient.Services.Vod
 
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 cts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds + 1));
-                var items = await provider.SearchAsync(site, keyword, scope, 1, timeoutSeconds, cts.Token).ConfigureAwait(false);
+                var items = await provider.SearchAsync(site, keyword, 1, timeoutSeconds, cts.Token).ConfigureAwait(false);
                 return new SearchSiteOutcome(site, items, null, watch.ElapsedMilliseconds);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -184,7 +183,17 @@ namespace LibmpvIptvClient.Services.Vod
                     .ToList();
 
                 var best = perSite[0];
-                merged.Add(best.WithMerge(sources.Count, 0, Score(best.Title, needle), sources));
+
+                // The played source is the primary site, but its list payload often lacks the poster
+                // or the cast while a secondary site has them. Fill those holes from the first site
+                // that actually carries the field instead of showing an empty card.
+                var fallback = perSite
+                    .Skip(1)
+                    .FirstOrDefault(item => !string.IsNullOrWhiteSpace(item.Pic)
+                                            || !string.IsNullOrWhiteSpace(item.Actor)
+                                            || !string.IsNullOrWhiteSpace(item.Director));
+
+                merged.Add(best.WithMerge(sources.Count, 0, Score(best.Title, needle), sources, fallback));
             }
             return merged;
         }
@@ -222,11 +231,11 @@ namespace LibmpvIptvClient.Services.Vod
             return items.Where(item => VodSearchFilter.MatchesYear(item, token, oldest));
         }
 
-        static string BuildCacheKey(VodSettings settings, string needle, IReadOnlyList<VodSite> sites, bool primaryOnly, VodSearchScope scope, string? yearToken)
+        static string BuildCacheKey(VodSettings settings, string needle, IReadOnlyList<VodSite> sites, bool primaryOnly, string? yearToken)
         {
             var signature = string.Join(",", sites.Select(s => s.Id + ":" + s.Order + ":" + (s.Primary ? "1" : "0")));
             return needle + "|" + (primaryOnly ? "p" : "a") + "|" + (int)settings.Sort + "|" + settings.PageSize + "|"
-                   + (int)scope + "|" + (yearToken ?? string.Empty) + "|" + signature;
+                   + (yearToken ?? string.Empty) + "|" + signature;
         }
 
         void Store(string key, VodSearchResult result)

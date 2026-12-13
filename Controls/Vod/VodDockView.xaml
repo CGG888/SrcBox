@@ -248,7 +248,6 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
                 <TextBlock Grid.Column="0" Text="&#xE7F4;" FontFamily="{StaticResource DockIconFont}"
@@ -299,15 +298,11 @@
                     </Button>
                 </Grid>
 
-                <!-- Search scope and year filters sit directly behind the keyword box. -->
-                <ComboBox Grid.Column="3" Width="82" Style="{StaticResource DockFilterCombo}"
-                          ItemsSource="{Binding ScopeOptionTexts}" SelectedIndex="{Binding ScopeIndex}"
-                          ToolTip="{DynamicResource Vod_Dock_ScopeHint}"/>
-                <ComboBox Grid.Column="4" Width="76" Style="{StaticResource DockFilterCombo}"
+                <ComboBox Grid.Column="3" Width="76" Style="{StaticResource DockFilterCombo}"
                           ItemsSource="{Binding YearOptionTexts}" SelectedIndex="{Binding YearIndex}"
                           ToolTip="{DynamicResource Vod_Dock_YearHint}"/>
 
-                <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Command="{Binding ExpandCommand}">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource DockTextButton}">

@@ -36,6 +36,24 @@ public sealed class WindowsTitleBarThemeService : IThemeTitleBarService
     {
         try
         {
+            if (window == null) return;
+
+            // Dialogs call this from their constructor, before the hwnd exists; DwmSetWindowAttribute
+            // on a zero handle silently does nothing, which left the caption white in dark mode.
+            if (new WindowInteropHelper(window).Handle == IntPtr.Zero)
+            {
+                void Retry(object? sender, EventArgs args)
+                {
+                    window.SourceInitialized -= Retry;
+                    window.Loaded -= Retry;
+                    Apply(window, themeMode);
+                }
+
+                window.SourceInitialized += Retry;
+                window.Loaded += Retry;
+                return;
+            }
+
             var mode = themeMode ?? AppSettings.Current?.ThemeMode ?? "System";
             var dark = ResolveIsDark(mode);
             var hwnd = new WindowInteropHelper(window).Handle;
