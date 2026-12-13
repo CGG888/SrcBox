@@ -69,12 +69,14 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual(44d, vm.DockHeight, "in drawer mode the bottom bar stays compact");
             Assert.AreEqual(380d, vm.DockWidth, "the standalone panel width is fixed");
 
-            vm.OpenDrawerCommand.Execute(null);
-            Assert.IsTrue(vm.IsDrawerOpen);
+            vm.ExpandCommand.Execute(null);
+            Assert.IsTrue(vm.IsDrawerOpen, "the header Expand action reveals the side panel");
+            Assert.IsFalse(vm.IsExpanded, "drawer mode never stretches the bottom bar");
             Assert.IsTrue(vm.DrawerVisible);
 
-            vm.CloseDrawerCommand.Execute(null);
+            vm.CollapseCommand.Execute(null);
             Assert.IsFalse(vm.DrawerVisible);
+            Assert.IsFalse(vm.IsExpanded);
 
             settings.DockPosition = VodDockPosition.Bottom;
             vm.OnSettingsChanged();

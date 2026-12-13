@@ -73,10 +73,25 @@ namespace LibmpvIptvClient.Controls.Vod
             if (DataContext is VodDockViewModel vm)
             {
                 if (!vm.IsVisible) return;
-                vm.IsExpanded = true;
+                if (vm.IsDrawer) vm.IsDrawerOpen = true;
+                else vm.IsExpanded = true;
             }
 
-            SearchBox.Focus();
+            try
+            {
+                if (SearchBox.IsVisible) SearchBox.Focus();
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// Drawer mode keeps its hit list in the side panel, so clicking the compact bar's keyword
+        /// box must reveal that panel instead of leaving the user with an invisible result set.
+        /// </summary>
+        void OnSearchBoxPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (DataContext is not VodDockViewModel vm || !vm.IsDrawer) return;
+            vm.IsDrawerOpen = true;
         }
     }
 }
