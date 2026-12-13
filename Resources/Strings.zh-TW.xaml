@@ -912,4 +912,6 @@
   <sys:String x:Key="Vod_Playback_Failed">點播失敗：{0}</sys:String>
   <sys:String x:Key="Vod_Playback_BrowserOpened">已在瀏覽器打開播放頁</sys:String>
   <sys:String x:Key="EPG_Status_Vod">點播</sys:String>
+  <sys:String x:Key="Vod_Dock_Browse">資源</sys:String>
+  <sys:String x:Key="Vod_Dock_HideBrowse">收起資源</sys:String>
 </ResourceDictionary>

@@ -58,7 +58,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             };
 
             ExpandCommand = new RelayCommand(() => IsExpanded = true, () => IsVisible);
-            CollapseCommand = new RelayCommand(() => IsExpanded = false);
+            CollapseCommand = new RelayCommand(Collapse);
             ClearSearchCommand = new RelayCommand(ClearSearch);
             SearchNowCommand = new RelayCommand(() => _ = SearchNowAsync());
             ManageSitesCommand = new RelayCommand(() => ManageSitesRequested?.Invoke());
@@ -71,6 +71,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             NextEpisodeCommand = new RelayCommand(() => NextEpisodeRequested?.Invoke());
             BackToLiveCommand = new RelayCommand(() => BackToLiveRequested?.Invoke());
             ShowNowPlayingDetailCommand = new RelayCommand(() => ShowNowPlayingDetailRequested?.Invoke());
+            ToggleBrowseCommand = new RelayCommand(ToggleBrowseWhilePlaying);
 
             OnSettingsChanged();
         }
@@ -105,6 +106,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         public ICommand NextEpisodeCommand { get; }
         public ICommand BackToLiveCommand { get; }
         public ICommand ShowNowPlayingDetailCommand { get; }
+
+        /// <summary>
+        /// While a VOD episode is playing the search UI is normally hidden; this command lets the user
+        /// browse (and search) the aggregation without stopping playback.
+        /// </summary>
+        public ICommand ToggleBrowseCommand { get; }
 
         /// <summary>
         /// True when VOD aggregation is switched on and at least one site is enabled. When this is
@@ -431,6 +438,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         // ---- "now playing" strip (third dock state, 56px) ----------------------------------
 
         bool _isVodPlaying;
+        bool _isBrowsingWhilePlaying;
         string _nowTitle = string.Empty;
         string _nowMeta = string.Empty;
 
@@ -439,6 +447,32 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         {
             get => _isVodPlaying;
             private set => SetProperty(ref _isVodPlaying, value);
+        }
+
+        /// <summary>
+        /// True when the user expanded the dock while a VOD episode is playing, so playback keeps
+        /// running while the aggregation stays browsable (dock grows to 56 + 316).
+        /// </summary>
+        public bool IsBrowsingWhilePlaying
+        {
+            get => _isBrowsingWhilePlaying;
+            private set => SetProperty(ref _isBrowsingWhilePlaying, value);
+        }
+
+        void Collapse()
+        {
+            IsExpanded = false;
+            IsBrowsingWhilePlaying = false;
+        }
+
+        /// <summary>While playing: opens or closes the browse/search area without interrupting playback.</summary>
+        void ToggleBrowseWhilePlaying()
+        {
+            if (!IsVodPlaying) return;
+            IsBrowsingWhilePlaying = !IsBrowsingWhilePlaying;
+            IsExpanded = IsBrowsingWhilePlaying;
+            if (IsBrowsingWhilePlaying)
+                _ = SearchNowAsync();
         }
 
         public string NowTitle
@@ -470,6 +504,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 string.IsNullOrWhiteSpace(sourceName) ? item.SiteName : sourceName);
             IsVisible = true;
             IsExpanded = false;
+            IsBrowsingWhilePlaying = false;
             IsVodPlaying = true;
         }
 
@@ -479,6 +514,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             NowPlayingItem = null;
             NowPlayingEpisode = 0;
             IsVodPlaying = false;
+            IsBrowsingWhilePlaying = false;
+            IsExpanded = false;
             NowTitle = string.Empty;
             NowMeta = string.Empty;
         }

@@ -119,6 +119,15 @@ namespace LibmpvIptvClient
             _currentVodLine = result.LineIndex;
             _currentVodEpisode = result.EpisodeIndex + 1;
 
+            // A channel that was never played leaves PlaceholderPanel above the WinForms video
+            // host: mpv would render audio but the picture stays hidden. Reveal the host first.
+            try
+            {
+                PlaceholderPanel.Visibility = Visibility.Collapsed;
+                VideoHost.Visibility = Visibility.Visible;
+            }
+            catch { }
+
             _shell.ChannelPlaybackActions.PlayVodUrl(result.MediaUrl!, result.Detail.Title, _currentVodEpisode);
             _shell.VodDock.SetNowPlaying(result.Detail, _currentVodEpisode, result.Source.SiteName);
         }

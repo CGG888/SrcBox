@@ -42,6 +42,20 @@ namespace LibmpvIptvClient.Windows.Dialogs
 
         void OnRefreshClick(object sender, RoutedEventArgs e) => ViewModel.RefreshCommand.Execute(null);
 
+        /// <summary>Single click on an episode starts playback immediately (no extra button press).</summary>
+        void OnEpisodeClick(object sender, MouseButtonEventArgs e)
+        {
+            if (!(sender is System.Windows.Controls.ItemsControl list)) return;
+            var source = e.OriginalSource as DependencyObject;
+            if (!(System.Windows.Controls.ItemsControl.ContainerFromElement(list, source) is System.Windows.Controls.ListBoxItem row)) return;
+            if (!(row.DataContext is VodDetailEpisode episode)) return;
+
+            ViewModel.SelectedEpisode = episode;
+            if (ViewModel.PlayCommand.CanExecute(null))
+                ViewModel.PlayCommand.Execute(null);
+            e.Handled = true;
+        }
+
         void OnCloseClick(object sender, RoutedEventArgs e) => DialogResult = false;
     }
 }
