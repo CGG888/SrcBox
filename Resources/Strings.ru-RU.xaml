@@ -935,4 +935,13 @@
   <sys:String x:Key="Vod_Playback_SwitchSite">Переключение источника…</sys:String>
   <sys:String x:Key="Vod_Playback_Reconnect">Переподключение…</sys:String>
   <sys:String x:Key="Vod_Playback_StartFailed">Не удалось запустить VOD — выберите другой источник или повторите позже</sys:String>
+    <sys:String x:Key="Vod_Dock_TabSearch">Поиск</sys:String>
+    <sys:String x:Key="Vod_Dock_TabHistory">История</sys:String>
+    <sys:String x:Key="Vod_History_Empty">История просмотра пуста</sys:String>
+    <sys:String x:Key="Vod_History_EmptyHint">После запуска серии номер серии и минута сохраняются автоматически</sys:String>
+    <sys:String x:Key="Vod_History_Count">Записей: {0}</sys:String>
+    <sys:String x:Key="Vod_History_Meta">Серия {0} · {1} · {2}</sys:String>
+    <sys:String x:Key="Vod_History_Resume">На {0}</sys:String>
+    <sys:String x:Key="Vod_History_NotStarted">Не начато</sys:String>
+    <sys:String x:Key="Vod_Detail_ResumeAt">Просмотрена серия {0} · {1}</sys:String>
 </ResourceDictionary>

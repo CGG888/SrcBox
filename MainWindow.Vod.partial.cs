@@ -50,6 +50,13 @@ namespace LibmpvIptvClient
         DateTime _vodLastProgressUtc;
         bool _vodStallHintVisible;
 
+        // Resume bookkeeping: the store is keyed by title, so the episode/minute survives a switch to
+        // another collection site. Saves are throttled to one write every few seconds.
+        double _vodResumeSeekSeconds;
+        bool _vodResumeSeekApplied;
+        double _vodLastSavedPos = -1;
+        DateTime _vodLastSavedUtc = DateTime.MinValue;
+
         void InitVodPlayback()
         {
             _vodCoordinator = new VodPlaybackCoordinator(VodAggregator.Instance, _vodResumeStore);
@@ -79,6 +86,15 @@ namespace LibmpvIptvClient
                 catch { }
             };
 
+            _shell.VodDock.HistoryRefreshRequested += () =>
+            {
+                try { Dispatcher.InvokeAsync(() => _shell.VodDock.SetHistory(_vodResumeStore.All())); } catch { }
+            };
+            _shell.VodDock.HistoryOpenRequested += historyItem =>
+            {
+                try { Dispatcher.InvokeAsync(() => OpenVodDetailFromHistory(historyItem)); } catch { }
+            };
+
             _shell.VodPlaybackTick += OnVodPlaybackTick;
         }
 
@@ -99,6 +115,21 @@ namespace LibmpvIptvClient
                     _vodStarted = true;
                     EndVodStartupWatchdog();
                 }
+
+                // Seek to the remembered minute once the stream actually produced frames; seeking
+                // earlier would race the demuxer and get overwritten by the initial seek-to-zero.
+                if (_vodStarted && _vodResumeSeekSeconds > 0 && !_vodResumeSeekApplied)
+                {
+                    _vodResumeSeekApplied = true;
+                    var target = _vodResumeSeekSeconds;
+                    _vodResumeSeekSeconds = 0;
+                    if ((timePos ?? 0) < target - 3)
+                    {
+                        try { _shell.PlayerEngine?.SeekAbsolute(target); } catch { }
+                    }
+                }
+
+                SaveVodProgressIfDue(timePos ?? 0);
 
                 var settings = AppSettings.Current?.Vod;
                 UpdateVodBufferHint(timePos ?? 0, duration ?? 0);
@@ -398,6 +429,69 @@ namespace LibmpvIptvClient
             }
         }
 
+        /// <summary>Reopens a title from the history tab: the entry knows the site but not the play url.</summary>
+        void OpenVodDetailFromHistory(VodHistoryItem historyItem)
+        {
+            var entry = historyItem?.Entry;
+            if (entry == null || string.IsNullOrWhiteSpace(entry.Title)) return;
+
+            var item = new VodItem
+            {
+                SiteId = entry.SiteId,
+                SiteName = entry.SiteName,
+                VodId = entry.VodId,
+                Title = entry.Title,
+                DetailApiUrl = entry.DetailApiUrl,
+                Sources = new[]
+                {
+                    new VodSourceRef
+                    {
+                        SiteId = entry.SiteId,
+                        SiteName = entry.SiteName,
+                        VodId = entry.VodId,
+                        DetailApiUrl = entry.DetailApiUrl,
+                        IsPrimarySite = true
+                    }
+                }
+            };
+            OpenVodDetail(item);
+        }
+
+        /// <summary>Persists the current minute so the history tab and the next open can resume it.</summary>
+        void SaveVodProgress(double seconds)
+        {
+            var detail = _currentVodItem;
+            var source = _currentVodSource;
+            if (detail == null || source == null || string.IsNullOrWhiteSpace(detail.Title)) return;
+
+            try
+            {
+                _vodResumeStore.Save(
+                    detail.Title,
+                    source.SiteId,
+                    source.SiteName,
+                    source.VodId,
+                    source.DetailApiUrl,
+                    _currentVodLine,
+                    _currentVodEpisode - 1,
+                    Math.Max(0, seconds));
+                _vodLastSavedPos = seconds;
+                _vodLastSavedUtc = DateTime.UtcNow;
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Warn($"[Vod] save progress failed: {ex.Message}");
+            }
+        }
+
+        void SaveVodProgressIfDue(double pos)
+        {
+            if (!_vodStarted || pos < 1) return;
+            if (Math.Abs(pos - _vodLastSavedPos) < 3) return;
+            if (DateTime.UtcNow - _vodLastSavedUtc < TimeSpan.FromSeconds(8)) return;
+            SaveVodProgress(pos);
+        }
+
         async Task PlayVodRequestAsync(VodPlaybackRequest request)
         {
             var coordinator = _vodCoordinator;
@@ -449,6 +543,19 @@ namespace LibmpvIptvClient
             _vodEndHandled = false;
             _vodLastTickPos = -1;
             _vodStallHintVisible = false;
+
+            var resume = _vodResumeStore.Find(result.Detail.Title);
+            _vodResumeSeekSeconds = resume != null &&
+                                    resume.EpisodeIndex == result.EpisodeIndex &&
+                                    resume.Seconds >= 5
+                ? resume.Seconds
+                : 0;
+            _vodResumeSeekApplied = false;
+            _vodLastSavedPos = -1;
+            _vodLastSavedUtc = DateTime.MinValue;
+            // Resuming mid-episode means the intro is already behind us; skipping it would jump back.
+            if (_vodResumeSeekSeconds > 0) _vodIntroSeekApplied = true;
+            SaveVodProgress(_vodResumeSeekSeconds);
 
             try
             {
@@ -509,6 +616,7 @@ namespace LibmpvIptvClient
 
         void BackToLiveFromVod()
         {
+            if (_vodStarted) SaveVodProgress(Math.Max(0, _vodLastTickPos));
             EndVodStartupWatchdog();
             _vodStarted = false;
             _vodStartWatchdogFired = false;

@@ -239,6 +239,41 @@ namespace LibmpvIptvClient.Tests
             Assert.IsFalse(vm.IsBrowsingWhilePlaying);
         }
 
+        [TestMethod]
+        public void Dock_HistoryTab_RefreshesOpensAndSearchTypingSwitchesBack()
+        {
+            var vm = NewDock(Settings(new[] { Site("a", primary: true) }));
+            var refreshed = 0;
+            VodHistoryItem? opened = null;
+            vm.HistoryRefreshRequested += () => refreshed++;
+            vm.HistoryOpenRequested += item => opened = item;
+
+            vm.ShowHistoryCommand.Execute(null);
+            Assert.IsTrue(vm.IsHistoryView);
+            Assert.AreEqual(1, refreshed);
+            Assert.IsTrue(vm.ShowHistoryEmpty);
+
+            vm.SetHistory(new[]
+            {
+                new VodResumeEntry
+                {
+                    Title = "星际穿越", SiteId = "a", SiteName = "A", EpisodeIndex = 4,
+                    Seconds = 75, UpdatedAt = DateTime.UtcNow.ToString("O")
+                }
+            });
+            Assert.IsTrue(vm.HasHistory);
+            Assert.IsFalse(vm.ShowHistoryEmpty);
+            StringAssert.Contains(vm.HistoryItems[0].MetaLine, "第 5 集");
+            StringAssert.Contains(vm.HistoryItems[0].MetaLine, "01:15");
+
+            vm.HistoryOpenCommand.Execute(vm.HistoryItems[0]);
+            Assert.IsNotNull(opened);
+            Assert.AreEqual("星际穿越", opened!.Title);
+
+            vm.SearchText = "星际";
+            Assert.IsFalse(vm.IsHistoryView);
+        }
+
         static VodSettings Settings(IEnumerable<VodSite> sites)
         {
             var list = sites.ToList();

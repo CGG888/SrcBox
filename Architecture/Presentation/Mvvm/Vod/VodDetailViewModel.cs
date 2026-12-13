@@ -302,8 +302,18 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
             if (_groups.Count == 0)
             {
-                StatusText = ResxLocalizer.Get("Vod_Detail_NoEpisodes", "该来源暂无可用剧集");
                 RebuildLines();
+                if (!string.IsNullOrWhiteSpace(Item.DetailApiUrl))
+                {
+                    // History entries only remember which site was played, not its play url: fetch the
+                    // detail from that site so the dialog still opens with sources and episodes.
+                    StatusText = ResxLocalizer.Get("Vod_Detail_Loading", "正在加载来源…");
+                    _ = ReloadCurrentSourceAsync();
+                }
+                else
+                {
+                    StatusText = ResxLocalizer.Get("Vod_Detail_NoEpisodes", "该来源暂无可用剧集");
+                }
                 return;
             }
 
@@ -350,7 +360,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             OnPropertyChanged(nameof(ResumeHint));
             OnPropertyChanged(nameof(HasResumeHint));
 
-            var entry = _resume.Find(Item.SiteId, Item.VodId);
+            var entry = _resume.Find(Item.Title);
             if (entry == null) return;
 
             if (entry.LineIndex >= 0 && entry.LineIndex < _groups.Count)
@@ -362,12 +372,23 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             if (entry.EpisodeIndex >= 0 && entry.EpisodeIndex < Episodes.Count)
             {
                 SelectedEpisode = Episodes[entry.EpisodeIndex];
-                _resumeHint = string.Format(
-                    ResxLocalizer.Get("Vod_Detail_Resume", "上次看到第 {0} 集"),
-                    entry.EpisodeIndex + 1);
+                _resumeHint = entry.Seconds >= 5
+                    ? string.Format(
+                        ResxLocalizer.Get("Vod_Detail_ResumeAt", "上次看到第 {0} 集 · {1}"),
+                        entry.EpisodeIndex + 1,
+                        FormatPosition(entry.Seconds))
+                    : string.Format(
+                        ResxLocalizer.Get("Vod_Detail_Resume", "上次看到第 {0} 集"),
+                        entry.EpisodeIndex + 1);
                 OnPropertyChanged(nameof(ResumeHint));
                 OnPropertyChanged(nameof(HasResumeHint));
             }
+        }
+
+        static string FormatPosition(double seconds)
+        {
+            var span = TimeSpan.FromSeconds(Math.Max(0, seconds));
+            return span.TotalHours >= 1 ? span.ToString(@"h\:mm\:ss") : span.ToString(@"mm\:ss");
         }
 
         async Task SwitchSourceAsync(VodDetailSource? source)
