@@ -929,4 +929,11 @@
   <sys:String x:Key="Vod_Detail_Director">Режиссёр</sys:String>
   <sys:String x:Key="Vod_Detail_Actor">В ролях</sys:String>
   <sys:String x:Key="Vod_Playback_LastEpisode">Это последняя серия</sys:String>
+  <sys:String x:Key="Vod_Playback_Buffering">Буферизация…</sys:String>
+  <sys:String x:Key="Vod_Playback_BufferingHint">Медленная сеть — буферизация…</sys:String>
+  <sys:String x:Key="Vod_Playback_SwitchLine">Переключение линии…</sys:String>
+  <sys:String x:Key="Vod_Playback_SwitchSite">Переключение источника…</sys:String>
+  <sys:String x:Key="Vod_Playback_Reconnect">Переподключение…</sys:String>
+  <sys:String x:Key="Vod_Playback_StartFailed">Не удалось запустить VOD — выберите другой источник или повторите позже</sys:String>
+  <sys:String x:Key="Vod_Dock_ActorHint">Эти сайты ищут только по названию — поиск по актёру зависит от сайта</sys:String>
 </ResourceDictionary>

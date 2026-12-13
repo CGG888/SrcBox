@@ -926,4 +926,11 @@
   <sys:String x:Key="Vod_Detail_Director">导演</sys:String>
   <sys:String x:Key="Vod_Detail_Actor">主演</sys:String>
   <sys:String x:Key="Vod_Playback_LastEpisode">已是最后一集</sys:String>
+  <sys:String x:Key="Vod_Playback_Buffering">缓冲中…</sys:String>
+  <sys:String x:Key="Vod_Playback_BufferingHint">网络较慢，正在缓冲…</sys:String>
+  <sys:String x:Key="Vod_Playback_SwitchLine">正在切换线路…</sys:String>
+  <sys:String x:Key="Vod_Playback_SwitchSite">正在切换站点…</sys:String>
+  <sys:String x:Key="Vod_Playback_Reconnect">正在重连…</sys:String>
+  <sys:String x:Key="Vod_Playback_StartFailed">点播启动失败，请换一个源或稍后重试</sys:String>
+  <sys:String x:Key="Vod_Dock_ActorHint">采集站接口只按片名检索，演员/导演需要站点命中片名</sys:String>
 </ResourceDictionary>

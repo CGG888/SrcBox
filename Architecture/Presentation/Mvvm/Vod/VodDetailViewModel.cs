@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
+using System.Windows.Media;
 using LibmpvIptvClient.Helpers;
 using LibmpvIptvClient.Services.Vod;
 
@@ -117,6 +118,40 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         public string PosterInitial => string.IsNullOrEmpty(Title) ? "?" : Title.Substring(0, 1);
         public string Remarks => string.IsNullOrWhiteSpace(Item.Remarks) ? string.Empty : Item.Remarks;
 
+        /// <summary>Decoded poster; null until it loads (or when the site has no usable poster).</summary>
+        public ImageSource? PosterImage
+        {
+            get => _posterImage;
+            private set
+            {
+                _posterImage = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasPoster));
+            }
+        }
+
+        public bool HasPoster => _posterImage != null;
+
+        ImageSource? _posterImage;
+        bool _posterRequested;
+
+        /// <summary>Starts the poster download (UI thread); falls back to the letter placeholder.</summary>
+        public async Task LoadPosterAsync()
+        {
+            if (_posterRequested) return;
+            _posterRequested = true;
+            var url = PosterUrl;
+            if (string.IsNullOrWhiteSpace(url)) return;
+
+            var context = SynchronizationContext.Current;
+            var bitmap = await VodPosterLoader.GetAsync(url, 400).ConfigureAwait(false);
+            if (bitmap == null) return;
+
+            void Apply() => PosterImage = bitmap;
+            if (context != null) context.Post(_ => Apply(), null);
+            else Apply();
+        }
+
         /// <summary>Director, preferring the value from the freshly loaded detail over the card's copy.</summary>
         public string Director => Trimmed(FirstNonEmpty(_detail.Director, Item.Director));
 
@@ -207,6 +242,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         {
             // The item already carries the play url of its own site, so it doubles as the first detail.
             _detail = Item;
+            _ = LoadPosterAsync();
             var sources = Item.Sources.Count > 0
                 ? Item.Sources
                 : new List<VodSourceRef>
@@ -336,6 +372,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 }
 
                 _detail = detail;
+                _posterRequested = false;
+                _ = LoadPosterAsync();
                 _groups.Clear();
                 _groups.AddRange(VodPlayUrlParser.Parse(detail.PlayUrl));
                 _selectedLineIndex = 0;

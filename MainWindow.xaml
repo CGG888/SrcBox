@@ -796,6 +796,16 @@
                     Background="{DynamicResource StatusIndicatorBackgroundBrush}" CornerRadius="4" Padding="8,4" Visibility="{Binding PlaybackStatusText, Converter={StaticResource StringToVis}}" IsHitTestVisible="False">
                 <TextBlock x:Name="TxtPlaybackStatus" Text="{Binding PlaybackStatusText}" Foreground="{Binding PlaybackStatusBrush}" FontSize="12" FontWeight="Bold"/>
             </Border>
+
+            <!-- VOD buffering overlay: shown until the first frame arrives, so a slow source is not a black video -->
+            <Border x:Name="VodBufferingOverlay" Visibility="Collapsed" Background="#D9000000" IsHitTestVisible="False">
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <TextBlock Text="{DynamicResource Vod_Playback_Buffering}" Foreground="White" FontSize="16"
+                               FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                    <TextBlock Text="{Binding VodDock.VodBufferingText}" Foreground="#CCCCCC" FontSize="12"
+                               Margin="0,8,0,0" HorizontalAlignment="Center" MaxWidth="420" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </Border>
         </Grid>
 
         <!-- VOD aggregation dock: collapsed unless Settings → VOD is enabled with at least one site -->

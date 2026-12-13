@@ -294,7 +294,7 @@ namespace LibmpvIptvClient.Tests
             public List<string> Calls { get; } = new();
 
             public Task<IReadOnlyList<VodItem>> SearchAsync(
-                VodSite site, string keyword, int page, int timeoutSeconds, CancellationToken cancellationToken)
+                VodSite site, string keyword, VodSearchScope scope, int page, int timeoutSeconds, CancellationToken cancellationToken)
             {
                 Calls.Add(site.Id);
                 return Task.FromResult(_respond(site, keyword));

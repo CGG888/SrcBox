@@ -1,0 +1,150 @@
+using System;
+using System.Collections.Concurrent;
+using System.IO;
+using System.Net.Http;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Media.Imaging;
+
+namespace LibmpvIptvClient.Services.Vod
+{
+    /// <summary>
+    /// Downloads and decodes VOD posters. AppleCMS sites serve posters from arbitrary CDNs that reject
+    /// the default HttpClient user agent, and the WPF string-to-ImageSource converter gives no chance
+    /// to add headers or to fail gracefully, so posters go through this small cache instead.
+    /// </summary>
+    public static class VodPosterLoader
+    {
+        const int MaxEntries = 240;
+        const int MaxBytes = 8 * 1024 * 1024;
+        const string UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
+
+        static readonly ConcurrentDictionary<string, Task<BitmapImage?>> Cache = new(StringComparer.Ordinal);
+        static readonly SemaphoreSlim Gate = new(4, 4);
+
+        /// <summary>
+        /// Returns a frozen poster bitmap or null. Never throws: a broken poster only falls back to
+        /// the card's gradient placeholder.
+        /// </summary>
+        public static Task<BitmapImage?> GetAsync(string? url, int decodePixelWidth = 240)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return Task.FromResult<BitmapImage?>(null);
+            var absolute = Normalize(url);
+            if (absolute == null) return Task.FromResult<BitmapImage?>(null);
+
+            var key = absolute + "|" + Math.Clamp(decodePixelWidth, 64, 960);
+            return Cache.GetOrAdd(key, _ => LoadAsync(absolute, decodePixelWidth));
+        }
+
+        static async Task<BitmapImage?> LoadAsync(string url, int decodePixelWidth)
+        {
+            try
+            {
+                await Gate.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Get, url);
+                    request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
+                    request.Headers.TryAddWithoutValidation("Accept", "image/avif,image/webp,image/*,*/*;q=0.8");
+
+                    using var response = await HttpClientService.Instance.Client
+                        .SendAsync(request, HttpCompletionOption.ResponseContentRead)
+                        .ConfigureAwait(false);
+                    if (!response.IsSuccessStatusCode) return null;
+
+                    var length = response.Content.Headers.ContentLength ?? 0;
+                    if (length > MaxBytes) return null;
+
+                    var bytes = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                    if (bytes.Length == 0 || bytes.Length > MaxBytes) return null;
+
+                    return Decode(bytes, decodePixelWidth);
+                }
+                finally
+                {
+                    Gate.Release();
+                }
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Debug($"[Vod] poster load failed ({url}): {ex.Message}");
+                return null;
+            }
+        }
+
+        static BitmapImage? Decode(byte[] bytes, int decodePixelWidth)
+        {
+            if (IsWebp(bytes)) return DecodeWebp(bytes, decodePixelWidth);
+
+            try
+            {
+                using var stream = new MemoryStream(bytes);
+                var bitmap = new BitmapImage();
+                bitmap.BeginInit();
+                bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                bitmap.DecodePixelWidth = Math.Max(decodePixelWidth, 1);
+                bitmap.StreamSource = stream;
+                bitmap.EndInit();
+                bitmap.Freeze();
+                return bitmap;
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Debug($"[Vod] poster decode failed: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// WIC has no WebP codec unless the "Webp Image Extension" package is installed, which is why
+        /// 巨量's posters (all served from a webp-only CDN) rendered as gradient placeholders. Decode
+        /// those with the bundled managed decoder and hand WPF a PNG stream.
+        /// </summary>
+        static BitmapImage? DecodeWebp(byte[] bytes, int decodePixelWidth)
+        {
+            try
+            {
+                using var bitmap = WebP.Net.WebPDecoder.Decode(bytes);
+                using var png = new MemoryStream();
+                bitmap.Save(png, System.Drawing.Imaging.ImageFormat.Png);
+                png.Position = 0;
+
+                var image = new BitmapImage();
+                image.BeginInit();
+                image.CacheOption = BitmapCacheOption.OnLoad;
+                image.DecodePixelWidth = Math.Max(decodePixelWidth, 1);
+                image.StreamSource = png;
+                image.EndInit();
+                image.Freeze();
+                return image;
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Debug($"[Vod] webp poster decode failed: {ex.Message}");
+                return null;
+            }
+        }
+
+        static bool IsWebp(byte[] bytes) =>
+            bytes.Length >= 12
+            && bytes[0] == (byte)'R' && bytes[1] == (byte)'I' && bytes[2] == (byte)'F' && bytes[3] == (byte)'F'
+            && bytes[8] == (byte)'W' && bytes[9] == (byte)'E' && bytes[10] == (byte)'B' && bytes[11] == (byte)'P';
+
+        /// <summary>AppleCMS often reports protocol-relative or root-relative posters.</summary>
+        static string? Normalize(string url)
+        {
+            var trimmed = url.Trim();
+            if (trimmed.StartsWith("//", StringComparison.Ordinal)) return "https:" + trimmed;
+            if (trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return trimmed;
+            return null;
+        }
+
+        /// <summary>Drops the whole poster cache (settings change, forced refresh).</summary>
+        public static void Clear()
+        {
+            foreach (var pair in Cache)
+                if (pair.Value.IsCompleted) Cache.TryRemove(pair.Key, out _);
+        }
+    }
+}

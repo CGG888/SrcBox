@@ -80,3 +80,12 @@ do_replace.py
 gen_replacement.py
 RELEASE_1.1.6.md
 snapshot.jpg
+
+# Local build/verification artifacts
+.build-check/
+.verify-render/
+.verify-vod/
+.tmp-i18n/
+# Local design explorations
+site-redesign/
+site-redesign-flat/

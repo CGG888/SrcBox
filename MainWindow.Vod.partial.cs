@@ -1,8 +1,10 @@
 using System;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Threading;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod;
 using LibmpvIptvClient.Models;
@@ -29,6 +31,18 @@ namespace LibmpvIptvClient
         int _vodEpisodeCount;
         bool _vodIntroSeekApplied;
         bool _vodEndHandled;
+
+        // ---- startup state machine (P1: buffering UI + watchdog, P2: recovery chain) ----
+        const int VodStartTimeoutSeconds = 45;
+
+        DispatcherTimer? _vodStartTimer;
+        DateTime _vodStartDeadlineUtc;
+        bool _vodStartWatchdogFired;
+        bool _vodStarted;
+        bool _vodRecovering;
+        int _vodRecoveryStage;
+        string? _lastVodMediaUrl;
+        string? _lastVodPageUrl;
 
         void InitVodPlayback()
         {
@@ -72,6 +86,14 @@ namespace LibmpvIptvClient
             try
             {
                 if (!_shell.VodDock.IsVodPlaying || _currentVodItem == null) return;
+
+                // First tick with a moving clock means the first frames arrived: drop the buffering UI.
+                if (!_vodStarted && (timePos ?? 0) > 0.2 && (duration ?? 0) > 0)
+                {
+                    _vodStarted = true;
+                    EndVodStartupWatchdog();
+                }
+
                 var settings = AppSettings.Current?.Vod;
                 if (settings == null) return;
 
@@ -109,6 +131,193 @@ namespace LibmpvIptvClient
             }
         }
 
+        /// <summary>
+        /// Arms the 45 s "never started" watchdog and shows the buffering overlay. A slow source can
+        /// otherwise sit on a black video while mpv buffers (the live profile would drop frames
+        /// instead); the overlay makes that wait visible and gives the recovery chain a trigger.
+        /// </summary>
+        void BeginVodStartupWatchdog()
+        {
+            try
+            {
+                _vodStarted = false;
+                _vodStartWatchdogFired = false;
+                _vodStartDeadlineUtc = DateTime.UtcNow.AddSeconds(VodStartTimeoutSeconds);
+
+                VodBufferingOverlay.Visibility = Visibility.Visible;
+                _shell.VodDock.VodBufferingText = Localize("Vod_Playback_BufferingHint", "网络较慢，正在缓冲…");
+
+                _vodStartTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+                _vodStartTimer.Tick -= OnVodStartTimerTick;
+                _vodStartTimer.Tick += OnVodStartTimerTick;
+                _vodStartTimer.Start();
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Warn($"[Vod] start watchdog failed: {ex.Message}");
+            }
+        }
+
+        void EndVodStartupWatchdog()
+        {
+            try { _vodStartTimer?.Stop(); } catch { }
+            try { VodBufferingOverlay.Visibility = Visibility.Collapsed; } catch { }
+            try { _shell.VodDock.VodBufferingText = string.Empty; } catch { }
+        }
+
+        void OnVodStartTimerTick(object? sender, EventArgs e)
+        {
+            if (!_shell.VodDock.IsVodPlaying || _vodStarted)
+            {
+                EndVodStartupWatchdog();
+                return;
+            }
+
+            if (DateTime.UtcNow < _vodStartDeadlineUtc) return;
+            if (_vodStartWatchdogFired) return;
+
+            _vodStartWatchdogFired = true;
+            EndVodStartupWatchdog();
+            _ = RecoverVodStartupAsync();
+        }
+
+        /// <summary>
+        /// Recovery chain for an episode that never produced a frame:
+        /// next line of the same site → next site → reconnect the same resolved URL → browser.
+        /// Every attempt reuses the normal start path, so resume bookkeeping and the strip stay in sync.
+        /// </summary>
+        async Task RecoverVodStartupAsync()
+        {
+            if (_vodRecovering) return;
+            _vodRecovering = true;
+            try
+            {
+                var item = _currentVodItem;
+                var source = _currentVodSource;
+                if (item == null || source == null || _vodCoordinator == null)
+                {
+                    FailVodStartup();
+                    return;
+                }
+
+                // 1) Another line of the preferred site (same episode number).
+                if (_vodRecoveryStage == 0)
+                {
+                    _vodRecoveryStage = 1;
+                    if (await PlayVodForRecoveryAsync(NextLineRequest(item, source))) return;
+                }
+
+                // 2) Another enabled site that shares this title.
+                _vodRecoveryStage = 2;
+                _shell.VodDock.VodBufferingText = Localize("Vod_Playback_SwitchSite", "正在切换站点…");
+                if (await PlayVodForRecoveryAsync(NextSiteRequest(item, source))) return;
+
+                // 3) Reconnect the same resolved URL once (CDN hiccup / expired token).
+                _vodRecoveryStage = 3;
+                if (!string.IsNullOrWhiteSpace(_lastVodMediaUrl))
+                {
+                    _shell.VodDock.VodBufferingText = Localize("Vod_Playback_Reconnect", "正在重连…");
+                    StartVodPlaybackAgain();
+                    return;
+                }
+
+                // 4) Give up on the player and hand the page to the browser.
+                _vodRecoveryStage = 4;
+                FailVodStartup();
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Warn($"[Vod] recovery failed: {ex.Message}");
+                FailVodStartup();
+            }
+            finally
+            {
+                _vodRecovering = false;
+            }
+        }
+
+        VodPlaybackRequest? NextLineRequest(VodItem item, VodSourceRef source)
+        {
+            try
+            {
+                var groups = VodPlayUrlParser.Parse(item.PlayUrl);
+                if (groups.Count <= 1) return null;
+                var nextLine = (_currentVodLine + 1) % groups.Count;
+                if (nextLine == _currentVodLine) return null;
+                _shell.VodDock.VodBufferingText = Localize("Vod_Playback_SwitchLine", "正在切换线路…");
+                return new VodPlaybackRequest(item, source, nextLine, Math.Max(0, _currentVodEpisode - 1), false);
+            }
+            catch { return null; }
+        }
+
+        VodPlaybackRequest? NextSiteRequest(VodItem item, VodSourceRef source)
+        {
+            var next = item.Sources
+                .Where(s => !string.Equals(s.SiteId, source.SiteId, StringComparison.Ordinal))
+                .OrderBy(s => s.SiteOrder)
+                .FirstOrDefault();
+            if (next == null) return null;
+            return new VodPlaybackRequest(item, next, 0, Math.Max(0, _currentVodEpisode - 1), false);
+        }
+
+        async Task<bool> PlayVodForRecoveryAsync(VodPlaybackRequest? request)
+        {
+            if (request == null || _vodCoordinator == null) return false;
+            try
+            {
+                var result = await _vodCoordinator.PlayAsync(request).ConfigureAwait(true);
+                if (result.Outcome is VodPlayOutcome.Direct or VodPlayOutcome.Extracted &&
+                    !string.IsNullOrWhiteSpace(result.MediaUrl))
+                {
+                    StartVodPlayback(result);
+                    return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Warn($"[Vod] recovery attempt failed: {ex.Message}");
+            }
+            return false;
+        }
+
+        void StartVodPlaybackAgain()
+        {
+            if (string.IsNullOrWhiteSpace(_lastVodMediaUrl) || _currentVodItem == null) return;
+            _shell.ChannelPlaybackActions.PlayVodUrl(_lastVodMediaUrl!, _currentVodItem.Title, _currentVodEpisode);
+            BeginVodStartupWatchdog();
+        }
+
+        void FailVodStartup()
+        {
+            EndVodStartupWatchdog();
+            try { _shell.PlayerEngine?.Stop(); } catch { }
+            try
+            {
+                PlaceholderPanel.Visibility = Visibility.Visible;
+                VideoHost.Visibility = Visibility.Collapsed;
+            }
+            catch { }
+            _shell.VodDock.ClearNowPlaying();
+            _shell.VodDock.Notify(Localize("Vod_Playback_StartFailed", "点播启动失败，请换一个源或稍后重试"));
+            OpenVodPageInBrowser();
+        }
+
+        void OpenVodPageInBrowser()
+        {
+            var page = _lastVodPageUrl;
+            if (string.IsNullOrWhiteSpace(page)) return;
+            try
+            {
+                Process.Start(new ProcessStartInfo { FileName = page, UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Warn($"[Vod] open browser failed: {ex.Message}");
+            }
+        }
+
+        static string Localize(string key, string fallback) => Helpers.ResxLocalizer.Get(key, fallback);
+
         void OpenVodDetail(VodItem item)
         {
             try
@@ -129,6 +338,8 @@ namespace LibmpvIptvClient
         {
             var coordinator = _vodCoordinator;
             if (coordinator == null) return;
+
+            _vodRecoveryStage = 0;
 
             try
             {
@@ -193,6 +404,10 @@ namespace LibmpvIptvClient
 
             _shell.ChannelPlaybackActions.PlayVodUrl(result.MediaUrl!, result.Detail.Title, _currentVodEpisode);
             _shell.VodDock.SetNowPlaying(result.Detail, _currentVodEpisode, result.Source.SiteName);
+
+            _lastVodMediaUrl = result.MediaUrl;
+            _lastVodPageUrl = result.PageUrl;
+            BeginVodStartupWatchdog();
         }
 
         async Task PlayNextVodEpisodeAsync()
@@ -228,6 +443,14 @@ namespace LibmpvIptvClient
 
         void BackToLiveFromVod()
         {
+            EndVodStartupWatchdog();
+            _vodStarted = false;
+            _vodStartWatchdogFired = false;
+            _vodRecovering = false;
+            _vodRecoveryStage = 0;
+            _lastVodMediaUrl = null;
+            _lastVodPageUrl = null;
+
             _currentVodItem = null;
             _currentVodSource = null;
             _vodEpisodeCount = 0;

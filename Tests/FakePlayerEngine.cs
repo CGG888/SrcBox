@@ -39,6 +39,8 @@ namespace LibmpvIptvClient.Tests
         public void AnchorPrefetch(string? nextUrl) { }
         public void SetPropertyString(string name, string value) => SetProperties[name] = value;
         public void SetRecordingMode(bool recording) { }
+        public bool VodMode { get; private set; }
+        public void SetVodMode(bool vod) => VodMode = vod;
         public string? GetPropertyString(string name)
             => Properties.TryGetValue(name, out var v) ? v as string : null;
         public double? GetPropertyDouble(string name)

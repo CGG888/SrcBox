@@ -72,6 +72,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         {
             if (_shell.PlayerEngine == null || ch == null || _shell.UserDataStore == null) return;
 
+            _shell.PlayerEngine.SetVodMode(false);
+
             // Restore the stream variant the user picked for this channel before (the call itself skips
             // the channel that is already playing, so an automatic degrade is never undone here).
             _shell.ApplyRememberedChannelSource(ch);
@@ -568,6 +570,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         {
             if (_shell.PlayerEngine == null) return;
             
+            _shell.PlayerEngine.SetVodMode(false);
             _shell.ClearRecordingPlayingIndicator();
             _shell.PlayerEngine.EnsureReadyForLoad();
             
@@ -637,6 +640,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         {
             if (_shell.PlayerEngine == null) return;
             
+            _shell.PlayerEngine.SetVodMode(false);
             url = ApplyExtraPlaybackQuery(url);
             _shell.PlayerEngine.Play(url);
             _shell.CurrentUrl = url;
@@ -697,7 +701,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             _sourceTimeoutTimer.Stop();
             _zapVerifyTimer.Stop();
 
-            url = ApplyExtraPlaybackQuery(url);
+            // VOD uses its own mpv profile (buffering instead of dropping frames) and must not inherit
+            // the IPTV proxy parameters: applying them rewrites the CDN URL (and some CDNs then 404).
+            _shell.PlayerEngine.SetVodMode(true);
             _shell.PlayerEngine.Play(url);
             _shell.CurrentUrl = url;
             _shell.CurrentPlayingProgram = null;
@@ -771,6 +777,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 LibmpvIptvClient.Diagnostics.Logger.Info($"[Replay] Start Replay - Channel: {ch.Name}, Time: {start:yyyy-MM-dd HH:mm:ss}, URL: {url}");
                 url = ApplyExtraPlaybackQuery(url);
                 ProbeArchiveUrl(url);
+            _shell.PlayerEngine.SetVodMode(false);
             _shell.PlayerEngine.Play(url);
                 _shell.CurrentUrl = url;
                 LibmpvIptvClient.Diagnostics.Logger.Info($"[Replay] After Play - CurrentPlayingProgram={_shell.CurrentPlayingProgram?.Title ?? "null"}");
