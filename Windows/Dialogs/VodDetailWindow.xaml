@@ -154,7 +154,8 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="216">
           <ListBox ItemsSource="{Binding Episodes}" SelectedItem="{Binding SelectedEpisode}"
                    ItemContainerStyle="{StaticResource EpisodeStyle}"
-                   Background="Transparent" BorderThickness="0" Padding="0">
+                   Background="Transparent" BorderThickness="0" Padding="0"
+                   PreviewMouseLeftButtonUp="OnEpisodeClick">
             <ListBox.ItemsPanel>
               <ItemsPanelTemplate>
                 <WrapPanel/>

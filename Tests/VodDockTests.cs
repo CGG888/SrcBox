@@ -199,6 +199,46 @@ namespace LibmpvIptvClient.Tests
             Assert.IsNull(failure, failure?.ToString());
         }
 
+        [TestMethod]
+        public void Dock_ToggleBrowse_IsIgnoredWhileIdle()
+        {
+            var vm = NewDock(Settings(new[] { Site("a", primary: true) }));
+
+            vm.ToggleBrowseCommand.Execute(null);
+            vm.ToggleBrowseCommand.Execute(null);
+
+            Assert.IsFalse(vm.IsBrowsingWhilePlaying);
+            Assert.IsFalse(vm.IsExpanded);
+        }
+
+        [TestMethod]
+        public void Dock_ToggleBrowse_KeepsPlaybackAndCollapseResetsIt()
+        {
+            var site = Site("a", primary: true);
+            var vm = NewDock(Settings(new[] { site }));
+            vm.SetNowPlaying(Item(site, "星际穿越", "2014"), 3, "巨量资源站");
+
+            vm.ToggleBrowseCommand.Execute(null);
+            Assert.IsTrue(vm.IsBrowsingWhilePlaying);
+            Assert.IsTrue(vm.IsExpanded);
+            Assert.IsTrue(vm.IsVodPlaying, "browsing must not stop VOD playback");
+
+            vm.ToggleBrowseCommand.Execute(null);
+            Assert.IsFalse(vm.IsBrowsingWhilePlaying);
+            Assert.IsFalse(vm.IsExpanded);
+            Assert.IsTrue(vm.IsVodPlaying);
+
+            vm.ToggleBrowseCommand.Execute(null);
+            vm.CollapseCommand.Execute(null);
+            Assert.IsFalse(vm.IsBrowsingWhilePlaying);
+            Assert.IsFalse(vm.IsExpanded);
+
+            vm.ToggleBrowseCommand.Execute(null);
+            vm.ClearNowPlaying();
+            Assert.IsFalse(vm.IsVodPlaying);
+            Assert.IsFalse(vm.IsBrowsingWhilePlaying);
+        }
+
         static VodSettings Settings(IEnumerable<VodSite> sites)
         {
             var list = sites.ToList();

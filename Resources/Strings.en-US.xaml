@@ -912,4 +912,6 @@
   <sys:String x:Key="Vod_Playback_Failed">Playback failed: {0}</sys:String>
   <sys:String x:Key="Vod_Playback_BrowserOpened">Opened the play page in your browser</sys:String>
   <sys:String x:Key="EPG_Status_Vod">VOD</sys:String>
+  <sys:String x:Key="Vod_Dock_Browse">Sources</sys:String>
+  <sys:String x:Key="Vod_Dock_HideBrowse">Hide sources</sys:String>
 </ResourceDictionary>

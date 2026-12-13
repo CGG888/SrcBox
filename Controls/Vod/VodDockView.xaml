@@ -111,6 +111,14 @@
                 <DataTrigger Binding="{Binding IsVodPlaying}" Value="True">
                     <Setter Property="Height" Value="56"/>
                 </DataTrigger>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsVisible}" Value="True"/>
+                        <Condition Binding="{Binding IsVodPlaying}" Value="True"/>
+                        <Condition Binding="{Binding IsBrowsingWhilePlaying}" Value="True"/>
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Height" Value="372"/>
+                </MultiDataTrigger>
             </Style.Triggers>
         </Style>
     </UserControl.Style>
@@ -119,19 +127,24 @@
             BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="0,1,0,0">
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="44"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <!-- Header: always visible, 44px when collapsed. -->
-            <Grid Grid.Row="0" Margin="12,0,8,0">
+            <!-- Header: 44px row, hidden while a VOD episode plays unless the user is browsing. -->
+            <Grid Grid.Row="0" Height="44" Margin="12,0,8,0">
                 <Grid.Style>
                     <Style TargetType="Grid">
                         <Setter Property="Visibility" Value="Visible"/>
                         <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsVodPlaying}" Value="True">
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsVodPlaying}" Value="True"/>
+                                    <Condition Binding="{Binding IsBrowsingWhilePlaying}" Value="False"/>
+                                </MultiDataTrigger.Conditions>
                                 <Setter Property="Visibility" Value="Collapsed"/>
-                            </DataTrigger>
+                            </MultiDataTrigger>
                         </Style.Triggers>
                     </Style>
                 </Grid.Style>
@@ -222,7 +235,7 @@
             </Grid>
 
             <!-- Now-playing strip: replaces the search UI while a VOD episode owns playback. -->
-            <Grid Grid.Row="0" Margin="12,0,8,0">
+            <Grid Grid.Row="1" Height="56" Margin="12,0,8,0">
                 <Grid.Style>
                     <Style TargetType="Grid">
                         <Setter Property="Visibility" Value="Collapsed"/>
@@ -261,6 +274,18 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Command="{Binding ToggleBrowseCommand}" Margin="0,0,2,0">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource DockTextButton}">
+                                <Setter Property="Content" Value="{DynamicResource Vod_Dock_Browse}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsBrowsingWhilePlaying}" Value="True">
+                                        <Setter Property="Content" Value="{DynamicResource Vod_Dock_HideBrowse}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
                     <Button Style="{StaticResource DockTextButton}" Content="{DynamicResource Vod_Dock_Details}"
                             Command="{Binding ShowNowPlayingDetailCommand}" Margin="0,0,2,0"/>
                     <Button Style="{StaticResource DockTextButton}" Content="{DynamicResource Vod_Dock_Next}"
@@ -270,18 +295,26 @@
                 </StackPanel>
             </Grid>
 
-            <!-- Body: filters, cards, status. Hidden while collapsed. -->
-            <Grid Grid.Row="1" Margin="12,0,12,0">
+            <!-- Body: filters, cards, status. Visible when expanded, or while browsing during playback. -->
+            <Grid Grid.Row="2" Margin="12,0,12,0">
                 <Grid.Style>
                     <Style TargetType="Grid">
                         <Setter Property="Visibility" Value="Collapsed"/>
                         <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsExpanded}" Value="True"/>
+                                    <Condition Binding="{Binding IsVodPlaying}" Value="False"/>
+                                </MultiDataTrigger.Conditions>
                                 <Setter Property="Visibility" Value="Visible"/>
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding IsVodPlaying}" Value="True">
-                                <Setter Property="Visibility" Value="Collapsed"/>
-                            </DataTrigger>
+                            </MultiDataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsExpanded}" Value="True"/>
+                                    <Condition Binding="{Binding IsBrowsingWhilePlaying}" Value="True"/>
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="Visibility" Value="Visible"/>
+                            </MultiDataTrigger>
                         </Style.Triggers>
                     </Style>
                 </Grid.Style>
