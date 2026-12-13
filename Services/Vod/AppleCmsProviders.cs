@@ -55,6 +55,25 @@ namespace LibmpvIptvClient.Services.Vod
             return items;
         }
 
+        public async Task<VodItem?> LoadDetailAsync(VodSite site, string vodId, int timeoutSeconds, CancellationToken cancellationToken)
+        {
+            if (site == null) throw new ArgumentNullException(nameof(site));
+            if (string.IsNullOrWhiteSpace(site.Api) || string.IsNullOrWhiteSpace(vodId)) return null;
+
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 3, 30)));
+
+            try
+            {
+                var payload = await GetStringAsync(HttpClientService.Instance.Client, VodApiUrl.DetailUrl(site.Api, vodId), cts.Token).ConfigureAwait(false);
+                return Parse(payload, site).FirstOrDefault();
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw new TimeoutException("detail timed out");
+            }
+        }
+
         static async Task<string> GetStringAsync(HttpClient client, string url, CancellationToken cancellationToken)
         {
             using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);

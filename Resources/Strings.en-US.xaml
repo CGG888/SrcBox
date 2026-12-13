@@ -892,4 +892,24 @@
   <sys:String x:Key="Vod_Dock_SourceCount">{0} sources</sys:String>
   <sys:String x:Key="Vod_Dock_PrimaryBadge">Primary</sys:String>
     <sys:String x:Key="Shortcuts_VodSearch">Search VOD resources</sys:String>
+  <sys:String x:Key="Vod_Dock_VodTag">VOD</sys:String>
+  <sys:String x:Key="Vod_Dock_NowPlayingLabel">Now playing</sys:String>
+  <sys:String x:Key="Vod_Dock_NowMeta">Ep {0} · {1}</sys:String>
+  <sys:String x:Key="Vod_Dock_Details">Details</sys:String>
+  <sys:String x:Key="Vod_Dock_Next">Next episode</sys:String>
+  <sys:String x:Key="Vod_Dock_BackLive">Back to live</sys:String>
+  <sys:String x:Key="Vod_Detail_Title">VOD details</sys:String>
+  <sys:String x:Key="Vod_Detail_Source">Playback source</sys:String>
+  <sys:String x:Key="Vod_Detail_Line">Line</sys:String>
+  <sys:String x:Key="Vod_Detail_Episodes">Episodes</sys:String>
+  <sys:String x:Key="Vod_Detail_Play">Play episode {0}</sys:String>
+  <sys:String x:Key="Vod_Detail_OpenBrowser">Open in browser</sys:String>
+  <sys:String x:Key="Vod_Detail_Refresh">Refresh source</sys:String>
+  <sys:String x:Key="Vod_Detail_Loading">Loading source…</sys:String>
+  <sys:String x:Key="Vod_Detail_NoEpisodes">No episodes for this source</sys:String>
+  <sys:String x:Key="Vod_Detail_LoadFailed">Failed to load source: {0}</sys:String>
+  <sys:String x:Key="Vod_Detail_Resume">Last watched: episode {0}</sys:String>
+  <sys:String x:Key="Vod_Playback_Failed">Playback failed: {0}</sys:String>
+  <sys:String x:Key="Vod_Playback_BrowserOpened">Opened the play page in your browser</sys:String>
+  <sys:String x:Key="EPG_Status_Vod">VOD</sys:String>
 </ResourceDictionary>

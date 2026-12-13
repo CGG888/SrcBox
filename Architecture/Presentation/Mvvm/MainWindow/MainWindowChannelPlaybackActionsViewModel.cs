@@ -686,6 +686,25 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             _shell.IsPaused = false;
         }
 
+        /// <summary>
+        /// Plays an aggregated VOD episode. The live retry/zap timers are stopped first, because they
+        /// would otherwise treat the episode as a live stream and retry the last channel URL.
+        /// </summary>
+        public void PlayVodUrl(string url, string title, int episodeNumber)
+        {
+            if (_shell.PlayerEngine == null || string.IsNullOrWhiteSpace(url)) return;
+
+            _sourceTimeoutTimer.Stop();
+            _zapVerifyTimer.Stop();
+
+            url = ApplyExtraPlaybackQuery(url);
+            _shell.PlayerEngine.Play(url);
+            _shell.CurrentUrl = url;
+            _shell.CurrentPlayingProgram = null;
+            _shell.IsPaused = false;
+            _shell.DispatchPlaybackEvent(new StartVodPlayback(url, title ?? string.Empty, episodeNumber));
+        }
+
         public void PlayCatchupAt(Channel ch, DateTime start) => PlayCatchupAt(ch, start, keepTimeshiftMode: false);
 
         /// <summary>
