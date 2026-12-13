@@ -231,7 +231,35 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         public bool IsExpanded
         {
             get => _isExpanded;
-            set => SetProperty(ref _isExpanded, value);
+            set
+            {
+                if (!SetProperty(ref _isExpanded, value)) return;
+                OnPropertyChanged(nameof(DockHeight));
+            }
+        }
+
+        /// <summary>
+        /// Settings → VOD → Display position. In drawer mode the dock becomes a full-height panel on
+        /// the right of the video instead of a bar below it.
+        /// </summary>
+        public bool IsDrawer =>
+            (_settingsProvider()?.DockPosition ?? VodDockPosition.Bottom) == VodDockPosition.Drawer;
+
+        /// <summary>Fixed drawer width; NaN lets the bottom dock stretch across the video column.</summary>
+        public double DockWidth => IsDrawer ? 380 : double.NaN;
+
+        /// <summary>
+        /// Bottom dock height in DIPs. NaN in drawer mode so the panel fills the video column height
+        /// instead of using one of the fixed bar heights.
+        /// </summary>
+        public double DockHeight
+        {
+            get
+            {
+                if (IsDrawer) return double.NaN;
+                if (IsVodPlaying) return IsBrowsingWhilePlaying ? 388 : 40;
+                return IsExpanded ? 348 : 44;
+            }
         }
 
         public bool IsSearching
@@ -347,6 +375,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             {
                 _suppressSearch = false;
             }
+
+            // A drawer is a persistent side panel: it always occupies the full height, so it is
+            // forced open and does not offer the collapse/expand toggles of the bottom bar.
+            if (IsDrawer) IsExpanded = true;
+            OnPropertyChanged(nameof(IsDrawer));
+            OnPropertyChanged(nameof(DockWidth));
+            OnPropertyChanged(nameof(DockHeight));
 
             IsVisible = _isVodPlaying || (settings?.Enabled == true && enabled.Count > 0);
             OnPropertyChanged(nameof(OnlyPrimary));
@@ -567,7 +602,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         public bool IsVodPlaying
         {
             get => _isVodPlaying;
-            private set => SetProperty(ref _isVodPlaying, value);
+            private set
+            {
+                if (!SetProperty(ref _isVodPlaying, value)) return;
+                OnPropertyChanged(nameof(DockHeight));
+            }
         }
 
         /// <summary>
@@ -577,7 +616,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         public bool IsBrowsingWhilePlaying
         {
             get => _isBrowsingWhilePlaying;
-            private set => SetProperty(ref _isBrowsingWhilePlaying, value);
+            private set
+            {
+                if (!SetProperty(ref _isBrowsingWhilePlaying, value)) return;
+                OnPropertyChanged(nameof(DockHeight));
+            }
         }
 
         void Collapse()

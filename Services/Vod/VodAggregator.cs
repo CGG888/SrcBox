@@ -193,7 +193,14 @@ namespace LibmpvIptvClient.Services.Vod
                                             || !string.IsNullOrWhiteSpace(item.Actor)
                                             || !string.IsNullOrWhiteSpace(item.Director));
 
-                merged.Add(best.WithMerge(sources.Count, 0, Score(best.Title, needle), sources, fallback));
+                // Poster is a separate hole: the primary site's own poster always wins, and only when
+                // it is missing do we borrow the first poster any other site actually carries (the
+                // metadata fallback may have been picked for its cast and still has no poster).
+                var posterFallback = string.IsNullOrWhiteSpace(best.Pic)
+                    ? perSite.Skip(1).FirstOrDefault(item => !string.IsNullOrWhiteSpace(item.Pic))
+                    : null;
+
+                merged.Add(best.WithMerge(sources.Count, 0, Score(best.Title, needle), sources, fallback, posterFallback));
             }
             return merged;
         }

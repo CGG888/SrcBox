@@ -57,6 +57,25 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void Dock_DrawerMode_StretchesVerticallyAndOpensExpanded()
+        {
+            var settings = Settings(new[] { Site("a", primary: true) });
+            settings.DockPosition = VodDockPosition.Drawer;
+            var vm = NewDock(settings);
+
+            Assert.IsTrue(vm.IsDrawer);
+            Assert.IsTrue(vm.IsExpanded, "the drawer opens expanded by default");
+            Assert.AreEqual(380d, vm.DockWidth);
+            Assert.IsTrue(double.IsNaN(vm.DockHeight), "the drawer owns the column height, not a fixed px value");
+
+            settings.DockPosition = VodDockPosition.Bottom;
+            vm.OnSettingsChanged();
+            Assert.IsFalse(vm.IsDrawer);
+            Assert.IsTrue(double.IsNaN(vm.DockWidth));
+            Assert.IsFalse(double.IsNaN(vm.DockHeight));
+        }
+
+        [TestMethod]
         public async Task Dock_SiteFilter_QueriesOnlySelectedSite()
         {
             var a = Site("a", primary: true);
