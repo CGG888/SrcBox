@@ -13,6 +13,7 @@ namespace LibmpvIptvClient
         IntPtr _handle = IntPtr.Zero;
         PlaybackSettings _settings = AppSettings.Current;
         private bool _recordingMode = false;
+        private bool _vodMode = false;
 
         /// <summary>Labels this instance's debug log; a playback log can then be told apart from a test/probe one.</summary>
         private readonly string _logTag;
@@ -28,6 +29,13 @@ namespace LibmpvIptvClient
         // URL of the playlist entry mpv currently prefetches (immediate next entry).
         private string? _prefetchedNextUrl;
         public void SetRecordingMode(bool recording) { _recordingMode = recording; }
+
+        /// <summary>
+        /// VOD and live need different mpv profiles. Live must never pause on a cache underrun (a gap
+        /// becomes a frozen frame); VOD should pause and let the cache fill so a slow source shows a
+        /// buffering state instead of black video + audio. Applied on the next load.
+        /// </summary>
+        public void SetVodMode(bool vod) { _vodMode = vod; }
         public void Create()
         {
             _handle = mpv_create();
@@ -416,6 +424,35 @@ namespace LibmpvIptvClient
                         u.Contains(".m3u8") ? "HLS" : "HTTP";
             Logger.Debug($"[mpv] proto={proto} cache={_settings.CacheSecs > 0}");
         }
+
+        /// <summary>
+        /// VOD profile: buffer generously and let mpv pause while the cache fills (cache-pause), so a
+        /// slow source produces the app's buffering state instead of black video with audio. Runs after
+        /// <see cref="SetupProtocolOptions"/> so it wins over the generic HTTP/TS cache values.
+        /// </summary>
+        void ApplyVodProfile()
+        {
+            var cacheSecs = Math.Max(120, (int)Math.Ceiling(_settings.CacheSecs));
+            SetString("cache", "yes");
+            SetString("cache-secs", cacheSecs.ToString(CultureInfo.InvariantCulture));
+            SetString("demuxer-max-bytes", "256MiB");
+            SetString("demuxer-max-back-bytes", "128MiB");
+            SetString("demuxer-readahead-secs", "30");
+            SetString("network-timeout",
+                Math.Max(30, _settings.MpvNetworkTimeoutSec).ToString(CultureInfo.InvariantCulture));
+            SetString("cache-pause", "yes");
+            SetString("cache-pause-initial", "yes");
+            SetString("cache-pause-wait", "2");
+            Logger.Debug("[mpv] vod profile applied");
+        }
+
+        /// <summary>Restores the live profile after VOD playback, undoing <see cref="ApplyVodProfile"/>.</summary>
+        void RestoreLiveProfile()
+        {
+            SetString("cache-pause", "no");
+            SetString("cache-pause-initial", "no");
+            SetString("cache-pause-wait", "1");
+        }
         public string? GetString(string name)
         {
             var p = mpv_get_property_string(_handle, name);
@@ -438,6 +475,8 @@ namespace LibmpvIptvClient
         public void LoadFile(string url)
         {
             SetupProtocolOptions(url);
+            if (_vodMode) ApplyVodProfile();
+            else RestoreLiveProfile();
             // Clear the playlist before loading: a bare "loadfile" keeps the previous entry around,
             // so zapping between two streams that share an upstream port left the old socket alive
             // and the new demuxer often received nothing (issue #50). "replace" makes mpv tear the

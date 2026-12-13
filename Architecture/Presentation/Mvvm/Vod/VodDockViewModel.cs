@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
+using System.Windows.Media;
 using LibmpvIptvClient.Helpers;
 using LibmpvIptvClient.Services.Vod;
 
@@ -372,7 +373,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
                 Cards.Clear();
                 foreach (var item in result.Items)
-                    Cards.Add(new VodDockCard(item));
+                {
+                    var card = new VodDockCard(item);
+                    Cards.Add(card);
+                    _ = card.LoadPosterAsync();
+                }
 
                 HasSearched = true;
                 var okSites = result.Statuses.Count(s => s.Ok);
@@ -386,6 +391,15 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                     StatusText += " · " + string.Format(
                         Localize("Vod_Dock_Failed", "{0} 个站点失败"),
                         failedSites);
+                }
+
+                // AppleCMS has no actor/director search parameter: every site only matches wd against
+                // the title. Say so instead of leaving "0 条结果" to look like a broken filter.
+                if (result.Items.Count == 0 && scope != VodSearchScope.Name)
+                {
+                    StatusText += " · " + Localize(
+                        "Vod_Dock_ActorHint",
+                        "采集站接口只按片名检索，演员/导演需要站点命中片名");
                 }
             }
             catch (OperationCanceledException)
@@ -545,6 +559,18 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             private set => SetProperty(ref _nowMeta, value);
         }
 
+        string _vodBufferingText = string.Empty;
+
+        /// <summary>
+        /// One-line buffering/retry hint shown in the now-playing strip while the first frames are
+        /// still being buffered. Empty hides it; the host owns the wording and lifetime.
+        /// </summary>
+        public string VodBufferingText
+        {
+            get => _vodBufferingText;
+            set => SetProperty(ref _vodBufferingText, value ?? string.Empty);
+        }
+
         public VodItem? NowPlayingItem { get; private set; }
 
         public int NowPlayingEpisode { get; private set; }
@@ -591,7 +617,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
     }
 
     /// <summary>One merged title rendered as a card. Immutable once constructed.</summary>
-    public sealed class VodDockCard
+    public sealed class VodDockCard : ObservableObject
     {
         public VodDockCard(VodItem item)
         {
@@ -616,6 +642,44 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         public string PosterInitial { get; }
         public string SourceName { get; }
         public bool HasRemarks => !string.IsNullOrWhiteSpace(Remarks);
+
+        /// <summary>Decoded poster; null until it loads (or forever when the site has none).</summary>
+        public ImageSource? PosterImage
+        {
+            get => _posterImage;
+            private set
+            {
+                _posterImage = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasPoster));
+            }
+        }
+
+        public bool HasPoster => _posterImage != null;
+
+        ImageSource? _posterImage;
+        bool _posterRequested;
+
+        /// <summary>
+        /// Starts the poster download. Must be called on the UI thread: the completed bitmap is
+        /// posted back through the captured synchronization context so the binding stays single
+        /// threaded.
+        /// </summary>
+        public async Task LoadPosterAsync()
+        {
+            if (_posterRequested) return;
+            _posterRequested = true;
+            var url = Item.Pic;
+            if (string.IsNullOrWhiteSpace(url)) return;
+
+            var context = SynchronizationContext.Current;
+            var bitmap = await VodPosterLoader.GetAsync(url).ConfigureAwait(false);
+            if (bitmap == null) return;
+
+            void Apply() => PosterImage = bitmap;
+            if (context != null) context.Post(_ => Apply(), null);
+            else Apply();
+        }
     }
 
     /// <summary>A chip in the site filter row ("全部源" plus one entry per enabled site).</summary>

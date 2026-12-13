@@ -100,9 +100,9 @@
       <Border Width="250" Height="352" CornerRadius="12" Background="#22222A" ClipToBounds="True"
               BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1">
         <Grid>
-          <Image Source="{Binding PosterUrl}" Stretch="UniformToFill"/>
           <TextBlock Text="{Binding PosterInitial}" FontSize="78" FontWeight="SemiBold" Foreground="#44FFFFFF"
                      HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          <Image Source="{Binding PosterImage}" Stretch="UniformToFill"/>
           <Border VerticalAlignment="Bottom" Height="120">
             <Border.Background>
               <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">

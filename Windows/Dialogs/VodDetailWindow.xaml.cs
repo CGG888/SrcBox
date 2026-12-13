@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Input;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod;
+using LibmpvIptvClient.Helpers;
 
 namespace LibmpvIptvClient.Windows.Dialogs
 {
@@ -12,6 +13,8 @@ namespace LibmpvIptvClient.Windows.Dialogs
             ViewModel = viewModel;
             DataContext = viewModel;
             InitializeComponent();
+            // The custom title bar has to follow the app theme, like every other dialog.
+            ThemeHelper.ApplyTitleBarByTheme(this);
             viewModel.PlayRequested += OnPlayRequested;
             PreviewKeyDown += OnPreviewKeyDown;
         }

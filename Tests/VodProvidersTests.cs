@@ -312,13 +312,13 @@ namespace LibmpvIptvClient.Tests
         public async Task Aggregator_FiltersByYearAndKeepsScopeOnTheWire()
         {
             var settings = Settings(Site("a", "https://a.example/api", VodSiteFormat.Json, true, 0));
+            var current = DateTime.Now.Year.ToString(System.Globalization.CultureInfo.InvariantCulture);
             var provider = new FakeProvider((site, keyword, page) => Task.FromResult<IReadOnlyList<VodItem>>(new[]
             {
                 Item(site, "1", "旧片", "2018"),
-                Item(site, "2", "新片", "2025"),
+                Item(site, "2", "新片", current),
                 Item(site, "3", "无名年份", "")
             }));
-            var current = DateTime.Now.Year.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
             var fresh = await new VodAggregator(_ => provider).SearchAsync(
                 settings, "片", false, CancellationToken.None, null, VodSearchScope.Actor, current);

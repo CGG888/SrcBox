@@ -29,6 +29,12 @@ namespace LibmpvIptvClient.Architecture.Application.Player
         void AnchorPrefetch(string? nextUrl);
         void SetPropertyString(string name, string value);
         void SetRecordingMode(bool recording);
+
+        /// <summary>
+        /// Switches the player between the live profile (cache-pause off, small buffers) and the VOD
+        /// profile (cache-pause on so a slow source shows a buffering state instead of black video).
+        /// </summary>
+        void SetVodMode(bool vod);
         string? GetPropertyString(string name);
         double? GetPropertyDouble(string name);
         long? GetPropertyLong(string name);

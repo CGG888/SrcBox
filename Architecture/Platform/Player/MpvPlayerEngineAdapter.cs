@@ -166,6 +166,11 @@ namespace LibmpvIptvClient.Architecture.Platform.Player
             _mpv.SetRecordingMode(recording);
         }
 
+        public void SetVodMode(bool vod)
+        {
+            _mpv.SetVodMode(vod);
+        }
+
         public string? GetPropertyString(string name)
         {
             return _mpv.GetString(name);
