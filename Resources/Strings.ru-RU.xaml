@@ -917,4 +917,16 @@
   <sys:String x:Key="Vod_Dock_Browse">Источники</sys:String>
   <sys:String x:Key="Vod_Dock_HideBrowse">Скрыть</sys:String>
   <sys:String x:Key="Vod_Detail_EpisodeCount">{0} эпизодов</sys:String>
+  <sys:String x:Key="Vod_Settings_AutoNext">Автопереход</sys:String>
+  <sys:String x:Key="Vod_Settings_AutoNextHint">Включать следующую серию после окончания текущей</sys:String>
+  <sys:String x:Key="Vod_Settings_SkipIntro">Пропуск вступления</sys:String>
+  <sys:String x:Key="Vod_Settings_SkipIntroHint">Переходить на N секунд после начала серии</sys:String>
+  <sys:String x:Key="Vod_Settings_SkipOutro">Пропуск титров</sys:String>
+  <sys:String x:Key="Vod_Settings_SkipOutroHint">Переходить к следующей серии за N секунд до конца</sys:String>
+  <sys:String x:Key="Vod_Settings_Seconds">с</sys:String>
+  <sys:String x:Key="Vod_Settings_ErrSkipIntro">Пропуск вступления — целое число секунд от 0 до 600</sys:String>
+  <sys:String x:Key="Vod_Settings_ErrSkipOutro">Пропуск титров — целое число секунд от 0 до 600</sys:String>
+  <sys:String x:Key="Vod_Detail_Director">Режиссёр</sys:String>
+  <sys:String x:Key="Vod_Detail_Actor">В ролях</sys:String>
+  <sys:String x:Key="Vod_Playback_LastEpisode">Это последняя серия</sys:String>
 </ResourceDictionary>

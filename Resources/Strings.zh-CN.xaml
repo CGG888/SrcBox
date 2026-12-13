@@ -914,4 +914,16 @@
   <sys:String x:Key="Vod_Dock_Browse">资源</sys:String>
   <sys:String x:Key="Vod_Dock_HideBrowse">收起资源</sys:String>
   <sys:String x:Key="Vod_Detail_EpisodeCount">共 {0} 集</sys:String>
+  <sys:String x:Key="Vod_Settings_AutoNext">自动连播</sys:String>
+  <sys:String x:Key="Vod_Settings_AutoNextHint">一集播完后自动播放下一集</sys:String>
+  <sys:String x:Key="Vod_Settings_SkipIntro">跳过片头</sys:String>
+  <sys:String x:Key="Vod_Settings_SkipIntroHint">开播后自动跳到第 N 秒</sys:String>
+  <sys:String x:Key="Vod_Settings_SkipOutro">跳过片尾</sys:String>
+  <sys:String x:Key="Vod_Settings_SkipOutroHint">剩余不足 N 秒时直接切到下一集</sys:String>
+  <sys:String x:Key="Vod_Settings_Seconds">秒</sys:String>
+  <sys:String x:Key="Vod_Settings_ErrSkipIntro">跳过片头必须是 0-600 的整数秒</sys:String>
+  <sys:String x:Key="Vod_Settings_ErrSkipOutro">跳过片尾必须是 0-600 的整数秒</sys:String>
+  <sys:String x:Key="Vod_Detail_Director">导演</sys:String>
+  <sys:String x:Key="Vod_Detail_Actor">主演</sys:String>
+  <sys:String x:Key="Vod_Playback_LastEpisode">已是最后一集</sys:String>
 </ResourceDictionary>

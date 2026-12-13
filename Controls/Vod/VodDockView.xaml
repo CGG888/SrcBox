@@ -91,6 +91,19 @@
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}"/>
         </Style>
+
+        <!-- Compact combo used by the scope/year filters next to the keyword box. -->
+        <Style x:Key="DockFilterCombo" TargetType="ComboBox">
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="MinWidth" Value="72"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource ChipButtonBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ChipButtonBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+        </Style>
     </UserControl.Resources>
 
     <UserControl.Style>
@@ -153,6 +166,8 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
                 <TextBlock Grid.Column="0" Text="&#xE7F4;" FontFamily="{StaticResource DockIconFont}"
@@ -163,7 +178,7 @@
                            Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold"
                            VerticalAlignment="Center"/>
 
-                <Grid Grid.Column="2" Margin="16,0,12,0" MaxWidth="380" HorizontalAlignment="Left">
+                <Grid Grid.Column="2" Margin="12,0,8,0" MaxWidth="230" HorizontalAlignment="Left">
                     <TextBox x:Name="SearchBox" Style="{StaticResource DockSearchBox}"
                              Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}">
                         <TextBox.InputBindings>
@@ -203,7 +218,15 @@
                     </Button>
                 </Grid>
 
-                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                <!-- Search scope and year filters sit directly behind the keyword box. -->
+                <ComboBox Grid.Column="3" Width="82" Style="{StaticResource DockFilterCombo}"
+                          ItemsSource="{Binding ScopeOptionTexts}" SelectedIndex="{Binding ScopeIndex}"
+                          ToolTip="{DynamicResource Vod_Dock_ScopeHint}"/>
+                <ComboBox Grid.Column="4" Width="76" Style="{StaticResource DockFilterCombo}"
+                          ItemsSource="{Binding YearOptionTexts}" SelectedIndex="{Binding YearIndex}"
+                          ToolTip="{DynamicResource Vod_Dock_YearHint}"/>
+
+                <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Command="{Binding ExpandCommand}">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource DockTextButton}">
@@ -368,7 +391,9 @@
 
                 <!-- Result cards -->
                 <Grid Grid.Row="1" ClipToBounds="True">
-                    <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+                    <ScrollViewer x:Name="CardsScroll" HorizontalScrollBarVisibility="Auto"
+                                  VerticalScrollBarVisibility="Disabled" PanningMode="HorizontalOnly"
+                                  ScrollChanged="OnCardsScrollChanged" SizeChanged="OnCardsSizeChanged">
                         <ItemsControl ItemsSource="{Binding Cards}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
@@ -445,6 +470,20 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </ScrollViewer>
+
+                    <!-- Edge scroll handles: only shown while the card row actually overflows. -->
+                    <Button x:Name="CardsScrollLeft" Content="&#xE76B;" FontFamily="{StaticResource DockIconFont}"
+                            FontSize="12" Width="24" Height="64" Padding="0" Cursor="Hand"
+                            HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,6"
+                            Background="#CC14151A" BorderThickness="0" Foreground="#E6FFFFFF"
+                            Focusable="False" IsTabStop="False" Visibility="Collapsed"
+                            Click="OnCardsScrollLeftClick"/>
+                    <Button x:Name="CardsScrollRight" Content="&#xE76C;" FontFamily="{StaticResource DockIconFont}"
+                            FontSize="12" Width="24" Height="64" Padding="0" Cursor="Hand"
+                            HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,6"
+                            Background="#CC14151A" BorderThickness="0" Foreground="#E6FFFFFF"
+                            Focusable="False" IsTabStop="False" Visibility="Collapsed"
+                            Click="OnCardsScrollRightClick"/>
 
                     <!-- Empty / hint states -->
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">

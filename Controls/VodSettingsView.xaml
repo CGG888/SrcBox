@@ -251,6 +251,9 @@
         <RowDefinition Height="36"/>
         <RowDefinition Height="36"/>
         <RowDefinition Height="36"/>
+        <RowDefinition Height="36"/>
+        <RowDefinition Height="36"/>
+        <RowDefinition Height="36"/>
       </Grid.RowDefinitions>
 
       <TextBlock Grid.Row="0" Text="{DynamicResource Vod_Settings_PlayMode}" Style="{StaticResource VodLabel}"/>
@@ -275,6 +278,30 @@
         <ComboBoxItem Content="20"/>
         <ComboBoxItem Content="30"/>
       </ComboBox>
+
+      <TextBlock Grid.Row="3" Text="{DynamicResource Vod_Settings_AutoNext}" Style="{StaticResource VodLabel}"/>
+      <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal">
+        <CheckBox IsChecked="{Binding AutoNextEpisode, Mode=TwoWay}" Style="{StaticResource VodCheckBox}" VerticalAlignment="Center"/>
+        <TextBlock Text="{DynamicResource Vod_Settings_AutoNextHint}" Style="{StaticResource VodHint}" Margin="10,0,0,0"/>
+      </StackPanel>
+
+      <TextBlock Grid.Row="4" Text="{DynamicResource Vod_Settings_SkipIntro}" Style="{StaticResource VodLabel}"/>
+      <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal">
+        <TextBox Text="{Binding SkipIntroText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 Width="72" Height="24" VerticalAlignment="Center" VerticalContentAlignment="Center"
+                 Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource InputTextBrush}"/>
+        <TextBlock Text="{DynamicResource Vod_Settings_Seconds}" Style="{StaticResource VodHint}" Margin="8,0,0,0"/>
+        <TextBlock Text="{DynamicResource Vod_Settings_SkipIntroHint}" Style="{StaticResource VodHint}" Margin="12,0,0,0"/>
+      </StackPanel>
+
+      <TextBlock Grid.Row="5" Text="{DynamicResource Vod_Settings_SkipOutro}" Style="{StaticResource VodLabel}"/>
+      <StackPanel Grid.Row="5" Grid.Column="1" Orientation="Horizontal">
+        <TextBox Text="{Binding SkipOutroText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 Width="72" Height="24" VerticalAlignment="Center" VerticalContentAlignment="Center"
+                 Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource InputTextBrush}"/>
+        <TextBlock Text="{DynamicResource Vod_Settings_Seconds}" Style="{StaticResource VodHint}" Margin="8,0,0,0"/>
+        <TextBlock Text="{DynamicResource Vod_Settings_SkipOutroHint}" Style="{StaticResource VodHint}" Margin="12,0,0,0"/>
+      </StackPanel>
     </Grid>
 
     <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}"

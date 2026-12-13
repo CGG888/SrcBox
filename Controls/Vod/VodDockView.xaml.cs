@@ -27,6 +27,46 @@ namespace LibmpvIptvClient.Controls.Vod
             }
         }
 
+        void OnCardsScrollChanged(object sender, ScrollChangedEventArgs e) => UpdateCardsArrows();
+
+        void OnCardsSizeChanged(object sender, SizeChangedEventArgs e) => UpdateCardsArrows();
+
+        /// <summary>
+        /// Shows the edge handles only while the row can actually scroll in that direction. The card
+        /// row is a horizontal ScrollViewer, so the default 118px cards start overflowing once a
+        /// result set has more than the panel width worth of hits.
+        /// </summary>
+        void UpdateCardsArrows()
+        {
+            try
+            {
+                var viewport = CardsScroll;
+                if (viewport == null || CardsScrollLeft == null || CardsScrollRight == null) return;
+                CardsScrollLeft.Visibility = viewport.HorizontalOffset > 1 ? Visibility.Visible : Visibility.Collapsed;
+                CardsScrollRight.Visibility = viewport.HorizontalOffset < viewport.ScrollableWidth - 1
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+            }
+            catch { }
+        }
+
+        void OnCardsScrollLeftClick(object sender, RoutedEventArgs e) => ScrollCards(-1);
+
+        void OnCardsScrollRightClick(object sender, RoutedEventArgs e) => ScrollCards(1);
+
+        void ScrollCards(int direction)
+        {
+            try
+            {
+                var viewport = CardsScroll;
+                if (viewport == null) return;
+                var step = Math.Max(118, viewport.ViewportWidth - 118);
+                viewport.ScrollToHorizontalOffset(
+                    Math.Clamp(viewport.HorizontalOffset + direction * step, 0, viewport.ScrollableWidth));
+            }
+            catch { }
+        }
+
         /// <summary>Moves keyboard focus into the keyword box (also expands the dock first).</summary>
         public void FocusSearch()
         {

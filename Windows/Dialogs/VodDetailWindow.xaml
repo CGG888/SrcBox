@@ -94,6 +94,7 @@
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto"/>
         <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
 
       <Border Width="250" Height="352" CornerRadius="12" Background="#22222A" ClipToBounds="True"
@@ -123,6 +124,34 @@
           <TextBlock Text="{Binding ResumeHint}" FontSize="12" Foreground="{DynamicResource AccentBrush}"
                      TextWrapping="Wrap"/>
         </Border>
+      </StackPanel>
+
+      <!-- Credits under the poster -->
+      <StackPanel Grid.Row="2" Margin="2,12,0,0">
+        <Grid Margin="0,0,0,5">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="38"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <TextBlock Text="{DynamicResource Vod_Detail_Director}" FontSize="11"
+                     Foreground="{DynamicResource TextSecondaryBrush}"/>
+          <TextBlock Grid.Column="1" Text="{Binding DirectorText}" FontSize="11.5" LineHeight="17"
+                     TextWrapping="Wrap" MaxHeight="51" TextTrimming="CharacterEllipsis"
+                     Foreground="{DynamicResource TextPrimaryBrush}"
+                     ToolTip="{Binding DirectorText}"/>
+        </Grid>
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="38"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <TextBlock Text="{DynamicResource Vod_Detail_Actor}" FontSize="11"
+                     Foreground="{DynamicResource TextSecondaryBrush}"/>
+          <TextBlock Grid.Column="1" Text="{Binding ActorText}" FontSize="11.5" LineHeight="17"
+                     TextWrapping="Wrap" MaxHeight="51" TextTrimming="CharacterEllipsis"
+                     Foreground="{DynamicResource TextPrimaryBrush}"
+                     ToolTip="{Binding ActorText}"/>
+        </Grid>
       </StackPanel>
     </Grid>
 

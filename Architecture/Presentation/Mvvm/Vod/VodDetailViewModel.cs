@@ -117,6 +117,20 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         public string PosterInitial => string.IsNullOrEmpty(Title) ? "?" : Title.Substring(0, 1);
         public string Remarks => string.IsNullOrWhiteSpace(Item.Remarks) ? string.Empty : Item.Remarks;
 
+        /// <summary>Director, preferring the value from the freshly loaded detail over the card's copy.</summary>
+        public string Director => Trimmed(FirstNonEmpty(_detail.Director, Item.Director));
+
+        public string Actor => Trimmed(FirstNonEmpty(_detail.Actor, Item.Actor));
+
+        public string DirectorText => string.IsNullOrEmpty(Director) ? "—" : Director;
+
+        public string ActorText => string.IsNullOrEmpty(Actor) ? "—" : Actor;
+
+        static string FirstNonEmpty(string? primary, string? fallback)
+            => !string.IsNullOrWhiteSpace(primary) ? primary! : fallback ?? string.Empty;
+
+        static string Trimmed(string value) => (value ?? string.Empty).Trim();
+
         /// <summary>"共 N 集" shown on the right of the episode section.</summary>
         public string EpisodeCountText => string.Format(
             ResxLocalizer.Get("Vod_Detail_EpisodeCount", "共 {0} 集"), Episodes.Count);

@@ -17,7 +17,17 @@ namespace LibmpvIptvClient.Services.Vod
     {
         public abstract VodSiteFormat Format { get; }
 
-        public async Task<IReadOnlyList<VodItem>> SearchAsync(VodSite site, string keyword, int page, int timeoutSeconds, CancellationToken cancellationToken)
+        const int MaxCatalogPages = 2;
+        const int CatalogMatchTarget = 20;
+        const int NameEnoughThreshold = 10;
+
+        public async Task<IReadOnlyList<VodItem>> SearchAsync(
+            VodSite site,
+            string keyword,
+            VodSearchScope scope,
+            int page,
+            int timeoutSeconds,
+            CancellationToken cancellationToken)
         {
             if (site == null) throw new ArgumentNullException(nameof(site));
             if (string.IsNullOrWhiteSpace(site.Api)) throw new InvalidOperationException("site has no api url");
@@ -25,11 +35,73 @@ namespace LibmpvIptvClient.Services.Vod
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             cts.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 3, 30)));
             var client = HttpClientService.Instance.Client;
+            var needle = VodText.Normalize(keyword);
+            var results = new List<VodItem>();
+            var nameHits = 0;
 
+            if (scope is VodSearchScope.Name or VodSearchScope.All)
+            {
+                var byName = await SearchByNameAsync(client, site, keyword, page, needle, cancellationToken, cts.Token)
+                    .ConfigureAwait(false);
+                results.AddRange(byName);
+                nameHits = byName.Count;
+            }
+
+            // The protocol's `wd` only searches titles: cast/director queries have to browse the
+            // catalog and filter locally. A couple of pages keep the cost close to a name search;
+            // star matches beyond that are reported as no hits instead of freezing the dock. The
+            // "all fields" scope only pays for the catalog scan when the title search looked thin,
+            // so a normal search stays at one request per site.
+            var browseCatalog = scope is VodSearchScope.Actor or VodSearchScope.Director
+                                || (scope == VodSearchScope.All && nameHits < NameEnoughThreshold);
+            if (browseCatalog)
+            {
+                var matches = 0;
+                for (var catalogPage = 1; catalogPage <= MaxCatalogPages && matches < CatalogMatchTarget; catalogPage++)
+                {
+                    IReadOnlyList<VodItem> pageItems;
+                    try
+                    {
+                        var payload = await GetStringAsync(client, VodApiUrl.BrowseUrl(site.Api, catalogPage), cts.Token)
+                            .ConfigureAwait(false);
+                        pageItems = Parse(payload, site);
+                    }
+                    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                    {
+                        // Shared budget exhausted: keep what the name search already produced.
+                        break;
+                    }
+
+                    if (pageItems.Count == 0) break;
+                    foreach (var item in pageItems)
+                    {
+                        if (!VodSearchFilter.Matches(item, needle, scope)) continue;
+                        results.Add(item);
+                        if (++matches >= CatalogMatchTarget) break;
+                    }
+                }
+            }
+
+            if (results.Count == 0) return Array.Empty<VodItem>();
+
+            // Same title can be hit by both the keyword search and the catalog scan.
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            return results.Where(item => string.IsNullOrEmpty(item.VodId) || seen.Add(item.VodId)).ToList();
+        }
+
+        async Task<IReadOnlyList<VodItem>> SearchByNameAsync(
+            HttpClient client,
+            VodSite site,
+            string keyword,
+            int page,
+            string needle,
+            CancellationToken cancellationToken,
+            CancellationToken budgetToken)
+        {
             IReadOnlyList<VodItem> items;
             try
             {
-                var payload = await GetStringAsync(client, VodApiUrl.SearchUrl(site.Api, keyword, page), cts.Token).ConfigureAwait(false);
+                var payload = await GetStringAsync(client, VodApiUrl.SearchUrl(site.Api, keyword, page), budgetToken).ConfigureAwait(false);
                 items = Parse(payload, site);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -43,7 +115,7 @@ namespace LibmpvIptvClient.Services.Vod
                 // rather than reporting "no results" for a site that actually has the title.
                 try
                 {
-                    var fallback = await GetStringAsync(client, VodApiUrl.ListUrl(site.Api, 1), cts.Token).ConfigureAwait(false);
+                    var fallback = await GetStringAsync(client, VodApiUrl.ListUrl(site.Api, 1), budgetToken).ConfigureAwait(false);
                     items = FilterByKeyword(Parse(fallback, site), keyword);
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
