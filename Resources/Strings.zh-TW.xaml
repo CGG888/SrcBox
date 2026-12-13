@@ -914,4 +914,5 @@
   <sys:String x:Key="EPG_Status_Vod">點播</sys:String>
   <sys:String x:Key="Vod_Dock_Browse">資源</sys:String>
   <sys:String x:Key="Vod_Dock_HideBrowse">收起資源</sys:String>
+  <sys:String x:Key="Vod_Detail_EpisodeCount">共 {0} 集</sys:String>
 </ResourceDictionary>
