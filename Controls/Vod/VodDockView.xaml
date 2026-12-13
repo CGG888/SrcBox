@@ -109,7 +109,7 @@
                     <Setter Property="Height" Value="316"/>
                 </MultiDataTrigger>
                 <DataTrigger Binding="{Binding IsVodPlaying}" Value="True">
-                    <Setter Property="Height" Value="56"/>
+                    <Setter Property="Height" Value="40"/>
                 </DataTrigger>
                 <MultiDataTrigger>
                     <MultiDataTrigger.Conditions>
@@ -117,7 +117,7 @@
                         <Condition Binding="{Binding IsVodPlaying}" Value="True"/>
                         <Condition Binding="{Binding IsBrowsingWhilePlaying}" Value="True"/>
                     </MultiDataTrigger.Conditions>
-                    <Setter Property="Height" Value="372"/>
+                    <Setter Property="Height" Value="356"/>
                 </MultiDataTrigger>
             </Style.Triggers>
         </Style>
@@ -235,7 +235,7 @@
             </Grid>
 
             <!-- Now-playing strip: replaces the search UI while a VOD episode owns playback. -->
-            <Grid Grid.Row="1" Height="56" Margin="12,0,8,0">
+            <Grid Grid.Row="1" Height="40" Margin="12,0,8,0">
                 <Grid.Style>
                     <Style TargetType="Grid">
                         <Setter Property="Visibility" Value="Collapsed"/>

@@ -1500,6 +1500,13 @@
                                                     </MultiDataTrigger.Conditions>
                                                     <Setter Property="Data" Value="M3,6 H6 V14 H3 Z M9,6 H12 V14 H9 Z"/>
                                                 </MultiDataTrigger>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding PlaybackMode}" Value="Vod"/>
+                                                        <Condition Binding="{Binding IsPaused}" Value="False"/>
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Data" Value="M3,6 H6 V14 H3 Z M9,6 H12 V14 H9 Z"/>
+                                                </MultiDataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </Path.Style>
