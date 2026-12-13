@@ -82,6 +82,12 @@ public sealed class VodSettings
     public bool FallbackEnabled { get; set; } = true;
     public int TimeoutSeconds { get; set; } = 8;
 
+    /// <summary>
+    /// When the search box is empty (or cleared), show the primary site's latest releases instead of
+    /// leaving the result area empty. On by default because a blank panel looks broken.
+    /// </summary>
+    public bool ShowPrimaryWhenEmpty { get; set; } = true;
+
     /// <summary>Keep the queue going: when one episode ends, load the next one automatically.</summary>
     public bool AutoNextEpisode { get; set; } = true;
 
@@ -111,6 +117,7 @@ public sealed class VodSettings
         DefaultPlayMode = DefaultPlayMode,
         FallbackEnabled = FallbackEnabled,
         TimeoutSeconds = TimeoutSeconds,
+        ShowPrimaryWhenEmpty = ShowPrimaryWhenEmpty,
         AutoNextEpisode = AutoNextEpisode,
         SkipIntroSeconds = SkipIntroSeconds,
         SkipOutroSeconds = SkipOutroSeconds,

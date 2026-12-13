@@ -62,6 +62,7 @@ public sealed class SettingsVodViewModel : ViewModelBase
     private int _pageSizeIndex = 1;
     private bool _autoExpand;
     private bool _onlyPrimary;
+    private bool _showPrimaryWhenEmpty = true;
     private int _sortIndex;
     private int _playModeIndex;
     private bool _fallbackEnabled = true;
@@ -92,6 +93,7 @@ public sealed class SettingsVodViewModel : ViewModelBase
     public int PageSizeIndex { get => _pageSizeIndex; set => SetProperty(ref _pageSizeIndex, value); }
     public bool AutoExpand { get => _autoExpand; set => SetProperty(ref _autoExpand, value); }
     public bool OnlyPrimary { get => _onlyPrimary; set => SetProperty(ref _onlyPrimary, value); }
+    public bool ShowPrimaryWhenEmpty { get => _showPrimaryWhenEmpty; set => SetProperty(ref _showPrimaryWhenEmpty, value); }
     public int SortIndex { get => _sortIndex; set => SetProperty(ref _sortIndex, value); }
     public int PlayModeIndex { get => _playModeIndex; set => SetProperty(ref _playModeIndex, value); }
     public bool FallbackEnabled { get => _fallbackEnabled; set => SetProperty(ref _fallbackEnabled, value); }
@@ -116,6 +118,7 @@ public sealed class SettingsVodViewModel : ViewModelBase
         PageSizeIndex = Math.Max(0, Array.IndexOf(PageSizeOptions, source.PageSize));
         AutoExpand = source.AutoExpand;
         OnlyPrimary = source.OnlyPrimary;
+        ShowPrimaryWhenEmpty = source.ShowPrimaryWhenEmpty;
         SortIndex = (int)source.Sort;
         PlayModeIndex = (int)source.DefaultPlayMode;
         FallbackEnabled = source.FallbackEnabled;
@@ -133,6 +136,7 @@ public sealed class SettingsVodViewModel : ViewModelBase
             Enabled = Enabled,
             DockPosition = (VodDockPosition)Math.Clamp(DockPositionIndex, 0, 1),
             OnlyPrimary = OnlyPrimary,
+            ShowPrimaryWhenEmpty = ShowPrimaryWhenEmpty,
             PageSize = PageSizeOptions[Math.Clamp(PageSizeIndex, 0, PageSizeOptions.Length - 1)],
             AutoExpand = AutoExpand,
             Sort = (VodSortMode)Math.Clamp(SortIndex, 0, 1),

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -151,6 +151,7 @@ namespace LibmpvIptvClient.Tests
             store.Save("First", "b", "B", "1", "", 0, 0, 0);
 
             var historyVm = NewHistoryDock();
+            historyVm.ShowHistoryCommand.Execute(null);
             historyVm.SetHistory(store.All());
 
             Assert.AreEqual(2, historyVm.HistoryItems.Count);

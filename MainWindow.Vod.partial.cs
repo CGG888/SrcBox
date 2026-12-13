@@ -478,7 +478,8 @@ namespace LibmpvIptvClient
                     source.DetailApiUrl,
                     _currentVodLine,
                     _currentVodEpisode - 1,
-                    Math.Max(0, seconds));
+                    Math.Max(0, seconds),
+                    ResolveVodPoster(detail, source));
                 _vodLastSavedPos = seconds;
                 _vodLastSavedUtc = DateTime.UtcNow;
             }
@@ -486,6 +487,23 @@ namespace LibmpvIptvClient
             {
                 Diagnostics.Logger.Warn($"[Vod] save progress failed: {ex.Message}");
             }
+        }
+
+
+        /// <summary>
+        /// Absolute poster for the resume entry: history rows can then show the same art as search
+        /// results without hitting the detail api again (which may be gone by the time it is opened).
+        /// </summary>
+        string ResolveVodPoster(VodItem detail, VodSourceRef source)
+        {
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(detail.Pic) && detail.Pic.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                    return detail.Pic;
+                var api = source.DetailApiUrl;
+                return VodText.ResolveUrl(detail.Pic, api);
+            }
+            catch { return string.Empty; }
         }
 
         void SaveVodProgressIfDue(double pos)
@@ -576,6 +594,8 @@ namespace LibmpvIptvClient
             {
                 PlaceholderPanel.Visibility = Visibility.Collapsed;
                 VideoHost.Visibility = Visibility.Visible;
+                // Re-assert the mute choice: some sources start their own audio state.
+                _shell.PlayerEngine?.SetMute(_shell.IsMuted);
             }
             catch { }
 

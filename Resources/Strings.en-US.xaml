@@ -942,4 +942,10 @@
     <sys:String x:Key="Vod_History_Resume">At {0}</sys:String>
     <sys:String x:Key="Vod_History_NotStarted">Not started</sys:String>
     <sys:String x:Key="Vod_Detail_ResumeAt">Last watched episode {0} · {1}</sys:String>
+  <sys:String x:Key="Vod_Settings_ShowPrimary">Show primary site when idle</sys:String>
+  <sys:String x:Key="Vod_Settings_ShowPrimaryHint">List the primary site's latest releases when the search box is empty</sys:String>
+  <sys:String x:Key="Vod_Dock_Latest">Latest from primary site</sys:String>
+  <sys:String x:Key="Vod_Dock_LatestLoading">Loading latest from the primary site…</sys:String>
+  <sys:String x:Key="Vod_Dock_LatestEmpty">The primary site has no resources yet</sys:String>
+
 </ResourceDictionary>

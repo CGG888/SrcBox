@@ -240,6 +240,8 @@ namespace LibmpvIptvClient
             public int VolumeMax { get; set; } = 130;
             // 初始音量 (0~100): 默认 100（mpv 音量曲线是立方，50 只等于约 -18 dB）
             public double Volume { get; set; } = 100;
+            // 静音状态持久化：关闭再打开保持上次的静音选择
+            public bool IsMuted { get; set; }
             // 音频延迟 (秒): -100 ~ 100，默认 0
             public double AudioDelay { get; set; } = 0;
 

@@ -218,13 +218,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             foreach (var entry in entries)
             {
                 if (entry == null || string.IsNullOrWhiteSpace(entry.Title)) continue;
-                HistoryItems.Add(new VodHistoryItem(entry));
+                var row = new VodHistoryItem(entry);
+                HistoryItems.Add(row);
+                _ = row.LoadPosterAsync();
             }
             OnPropertyChanged(nameof(HasHistory));
             OnPropertyChanged(nameof(ShowHistoryEmpty));
-            // The host preloads history on open too; only the history tab owns the status line.
-            if (IsHistoryView)
-                SetHistoryStatus(string.Format(Localize("Vod_History_Count", "{0} 条观看记录"), HistoryItems.Count));
+            // The host pushes the snapshot when the history tab opens; it owns the status line then.
+            SetHistoryStatus(string.Format(Localize("Vod_History_Count", "{0} 条观看记录"), HistoryItems.Count));
         }
 
         void ShowSearch()
@@ -483,8 +484,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             {
                 _ = SearchNowAsync();
             }
+            else if (IsExpanded || IsDrawerOpen)
+            {
+                // No keyword: the expanded panel shows the primary site's latest releases.
+                _ = SearchNowAsync();
+            }
             else
             {
+                // Collapsed: do not hit the network for a list nobody can see yet.
                 Cards.Clear();
                 HasSearched = false;
                 StatusText = Localize("Vod_Dock_TypeHint", "输入关键词，搜索你添加的采集站");
@@ -504,14 +511,26 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             var settings = _settingsProvider();
             var keyword = (SearchText ?? string.Empty).Trim();
             if (IsDrawer && keyword.Length > 0 && IsVisible) IsDrawerOpen = true;
-            if (settings == null || !settings.Enabled || !IsVisible || keyword.Length == 0)
+            if (settings == null || !settings.Enabled || !IsVisible)
             {
-                if (keyword.Length == 0)
+                Cards.Clear();
+                HasSearched = false;
+                StatusText = Localize("Vod_Dock_TypeHint", "输入关键词，搜索你添加的采集站");
+                return;
+            }
+
+            if (keyword.Length == 0 && !settings.ShowPrimaryWhenEmpty)
+            {
+                lock (_searchGate)
                 {
-                    Cards.Clear();
-                    HasSearched = false;
-                    StatusText = Localize("Vod_Dock_TypeHint", "输入关键词，搜索你添加的采集站");
+                    CancelDebounce();
+                    CancelRunningSearch();
+                    _searchGeneration++;
                 }
+                Cards.Clear();
+                HasSearched = false;
+                IsSearching = false;
+                StatusText = Localize("Vod_Dock_TypeHint", "输入关键词，搜索你添加的采集站");
                 return;
             }
 
@@ -531,7 +550,45 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 generation = ++_searchGeneration;
 
                 IsSearching = true;
-                StatusText = Localize("Vod_Dock_Searching", "搜索中…");
+                StatusText = keyword.Length == 0
+                    ? Localize("Vod_Dock_LatestLoading", "载入主源最新资源…")
+                    : Localize("Vod_Dock_Searching", "搜索中…");
+            }
+
+            if (keyword.Length == 0)
+            {
+                var idleSite = string.IsNullOrEmpty(SelectedSiteId) ? null : SelectedSiteId;
+                try
+                {
+                    var latest = await _aggregator.LoadLatestAsync(settings, idleSite, token).ConfigureAwait(true);
+                    if (generation != _searchGeneration) return;
+                    Cards.Clear();
+                    foreach (var item in latest.Items)
+                    {
+                        var card = new VodDockCard(item);
+                        Cards.Add(card);
+                        _ = card.LoadPosterAsync();
+                    }
+                    HasSearched = false;
+                    StatusText = latest.Items.Count > 0
+                        ? string.Format(Localize("Vod_Dock_Latest", "主源最新 · {0} 部"), latest.Items.Count)
+                        : Localize("Vod_Dock_LatestEmpty", "主源暂时没有可展示的资源");
+                }
+                catch (OperationCanceledException)
+                {
+                }
+                catch (Exception ex)
+                {
+                    if (generation != _searchGeneration) return;
+                    Cards.Clear();
+                    HasSearched = false;
+                    StatusText = string.Format(Localize("Vod_Dock_Error", "搜索失败：{0}"), ex.Message);
+                }
+                finally
+                {
+                    if (generation == _searchGeneration) IsSearching = false;
+                }
+                return;
             }
 
             var siteIds = string.IsNullOrEmpty(SelectedSiteId) ? null : new[] { SelectedSiteId };
@@ -592,10 +649,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 _searchGeneration++;
             }
             SearchText = string.Empty;
-            Cards.Clear();
-            HasSearched = false;
-            IsSearching = false;
-            StatusText = Localize("Vod_Dock_TypeHint", "输入关键词，搜索你添加的采集站");
+            _ = SearchNowAsync();
         }
 
         void Refresh()
@@ -615,11 +669,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             CancelDebounce();
             if (!HasSearchText)
             {
-                _searchGeneration++;
-                Cards.Clear();
-                HasSearched = false;
-                IsSearching = false;
-                StatusText = Localize("Vod_Dock_TypeHint", "输入关键词，搜索你添加的采集站");
+                // Clearing the box falls back to the primary site's latest releases (unless the
+                // setting turns that off), so the panel never goes blank.
+                _ = SearchNowAsync();
                 return;
             }
 
@@ -709,6 +761,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         {
             if (IsDrawer) IsDrawerOpen = true;
             else IsExpanded = true;
+            // First reveal with no keyword: fill the panel with the primary site's latest releases.
+            if (!HasSearchText) _ = SearchNowAsync();
         }
 
         void Collapse()
@@ -895,8 +949,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
     }
 
     /// <summary>One row of the dock's watch-history tab, built from a persisted resume entry.</summary>
-    public sealed class VodHistoryItem
+    public sealed class VodHistoryItem : ViewModelBase
     {
+        ImageSource? _posterImage;
+
         public VodHistoryItem(VodResumeEntry entry)
         {
             Entry = entry;
@@ -907,6 +963,29 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         public VodResumeEntry Entry { get; }
         public string Title { get; }
         public string PosterInitial { get; }
+
+        /// <summary>Poster saved with the resume entry; falls back to the letter tile when absent.</summary>
+        public ImageSource? PosterImage
+        {
+            get => _posterImage;
+            private set => SetProperty(ref _posterImage, value);
+        }
+
+        public async Task LoadPosterAsync()
+        {
+            var url = Entry.PosterUrl;
+            if (string.IsNullOrWhiteSpace(url)) return;
+            try
+            {
+                var context = SynchronizationContext.Current;
+                var bitmap = await VodPosterLoader.GetAsync(url).ConfigureAwait(false);
+                if (bitmap == null) return;
+                void Apply() => PosterImage = bitmap;
+                if (context != null) context.Post(_ => Apply(), null);
+                else Apply();
+            }
+            catch { }
+        }
 
         public string MetaLine => string.Format(
             ResxLocalizer.Get("Vod_History_Meta", "第 {0} 集 · {1} · {2}"),

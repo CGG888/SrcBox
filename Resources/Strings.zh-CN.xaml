@@ -941,4 +941,10 @@
     <sys:String x:Key="Vod_History_Resume">看到 {0}</sys:String>
     <sys:String x:Key="Vod_History_NotStarted">尚未开始</sys:String>
     <sys:String x:Key="Vod_Detail_ResumeAt">上次看到第 {0} 集 · {1}</sys:String>
+  <sys:String x:Key="Vod_Settings_ShowPrimary">空搜索时显示主源资源</sys:String>
+  <sys:String x:Key="Vod_Settings_ShowPrimaryHint">没有输入关键词时，显示主源站点最近更新的内容</sys:String>
+  <sys:String x:Key="Vod_Dock_Latest">主源最近更新</sys:String>
+  <sys:String x:Key="Vod_Dock_LatestLoading">正在获取主源最新资源…</sys:String>
+  <sys:String x:Key="Vod_Dock_LatestEmpty">主源暂无资源</sys:String>
+
 </ResourceDictionary>
