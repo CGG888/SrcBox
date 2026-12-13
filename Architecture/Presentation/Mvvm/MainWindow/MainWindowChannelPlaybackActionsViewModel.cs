@@ -703,7 +703,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
             // VOD uses its own mpv profile (buffering instead of dropping frames) and must not inherit
             // the IPTV proxy parameters: applying them rewrites the CDN URL (and some CDNs then 404).
+            // EnsureReadyForLoad clears a leftover pause/eof (e.g. the previous episode was paused) so the
+            // new episode really starts instead of waiting for the user to press pause/play.
             _shell.PlayerEngine.SetVodMode(true);
+            _shell.PlayerEngine.EnsureReadyForLoad();
             _shell.PlayerEngine.Play(url);
             _shell.CurrentUrl = url;
             _shell.CurrentPlayingProgram = null;

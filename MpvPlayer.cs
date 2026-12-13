@@ -426,9 +426,11 @@ namespace LibmpvIptvClient
         }
 
         /// <summary>
-        /// VOD profile: buffer generously and let mpv pause while the cache fills (cache-pause), so a
-        /// slow source produces the app's buffering state instead of black video with audio. Runs after
-        /// <see cref="SetupProtocolOptions"/> so it wins over the generic HTTP/TS cache values.
+        /// VOD profile: buffer generously so a slow source produces the app's buffering state instead of
+        /// black video with audio. cache-pause-initial stays off on purpose: with it enabled mpv holds the
+        /// very first frame until cache-pause-wait seconds are buffered, which on a slow CDN looks like an
+        /// endless "loading" even though the browser starts instantly (and a manual pause/play clears it).
+        /// cache-pause still pauses mid-playback when the cache runs dry, so seeking/stalls keep working.
         /// </summary>
         void ApplyVodProfile()
         {
@@ -441,8 +443,8 @@ namespace LibmpvIptvClient
             SetString("network-timeout",
                 Math.Max(30, _settings.MpvNetworkTimeoutSec).ToString(CultureInfo.InvariantCulture));
             SetString("cache-pause", "yes");
-            SetString("cache-pause-initial", "yes");
-            SetString("cache-pause-wait", "2");
+            SetString("cache-pause-initial", "no");
+            SetString("cache-pause-wait", "1");
             Logger.Debug("[mpv] vod profile applied");
         }
 
