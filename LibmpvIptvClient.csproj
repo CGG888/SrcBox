@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
@@ -11,9 +11,9 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Product>SrcBox</Product>
     <AssemblyTitle>SrcBox</AssemblyTitle>
-    <Version>1.1.22</Version>
-    <AssemblyVersion>1.1.22.0</AssemblyVersion>
-    <FileVersion>1.1.22.0</FileVersion>
+    <Version>1.1.23</Version>
+    <AssemblyVersion>1.1.23.0</AssemblyVersion>
+    <FileVersion>1.1.23.0</FileVersion>
     <GenerateProgramFile>false</GenerateProgramFile>
     <DisableWinExeConsoleOutput>true</DisableWinExeConsoleOutput>
   </PropertyGroup>
@@ -27,7 +27,7 @@
     <PackageReference Include="Fleck" Version="1.2.0" />
     <PackageReference Include="ModernWpfUI" Version="0.9.6" />
     <PackageReference Include="QRCoder" Version="1.8.0" />
-    <!-- Pure-managed image codec: AppleCMS posters (e.g. 巨量's CDN) are often .webp, which WIC
+    <!-- Pure-managed image codec: AppleCMS posters (e.g. 宸ㄩ噺's CDN) are often .webp, which WIC
          cannot decode on a stock Windows install. ImageSharp 2.x is Apache-2.0 and ships no native
          binaries (WebP_Net's bundled libwebp turned out to be unloadable on clean installs). -->
     <PackageReference Include="SixLabors.ImageSharp" Version="2.1.9" />
