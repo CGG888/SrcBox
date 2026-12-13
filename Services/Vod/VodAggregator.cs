@@ -47,11 +47,21 @@ namespace LibmpvIptvClient.Services.Vod
             }
         }
 
-        /// <summary>Runs the search. Never throws for a single failing site; only cancellation bubbles.</summary>
-        public async Task<VodSearchResult> SearchAsync(VodSettings settings, string keyword, bool primaryOnly, CancellationToken cancellationToken)
+        /// <summary>
+        /// Runs the search. Never throws for a single failing site; only cancellation bubbles.
+        /// <paramref name="siteIds"/> restricts the fan-out to specific sites (the dock's site chips);
+        /// null means every enabled site.
+        /// </summary>
+        public async Task<VodSearchResult> SearchAsync(
+            VodSettings settings,
+            string keyword,
+            bool primaryOnly,
+            CancellationToken cancellationToken,
+            IReadOnlyCollection<string>? siteIds = null)
         {
             var needle = VodText.Normalize(keyword);
             var sites = settings?.GetEnabledSites() ?? (IReadOnlyList<VodSite>)Array.Empty<VodSite>();
+            if (siteIds != null && siteIds.Count > 0) sites = sites.Where(s => siteIds.Contains(s.Id)).ToList();
             if (primaryOnly) sites = sites.Where(s => s.Primary).ToList();
             if (needle.Length == 0 || sites.Count == 0)
                 return new VodSearchResult { Keyword = keyword ?? string.Empty };

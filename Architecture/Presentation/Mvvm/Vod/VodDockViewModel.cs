@@ -1,0 +1,469 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Input;
+using LibmpvIptvClient.Helpers;
+using LibmpvIptvClient.Services.Vod;
+
+namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
+{
+    /// <summary>
+    /// State and behaviour of the VOD aggregation dock that sits between the video surface and the
+    /// transport bar. The view is a thin shell: every decision (debounce, site filter, primary-only,
+    /// empty state) lives here so it can be unit tested without WPF.
+    /// </summary>
+    public sealed class VodDockViewModel : ViewModelBase
+    {
+        /// <summary>Optional site filter id; <c>null</c> means "all enabled sites".</summary>
+        const string AllSites = "";
+
+        readonly Func<VodSettings?> _settingsProvider;
+        readonly VodAggregator _aggregator;
+        readonly TimeSpan _debounce;
+
+        readonly object _searchGate = new object();
+
+        CancellationTokenSource? _debounceSearch;
+        CancellationTokenSource? _runningSearch;
+        int _searchGeneration;
+
+        bool _isVisible;
+        bool _isExpanded;
+        bool _isSearching;
+        bool _hasSearched;
+        string _statusText = string.Empty;
+        string _searchText = string.Empty;
+        bool _onlyPrimary;
+        string _selectedSiteId = AllSites;
+        bool _suppressSearch;
+
+        public VodDockViewModel()
+            : this(() => AppSettings.Current.Vod, VodAggregator.Instance, TimeSpan.FromMilliseconds(320))
+        {
+        }
+
+        public VodDockViewModel(Func<VodSettings?> settingsProvider, VodAggregator aggregator, TimeSpan? debounce = null)
+        {
+            _settingsProvider = settingsProvider ?? throw new ArgumentNullException(nameof(settingsProvider));
+            _aggregator = aggregator ?? throw new ArgumentNullException(nameof(aggregator));
+            _debounce = debounce ?? TimeSpan.FromMilliseconds(320);
+
+            Cards.CollectionChanged += (_, _) =>
+            {
+                OnPropertyChanged(nameof(HasResults));
+                OnPropertyChanged(nameof(ShowEmpty));
+            };
+
+            ExpandCommand = new RelayCommand(() => IsExpanded = true, () => IsVisible);
+            CollapseCommand = new RelayCommand(() => IsExpanded = false);
+            ClearSearchCommand = new RelayCommand(ClearSearch);
+            SearchNowCommand = new RelayCommand(() => _ = SearchNowAsync());
+            ManageSitesCommand = new RelayCommand(() => ManageSitesRequested?.Invoke());
+            SelectSiteCommand = new RelayCommand<string?>(SelectSite);
+            RefreshCommand = new RelayCommand(Refresh);
+
+            OnSettingsChanged();
+        }
+
+        /// <summary>Raised when the footer link is clicked; the host opens Settings → VOD.</summary>
+        public event Action? ManageSitesRequested;
+
+        public ObservableCollection<VodDockCard> Cards { get; } = new();
+
+        public ObservableCollection<VodDockSiteFilter> SiteFilters { get; } = new();
+
+        public ICommand ExpandCommand { get; }
+        public ICommand CollapseCommand { get; }
+        public ICommand ClearSearchCommand { get; }
+        public ICommand SearchNowCommand { get; }
+        public ICommand ManageSitesCommand { get; }
+        public ICommand SelectSiteCommand { get; }
+        public ICommand RefreshCommand { get; }
+
+        /// <summary>
+        /// True when VOD aggregation is switched on and at least one site is enabled. When this is
+        /// false the host collapses the whole dock so a user who never configured VOD sees no change.
+        /// </summary>
+        public bool IsVisible
+        {
+            get => _isVisible;
+            private set
+            {
+                if (SetProperty(ref _isVisible, value))
+                    (ExpandCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            }
+        }
+
+        public bool IsExpanded
+        {
+            get => _isExpanded;
+            set => SetProperty(ref _isExpanded, value);
+        }
+
+        public bool IsSearching
+        {
+            get => _isSearching;
+            private set
+            {
+                if (SetProperty(ref _isSearching, value))
+                    OnPropertyChanged(nameof(ShowEmpty));
+            }
+        }
+
+        public bool HasSearched
+        {
+            get => _hasSearched;
+            private set
+            {
+                if (SetProperty(ref _hasSearched, value))
+                    OnPropertyChanged(nameof(ShowEmpty));
+            }
+        }
+
+        public bool HasResults => Cards.Count > 0;
+
+        /// <summary>Search finished and produced nothing: show the "no hits" hint instead of cards.</summary>
+        public bool ShowEmpty => HasSearched && !IsSearching && !HasResults;
+
+        public string StatusText
+        {
+            get => _statusText;
+            private set => SetProperty(ref _statusText, value);
+        }
+
+        public string SearchText
+        {
+            get => _searchText;
+            set
+            {
+                if (!SetProperty(ref _searchText, value)) return;
+                OnPropertyChanged(nameof(HasSearchText));
+                if (!_suppressSearch) ScheduleSearch();
+            }
+        }
+
+        public bool HasSearchText => !string.IsNullOrWhiteSpace(SearchText);
+
+        public bool OnlyPrimary
+        {
+            get => _onlyPrimary;
+            set
+            {
+                if (!SetProperty(ref _onlyPrimary, value)) return;
+                _ = SearchNowAsync();
+            }
+        }
+
+        /// <summary>True when the "all sites" chip is active; the primary-only switch is only meaningful then.</summary>
+        public bool IsAllSitesSelected => string.IsNullOrEmpty(SelectedSiteId);
+
+        /// <summary>Site filter id, or empty for "all sites". Kept in sync with the chip selection.</summary>
+        public string SelectedSiteId
+        {
+            get => _selectedSiteId;
+            set
+            {
+                if (!SetProperty(ref _selectedSiteId, value)) return;
+                OnPropertyChanged(nameof(IsAllSitesSelected));
+                foreach (var filter in SiteFilters)
+                    filter.IsSelected = string.Equals(filter.Id, value, StringComparison.Ordinal);
+            }
+        }
+
+        /// <summary>
+        /// Re-reads the settings, rebuilds the site chips and either refreshes the current keyword or
+        /// resets the panel. Called at construction, when settings are applied and when the dock is
+        /// first shown.
+        /// </summary>
+        public void OnSettingsChanged()
+        {
+            var settings = _settingsProvider();
+            var enabled = settings?.GetEnabledSites() ?? (IReadOnlyList<VodSite>)Array.Empty<VodSite>();
+
+            _suppressSearch = true;
+            try
+            {
+                var previous = SelectedSiteId;
+                SiteFilters.Clear();
+                SiteFilters.Add(new VodDockSiteFilter(AllSites, Localize("Vod_Dock_AllSources", "全部源"), false));
+                foreach (var site in enabled)
+                    SiteFilters.Add(new VodDockSiteFilter(site.Id, site.Name, site.Primary));
+
+                SelectedSiteId = enabled.Any(s => s.Id == previous) ? previous : AllSites;
+                _onlyPrimary = settings?.OnlyPrimary ?? false;
+                IsExpanded = settings?.AutoExpand ?? false;
+            }
+            finally
+            {
+                _suppressSearch = false;
+            }
+
+            IsVisible = settings?.Enabled == true && enabled.Count > 0;
+            OnPropertyChanged(nameof(OnlyPrimary));
+
+            if (!IsVisible)
+            {
+                lock (_searchGate)
+                {
+                    CancelDebounce();
+                    CancelRunningSearch();
+                    _searchGeneration++;
+                    IsSearching = false;
+                }
+                Cards.Clear();
+                HasSearched = false;
+                StatusText = string.Empty;
+                return;
+            }
+
+            _aggregator.ClearCache();
+            if (HasSearchText)
+            {
+                _ = SearchNowAsync();
+            }
+            else
+            {
+                Cards.Clear();
+                HasSearched = false;
+                StatusText = Localize("Vod_Dock_TypeHint", "输入关键词，搜索你添加的采集站");
+            }
+        }
+
+        /// <summary>Runs the search immediately, bypassing the debounce (Enter key, expand, refresh).</summary>
+        public Task SearchNowAsync() => StartSearchAsync(null);
+
+        /// <summary>
+        /// Claims a generation token and runs the aggregation. A scheduled (debounced) search passes
+        /// the generation it was scheduled under: if any newer search was claimed after it, the
+        /// scheduled run stands down instead of stealing the panel from the awaiting caller.
+        /// </summary>
+        async Task StartSearchAsync(int? scheduledGeneration)
+        {
+            var settings = _settingsProvider();
+            var keyword = (SearchText ?? string.Empty).Trim();
+            if (settings == null || !settings.Enabled || !IsVisible || keyword.Length == 0)
+            {
+                if (keyword.Length == 0)
+                {
+                    Cards.Clear();
+                    HasSearched = false;
+                    StatusText = Localize("Vod_Dock_TypeHint", "输入关键词，搜索你添加的采集站");
+                }
+                return;
+            }
+
+            CancellationToken token;
+            int generation;
+            lock (_searchGate)
+            {
+                // Check and claim under the same lock: a debounce that elapsed earlier may not
+                // claim a generation that a newer explicit search already owns.
+                if (scheduledGeneration.HasValue && scheduledGeneration.Value != _searchGeneration)
+                    return;
+
+                CancelDebounce();
+                CancelRunningSearch();
+                _runningSearch = new CancellationTokenSource();
+                token = _runningSearch.Token;
+                generation = ++_searchGeneration;
+
+                IsSearching = true;
+                StatusText = Localize("Vod_Dock_Searching", "搜索中…");
+            }
+
+            var siteIds = string.IsNullOrEmpty(SelectedSiteId) ? null : new[] { SelectedSiteId };
+            var primaryOnly = settings.OnlyPrimary && siteIds == null;
+
+            try
+            {
+                var result = await _aggregator.SearchAsync(settings, keyword, primaryOnly, token, siteIds).ConfigureAwait(true);
+                if (generation != _searchGeneration) return;
+
+                Cards.Clear();
+                foreach (var item in result.Items)
+                    Cards.Add(new VodDockCard(item));
+
+                HasSearched = true;
+                var okSites = result.Statuses.Count(s => s.Ok);
+                var failedSites = result.Statuses.Count - okSites;
+                StatusText = string.Format(
+                    Localize("Vod_Dock_Results", "{0} 条结果 · {1} 个采集站"),
+                    result.Items.Count,
+                    okSites);
+                if (failedSites > 0)
+                {
+                    StatusText += " · " + string.Format(
+                        Localize("Vod_Dock_Failed", "{0} 个站点失败"),
+                        failedSites);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // A newer keystroke owns the panel now; leave its state untouched.
+            }
+            catch (Exception ex)
+            {
+                if (generation != _searchGeneration) return;
+                Cards.Clear();
+                HasSearched = true;
+                StatusText = string.Format(
+                    Localize("Vod_Dock_Error", "搜索失败：{0}"),
+                    ex.Message);
+            }
+            finally
+            {
+                if (generation == _searchGeneration) IsSearching = false;
+            }
+        }
+
+        public void ClearSearch()
+        {
+            lock (_searchGate)
+            {
+                CancelDebounce();
+                CancelRunningSearch();
+                _searchGeneration++;
+            }
+            SearchText = string.Empty;
+            Cards.Clear();
+            HasSearched = false;
+            IsSearching = false;
+            StatusText = Localize("Vod_Dock_TypeHint", "输入关键词，搜索你添加的采集站");
+        }
+
+        void Refresh()
+        {
+            _aggregator.ClearCache();
+            _ = SearchNowAsync();
+        }
+
+        void SelectSite(string? id)
+        {
+            SelectedSiteId = string.IsNullOrEmpty(id) ? AllSites : id;
+            _ = SearchNowAsync();
+        }
+
+        void ScheduleSearch()
+        {
+            CancelDebounce();
+            if (!HasSearchText)
+            {
+                _searchGeneration++;
+                Cards.Clear();
+                HasSearched = false;
+                IsSearching = false;
+                StatusText = Localize("Vod_Dock_TypeHint", "输入关键词，搜索你添加的采集站");
+                return;
+            }
+
+            var settings = _settingsProvider();
+            if (settings?.AutoExpand == true) IsExpanded = true;
+
+            // The schedule owns a generation token: if any other search starts before the timer
+            // elapses (explicit SearchNow, a newer keystroke), this debounce must stand down.
+            var generation = ++_searchGeneration;
+            _debounceSearch = new CancellationTokenSource();
+            var token = _debounceSearch.Token;
+            _ = DebounceAsync(token, generation);
+        }
+
+        async Task DebounceAsync(CancellationToken token, int generation)
+        {
+            try
+            {
+                await Task.Delay(_debounce, token).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            if (token.IsCancellationRequested || generation != _searchGeneration)
+                return;
+
+            await StartSearchAsync(generation).ConfigureAwait(true);
+        }
+
+        /// <summary>Cancels only the debounce timer; an explicitly started search must survive it.</summary>
+        void CancelDebounce()
+        {
+            var pending = _debounceSearch;
+            _debounceSearch = null;
+            if (pending == null) return;
+            try { pending.Cancel(); } catch { }
+        }
+
+        /// <summary>Cancels an in-flight aggregation; its results would be stale anyway.</summary>
+        void CancelRunningSearch()
+        {
+            var running = _runningSearch;
+            _runningSearch = null;
+            if (running == null) return;
+            try { running.Cancel(); } catch { }
+        }
+
+        static string Localize(string key, string fallback) =>
+            ResxLocalizer.Get(key, fallback);
+    }
+
+    /// <summary>One merged title rendered as a card. Immutable once constructed.</summary>
+    public sealed class VodDockCard
+    {
+        public VodDockCard(VodItem item)
+        {
+            Item = item;
+            Title = item.Title;
+            MetaLine = item.MetaLine;
+            Remarks = item.Remarks ?? string.Empty;
+            SourceCountText = string.Format(
+                ResxLocalizer.Get("Vod_Dock_SourceCount", "{0} 源"),
+                Math.Max(1, item.SourceCount));
+            IsPrimary = item.IsPrimarySite || item.GroupIndex == 0 && item.SourceCount > 0;
+            PosterInitial = string.IsNullOrEmpty(item.Title) ? "?" : item.Title.Substring(0, 1);
+            SourceName = item.SiteName;
+        }
+
+        public VodItem Item { get; }
+        public string Title { get; }
+        public string MetaLine { get; }
+        public string Remarks { get; }
+        public string SourceCountText { get; }
+        public bool IsPrimary { get; }
+        public string PosterInitial { get; }
+        public string SourceName { get; }
+        public bool HasRemarks => !string.IsNullOrWhiteSpace(Remarks);
+    }
+
+    /// <summary>A chip in the site filter row ("全部源" plus one entry per enabled site).</summary>
+    public sealed class VodDockSiteFilter : ObservableObject
+    {
+        bool _isSelected;
+
+        public VodDockSiteFilter(string id, string name, bool isPrimary)
+        {
+            Id = id ?? string.Empty;
+            Name = string.IsNullOrWhiteSpace(name) ? "?" : name;
+            IsPrimary = isPrimary;
+        }
+
+        public string Id { get; }
+        public string Name { get; }
+        public bool IsPrimary { get; }
+
+        public bool IsSelected
+        {
+            get => _isSelected;
+            set
+            {
+                if (SetProperty(ref _isSelected, value) && IsPrimary)
+                    OnPropertyChanged(nameof(PrimaryBadgeVisibility));
+            }
+        }
+
+        public System.Windows.Visibility PrimaryBadgeVisibility =>
+            IsPrimary ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+    }
+}

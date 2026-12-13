@@ -874,4 +874,22 @@
   <sys:String x:Key="Vod_Settings_TestFail">Connection failed: {0}</sys:String>
   <sys:String x:Key="Vod_Settings_ErrName">Site name is required</sys:String>
   <sys:String x:Key="Vod_Settings_ErrApi">API URL must be an http(s) link</sys:String>
+  <sys:String x:Key="Vod_Dock_Title">VOD resources</sys:String>
+  <sys:String x:Key="Vod_Dock_SearchHint">Search movies, series, shows…</sys:String>
+  <sys:String x:Key="Vod_Dock_Expand">Expand</sys:String>
+  <sys:String x:Key="Vod_Dock_Collapse">Collapse</sys:String>
+  <sys:String x:Key="Vod_Dock_AllSources">All sources</sys:String>
+  <sys:String x:Key="Vod_Dock_PrimaryOnly">Primary source only</sys:String>
+  <sys:String x:Key="Vod_Dock_Results">{0} results · {1} sites</sys:String>
+  <sys:String x:Key="Vod_Dock_Failed">{0} sites failed</sys:String>
+  <sys:String x:Key="Vod_Dock_Error">Search failed: {0}</sys:String>
+  <sys:String x:Key="Vod_Dock_Searching">Searching…</sys:String>
+  <sys:String x:Key="Vod_Dock_TypeHint">Type a keyword to search your collection sites</sys:String>
+  <sys:String x:Key="Vod_Dock_Empty">No matching resources</sys:String>
+  <sys:String x:Key="Vod_Dock_EmptyHint">Try another keyword, or add/enable sites in Settings → VOD</sys:String>
+  <sys:String x:Key="Vod_Dock_Manage">Manage sites</sys:String>
+  <sys:String x:Key="Vod_Dock_Disclaimer">Content is provided by the third-party sites you added. SrcBox only aggregates and plays it locally; it never stores media files.</sys:String>
+  <sys:String x:Key="Vod_Dock_SourceCount">{0} sources</sys:String>
+  <sys:String x:Key="Vod_Dock_PrimaryBadge">Primary</sys:String>
+    <sys:String x:Key="Shortcuts_VodSearch">Search VOD resources</sys:String>
 </ResourceDictionary>

@@ -1,0 +1,264 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod;
+using LibmpvIptvClient.Services.Vod;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace LibmpvIptvClient.Tests
+{
+    /// <summary>
+    /// Offline coverage for the dock view model: visibility gating, site filtering, primary-only,
+    /// empty states and failure reporting. Providers are stubs, so no network is touched.
+    /// </summary>
+    [TestClass]
+    public class VodDockTests
+    {
+        [TestMethod]
+        public void Dock_IsHiddenWhenDisabled()
+        {
+            var settings = Settings(new VodSite[0]);
+            var vm = NewDock(settings);
+
+            Assert.IsFalse(vm.IsVisible);
+            Assert.IsFalse(vm.HasSearchText);
+        }
+
+        [TestMethod]
+        public void Dock_IsHiddenWhenNoSiteIsEnabled()
+        {
+            var settings = Settings(new[] { Site("a", primary: true) });
+            settings.Sites.ForEach(s => s.Enabled = false);
+            var vm = NewDock(settings);
+
+            Assert.IsFalse(vm.IsVisible);
+        }
+
+        [TestMethod]
+        public async Task Dock_Search_MergesSameTitleAcrossSites()
+        {
+            var a = Site("a", primary: true);
+            var b = Site("b");
+            var settings = Settings(new[] { a, b });
+            var provider = new StubProvider((site, _) => new[] { Item(site, "星际穿越", "2014") });
+            var vm = NewDock(settings, provider);
+
+            vm.SearchText = "星际";
+            await vm.SearchNowAsync();
+
+            Assert.IsTrue(vm.IsVisible);
+            Assert.AreEqual(1, vm.Cards.Count, "状态：" + vm.StatusText);
+            Assert.AreEqual(2, vm.Cards[0].Item.SourceCount);
+            Assert.IsTrue(vm.HasResults);
+            Assert.IsTrue(vm.HasSearched);
+            Assert.IsTrue(vm.StatusText.Contains("1"));
+        }
+
+        [TestMethod]
+        public async Task Dock_SiteFilter_QueriesOnlySelectedSite()
+        {
+            var a = Site("a", primary: true);
+            var b = Site("b");
+            var settings = Settings(new[] { a, b });
+            var provider = new StubProvider((site, _) => new[] { Item(site, site.Id + " 标题", "2020") });
+            var vm = NewDock(settings, provider);
+
+            vm.SearchText = "标题";
+            vm.SelectedSiteId = "b";
+            await vm.SearchNowAsync();
+
+            CollectionAssert.AreEqual(new[] { "b" }, provider.Calls.ToArray());
+            Assert.AreEqual(1, vm.Cards.Count);
+            Assert.AreEqual("b", vm.Cards[0].Item.SiteId);
+        }
+
+        [TestMethod]
+        public async Task Dock_PrimaryOnly_DropsTitlesThePrimarySiteDoesNotHave()
+        {
+            var a = Site("a", primary: true);
+            var b = Site("b");
+            var settings = Settings(new[] { a, b });
+            settings.OnlyPrimary = true;
+            var provider = new StubProvider((site, _) =>
+                site.Id == "a" ? Array.Empty<VodItem>() : new[] { Item(site, "只有副源有", "2021") });
+            var vm = NewDock(settings, provider);
+
+            vm.SearchText = "副源";
+            await vm.SearchNowAsync();
+
+            Assert.AreEqual(0, vm.Cards.Count);
+            Assert.IsTrue(vm.HasSearched);
+            Assert.IsTrue(vm.ShowEmpty);
+        }
+
+        [TestMethod]
+        public async Task Dock_EmptyKeyword_ShowsTypeHint()
+        {
+            var settings = Settings(new[] { Site("a", primary: true) });
+            var vm = NewDock(settings, new StubProvider((site, _) => new[] { Item(site, "x", "2000") }));
+
+            await vm.SearchNowAsync();
+
+            Assert.AreEqual(0, vm.Cards.Count);
+            Assert.IsFalse(vm.HasSearched);
+            Assert.IsFalse(string.IsNullOrEmpty(vm.StatusText));
+        }
+
+        [TestMethod]
+        public async Task Dock_FailedSite_IsReportedInsteadOfThrowing()
+        {
+            var a = Site("a", primary: true);
+            var b = Site("b");
+            var settings = Settings(new[] { a, b });
+            var provider = new StubProvider((site, _) =>
+            {
+                if (site.Id == "b") throw new InvalidOperationException("boom");
+                return new[] { Item(site, "可用的结果", "2019") };
+            });
+            var vm = NewDock(settings, provider);
+
+            vm.SearchText = "结果";
+            await vm.SearchNowAsync();
+
+            Assert.AreEqual(1, vm.Cards.Count);
+            StringAssert.Contains(vm.StatusText, "1");
+        }
+
+        [TestMethod]
+        public void Dock_ManageCommand_RaisesManageSitesRequested()
+        {
+            var vm = NewDock(Settings(new[] { Site("a", primary: true) }));
+            var raised = false;
+            vm.ManageSitesRequested += () => raised = true;
+
+            vm.ManageSitesCommand.Execute(null);
+
+            Assert.IsTrue(raised);
+        }
+
+        [TestMethod]
+        public async Task Dock_DisableSites_ClearsCardsAndHides()
+        {
+            var a = Site("a", primary: true);
+            var settings = Settings(new[] { a });
+            var vm = NewDock(settings, new StubProvider((site, _) => new[] { Item(site, "缓存结果", "2018") }));
+            vm.SearchText = "缓存";
+            await vm.SearchNowAsync();
+            Assert.AreEqual(1, vm.Cards.Count);
+
+            settings.Enabled = false;
+            vm.OnSettingsChanged();
+
+            Assert.IsFalse(vm.IsVisible);
+            Assert.AreEqual(0, vm.Cards.Count);
+            Assert.IsFalse(vm.HasSearched);
+        }
+
+        [TestMethod]
+        public void Dock_Selection_ExposesAllSitesPlusOneChipPerSite()
+        {
+            var settings = Settings(new[] { Site("a", primary: true), Site("b") });
+            var vm = NewDock(settings);
+
+            Assert.AreEqual(3, vm.SiteFilters.Count);
+            Assert.IsTrue(vm.IsAllSitesSelected);
+            Assert.AreEqual("a", vm.SiteFilters[1].Id);
+            Assert.IsTrue(vm.SiteFilters[1].IsPrimary);
+        }
+
+        [TestMethod]
+        public void Dock_View_LoadsXamlAndFocusSearchSurvivesHiddenState()
+        {
+            Exception? failure = null;
+            using var done = new ManualResetEventSlim();
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    var settings = Settings(new[] { Site("a", primary: true) });
+                    var vm = NewDock(settings);
+                    var view = new LibmpvIptvClient.Controls.Vod.VodDockView { DataContext = vm };
+                    vm.IsExpanded = true;
+                    view.FocusSearch();
+                }
+                catch (Exception ex)
+                {
+                    failure = ex;
+                }
+                finally
+                {
+                    done.Set();
+                }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            Assert.IsTrue(done.Wait(TimeSpan.FromSeconds(30)), "the dock view did not finish loading");
+            thread.Join();
+            Assert.IsNull(failure, failure?.ToString());
+        }
+
+        static VodSettings Settings(IEnumerable<VodSite> sites)
+        {
+            var list = sites.ToList();
+            return new VodSettings
+            {
+                Enabled = true,
+                PrimarySiteId = list.FirstOrDefault(s => s.Primary)?.Id ?? string.Empty,
+                Sites = list
+            };
+        }
+
+        static VodSite Site(string id, bool primary = false, int order = 0) => new VodSite
+        {
+            Id = id,
+            Name = id,
+            Api = "https://" + id + ".example/api.php/provide/vod",
+            Format = VodSiteFormat.Json,
+            Enabled = true,
+            Primary = primary,
+            Order = order
+        };
+
+        static VodItem Item(VodSite site, string title, string year) => new VodItem
+        {
+            SiteId = site.Id,
+            SiteName = site.Name,
+            SiteOrder = site.Order,
+            IsPrimarySite = site.Primary,
+            Format = site.Format,
+            VodId = site.Id + "-" + title,
+            Title = title,
+            Year = year,
+            TypeName = "科幻",
+            Remarks = "HD",
+            DetailApiUrl = $"https://{site.Id}.example/api.php/provide/vod?ac=detail&ids={site.Id}-{title}"
+        };
+
+        static VodDockViewModel NewDock(VodSettings settings, StubProvider? provider = null)
+        {
+            provider ??= new StubProvider((site, _) => Array.Empty<VodItem>());
+            var aggregator = new VodAggregator(_ => provider);
+            return new VodDockViewModel(() => settings, aggregator, TimeSpan.FromMilliseconds(1));
+        }
+
+        sealed class StubProvider : IVodProvider
+        {
+            readonly Func<VodSite, string, IReadOnlyList<VodItem>> _respond;
+
+            public StubProvider(Func<VodSite, string, IReadOnlyList<VodItem>> respond) => _respond = respond;
+
+            public VodSiteFormat Format => VodSiteFormat.Json;
+
+            public List<string> Calls { get; } = new();
+
+            public Task<IReadOnlyList<VodItem>> SearchAsync(
+                VodSite site, string keyword, int page, int timeoutSeconds, CancellationToken cancellationToken)
+            {
+                Calls.Add(site.Id);
+                return Task.FromResult(_respond(site, keyword));
+            }
+        }
+    }
+}

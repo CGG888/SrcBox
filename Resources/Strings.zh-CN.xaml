@@ -873,4 +873,22 @@
   <sys:String x:Key="Vod_Settings_TestFail">连接失败：{0}</sys:String>
   <sys:String x:Key="Vod_Settings_ErrName">请填写采集站名称</sys:String>
   <sys:String x:Key="Vod_Settings_ErrApi">接口地址必须是 http/https 链接</sys:String>
+  <sys:String x:Key="Vod_Dock_Title">点播资源</sys:String>
+  <sys:String x:Key="Vod_Dock_SearchHint">搜索电影、剧集、综艺…</sys:String>
+  <sys:String x:Key="Vod_Dock_Expand">展开</sys:String>
+  <sys:String x:Key="Vod_Dock_Collapse">收起</sys:String>
+  <sys:String x:Key="Vod_Dock_AllSources">全部源</sys:String>
+  <sys:String x:Key="Vod_Dock_PrimaryOnly">仅显示主源</sys:String>
+  <sys:String x:Key="Vod_Dock_Results">{0} 条结果 · {1} 个采集站</sys:String>
+  <sys:String x:Key="Vod_Dock_Failed">{0} 个站点失败</sys:String>
+  <sys:String x:Key="Vod_Dock_Error">搜索失败：{0}</sys:String>
+  <sys:String x:Key="Vod_Dock_Searching">搜索中…</sys:String>
+  <sys:String x:Key="Vod_Dock_TypeHint">输入关键词，搜索你添加的采集站</sys:String>
+  <sys:String x:Key="Vod_Dock_Empty">没有找到相关资源</sys:String>
+  <sys:String x:Key="Vod_Dock_EmptyHint">换个关键词，或在设置 → 点播 中添加、启用采集站</sys:String>
+  <sys:String x:Key="Vod_Dock_Manage">管理采集站</sys:String>
+  <sys:String x:Key="Vod_Dock_Disclaimer">采集内容由你添加的第三方站点提供，SrcBox 只在本机聚合与播放，不存储影视文件。</sys:String>
+  <sys:String x:Key="Vod_Dock_SourceCount">{0} 源</sys:String>
+  <sys:String x:Key="Vod_Dock_PrimaryBadge">主源</sys:String>
+    <sys:String x:Key="Shortcuts_VodSearch">搜索点播资源</sys:String>
 </ResourceDictionary>
