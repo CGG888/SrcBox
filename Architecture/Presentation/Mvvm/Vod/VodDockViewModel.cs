@@ -39,6 +39,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         bool _onlyPrimary;
         string _selectedSiteId = AllSites;
         bool _suppressSearch;
+        int _scopeIndex;
+        int _yearIndex;
+        readonly List<string> _yearTokens = new();
 
         public VodDockViewModel()
             : this(() => AppSettings.Current.Vod, VodAggregator.Instance, TimeSpan.FromMilliseconds(320))
@@ -57,8 +60,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 OnPropertyChanged(nameof(ShowEmpty));
             };
 
-            ExpandCommand = new RelayCommand(() => IsExpanded = true, () => IsVisible);
-            CollapseCommand = new RelayCommand(Collapse);
+            ExpandCommand = new RelayCommand(() => IsExpanded = true, () => IsVisible);            CollapseCommand = new RelayCommand(Collapse);
             ClearSearchCommand = new RelayCommand(ClearSearch);
             SearchNowCommand = new RelayCommand(() => _ = SearchNowAsync());
             ManageSitesCommand = new RelayCommand(() => ManageSitesRequested?.Invoke());
@@ -73,7 +75,62 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             ShowNowPlayingDetailCommand = new RelayCommand(() => ShowNowPlayingDetailRequested?.Invoke());
             ToggleBrowseCommand = new RelayCommand(ToggleBrowseWhilePlaying);
 
+            ScopeOptionTexts = new[]
+            {
+                Localize("Vod_Scope_All", "全部"),
+                Localize("Vod_Scope_Name", "名称"),
+                Localize("Vod_Scope_Actor", "演员"),
+                Localize("Vod_Scope_Director", "导演")
+            };
+
+            // "全部" + the last six years + "更早"; the tokens are what the aggregator filters on.
+            var currentYear = DateTime.Now.Year;
+            var yearTexts = new List<string> { Localize("Vod_Year_All", "全部") };
+            _yearTokens.Add(string.Empty);
+            for (var i = 0; i < 6; i++)
+            {
+                yearTexts.Add((currentYear - i).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                _yearTokens.Add((currentYear - i).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+            yearTexts.Add(Localize("Vod_Year_Older", "更早"));
+            _yearTokens.Add("older");
+            YearOptionTexts = yearTexts;
+
             OnSettingsChanged();
+        }
+
+        /// <summary>Human readable items of the search-scope combo; the index maps to <see cref="VodSearchScope"/>.</summary>
+        public IReadOnlyList<string> ScopeOptionTexts { get; }
+
+        /// <summary>Human readable items of the year combo; paired with the private year tokens.</summary>
+        public IReadOnlyList<string> YearOptionTexts { get; }
+
+        /// <summary>0=All, 1=Name, 2=Actor, 3=Director. Changing it re-runs the current keyword.</summary>
+        public int ScopeIndex
+        {
+            get => _scopeIndex;
+            set
+            {
+                if (!SetProperty(ref _scopeIndex, Math.Clamp(value, 0, 3))) return;
+                if (HasSearchText) _ = SearchNowAsync();
+            }
+        }
+
+        /// <summary>Index into <see cref="YearOptionTexts"/>; 0 means "no year filter".</summary>
+        public int YearIndex
+        {
+            get => _yearIndex;
+            set
+            {
+                if (!SetProperty(ref _yearIndex, Math.Clamp(value, 0, _yearTokens.Count - 1))) return;
+                if (HasSearchText) _ = SearchNowAsync();
+            }
+        }
+
+        string CurrentYearToken()
+        {
+            var index = Math.Clamp(_yearIndex, 0, _yearTokens.Count - 1);
+            return _yearTokens[index];
         }
 
         /// <summary>Raised when the footer link is clicked; the host opens Settings → VOD.</summary>
@@ -309,7 +366,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
             try
             {
-                var result = await _aggregator.SearchAsync(settings, keyword, primaryOnly, token, siteIds).ConfigureAwait(true);
+                var scope = (VodSearchScope)Math.Clamp(ScopeIndex, 0, 3);
+                var result = await _aggregator.SearchAsync(settings, keyword, primaryOnly, token, siteIds, scope, CurrentYearToken()).ConfigureAwait(true);
                 if (generation != _searchGeneration) return;
 
                 Cards.Clear();

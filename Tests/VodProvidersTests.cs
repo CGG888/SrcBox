@@ -287,8 +287,86 @@ namespace LibmpvIptvClient.Tests
 
             public VodSiteFormat Format => VodSiteFormat.Json;
 
-            public Task<IReadOnlyList<VodItem>> SearchAsync(VodSite site, string keyword, int page, int timeoutSeconds, CancellationToken cancellationToken)
-                => _handler(site, keyword, page);
+            public VodSearchScope LastScope { get; private set; }
+
+            public Task<IReadOnlyList<VodItem>> SearchAsync(VodSite site, string keyword, VodSearchScope scope, int page, int timeoutSeconds, CancellationToken cancellationToken)
+            {
+                LastScope = scope;
+                return _handler(site, keyword, page);
+            }
+        }
+
+        [TestMethod]
+        public void SearchFilter_MatchesActorDirectorAndTitle()
+        {
+            var item = new VodItem { Title = "伟大的长征", Actor = "唐国强,刘劲", Director = "金韬" };
+            Assert.IsTrue(VodSearchFilter.Matches(item, VodText.Normalize("长征"), VodSearchScope.Name));
+            Assert.IsTrue(VodSearchFilter.Matches(item, VodText.Normalize("唐国强"), VodSearchScope.Actor));
+            Assert.IsFalse(VodSearchFilter.Matches(item, VodText.Normalize("唐国强"), VodSearchScope.Director));
+            Assert.IsTrue(VodSearchFilter.Matches(item, VodText.Normalize("金韬"), VodSearchScope.Director));
+            Assert.IsTrue(VodSearchFilter.Matches(item, VodText.Normalize("刘劲"), VodSearchScope.All));
+            Assert.IsFalse(VodSearchFilter.Matches(item, VodText.Normalize("长征"), VodSearchScope.Actor));
+        }
+
+        [TestMethod]
+        public async Task Aggregator_FiltersByYearAndKeepsScopeOnTheWire()
+        {
+            var settings = Settings(Site("a", "https://a.example/api", VodSiteFormat.Json, true, 0));
+            var provider = new FakeProvider((site, keyword, page) => Task.FromResult<IReadOnlyList<VodItem>>(new[]
+            {
+                Item(site, "1", "旧片", "2018"),
+                Item(site, "2", "新片", "2025"),
+                Item(site, "3", "无名年份", "")
+            }));
+            var current = DateTime.Now.Year.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+            var fresh = await new VodAggregator(_ => provider).SearchAsync(
+                settings, "片", false, CancellationToken.None, null, VodSearchScope.Actor, current);
+
+            Assert.AreEqual(VodSearchScope.Actor, provider.LastScope, "scope must reach the provider");
+            Assert.AreEqual(1, fresh.Items.Count);
+            Assert.AreEqual("新片", fresh.Items[0].Title);
+        }
+
+        [TestMethod]
+        public async Task Aggregator_CacheSeparatesScopeAndYear()
+        {
+            var settings = Settings(Site("a", "https://a.example/api", VodSiteFormat.Json, true, 0));
+            var calls = 0;
+            var provider = new FakeProvider((site, keyword, page) =>
+            {
+                Interlocked.Increment(ref calls);
+                return Task.FromResult<IReadOnlyList<VodItem>>(new[] { Item(site, "1", "三体", "2023") });
+            });
+            var aggregator = new VodAggregator(_ => provider);
+            var year = DateTime.Now.Year.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+            await aggregator.SearchAsync(settings, "三体", false, CancellationToken.None, null, VodSearchScope.All, "");
+            var sameAgain = await aggregator.SearchAsync(settings, "三体", false, CancellationToken.None, null, VodSearchScope.All, "");
+            Assert.IsTrue(sameAgain.FromCache);
+            Assert.AreEqual(1, calls);
+
+            await aggregator.SearchAsync(settings, "三体", false, CancellationToken.None, null, VodSearchScope.Director, "");
+            Assert.AreEqual(2, calls, "a different scope must not reuse the cache entry");
+
+            await aggregator.SearchAsync(settings, "三体", false, CancellationToken.None, null, VodSearchScope.All, year);
+            Assert.AreEqual(3, calls, "a different year must not reuse the cache entry");
+        }
+
+        [TestMethod]
+        public void SearchFilter_YearTokens()
+        {
+            var oldest = DateTime.Now.Year - 5;
+            var fresh = new VodItem { Year = (oldest + 2).ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            var old = new VodItem { Year = (oldest - 1).ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            var chinese = new VodItem { Year = (oldest + 2) + "年" };
+
+            Assert.IsTrue(VodSearchFilter.MatchesYear(fresh, "", oldest));
+            Assert.IsTrue(VodSearchFilter.MatchesYear(fresh, (oldest + 2).ToString(System.Globalization.CultureInfo.InvariantCulture), oldest));
+            Assert.IsTrue(VodSearchFilter.MatchesYear(chinese, (oldest + 2).ToString(System.Globalization.CultureInfo.InvariantCulture), oldest));
+            Assert.IsFalse(VodSearchFilter.MatchesYear(fresh, "older", oldest));
+            Assert.IsTrue(VodSearchFilter.MatchesYear(old, "older", oldest));
+            Assert.IsFalse(VodSearchFilter.MatchesYear(new VodItem(), "older", oldest));
         }
     }
 }

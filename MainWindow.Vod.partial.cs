@@ -26,6 +26,9 @@ namespace LibmpvIptvClient
         Channel? _lastLiveChannelBeforeVod;
         int _currentVodLine;
         int _currentVodEpisode = 1;
+        int _vodEpisodeCount;
+        bool _vodIntroSeekApplied;
+        bool _vodEndHandled;
 
         void InitVodPlayback()
         {
@@ -55,6 +58,55 @@ namespace LibmpvIptvClient
                 }
                 catch { }
             };
+
+            _shell.VodPlaybackTick += OnVodPlaybackTick;
+        }
+
+        /// <summary>
+        /// Per-tick VOD housekeeping: skip the intro once per episode, and treat "inside the outro"
+        /// or mpv's eof as the end of the episode. Auto-next then reuses the normal "next" path, so
+        /// resume bookkeeping and the now-playing strip stay in sync.
+        /// </summary>
+        void OnVodPlaybackTick(double? timePos, double? duration)
+        {
+            try
+            {
+                if (!_shell.VodDock.IsVodPlaying || _currentVodItem == null) return;
+                var settings = AppSettings.Current?.Vod;
+                if (settings == null) return;
+
+                var pos = timePos ?? 0;
+                var dur = duration ?? 0;
+                if (dur <= 0 || pos < 0) return;
+
+                if (!_vodIntroSeekApplied && settings.SkipIntroSeconds > 0)
+                {
+                    _vodIntroSeekApplied = true;
+                    var target = Math.Min(settings.SkipIntroSeconds, Math.Max(0, dur - 5));
+                    // Only jump forward, and only when the stream has just started: a user seek back
+                    // into the intro must not be undone on the next tick.
+                    if (pos < target - 1)
+                    {
+                        try { _shell.PlayerEngine?.SeekAbsolute(target); } catch { }
+                    }
+                    return;
+                }
+
+                if (_vodEndHandled) return;
+
+                var skipOutro = Math.Clamp(settings.SkipOutroSeconds, 0, Services.Vod.VodSettings.MaxSkipSeconds);
+                var inOutro = skipOutro > 0 && dur > skipOutro + 5 && pos >= dur - skipOutro;
+                var eof = _shell.PlayerEngine?.IsEofReached() == true;
+                if (!inOutro && !eof) return;
+
+                _vodEndHandled = true;
+                if (!settings.AutoNextEpisode) return;
+                _ = PlayNextVodEpisodeAsync();
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Warn($"[Vod] playback tick failed: {ex.Message}");
+            }
         }
 
         void OpenVodDetail(VodItem item)
@@ -118,6 +170,17 @@ namespace LibmpvIptvClient
             _currentVodSource = result.Source;
             _currentVodLine = result.LineIndex;
             _currentVodEpisode = result.EpisodeIndex + 1;
+            _vodIntroSeekApplied = false;
+            _vodEndHandled = false;
+
+            try
+            {
+                var groups = VodPlayUrlParser.Parse(result.Detail.PlayUrl);
+                _vodEpisodeCount = groups.Count > 0
+                    ? groups[Math.Clamp(result.LineIndex, 0, groups.Count - 1)].Episodes.Count
+                    : 0;
+            }
+            catch { _vodEpisodeCount = 0; }
 
             // A channel that was never played leaves PlaceholderPanel above the WinForms video
             // host: mpv would render audio but the picture stays hidden. Reveal the host first.
@@ -138,6 +201,12 @@ namespace LibmpvIptvClient
             var source = _currentVodSource;
             var coordinator = _vodCoordinator;
             if (item == null || source == null || coordinator == null) return;
+
+            if (_vodEpisodeCount > 0 && _currentVodEpisode >= _vodEpisodeCount)
+            {
+                _shell.VodDock.Notify(Helpers.ResxLocalizer.Get("Vod_Playback_LastEpisode", "已是最后一集"));
+                return;
+            }
 
             var request = new VodPlaybackRequest(
                 item,
@@ -161,6 +230,9 @@ namespace LibmpvIptvClient
         {
             _currentVodItem = null;
             _currentVodSource = null;
+            _vodEpisodeCount = 0;
+            _vodIntroSeekApplied = false;
+            _vodEndHandled = false;
             _shell.VodDock.ClearNowPlaying();
 
             var channel = _lastLiveChannelBeforeVod ?? _shell.CurrentChannel;

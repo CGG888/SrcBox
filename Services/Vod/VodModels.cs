@@ -34,6 +34,15 @@ public enum VodPlayMode
     PlayerPage = 1
 }
 
+/// <summary>Which field the keyword is matched against. Persisted by numeric value: never renumber.</summary>
+public enum VodSearchScope
+{
+    All = 0,
+    Name = 1,
+    Actor = 2,
+    Director = 3
+}
+
 /// <summary>A third-party AppleCMS collection site added by the user.</summary>
 public sealed class VodSite
 {
@@ -67,6 +76,8 @@ public sealed class VodSettings
     public const int MaxTimeoutSeconds = 30;
     public const int MinPageSize = 10;
     public const int MaxPageSize = 60;
+    public const int MinSkipSeconds = 0;
+    public const int MaxSkipSeconds = 600;
 
     /// <summary>Master switch. Off by default: upgrading users see no UI change at all.</summary>
     public bool Enabled { get; set; }
@@ -79,6 +90,16 @@ public sealed class VodSettings
     public VodPlayMode DefaultPlayMode { get; set; } = VodPlayMode.SmartM3u8;
     public bool FallbackEnabled { get; set; } = true;
     public int TimeoutSeconds { get; set; } = 8;
+
+    /// <summary>Keep the queue going: when one episode ends, load the next one automatically.</summary>
+    public bool AutoNextEpisode { get; set; } = true;
+
+    /// <summary>Seconds skipped at the start of every episode; 0 disables the skip.</summary>
+    public int SkipIntroSeconds { get; set; }
+
+    /// <summary>Seconds before the end that count as the credits; 0 disables the skip.</summary>
+    public int SkipOutroSeconds { get; set; }
+
     public List<VodSite> Sites { get; set; } = new();
 
     [JsonIgnore]
@@ -99,6 +120,9 @@ public sealed class VodSettings
         DefaultPlayMode = DefaultPlayMode,
         FallbackEnabled = FallbackEnabled,
         TimeoutSeconds = TimeoutSeconds,
+        AutoNextEpisode = AutoNextEpisode,
+        SkipIntroSeconds = SkipIntroSeconds,
+        SkipOutroSeconds = SkipOutroSeconds,
         Sites = Sites.Select(s => s.Clone()).ToList()
     };
 
@@ -107,6 +131,8 @@ public sealed class VodSettings
     {
         PageSize = Math.Clamp(PageSize, MinPageSize, MaxPageSize);
         TimeoutSeconds = Math.Clamp(TimeoutSeconds, MinTimeoutSeconds, MaxTimeoutSeconds);
+        SkipIntroSeconds = Math.Clamp(SkipIntroSeconds, MinSkipSeconds, MaxSkipSeconds);
+        SkipOutroSeconds = Math.Clamp(SkipOutroSeconds, MinSkipSeconds, MaxSkipSeconds);
         Sites ??= new List<VodSite>();
 
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

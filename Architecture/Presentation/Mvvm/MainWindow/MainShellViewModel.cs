@@ -33,6 +33,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         /// </summary>
         public event Action? EpgLoaded;
 
+        /// <summary>
+        /// Raised on the UI thread after every playback tick with the raw mpv position/duration. The
+        /// VOD host uses it for intro/outro skipping and auto-next; live flows ignore it.
+        /// </summary>
+        public event Action<double?, double?>? VodPlaybackTick;
+
         // Sub-ViewModels
         public MainWindowMenuActionsViewModel MenuActions { get; }
         public MainWindowChannelPlaybackActionsViewModel ChannelPlaybackActions { get; }
@@ -333,6 +339,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             // branches above so CurrentPlayingProgram / TimeshiftCursorSec are already up to date.
             try { _overlayTimelineSync?.Invoke(); } catch { }
             UpdateHistoryProgress();
+
+            try { VodPlaybackTick?.Invoke(timePos, duration); } catch { }
         }
 
         /// <summary>

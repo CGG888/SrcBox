@@ -915,4 +915,16 @@
   <sys:String x:Key="Vod_Dock_Browse">Sources</sys:String>
   <sys:String x:Key="Vod_Dock_HideBrowse">Hide sources</sys:String>
   <sys:String x:Key="Vod_Detail_EpisodeCount">{0} episodes</sys:String>
+  <sys:String x:Key="Vod_Settings_AutoNext">Autoplay next</sys:String>
+  <sys:String x:Key="Vod_Settings_AutoNextHint">Start the next episode when one ends</sys:String>
+  <sys:String x:Key="Vod_Settings_SkipIntro">Skip intro</sys:String>
+  <sys:String x:Key="Vod_Settings_SkipIntroHint">Jump to N seconds after each episode starts</sys:String>
+  <sys:String x:Key="Vod_Settings_SkipOutro">Skip outro</sys:String>
+  <sys:String x:Key="Vod_Settings_SkipOutroHint">Jump to the next episode when N seconds remain</sys:String>
+  <sys:String x:Key="Vod_Settings_Seconds">s</sys:String>
+  <sys:String x:Key="Vod_Settings_ErrSkipIntro">Skip intro must be a whole number of seconds between 0 and 600</sys:String>
+  <sys:String x:Key="Vod_Settings_ErrSkipOutro">Skip outro must be a whole number of seconds between 0 and 600</sys:String>
+  <sys:String x:Key="Vod_Detail_Director">Director</sys:String>
+  <sys:String x:Key="Vod_Detail_Actor">Cast</sys:String>
+  <sys:String x:Key="Vod_Playback_LastEpisode">This is the last episode</sys:String>
 </ResourceDictionary>
