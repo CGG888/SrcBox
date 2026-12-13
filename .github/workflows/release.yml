@@ -114,6 +114,17 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
+      # nuget.org intermittently answers 500 for the large speech/ONNX packages and
+      # turns a release into a red run (see run 49147046537). Cache the global packages
+      # folder so later releases restore from disk instead of downloading again.
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'nuget.config') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
       - name: Download libmpv-2.dll
         shell: pwsh
         run: |
@@ -152,8 +163,17 @@ jobs:
       - name: Build Release
         shell: pwsh
         run: |
-          dotnet publish LibmpvIptvClient.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:PublishReadyToRun=false
-          if ($LASTEXITCODE -ne 0) {
+          # Restore retries: a transient nuget.org 5xx (CDN timeout on the large packages)
+          # must not fail the whole release. Three attempts with a short backoff.
+          $ok = $false
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            Write-Host "publish attempt $attempt/3"
+            dotnet publish LibmpvIptvClient.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:PublishReadyToRun=false
+            if ($LASTEXITCODE -eq 0) { $ok = $true; break }
+            Write-Host "##[warning]publish attempt $attempt failed, retrying in $($attempt * 15)s"
+            Start-Sleep -Seconds ($attempt * 15)
+          }
+          if (-not $ok) {
             Write-Host "##[error]Build failed"
             exit 1
           }
