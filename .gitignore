@@ -1,4 +1,4 @@
-﻿/.vs/
+/.vs/
 /bin/
 /obj/
 /Tests/bin/
@@ -37,6 +37,8 @@ desktop.ini
 
 *.nupkg
 *.snupkg
+# Vendored only for CI restore stability (see nuget.config).
+!build/nuget-local/*.nupkg
 
 /libmpv-2.dll
 docs/screenshots/命令.md
