@@ -1,0 +1,254 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace LibmpvIptvClient.Services.Vod
+{
+    /// <summary>
+    /// Fans one keyword out to every enabled collection site, merges the hits and reports one status
+    /// per site. Designed to be UI-free and fully offline testable: providers are injected through a
+    /// factory, and the network is never touched by the unit tests.
+    /// </summary>
+    public sealed class VodAggregator
+    {
+        public static VodAggregator Instance { get; } = new VodAggregator();
+
+        const int MaxConcurrency = 6;
+        static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(10);
+        const int MaxCacheEntries = 24;
+
+        static readonly IVodProvider JsonProvider = new AppleCmsJsonProvider();
+        static readonly IVodProvider XmlProvider = new AppleCmsXmlProvider();
+
+        readonly ConcurrentDictionary<string, CacheEntry> _cache = new ConcurrentDictionary<string, CacheEntry>(StringComparer.Ordinal);
+        readonly Func<VodSiteFormat, IVodProvider?> _providerFactory;
+
+        public VodAggregator()
+            : this(DefaultProviderFactory)
+        {
+        }
+
+        public VodAggregator(Func<VodSiteFormat, IVodProvider?> providerFactory)
+        {
+            _providerFactory = providerFactory ?? DefaultProviderFactory;
+        }
+
+        static IVodProvider? DefaultProviderFactory(VodSiteFormat format)
+        {
+            switch (format)
+            {
+                case VodSiteFormat.Json: return JsonProvider;
+                case VodSiteFormat.Xml: return XmlProvider;
+                default: return null;
+            }
+        }
+
+        /// <summary>Runs the search. Never throws for a single failing site; only cancellation bubbles.</summary>
+        public async Task<VodSearchResult> SearchAsync(VodSettings settings, string keyword, bool primaryOnly, CancellationToken cancellationToken)
+        {
+            var needle = VodText.Normalize(keyword);
+            var sites = settings?.GetEnabledSites() ?? (IReadOnlyList<VodSite>)Array.Empty<VodSite>();
+            if (primaryOnly) sites = sites.Where(s => s.Primary).ToList();
+            if (needle.Length == 0 || sites.Count == 0)
+                return new VodSearchResult { Keyword = keyword ?? string.Empty };
+
+            var key = BuildCacheKey(settings, needle, sites, primaryOnly);
+            if (_cache.TryGetValue(key, out var cached) && !cached.Expired)
+                return new VodSearchResult { Keyword = keyword, Items = cached.Items, Statuses = cached.Statuses, FromCache = true };
+
+            using var gate = new SemaphoreSlim(MaxConcurrency, MaxConcurrency);
+            var timeout = Math.Clamp(settings!.TimeoutSeconds, 3, 30);
+            var tasks = sites.Select(site => SearchSiteAsync(site, keyword!, timeout, gate, cancellationToken)).ToList();
+
+            SearchSiteOutcome[] outcomes;
+            try
+            {
+                outcomes = await Task.WhenAll(tasks).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+
+            var statuses = outcomes
+                .Select(o => new VodSearchStatus
+                {
+                    SiteId = o.Site.Id,
+                    SiteName = o.Site.Name,
+                    Ok = o.Error == null,
+                    Count = o.Items.Count,
+                    ElapsedMs = o.ElapsedMs,
+                    Message = o.Error ?? string.Empty
+                })
+                .ToList();
+
+            var merged = Merge(outcomes, needle);
+            var sorted = Sort(merged, settings.Sort, needle).Take(Math.Clamp(settings.PageSize, 10, 60)).ToList();
+            var result = new VodSearchResult { Keyword = keyword!, Items = sorted, Statuses = statuses };
+
+            Store(key, result);
+            return result;
+        }
+
+        async Task<SearchSiteOutcome> SearchSiteAsync(VodSite site, string keyword, int timeoutSeconds, SemaphoreSlim gate, CancellationToken cancellationToken)
+        {
+            var watch = Stopwatch.StartNew();
+            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                var provider = _providerFactory(site.Format);
+                if (provider == null)
+                {
+                    return new SearchSiteOutcome(site, Array.Empty<VodItem>(), "rss sites are not supported yet", watch.ElapsedMilliseconds);
+                }
+
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                cts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds + 1));
+                var items = await provider.SearchAsync(site, keyword, 1, timeoutSeconds, cts.Token).ConfigureAwait(false);
+                return new SearchSiteOutcome(site, items, null, watch.ElapsedMilliseconds);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (TimeoutException)
+            {
+                return new SearchSiteOutcome(site, Array.Empty<VodItem>(), "timeout", watch.ElapsedMilliseconds);
+            }
+            catch (OperationCanceledException)
+            {
+                return new SearchSiteOutcome(site, Array.Empty<VodItem>(), "timeout", watch.ElapsedMilliseconds);
+            }
+            catch (System.Net.Http.HttpRequestException ex)
+            {
+                var status = ex.StatusCode.HasValue
+                    ? ((int)ex.StatusCode.Value).ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    : ex.Message;
+                return new SearchSiteOutcome(site, Array.Empty<VodItem>(), "http " + status, watch.ElapsedMilliseconds);
+            }
+            catch (Exception ex)
+            {
+                return new SearchSiteOutcome(site, Array.Empty<VodItem>(), "parse error: " + ex.Message, watch.ElapsedMilliseconds);
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
+
+        static List<VodItem> Merge(IReadOnlyList<SearchSiteOutcome> outcomes, string needle)
+        {
+            var merged = new List<VodItem>();
+            foreach (var group in outcomes
+                         .SelectMany(o => o.Items)
+                         .Where(item => item != null && !string.IsNullOrWhiteSpace(item.Title))
+                         .GroupBy(item => item.MergeKey, StringComparer.Ordinal))
+            {
+                // One card per title: pick the best record per site and remember every site as a
+                // switchable source. The primary site always becomes index 0 (the played source).
+                var perSite = group
+                    .GroupBy(item => item.SiteId, StringComparer.Ordinal)
+                    .Select(g => g.OrderByDescending(item => item.UpdateTicks).First())
+                    .OrderByDescending(item => item.IsPrimarySite)
+                    .ThenBy(item => item.SiteOrder)
+                    .ThenByDescending(item => item.UpdateTicks)
+                    .ToList();
+
+                var sources = perSite
+                    .Select(item => new VodSourceRef
+                    {
+                        SiteId = item.SiteId,
+                        SiteName = item.SiteName,
+                        VodId = item.VodId,
+                        DetailApiUrl = item.DetailApiUrl,
+                        SiteOrder = item.SiteOrder,
+                        IsPrimarySite = item.IsPrimarySite
+                    })
+                    .ToList();
+
+                var best = perSite[0];
+                merged.Add(best.WithMerge(sources.Count, 0, Score(best.Title, needle), sources));
+            }
+            return merged;
+        }
+
+        static IEnumerable<VodItem> Sort(IEnumerable<VodItem> items, VodSortMode mode, string needle)
+        {
+            return mode == VodSortMode.Relevance
+                ? items.OrderBy(item => item.MatchScore)
+                    .ThenByDescending(item => item.IsPrimarySite)
+                    .ThenBy(item => item.SiteOrder)
+                    .ThenByDescending(item => item.UpdateTicks)
+                    .ThenBy(item => item.Title, StringComparer.Ordinal)
+                : items.OrderByDescending(item => item.UpdateTicks)
+                    .ThenBy(item => item.MatchScore)
+                    .ThenByDescending(item => item.IsPrimarySite)
+                    .ThenBy(item => item.SiteOrder)
+                    .ThenBy(item => item.Title, StringComparer.Ordinal);
+        }
+
+        static int Score(string title, string needle)
+        {
+            var normalized = VodText.Normalize(title);
+            if (normalized.Length == 0) return 3;
+            if (normalized == needle) return 0;
+            if (normalized.StartsWith(needle, StringComparison.Ordinal)) return 1;
+            if (normalized.Contains(needle, StringComparison.Ordinal)) return 2;
+            return 3;
+        }
+
+        static string BuildCacheKey(VodSettings settings, string needle, IReadOnlyList<VodSite> sites, bool primaryOnly)
+        {
+            var signature = string.Join(",", sites.Select(s => s.Id + ":" + s.Order + ":" + (s.Primary ? "1" : "0")));
+            return needle + "|" + (primaryOnly ? "p" : "a") + "|" + (int)settings.Sort + "|" + settings.PageSize + "|" + signature;
+        }
+
+        void Store(string key, VodSearchResult result)
+        {
+            if (_cache.Count >= MaxCacheEntries)
+            {
+                foreach (var pair in _cache)
+                    if (pair.Value.Expired) _cache.TryRemove(pair.Key, out _);
+            }
+            _cache[key] = new CacheEntry(result.Items, result.Statuses, DateTime.UtcNow + CacheTtl);
+        }
+
+        /// <summary>Called when sites/settings change so a stale aggregate is not shown.</summary>
+        public void ClearCache() => _cache.Clear();
+
+        sealed class CacheEntry
+        {
+            public CacheEntry(IReadOnlyList<VodItem> items, IReadOnlyList<VodSearchStatus> statuses, DateTime expiresAt)
+            {
+                Items = items;
+                Statuses = statuses;
+                ExpiresAt = expiresAt;
+            }
+
+            public IReadOnlyList<VodItem> Items { get; }
+            public IReadOnlyList<VodSearchStatus> Statuses { get; }
+            public DateTime ExpiresAt { get; }
+            public bool Expired => DateTime.UtcNow >= ExpiresAt;
+        }
+
+        sealed class SearchSiteOutcome
+        {
+            public SearchSiteOutcome(VodSite site, IReadOnlyList<VodItem> items, string? error, long elapsedMs)
+            {
+                Site = site;
+                Items = items;
+                Error = error;
+                ElapsedMs = elapsedMs;
+            }
+
+            public VodSite Site { get; }
+            public IReadOnlyList<VodItem> Items { get; }
+            public string? Error { get; }
+            public long ElapsedMs { get; }
+        }
+    }
+}

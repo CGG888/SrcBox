@@ -1,0 +1,294 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using LibmpvIptvClient.Services.Vod;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace LibmpvIptvClient.Tests
+{
+    /// <summary>
+    /// Offline coverage for the collection layer: payload parsing for both AppleCMS flavours, the
+    /// merge/status behaviour of the aggregator and the direct-link vs player-page decision.
+    /// No network access: providers are replaced by a fake factory.
+    /// </summary>
+    [TestClass]
+    public class VodProvidersTests
+    {
+        const string JsonPayload = @"{
+          ""code"": 1,
+          ""list"": [
+            {
+              ""vod_id"": 1001,
+              ""vod_name"": ""星际穿越"",
+              ""vod_year"": ""2014"",
+              ""type_name"": ""科幻"",
+              ""vod_pic"": ""//cdn.example/a.jpg"",
+              ""vod_remarks"": ""HD"",
+              ""vod_time"": ""2025-12-01 10:00:00"",
+              ""vod_play_url"": ""第01集$https://cdn.example/1.m3u8#第02集$https://cdn.example/2.m3u8""
+            },
+            {
+              ""vod_id"": ""1002"",
+              ""name"": ""没有中文名"",
+              ""pic"": ""/pic/2.jpg""
+            }
+          ]
+        }";
+
+        [TestMethod]
+        public void JsonParser_ParsesMaccmsPayload()
+        {
+            var site = Site("json", "https://api.example/api.php/provide/vod", VodSiteFormat.Json, true, 0);
+            var items = AppleCmsJsonParser.Parse(JsonPayload, site);
+
+            Assert.AreEqual(2, items.Count);
+            var first = items[0];
+            Assert.AreEqual("星际穿越", first.Title);
+            Assert.AreEqual("2014", first.Year);
+            Assert.AreEqual("科幻", first.TypeName);
+            Assert.AreEqual("HD", first.Remarks);
+            Assert.AreEqual("https://cdn.example/a.jpg", first.Pic);
+            Assert.AreEqual("https://cdn.example/1.m3u8", first.PlayUrl.Split('#')[0].Split('$')[1]);
+            Assert.AreEqual(2025, new DateTime(first.UpdateTicks).Year);
+            StringAssert.Contains(first.DetailApiUrl, "ac=detail");
+            StringAssert.Contains(first.DetailApiUrl, "ids=1001");
+            Assert.AreEqual("json", first.SiteId);
+            Assert.IsTrue(first.IsPrimarySite);
+
+            // "//host" becomes absolute and a "-less" relative poster stays empty rather than
+            // producing a broken image request.
+            Assert.AreEqual("https://api.example/pic/2.jpg", items[1].Pic);
+            Assert.AreEqual(string.Empty, items[1].Year);
+        }
+
+        [TestMethod]
+        public void JsonParser_AcceptsDataRootAndNumericId()
+        {
+            const string payload = @"{""data"":[{""id"":7,""title"":""标题"",""year"":2020}]}";
+            var items = AppleCmsJsonParser.Parse(payload, Site("json", "https://a.example/api", VodSiteFormat.Json, false, 1));
+            Assert.AreEqual(1, items.Count);
+            Assert.AreEqual("7", items[0].VodId);
+            Assert.AreEqual("标题", items[0].Title);
+            Assert.AreEqual("2020", items[0].Year);
+        }
+
+        [TestMethod]
+        public void JsonParser_SkipsEntriesWithoutTitle()
+        {
+            const string payload = @"{""list"":[{""vod_id"":1},{""vod_id"":2,""vod_name"":""有名字""}]}";
+            var items = AppleCmsJsonParser.Parse(payload, Site("json", "https://a.example/api", VodSiteFormat.Json, false, 0));
+            Assert.AreEqual(1, items.Count);
+            Assert.AreEqual("有名字", items[0].Title);
+        }
+
+        [TestMethod]
+        public void JsonParser_ThrowsOnGarbage()
+        {
+            Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                AppleCmsJsonParser.Parse(@"{""list"":""not-an-array""}", Site("json", "https://a.example/api", VodSiteFormat.Json, false, 0)));
+        }
+
+        [TestMethod]
+        public void XmlParser_ParsesVideoNodesAndStripsHtml()
+        {
+            const string payload = @"<rss><list>
+                <video>
+                  <id>9</id><name><![CDATA[三体 (2023)]]></name>
+                  <pic>/img/9.jpg</pic>
+                  <des><![CDATA[<p>纳米科学家<mark>汪淼</mark>进入游戏。</p>]]></des>
+                  <year>2023</year><type>剧集</type>
+                  <dl><dd>第01集$https://cdn.example/9.m3u8</dd></dl>
+                </video>
+              </list></rss>";
+
+            var items = AppleCmsXmlParser.Parse(payload, Site("xml", "https://api.example/api.php/provide/vod", VodSiteFormat.Xml, false, 0));
+            Assert.AreEqual(1, items.Count);
+            Assert.AreEqual("三体 (2023)", items[0].Title);
+            Assert.AreEqual("https://api.example/img/9.jpg", items[0].Pic);
+            Assert.AreEqual("纳米科学家 汪淼 进入游戏。", items[0].Description);
+            Assert.AreEqual("剧集", items[0].TypeName);
+            StringAssert.Contains(items[0].DetailApiUrl, "ids=9");
+        }
+
+        [TestMethod]
+        public void XmlParser_ThrowsOnGarbage()
+        {
+            Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                AppleCmsXmlParser.Parse("<rss><list>", Site("xml", "https://a.example/api", VodSiteFormat.Xml, false, 0)));
+        }
+
+        [TestMethod]
+        public void PlayUrlParser_SplitsEpisodesAndLines()
+        {
+            var groups = VodPlayUrlParser.Parse("第01集$http://a/1.m3u8#第02集$http://a/2.m3u8$$$第01集$http://b/1.m3u8");
+            Assert.AreEqual(2, groups.Count);
+            Assert.AreEqual(2, groups[0].Episodes.Count);
+            Assert.AreEqual("第01集", groups[0].Episodes[0].Name);
+            Assert.AreEqual("http://a/2.m3u8", groups[0].Episodes[1].Url);
+            Assert.AreEqual(1, groups[1].Episodes.Count);
+        }
+
+        [TestMethod]
+        public void PlayUrlParser_KeepsUrlWithoutName()
+        {
+            var groups = VodPlayUrlParser.Parse("http://a/x.m3u8");
+            Assert.AreEqual(1, groups.Count);
+            Assert.AreEqual("", groups[0].Episodes[0].Name);
+            Assert.AreEqual("http://a/x.m3u8", groups[0].Episodes[0].Url);
+        }
+
+        [TestMethod]
+        public void Resolver_DistinguishesDirectLinksFromPlayerPages()
+        {
+            Assert.AreEqual(VodPlayKind.Direct, VodUrlResolver.Resolve("https://cdn.example/a.m3u8").Kind);
+            Assert.AreEqual(VodPlayKind.Direct, VodUrlResolver.Resolve("https://cdn.example/a.mp4?sign=1").Kind);
+            Assert.AreEqual(VodPlayKind.PlayerPage, VodUrlResolver.Resolve("https://site.example/player/?url=https://cdn.example/a.m3u8").Kind);
+            Assert.AreEqual(VodPlayKind.PlayerPage, VodUrlResolver.Resolve("https://site.example/vodplay/1-1-1.html").Kind);
+            Assert.AreEqual(VodPlayKind.Empty, VodUrlResolver.Resolve("").Kind);
+            Assert.AreEqual(VodPlayKind.Empty, VodUrlResolver.Resolve("javascript:;").Kind);
+        }
+
+        [TestMethod]
+        public async Task Aggregator_MergesDuplicateTitlesAndPrefersPrimary()
+        {
+            var settings = Settings(
+                Site("a", "https://a.example/api", VodSiteFormat.Json, true, 0),
+                Site("b", "https://b.example/api", VodSiteFormat.Xml, false, 1));
+            var provider = new FakeProvider((site, keyword, page) => Task.FromResult<IReadOnlyList<VodItem>>(new[]
+            {
+                Item(site, "7", "星际穿越", "2014"),
+                Item(site, "8", "星际穿越（国语）", "2014")
+            }));
+            var aggregator = new VodAggregator(_ => provider);
+
+            var result = await aggregator.SearchAsync(settings, "星际穿越", false, CancellationToken.None);
+
+            Assert.AreEqual(1, result.Items.Count, "same title+year must collapse into one card");
+            Assert.AreEqual(2, result.Items[0].SourceCount);
+            Assert.AreEqual(0, result.Items[0].GroupIndex);
+            Assert.AreEqual("a", result.Items[0].SiteId, "primary site must be the played source");
+        }
+
+        [TestMethod]
+        public async Task Aggregator_KeepsResultsWhenOneSiteFails()
+        {
+            var settings = Settings(
+                Site("bad", "https://bad.example/api", VodSiteFormat.Json, false, 0),
+                Site("ok", "https://ok.example/api", VodSiteFormat.Xml, true, 1));
+            var provider = new FakeProvider((site, keyword, page) =>
+                site.Id == "bad"
+                    ? throw new System.Net.Http.HttpRequestException("boom", null, System.Net.HttpStatusCode.Forbidden)
+                    : Task.FromResult<IReadOnlyList<VodItem>>(new[] { Item(site, "1", "三体", "2023") }));
+
+            var result = await new VodAggregator(_ => provider).SearchAsync(settings, "三体", false, CancellationToken.None);
+
+            Assert.AreEqual(1, result.Items.Count);
+            Assert.AreEqual(2, result.Statuses.Count);
+            var failed = result.Statuses.Single(s => s.SiteId == "bad");
+            Assert.IsFalse(failed.Ok);
+            StringAssert.Contains(failed.Message, "403");
+            Assert.IsTrue(result.Statuses.Single(s => s.SiteId == "ok").Ok);
+        }
+
+        [TestMethod]
+        public async Task Aggregator_OnlyPrimaryDropsOtherSites()
+        {
+            var settings = Settings(
+                Site("a", "https://a.example/api", VodSiteFormat.Json, true, 0),
+                Site("b", "https://b.example/api", VodSiteFormat.Xml, false, 1));
+            var provider = new FakeProvider((site, keyword, page) => Task.FromResult<IReadOnlyList<VodItem>>(new[] { Item(site, "1", "三体", "2023") }));
+
+            var result = await new VodAggregator(_ => provider).SearchAsync(settings, "三体", true, CancellationToken.None);
+
+            Assert.AreEqual(1, result.Items.Count);
+            Assert.AreEqual("a", result.Items[0].SiteId);
+            Assert.AreEqual(1, result.Statuses.Count);
+        }
+
+        [TestMethod]
+        public async Task Aggregator_CachesRepeatedSearchesAndSortsLatestFirst()
+        {
+            var settings = Settings(
+                Site("a", "https://a.example/api", VodSiteFormat.Json, true, 0),
+                Site("b", "https://b.example/api", VodSiteFormat.Xml, false, 1));
+            var calls = 0;
+            var provider = new FakeProvider((site, keyword, page) =>
+            {
+                Interlocked.Increment(ref calls);
+                return Task.FromResult<IReadOnlyList<VodItem>>(new[]
+                {
+                    Item(site, "1", site.Id == "a" ? "旧片" : "新片", "2024", site.Id == "a" ? 10 : 20)
+                });
+            });
+            var aggregator = new VodAggregator(_ => provider);
+
+            var first = await aggregator.SearchAsync(settings, "片", false, CancellationToken.None);
+            Assert.AreEqual("新片", first.Items[0].Title, "later vod_time must sort first");
+            Assert.IsFalse(first.FromCache);
+
+            var second = await aggregator.SearchAsync(settings, "片", false, CancellationToken.None);
+            Assert.IsTrue(second.FromCache);
+            Assert.AreEqual(2, calls, "cache hit must not call the providers again");
+
+            aggregator.ClearCache();
+            var third = await aggregator.SearchAsync(settings, "片", false, CancellationToken.None);
+            Assert.IsFalse(third.FromCache);
+            Assert.AreEqual(4, calls);
+        }
+
+        [TestMethod]
+        public async Task Aggregator_ReturnsEmptyWithoutEnabledSites()
+        {
+            var result = await VodAggregator.Instance.SearchAsync(new VodSettings(), "三体", false, CancellationToken.None);
+            Assert.AreEqual(0, result.Items.Count);
+            Assert.AreEqual(0, result.Statuses.Count);
+        }
+
+        static VodSettings Settings(params VodSite[] sites)
+        {
+            var settings = new VodSettings { Enabled = true };
+            foreach (var site in sites) settings.Sites.Add(site);
+            settings.Normalize();
+            return settings;
+        }
+
+        static VodSite Site(string id, string api, VodSiteFormat format, bool primary, int order) => new()
+        {
+            Id = id,
+            Name = id.ToUpperInvariant(),
+            Api = api,
+            Format = format,
+            Enabled = true,
+            Primary = primary,
+            Order = order
+        };
+
+        static VodItem Item(VodSite site, string vodId, string title, string year, long updateTicks = 0) => new()
+        {
+            SiteId = site.Id,
+            SiteName = site.Name,
+            SiteOrder = site.Order,
+            IsPrimarySite = site.Primary,
+            Format = site.Format,
+            VodId = vodId,
+            Title = title,
+            Year = year,
+            UpdateTicks = updateTicks,
+            DetailApiUrl = "https://a.example/api?ac=detail&ids=" + vodId
+        };
+
+        sealed class FakeProvider : IVodProvider
+        {
+            readonly Func<VodSite, string, int, Task<IReadOnlyList<VodItem>>> _handler;
+
+            public FakeProvider(Func<VodSite, string, int, Task<IReadOnlyList<VodItem>>> handler) => _handler = handler;
+
+            public VodSiteFormat Format => VodSiteFormat.Json;
+
+            public Task<IReadOnlyList<VodItem>> SearchAsync(VodSite site, string keyword, int page, int timeoutSeconds, CancellationToken cancellationToken)
+                => _handler(site, keyword, page);
+        }
+    }
+}
