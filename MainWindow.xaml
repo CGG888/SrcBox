@@ -772,12 +772,8 @@
             <Border Grid.Row="3" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="0,0,0,1"/>
         </Grid>
 
-        <!-- 视频列：视频区 + 独立点播抽屉（抽屉模式下在视频右侧） -->
+        <!-- 视频列：视频区 + 底部点播坞（右侧点播抽屉是独立浮层，见下方 VodDrawer） -->
         <Grid Grid.Row="1" Grid.Column="1">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
@@ -829,9 +825,12 @@
             </Grid.Style>
             <vodctl:VodDockView x:Name="VodDock" DataContext="{Binding VodDock}"/>
         </Grid>
+        </Grid>
 
-        <!-- 独立的点播抽屉：只在抽屉模式且用户点「资源」时出现，不与频道列表抽屉共用 -->
-        <vodctl:VodDrawerPanel x:Name="VodDrawer" Grid.Row="0" Grid.Column="1" Width="380"
+        <!-- 独立的点播抽屉：只在抽屉模式且用户点「资源」时出现，不与频道列表抽屉共用。
+             作为根 Grid 的右对齐浮层（覆盖中心列 + 频道列），打开时视频宽度不变，不会挤在播放器里。 -->
+        <vodctl:VodDrawerPanel x:Name="VodDrawer" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2"
+                               Width="380" HorizontalAlignment="Right" Panel.ZIndex="20"
                                DataContext="{Binding VodDock}">
             <vodctl:VodDrawerPanel.Style>
                 <Style TargetType="vodctl:VodDrawerPanel">
@@ -850,7 +849,6 @@
                 </Style>
             </vodctl:VodDrawerPanel.Style>
         </vodctl:VodDrawerPanel>
-        </Grid>
 
         <!-- 右侧频道/分组抽屉 (Row 1，底部有边框) -->
         <Border Grid.Row="1" Grid.Column="2" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1,0,0,1" x:Name="DrawerPanel">
