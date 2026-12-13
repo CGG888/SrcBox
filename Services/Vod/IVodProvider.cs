@@ -46,7 +46,10 @@ namespace LibmpvIptvClient.Services.Vod
         }
 
         public static string ListUrl(string api, int page)
-            => Append(api, $"ac=list&pg={(page < 1 ? 1 : page)}");
+            // `ac=list` strips vod_pic on many AppleCMS forks (金鹰 returns 9 fields), so the
+            // "latest" feed and the list fallback would show placeholder tiles. `ac=videolist`
+            // returns the full record (poster included) for the same single request.
+            => Append(api, $"ac=videolist&pg={(page < 1 ? 1 : page)}");
 
         public static string DetailUrl(string api, string vodId)
             => Append(api, $"ac=detail&ids={System.Uri.EscapeDataString(vodId ?? string.Empty)}");

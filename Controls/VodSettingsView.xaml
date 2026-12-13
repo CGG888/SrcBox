@@ -101,11 +101,11 @@
         <Grid Height="30" Margin="10,0">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="46"/>
-            <ColumnDefinition Width="170"/>
+            <ColumnDefinition Width="140"/>
             <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="84"/>
-            <ColumnDefinition Width="62"/>
-            <ColumnDefinition Width="196"/>
+            <ColumnDefinition Width="78"/>
+            <ColumnDefinition Width="56"/>
+            <ColumnDefinition Width="188"/>
           </Grid.ColumnDefinitions>
           <TextBlock Grid.Column="1" Text="{DynamicResource Vod_Settings_Name}" Style="{StaticResource VodColumnHeader}"/>
           <TextBlock Grid.Column="2" Text="{DynamicResource Vod_Settings_Api}" Style="{StaticResource VodColumnHeader}"/>
@@ -122,11 +122,11 @@
               <Grid Height="40" Margin="10,0">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="46"/>
-                  <ColumnDefinition Width="170"/>
+                  <ColumnDefinition Width="140"/>
                   <ColumnDefinition Width="*"/>
-                  <ColumnDefinition Width="84"/>
-                  <ColumnDefinition Width="62"/>
-                  <ColumnDefinition Width="196"/>
+                  <ColumnDefinition Width="78"/>
+                  <ColumnDefinition Width="56"/>
+                  <ColumnDefinition Width="188"/>
                 </Grid.ColumnDefinitions>
                 <CheckBox Grid.Column="0" IsChecked="{Binding Enabled, Mode=TwoWay}" VerticalAlignment="Center"
                           ToolTip="{DynamicResource Vod_Settings_Enabled}"/>
