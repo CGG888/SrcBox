@@ -772,7 +772,7 @@
             <Border Grid.Row="3" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="0,0,0,1"/>
         </Grid>
 
-        <!-- 视频列：视频区 + 点播资源坞（资源坞收起或未启用时高度为 0，不影响原有布局） -->
+        <!-- 视频列：视频区 + 独立点播抽屉（抽屉模式下在视频右侧） -->
         <Grid Grid.Row="1" Grid.Column="1">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
@@ -824,17 +824,32 @@
                         <DataTrigger Binding="{Binding WindowStateActions.IsFullscreen}" Value="True">
                             <Setter Property="Visibility" Value="Collapsed"/>
                         </DataTrigger>
-                        <!-- Settings → VOD → Display position = right drawer -->
-                        <DataTrigger Binding="{Binding VodDock.IsDrawer}" Value="True">
-                            <Setter Property="Grid.Row" Value="0"/>
-                            <Setter Property="Grid.Column" Value="1"/>
-                            <Setter Property="Grid.ColumnSpan" Value="1"/>
-                        </DataTrigger>
                     </Style.Triggers>
                 </Style>
             </Grid.Style>
             <vodctl:VodDockView x:Name="VodDock" DataContext="{Binding VodDock}"/>
         </Grid>
+
+        <!-- 独立的点播抽屉：只在抽屉模式且用户点「资源」时出现，不与频道列表抽屉共用 -->
+        <vodctl:VodDrawerPanel x:Name="VodDrawer" Grid.Row="0" Grid.Column="1" Width="380"
+                               DataContext="{Binding VodDock}">
+            <vodctl:VodDrawerPanel.Style>
+                <Style TargetType="vodctl:VodDrawerPanel">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding DrawerVisible}" Value="True">
+                            <Setter Property="Visibility" Value="Visible"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding DataContext.IsMinimalMode, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding DataContext.WindowStateActions.IsFullscreen, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </vodctl:VodDrawerPanel.Style>
+        </vodctl:VodDrawerPanel>
         </Grid>
 
         <!-- 右侧频道/分组抽屉 (Row 1，底部有边框) -->

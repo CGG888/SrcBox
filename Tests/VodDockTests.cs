@@ -57,22 +57,47 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
-        public void Dock_DrawerMode_StretchesVerticallyAndOpensExpanded()
+        public void Dock_DrawerMode_KeepsCompactBarAndOpensOnDemand()
         {
             var settings = Settings(new[] { Site("a", primary: true) });
             settings.DockPosition = VodDockPosition.Drawer;
             var vm = NewDock(settings);
 
             Assert.IsTrue(vm.IsDrawer);
-            Assert.IsTrue(vm.IsExpanded, "the drawer opens expanded by default");
-            Assert.AreEqual(380d, vm.DockWidth);
-            Assert.IsTrue(double.IsNaN(vm.DockHeight), "the drawer owns the column height, not a fixed px value");
+            Assert.IsFalse(vm.IsDrawerOpen, "the side panel starts closed; the strip opens it on demand");
+            Assert.IsFalse(vm.DrawerVisible);
+            Assert.AreEqual(44d, vm.DockHeight, "in drawer mode the bottom bar stays compact");
+            Assert.AreEqual(380d, vm.DockWidth, "the standalone panel width is fixed");
+
+            vm.OpenDrawerCommand.Execute(null);
+            Assert.IsTrue(vm.IsDrawerOpen);
+            Assert.IsTrue(vm.DrawerVisible);
+
+            vm.CloseDrawerCommand.Execute(null);
+            Assert.IsFalse(vm.DrawerVisible);
 
             settings.DockPosition = VodDockPosition.Bottom;
             vm.OnSettingsChanged();
             Assert.IsFalse(vm.IsDrawer);
+            Assert.IsFalse(vm.DrawerVisible, "switching back to the bottom layout hides the side panel");
             Assert.IsTrue(double.IsNaN(vm.DockWidth));
             Assert.IsFalse(double.IsNaN(vm.DockHeight));
+            Assert.AreEqual(44d, vm.DockHeight, "a fresh bottom dock starts collapsed");
+        }
+
+        [TestMethod]
+        public void Dock_DrawerMode_SearchTextOpensPanelAndPlayingClosesIt()
+        {
+            var settings = Settings(new[] { Site("a", primary: true) });
+            settings.DockPosition = VodDockPosition.Drawer;
+            var vm = NewDock(settings);
+
+            vm.SearchText = "星际";
+            Assert.IsTrue(vm.IsDrawerOpen, "typing in the search box reveals the side panel");
+
+            vm.SetNowPlaying(Item(Site("a", primary: true), "星际穿越", "2014"), 1, "巨量资源站");
+            Assert.IsFalse(vm.IsDrawerOpen, "playback collapses back to the strip");
+            Assert.AreEqual(40d, vm.DockHeight);
         }
 
         [TestMethod]

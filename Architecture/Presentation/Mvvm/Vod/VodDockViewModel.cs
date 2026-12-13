@@ -74,6 +74,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             BackToLiveCommand = new RelayCommand(() => BackToLiveRequested?.Invoke());
             ShowNowPlayingDetailCommand = new RelayCommand(() => ShowNowPlayingDetailRequested?.Invoke());
             ToggleBrowseCommand = new RelayCommand(ToggleBrowseWhilePlaying);
+            OpenDrawerCommand = new RelayCommand(() => IsDrawerOpen = true);
+            CloseDrawerCommand = new RelayCommand(() => IsDrawerOpen = false);
+            ToggleDrawerCommand = new RelayCommand(() => IsDrawerOpen = !IsDrawerOpen);
+            ResourceCommand = new RelayCommand(() =>
+            {
+                if (IsDrawer) IsDrawerOpen = !IsDrawerOpen;
+                else ToggleBrowseWhilePlaying();
+            });
             ShowSearchCommand = new RelayCommand(ShowSearch);
             ShowHistoryCommand = new RelayCommand(ShowHistory);
             HistoryOpenCommand = new RelayCommand<VodHistoryItem?>(item =>
@@ -160,6 +168,21 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         /// </summary>
         public ICommand ToggleBrowseCommand { get; }
 
+        /// <summary>Opens the right-hand drawer (drawer mode only).</summary>
+        public ICommand OpenDrawerCommand { get; }
+
+        /// <summary>Closes the right-hand drawer without touching playback.</summary>
+        public ICommand CloseDrawerCommand { get; }
+
+        /// <summary>Flips the right-hand drawer.</summary>
+        public ICommand ToggleDrawerCommand { get; }
+
+        /// <summary>
+        /// The strip's "资源" action: in drawer mode it opens the side panel, in bottom mode it
+        /// expands the dock in place, exactly as the two layouts expect.
+        /// </summary>
+        public ICommand ResourceCommand { get; }
+
         public ICommand ShowSearchCommand { get; }
         public ICommand ShowHistoryCommand { get; }
         public ICommand HistoryOpenCommand { get; }
@@ -245,18 +268,39 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         public bool IsDrawer =>
             (_settingsProvider()?.DockPosition ?? VodDockPosition.Bottom) == VodDockPosition.Drawer;
 
+        bool _isDrawerOpen;
+
+        /// <summary>
+        /// Drawer mode only: true while the side panel is on screen. It is independent of playback —
+        /// the strip stays at the bottom of the video and its "资源" action toggles this flag, which
+        /// keeps the side panel out of the channel list's own collapse logic.
+        /// </summary>
+        public bool IsDrawerOpen
+        {
+            get => _isDrawerOpen;
+            set
+            {
+                if (!SetProperty(ref _isDrawerOpen, value)) return;
+                OnPropertyChanged(nameof(DrawerVisible));
+                OnPropertyChanged(nameof(DockHeight));
+            }
+        }
+
+        /// <summary>True only when the side panel should be in the visual tree.</summary>
+        public bool DrawerVisible => IsDrawer && IsDrawerOpen;
+
         /// <summary>Fixed drawer width; NaN lets the bottom dock stretch across the video column.</summary>
         public double DockWidth => IsDrawer ? 380 : double.NaN;
 
         /// <summary>
-        /// Bottom dock height in DIPs. NaN in drawer mode so the panel fills the video column height
-        /// instead of using one of the fixed bar heights.
+        /// Bottom bar height in DIPs. In drawer mode the bar only ever hosts the compact search
+        /// trigger (44) or the now-playing strip (40); the drawer itself owns the full height.
         /// </summary>
         public double DockHeight
         {
             get
             {
-                if (IsDrawer) return double.NaN;
+                if (IsDrawer) return IsVodPlaying ? 40 : 44;
                 if (IsVodPlaying) return IsBrowsingWhilePlaying ? 388 : 40;
                 return IsExpanded ? 348 : 44;
             }
@@ -316,7 +360,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 if (!SetProperty(ref _searchText, value)) return;
                 OnPropertyChanged(nameof(HasSearchText));
                 if (_isHistoryView) IsHistoryView = false;
-                if (!_suppressSearch) ScheduleSearch();
+                if (!_suppressSearch)
+                {
+                    // Drawer mode: typing anywhere opens the side panel so the hits are visible.
+                    if (IsDrawer && !string.IsNullOrWhiteSpace(value)) IsDrawerOpen = true;
+                    ScheduleSearch();
+                }
             }
         }
 
@@ -376,10 +425,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 _suppressSearch = false;
             }
 
-            // A drawer is a persistent side panel: it always occupies the full height, so it is
-            // forced open and does not offer the collapse/expand toggles of the bottom bar.
-            if (IsDrawer) IsExpanded = true;
+            // Drawer mode owns a separate side panel whose open/closed state is independent of the
+            // bottom bar; switching back to the bottom position simply hides the panel.
+            if (!IsDrawer) IsDrawerOpen = false;
             OnPropertyChanged(nameof(IsDrawer));
+            OnPropertyChanged(nameof(DrawerVisible));
             OnPropertyChanged(nameof(DockWidth));
             OnPropertyChanged(nameof(DockHeight));
 
@@ -681,6 +731,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             IsVisible = true;
             IsExpanded = false;
             IsBrowsingWhilePlaying = false;
+            IsDrawerOpen = false;
             IsVodPlaying = true;
         }
 
