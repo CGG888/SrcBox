@@ -8,110 +8,11 @@
     <!-- Visibility is driven entirely by the host's Style trigger (DrawerVisible); a local
          Visibility attribute here would win over that trigger and keep the panel hidden forever. -->
     <UserControl.Resources>
-        <FontFamily x:Key="DrawerIconFont">Segoe MDL2 Assets</FontFamily>
-
-        <Style x:Key="DrawerTextButton" TargetType="Button">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Padding" Value="6,4"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"
-                                CornerRadius="4">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ButtonHoverBackgroundBrush}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style x:Key="DrawerChipButton" TargetType="Button">
-            <Setter Property="Margin" Value="0,0,6,6"/>
-            <Setter Property="Padding" Value="9,4"/>
-            <Setter Property="FontSize" Value="11.5"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-            <Setter Property="Background" Value="{DynamicResource ChipButtonBackgroundBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource ChipButtonBorderBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style x:Key="DrawerCardButton" TargetType="Button">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="Transparent" Padding="6,5" CornerRadius="6">
-                            <ContentPresenter/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ButtonHoverBackgroundBrush}"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style x:Key="DrawerSearchBox" TargetType="TextBox">
-            <Setter Property="Height" Value="32"/>
-            <Setter Property="FontSize" Value="12.5"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="Padding" Value="28,0,28,0"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-            <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}"/>
-            <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="TextBox">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6">
-                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"
-                                          VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/SrcBox;component/Controls/Vod/VodSharedStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
     </UserControl.Resources>
 
     <Border Background="{DynamicResource CardBackgroundBrush}"
@@ -122,7 +23,6 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="20"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
@@ -130,32 +30,41 @@
             <!-- Title row -->
             <Grid Grid.Row="0">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="&#xE8B2;" FontFamily="{StaticResource DrawerIconFont}" FontSize="14"
+                    <TextBlock Text="&#xE8B2;" FontFamily="{StaticResource VodIconFont}" FontSize="14"
                                Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
-                    <TextBlock Text="{DynamicResource Vod_Dock_Title}" Margin="8,0,0,0" FontSize="13.5"
+                    <TextBlock Text="{DynamicResource Vod_Dock_Title}" Margin="8,0,0,0" FontSize="13"
                                FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"
                                VerticalAlignment="Center"/>
                 </StackPanel>
-                <Button Content="&#xE711;" FontFamily="{StaticResource DrawerIconFont}" FontSize="11"
-                        Style="{StaticResource DrawerTextButton}" HorizontalAlignment="Right"
+                <Button Content="&#xE711;" FontFamily="{StaticResource VodIconFont}" FontSize="11"
+                        Style="{StaticResource VodLinkButton}" HorizontalAlignment="Right"
                         Command="{Binding CloseDrawerCommand}"/>
             </Grid>
 
-            <!-- Keyword -->
-            <Grid Grid.Row="1" Margin="0,2,0,8">
-                <TextBox Style="{StaticResource DrawerSearchBox}"
+            <!-- Search / history tabs: underline affordance shared with the bottom dock -->
+            <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,2,0,0">
+                <Button Content="{DynamicResource Vod_Dock_TabSearch}" Style="{StaticResource VodTabButton}"
+                        Tag="{Binding IsSearchView}" Command="{Binding ShowSearchCommand}"/>
+                <Button Content="{DynamicResource Vod_Dock_TabHistory}" Style="{StaticResource VodTabButton}"
+                        Tag="{Binding IsHistoryView}" Command="{Binding ShowHistoryCommand}"/>
+            </StackPanel>
+
+            <!-- Search field -->
+            <Grid Grid.Row="2" Margin="0,8,0,6">
+                <TextBox Style="{StaticResource VodSearchBox}"
                          Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}">
                     <TextBox.InputBindings>
                         <KeyBinding Key="Enter" Command="{Binding SearchNowCommand}"/>
                         <KeyBinding Key="Escape" Command="{Binding ClearSearchCommand}"/>
                     </TextBox.InputBindings>
                 </TextBox>
-                <TextBlock Text="&#xE721;" FontFamily="{StaticResource DrawerIconFont}" FontSize="12"
+                <TextBlock Text="&#xE721;" FontFamily="{StaticResource VodIconFont}" FontSize="12"
                            Foreground="{DynamicResource TextSecondaryBrush}" Margin="10,0,0,0"
                            VerticalAlignment="Center" IsHitTestVisible="False"/>
                 <TextBlock Text="{DynamicResource Vod_Dock_SearchHint}" FontSize="12"
                            Foreground="{DynamicResource TextSecondaryBrush}" Margin="28,0,0,0"
-                           VerticalAlignment="Center" IsHitTestVisible="False">
+                           VerticalAlignment="Center" IsHitTestVisible="False"
+                           TextTrimming="CharacterEllipsis">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
                             <Setter Property="Visibility" Value="Visible"/>
@@ -167,10 +76,34 @@
                         </Style>
                     </TextBlock.Style>
                 </TextBlock>
+                <Button Content="&#xE711;" FontFamily="{StaticResource VodIconFont}" FontSize="9"
+                        HorizontalAlignment="Right"
+                        Margin="0,0,4,0" Padding="6,2" Command="{Binding ClearSearchCommand}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource VodLinkButton}">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasSearchText}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
             </Grid>
 
-            <!-- Site chips -->
-            <ItemsControl Grid.Row="2" ItemsSource="{Binding SiteFilters}" Margin="0,0,0,2">
+            <!-- Site chips (search view only; they mean nothing while browsing history) -->
+            <ItemsControl Grid.Row="3" ItemsSource="{Binding SiteFilters}" Margin="0,0,0,4">
+                <ItemsControl.Style>
+                    <Style TargetType="ItemsControl">
+                        <Setter Property="Visibility" Value="Visible"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsHistoryView}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ItemsControl.Style>
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                         <WrapPanel/>
@@ -178,66 +111,15 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Button Content="{Binding Name}"
+                        <Button Content="{Binding Name}" Style="{StaticResource VodChipButton}"
                                 Command="{Binding DataContext.SelectSiteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                CommandParameter="{Binding Id}">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource DrawerChipButton}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
-                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
+                                CommandParameter="{Binding Id}"/>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-            <!-- Search / history tabs -->
-            <Grid Grid.Row="3" Margin="0,2,0,2">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <Button Grid.Column="0" Content="{DynamicResource Vod_Dock_TabSearch}"
-                        Command="{Binding ShowSearchCommand}" Margin="0,0,4,0">
-                    <Button.Style>
-                        <Style TargetType="Button" BasedOn="{StaticResource DrawerTextButton}">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsHistoryView}" Value="True">
-                                    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Button.Style>
-                </Button>
-                <Button Grid.Column="1" Content="{DynamicResource Vod_Dock_TabHistory}"
-                        Command="{Binding ShowHistoryCommand}">
-                    <Button.Style>
-                        <Style TargetType="Button" BasedOn="{StaticResource DrawerTextButton}">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsSearchView}" Value="True">
-                                    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Button.Style>
-                </Button>
-            </Grid>
-
-            <!-- Status line -->
-            <TextBlock Grid.Row="4" Text="{Binding StatusText}" FontSize="11"
-                       Foreground="{DynamicResource TextSecondaryBrush}"
-                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-
             <!-- Content: results or history -->
-            <Grid Grid.Row="5">
-                <!-- Search results -->
+            <Grid Grid.Row="4">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <ScrollViewer.Style>
                         <Style TargetType="ScrollViewer">
@@ -249,9 +131,9 @@
                             </Style.Triggers>
                         </Style>
                     </ScrollViewer.Style>
-                    <StackPanel Margin="0,2,0,8">
-                        <TextBlock Text="{DynamicResource Vod_Dock_TypeHint}" FontSize="11.5"
-                                   Foreground="{DynamicResource TextSecondaryBrush}" Margin="2,6,0,0">
+                    <StackPanel Margin="0,4,0,8">
+                        <TextBlock Text="{DynamicResource Vod_Dock_TypeHint}" FontSize="10.5"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" Margin="6,4,0,2">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="Visibility" Value="Collapsed"/>
@@ -268,68 +150,11 @@
                             </TextBlock.Style>
                         </TextBlock>
 
-                        <ItemsControl ItemsSource="{Binding Cards}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Button Style="{StaticResource DrawerCardButton}"
-                                            Command="{Binding DataContext.OpenCardCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                            CommandParameter="{Binding}">
-                                        <Grid Height="70">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="48"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <Grid Grid.Column="0" Margin="0,0,9,0">
-                                                <Border CornerRadius="4" Background="{DynamicResource AccentSubtleBrush}"
-                                                        ClipToBounds="True">
-                                                    <Grid>
-                                                        <TextBlock Text="{Binding PosterInitial}" FontSize="18"
-                                                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                        <Image Source="{Binding PosterImage}" Stretch="UniformToFill"/>
-                                                    </Grid>
-                                                </Border>
-                                            </Grid>
-                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}"
-                                                           TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Text="{Binding MetaLine}" FontSize="10.5" Margin="0,2,0,0"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                                           TextTrimming="CharacterEllipsis"/>
-                                                <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-                                                    <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="3"
-                                                            Padding="4,1" Margin="0,0,4,0">
-                                                        <TextBlock Text="{Binding SourceCountText}" FontSize="9.5"
-                                                                   Foreground="{DynamicResource AccentBrush}"/>
-                                                    </Border>
-                                                    <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="3"
-                                                            Padding="4,1" Margin="0,0,4,0">
-                                                        <Border.Style>
-                                                            <Style TargetType="Border">
-                                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsPrimary}" Value="True">
-                                                                        <Setter Property="Visibility" Value="Visible"/>
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </Border.Style>
-                                                        <TextBlock Text="{DynamicResource Vod_Dock_PrimaryBadge}" FontSize="9.5"
-                                                                   Foreground="{DynamicResource AccentBrush}"/>
-                                                    </Border>
-                                                </StackPanel>
-                                            </StackPanel>
-                                        </Grid>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                        <ItemsControl ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource VodSearchRow}"/>
 
-                        <TextBlock Text="{DynamicResource Vod_Dock_Empty}" FontSize="12"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="2,16,0,0">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
+                        <StackPanel Margin="6,18,6,0">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
                                     <Setter Property="Visibility" Value="Collapsed"/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding ShowEmpty}" Value="True">
@@ -337,25 +162,13 @@
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                        <TextBlock Text="{DynamicResource Vod_Dock_EmptyHint}" FontSize="11" TextWrapping="Wrap"
-                                   Foreground="{DynamicResource TextSecondaryBrush}" Margin="2,4,8,0">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding ShowEmpty}" Value="True">
-                                            <Setter Property="Visibility" Value="Visible"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
+                            </StackPanel.Style>
+                            <TextBlock Text="{DynamicResource Vod_Dock_Empty}" Style="{StaticResource VodEmptyTitle}"/>
+                            <TextBlock Text="{DynamicResource Vod_Dock_EmptyHint}" Style="{StaticResource VodEmptyHint}"/>
+                        </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
 
-                <!-- History -->
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <ScrollViewer.Style>
                         <Style TargetType="ScrollViewer">
@@ -367,45 +180,12 @@
                             </Style.Triggers>
                         </Style>
                     </ScrollViewer.Style>
-                    <StackPanel Margin="0,2,0,8">
-                        <ItemsControl ItemsSource="{Binding HistoryItems}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Button Style="{StaticResource DrawerCardButton}"
-                                            Command="{Binding DataContext.HistoryOpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                            CommandParameter="{Binding}">
-                                        <Grid Height="62">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="48"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <Grid Grid.Column="0" Margin="0,0,9,0">
-                                                <Border CornerRadius="4" Background="{DynamicResource AccentSubtleBrush}"
-                                                        ClipToBounds="True">
-                                                    <Grid>
-                                                        <TextBlock Text="{Binding PosterInitial}" FontSize="18"
-                                                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                    </Grid>
-                                                </Border>
-                                            </Grid>
-                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}"
-                                                           TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Text="{Binding MetaLine}" FontSize="10.5" Margin="0,3,0,0"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                                           TextTrimming="CharacterEllipsis"/>
-                                            </StackPanel>
-                                        </Grid>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <TextBlock Text="{DynamicResource Vod_History_Empty}" FontSize="11.5"
-                                   Foreground="{DynamicResource TextSecondaryBrush}" Margin="2,14,0,0">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
+                    <StackPanel Margin="0,4,0,8">
+                        <ItemsControl ItemsSource="{Binding HistoryItems}" ItemTemplate="{StaticResource VodHistoryRow}"/>
+
+                        <StackPanel Margin="6,18,6,0">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
                                     <Setter Property="Visibility" Value="Collapsed"/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding ShowHistoryEmpty}" Value="True">
@@ -413,18 +193,24 @@
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
+                            </StackPanel.Style>
+                            <TextBlock Text="{DynamicResource Vod_History_Empty}" Style="{StaticResource VodEmptyHint}"/>
+                        </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
             </Grid>
 
-            <!-- Footer -->
-            <Grid Grid.Row="6" Margin="0,4,0,6">
-                <TextBlock Text="{DynamicResource Vod_Dock_Disclaimer}" FontSize="10"
-                           Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
-                <Button Content="{DynamicResource Vod_Dock_Manage}" Style="{StaticResource DrawerTextButton}"
-                        HorizontalAlignment="Right" VerticalAlignment="Bottom"
+            <!-- Footer: one 10.5 status line; the legal copy lives in the tooltip instead of
+                 competing with the list for attention. -->
+            <Grid Grid.Row="5" Margin="0,2,0,8">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="&#xE946;" FontFamily="{StaticResource VodIconFont}" FontSize="10"
+                               Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"
+                               Margin="2,0,4,0" ToolTip="{DynamicResource Vod_Dock_Disclaimer}"/>
+                    <TextBlock Text="{Binding StatusText}" Style="{StaticResource VodStatusText}" MaxWidth="240"/>
+                </StackPanel>
+                <Button Content="{DynamicResource Vod_Dock_Manage}" Style="{StaticResource VodLinkButton}"
+                        HorizontalAlignment="Right" VerticalAlignment="Center"
                         Command="{Binding ManageSitesCommand}"/>
             </Grid>
         </Grid>
