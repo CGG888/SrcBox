@@ -364,6 +364,36 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public async Task Aggregator_MergesSameTitleWhenSitesDisagreeOnYear()
+        {
+            var primary = Site("p", "https://p.example/api", VodSiteFormat.Json, true, 0);
+            var secondary = Site("s", "https://s.example/api", VodSiteFormat.Json, false, 1);
+            var settings = Settings(primary, secondary);
+            var provider = new FakeProvider((site, keyword, page) => Task.FromResult<IReadOnlyList<VodItem>>(new[]
+            {
+                new VodItem
+                {
+                    SiteId = site.Id,
+                    SiteName = site.Name,
+                    SiteOrder = site.Order,
+                    IsPrimarySite = site.Primary,
+                    Format = site.Format,
+                    VodId = "1",
+                    Title = "我是刑警",
+                    Year = site.Primary ? "2024" : "2023",
+                    Pic = site.Primary ? string.Empty : "https://img.example/xingjing.webp"
+                }
+            }));
+
+            var result = await new VodAggregator(_ => provider)
+                .SearchAsync(settings, "我是刑警", false, CancellationToken.None);
+
+            Assert.AreEqual(1, result.Items.Count, "conflicting years must not split the card");
+            Assert.AreEqual(2, result.Items[0].SourceCount);
+            Assert.AreEqual("https://img.example/xingjing.webp", result.Items[0].Pic);
+        }
+
+        [TestMethod]
         public void Item_ResolveUrl_HandlesRelativePosterPaths()
         {
             Assert.AreEqual("https://cdn.example/pic.jpg", VodText.ResolveUrl("https://cdn.example/pic.jpg", "https://api.example/api.php"));

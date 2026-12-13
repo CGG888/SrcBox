@@ -86,10 +86,12 @@ namespace LibmpvIptvClient.Services.Vod
             => string.IsNullOrWhiteSpace(value) ? (fallback ?? string.Empty) : value;
 
         /// <summary>
-        /// De-duplication key: title with width/case/space/parenthesis noise removed plus the year,
-        /// so "星际穿越 (2014)" and "星际穿越" collapse to one card.
+        /// De-duplication key: the title with width/case/space/parenthesis noise removed. The year is
+        /// deliberately not part of the key - sites disagree about the year of the same title (and one
+        /// may omit it), which split cards and left every split card stuck with its own single source
+        /// and its own (often missing) poster.
         /// </summary>
-        public string MergeKey => VodText.Normalize(Title) + "|" + VodText.Normalize(Year);
+        public string MergeKey => VodText.Normalize(Title);
 
         /// <summary>"科幻 · 2014 · 更新至 12 集" style meta line, empty parts dropped.</summary>
         public string MetaLine

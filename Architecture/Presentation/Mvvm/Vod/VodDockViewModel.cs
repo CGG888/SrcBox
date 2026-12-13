@@ -190,6 +190,21 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
         public bool HasResults => Cards.Count > 0;
 
+        /// <summary>
+        /// Finds the merged card that produced <paramref name="item"/>. Items coming from the playback
+        /// coordinator describe one site only; the card still knows every source and the best poster.
+        /// </summary>
+        public VodItem? FindMergedItem(VodItem? item)
+        {
+            if (item == null) return null;
+            foreach (var card in Cards)
+            {
+                if (string.Equals(card.Item.MergeKey, item.MergeKey, StringComparison.Ordinal))
+                    return card.Item;
+            }
+            return null;
+        }
+
         /// <summary>Search finished and produced nothing: show the "no hits" hint instead of cards.</summary>
         public bool ShowEmpty => HasSearched && !IsSearching && !HasResults;
 

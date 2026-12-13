@@ -140,7 +140,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         {
             if (_posterRequested) return;
             _posterRequested = true;
+
             var url = PosterUrl;
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                // Some sites leave vod_pic empty in both list and detail payloads while another site of
+                // the same title has one; pay for one or two extra detail calls instead of a blank card.
+                url = await FindPosterFromOtherSourcesAsync().ConfigureAwait(true) ?? string.Empty;
+            }
             if (string.IsNullOrWhiteSpace(url)) return;
 
             var context = SynchronizationContext.Current;
@@ -150,6 +157,31 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             void Apply() => PosterImage = bitmap;
             if (context != null) context.Post(_ => Apply(), null);
             else Apply();
+        }
+
+        async Task<string?> FindPosterFromOtherSourcesAsync()
+        {
+            if (Item.Sources.Count < 2) return null;
+            var settings = _settingsProvider();
+            if (settings == null) return null;
+
+            var currentSiteId = SelectedSource?.Ref.SiteId ?? Item.SiteId;
+            foreach (var source in Sources)
+            {
+                if (string.Equals(source.Ref.SiteId, currentSiteId, StringComparison.Ordinal)) continue;
+                try
+                {
+                    var detail = await _aggregator
+                        .LoadDetailAsync(settings, source.Ref, CancellationToken.None)
+                        .ConfigureAwait(true);
+                    if (!string.IsNullOrWhiteSpace(detail?.Pic)) return detail!.Pic;
+                }
+                catch
+                {
+                    // A source that cannot be reached simply does not offer a poster.
+                }
+            }
+            return null;
         }
 
         /// <summary>Director, preferring the value from the freshly loaded detail over the card's copy.</summary>
@@ -417,8 +449,15 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             if (_detail == null || source == null || episode == null) return;
             if (_selectedLineIndex < 0 || _selectedLineIndex >= _groups.Count) return;
 
+            // The detail item only describes one site. Carry the merged source list forward so the
+            // now-playing strip can reopen this dialog with every source as a switchable chip
+            // instead of collapsing to the site that happened to be played.
+            var detail = Item.Sources.Count > 1
+                ? _detail.WithMerge(Item.SourceCount, Item.GroupIndex, Item.MatchScore, Item.Sources)
+                : _detail;
+
             PlayRequested?.Invoke(new VodPlaybackRequest(
-                _detail,
+                detail,
                 source.Ref,
                 _selectedLineIndex,
                 episode.Index,

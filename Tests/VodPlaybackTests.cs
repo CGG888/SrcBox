@@ -172,6 +172,34 @@ namespace LibmpvIptvClient.Tests
             Assert.AreSame(detail, result.Detail);
         }
 
+        [TestMethod]
+        public void Detail_PlayKeepsAllSourcesForReopen()
+        {
+            var item = new VodItem
+            {
+                SiteId = "a",
+                SiteName = "A",
+                VodId = "v1",
+                Title = "San Ti",
+                PlayUrl = "Ep1$https://cdn/a/1.m3u8",
+                SourceCount = 2,
+                Sources = new List<VodSourceRef> { Ref("a", primary: true), Ref("b", primary: false) }
+            };
+            var vm = new VodDetailViewModel(
+                item,
+                new VodAggregator(_ => new FakeProvider()),
+                new VodResumeStore(NewResumePath()));
+            vm.Initialize();
+
+            VodPlaybackRequest? captured = null;
+            vm.PlayRequested += request => captured = request;
+            vm.PlayCommand.Execute(null);
+
+            Assert.IsNotNull(captured);
+            Assert.AreEqual(2, captured!.Detail.Sources.Count, "reopening detail from the strip must still list every source");
+            Assert.AreEqual(2, captured.Detail.SourceCount);
+        }
+
         static VodSourceRef Ref(string siteId, bool primary) => new VodSourceRef
         {
             SiteId = siteId,
