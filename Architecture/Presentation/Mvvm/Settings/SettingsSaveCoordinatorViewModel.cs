@@ -1,3 +1,5 @@
+using LibmpvIptvClient.Services.Vod;
+
 namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings;
 
 public sealed class SettingsSaveCoordinatorViewModel : ViewModelBase
@@ -32,7 +34,8 @@ public sealed class SettingsSaveCoordinatorViewModel : ViewModelBase
         TimeshiftConfig timeshift,
         EpgConfig epg,
         LogoConfig logo,
-        RecordingConfig recording)
+        RecordingConfig recording,
+        VodSettings vod)
     {
         var settings = new PlaybackSettings();
         try { _playbackViewModel.UpdateSettings(settings, playbackForm); } catch { }
@@ -41,6 +44,8 @@ public sealed class SettingsSaveCoordinatorViewModel : ViewModelBase
         try { settings.Epg = epg; } catch { }
         try { settings.Logo = logo; } catch { }
         try { settings.Recording = recording; } catch { }
+        try { settings.Vod = vod; } catch { }
+        try { settings.Vod = vod; } catch { }
         try { settings.RecordingLocalDir = settings.Recording?.DirTemplate ?? settings.RecordingLocalDir; } catch { }
         try { settings.UpdateCdnMirrors = _cdnViewModel.GetCleanList(); } catch { }
         try { settings.Language = _appearanceViewModel.ResolveLanguageTagByIndex(languageIndex); } catch { }

@@ -5,6 +5,7 @@ using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using LibmpvIptvClient.Helpers;
+using LibmpvIptvClient.Services.Vod;
 using LibmpvIptvClient.Services.WebRemote.Voice;
 
 namespace LibmpvIptvClient
@@ -265,6 +266,12 @@ namespace LibmpvIptvClient
         public WebRemoteConfig WebRemote { get; set; } = new WebRemoteConfig();
         public string RecordingLocalDir { get; set; } = "recordings/{channel}";
         public RecordingConfig Recording { get; set; } = new RecordingConfig();
+
+        /// <summary>
+        /// 点播采集资源 (AppleCMS) settings. Nullable on load: older user_settings.json files do not
+        /// contain this node, and consumers must treat null as "feature off, no sites".
+        /// </summary>
+        public VodSettings? Vod { get; set; }
 
         // Compatibility Properties (Deprecated)
         [System.Text.Json.Serialization.JsonIgnore]

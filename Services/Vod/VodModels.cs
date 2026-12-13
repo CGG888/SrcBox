@@ -1,0 +1,127 @@
+using System.Text.Json.Serialization;
+
+namespace LibmpvIptvClient.Services.Vod;
+
+/// <summary>Wire format of an AppleCMS collection site. Persisted by numeric value: never renumber.</summary>
+public enum VodSiteFormat
+{
+    Json = 0,
+    Xml = 1,
+    Rss = 2
+}
+
+/// <summary>Where the VOD resource dock lives. Persisted by numeric value: never renumber.</summary>
+public enum VodDockPosition
+{
+    Bottom = 0,
+    Drawer = 1
+}
+
+/// <summary>Result ordering in the dock. Persisted by numeric value: never renumber.</summary>
+public enum VodSortMode
+{
+    Latest = 0,
+    Relevance = 1
+}
+
+/// <summary>How a VOD title is opened. Persisted by numeric value: never renumber.</summary>
+public enum VodPlayMode
+{
+    /// <summary>Play the smart M3U8 direct link in the built-in mpv.</summary>
+    SmartM3u8 = 0,
+
+    /// <summary>Open the site's own player page in the system browser.</summary>
+    PlayerPage = 1
+}
+
+/// <summary>A third-party AppleCMS collection site added by the user.</summary>
+public sealed class VodSite
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Api { get; set; } = "";
+    public VodSiteFormat Format { get; set; } = VodSiteFormat.Json;
+    public bool Enabled { get; set; } = true;
+    public bool Primary { get; set; }
+    public int Order { get; set; }
+
+    public VodSite Clone() => new()
+    {
+        Id = Id,
+        Name = Name,
+        Api = Api,
+        Format = Format,
+        Enabled = Enabled,
+        Primary = Primary,
+        Order = Order
+    };
+}
+
+/// <summary>
+/// Point-on-demand collection settings. Added after the first release, so every value carries a
+/// default and the whole object may be absent from an older user_settings.json (null is tolerated).
+/// </summary>
+public sealed class VodSettings
+{
+    public const int MinTimeoutSeconds = 3;
+    public const int MaxTimeoutSeconds = 30;
+    public const int MinPageSize = 10;
+    public const int MaxPageSize = 60;
+
+    /// <summary>Master switch. Off by default: upgrading users see no UI change at all.</summary>
+    public bool Enabled { get; set; }
+    public VodDockPosition DockPosition { get; set; } = VodDockPosition.Bottom;
+    public string PrimarySiteId { get; set; } = "";
+    public bool OnlyPrimary { get; set; }
+    public int PageSize { get; set; } = 20;
+    public bool AutoExpand { get; set; }
+    public VodSortMode Sort { get; set; } = VodSortMode.Latest;
+    public VodPlayMode DefaultPlayMode { get; set; } = VodPlayMode.SmartM3u8;
+    public bool FallbackEnabled { get; set; } = true;
+    public int TimeoutSeconds { get; set; } = 8;
+    public List<VodSite> Sites { get; set; } = new();
+
+    [JsonIgnore]
+    public bool HasEnabledSites => Sites.Any(s => s.Enabled);
+
+    public IReadOnlyList<VodSite> GetEnabledSites() =>
+        Sites.Where(s => s.Enabled).OrderBy(s => s.Order).ToList();
+
+    public VodSettings Clone() => new()
+    {
+        Enabled = Enabled,
+        DockPosition = DockPosition,
+        PrimarySiteId = PrimarySiteId,
+        OnlyPrimary = OnlyPrimary,
+        PageSize = PageSize,
+        AutoExpand = AutoExpand,
+        Sort = Sort,
+        DefaultPlayMode = DefaultPlayMode,
+        FallbackEnabled = FallbackEnabled,
+        TimeoutSeconds = TimeoutSeconds,
+        Sites = Sites.Select(s => s.Clone()).ToList()
+    };
+
+    /// <summary>Clamps values and repairs ids/ordering after loading user input. Never throws.</summary>
+    public void Normalize()
+    {
+        PageSize = Math.Clamp(PageSize, MinPageSize, MaxPageSize);
+        TimeoutSeconds = Math.Clamp(TimeoutSeconds, MinTimeoutSeconds, MaxTimeoutSeconds);
+        Sites ??= new List<VodSite>();
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var order = 0;
+        foreach (var site in Sites)
+        {
+            site.Id = string.IsNullOrWhiteSpace(site.Id) ? Guid.NewGuid().ToString("N") : site.Id.Trim();
+            if (!seen.Add(site.Id)) site.Id = Guid.NewGuid().ToString("N");
+            site.Name = (site.Name ?? "").Trim();
+            site.Api = (site.Api ?? "").Trim();
+            site.Order = order++;
+        }
+
+        var primary = Sites.FirstOrDefault(s => s.Primary) ?? Sites.FirstOrDefault(s => s.Id == PrimarySiteId);
+        foreach (var site in Sites) site.Primary = ReferenceEquals(site, primary);
+        PrimarySiteId = primary?.Id ?? "";
+    }
+}

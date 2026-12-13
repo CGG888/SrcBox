@@ -167,6 +167,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     // (issue #38: extra EPG urls disappeared after saving the settings page).
                     AppSettings.Current.Epg.CopyFrom(settings.Epg);
                 }
+                if (settings.Vod != null)
+                {
+                    // Detached copy: the window keeps editing its own snapshot after the save.
+                    AppSettings.Current.Vod = settings.Vod.Clone();
+                }
             }
             catch { }
             AppSettings.Current.Language = settings.Language;
