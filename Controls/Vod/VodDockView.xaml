@@ -240,7 +240,6 @@
     <UserControl.Style>
         <Style TargetType="UserControl">
             <Setter Property="Height" Value="{Binding DockHeight}"/>
-            <Setter Property="Width" Value="{Binding DockWidth}"/>
             <Setter Property="Visibility" Value="Collapsed"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsVisible}" Value="True">
@@ -435,13 +434,16 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Command="{Binding ToggleBrowseCommand}" Margin="0,0,2,0">
+                    <Button Command="{Binding ResourceCommand}" Margin="0,0,2,0">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource DockTextButton}">
                                 <Setter Property="Content" Value="{DynamicResource Vod_Dock_Browse}"/>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsBrowsingWhilePlaying}" Value="True">
                                         <Setter Property="Content" Value="{DynamicResource Vod_Dock_HideBrowse}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsDrawer}" Value="True">
+                                        <Setter Property="Content" Value="{DynamicResource Vod_Dock_Browse}"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -466,6 +468,7 @@
                                 <MultiDataTrigger.Conditions>
                                     <Condition Binding="{Binding IsExpanded}" Value="True"/>
                                     <Condition Binding="{Binding IsVodPlaying}" Value="False"/>
+                                    <Condition Binding="{Binding IsDrawer}" Value="False"/>
                                 </MultiDataTrigger.Conditions>
                                 <Setter Property="Visibility" Value="Visible"/>
                             </MultiDataTrigger>
@@ -473,6 +476,7 @@
                                 <MultiDataTrigger.Conditions>
                                     <Condition Binding="{Binding IsExpanded}" Value="True"/>
                                     <Condition Binding="{Binding IsBrowsingWhilePlaying}" Value="True"/>
+                                    <Condition Binding="{Binding IsDrawer}" Value="False"/>
                                 </MultiDataTrigger.Conditions>
                                 <Setter Property="Visibility" Value="Visible"/>
                             </MultiDataTrigger>
