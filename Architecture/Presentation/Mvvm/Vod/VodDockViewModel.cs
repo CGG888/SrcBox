@@ -36,6 +36,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         bool _isSearching;
         bool _hasSearched;
         string _statusText = string.Empty;
+        string _searchStatus = string.Empty;
         string _searchText = string.Empty;
         bool _onlyPrimary;
         string _selectedSiteId = AllSites;
@@ -221,14 +222,17 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             }
             OnPropertyChanged(nameof(HasHistory));
             OnPropertyChanged(nameof(ShowHistoryEmpty));
-            StatusText = string.Format(Localize("Vod_History_Count", "{0} 条观看记录"), HistoryItems.Count);
+            // The host preloads history on open too; only the history tab owns the status line.
+            if (IsHistoryView)
+                SetHistoryStatus(string.Format(Localize("Vod_History_Count", "{0} 条观看记录"), HistoryItems.Count));
         }
 
         void ShowSearch()
         {
             IsHistoryView = false;
-            if (HasSearched) return;
-            StatusText = Localize("Vod_Dock_TypeHint", "输入关键词，搜索你添加的采集站");
+            StatusText = HasSearched
+                ? _searchStatus
+                : Localize("Vod_Dock_TypeHint", "输入关键词，搜索你添加的采集站");
         }
 
         void ShowHistory()
@@ -349,7 +353,21 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         public string StatusText
         {
             get => _statusText;
-            private set => SetProperty(ref _statusText, value);
+            private set
+            {
+                // Search updates arrive in the background; while the history tab owns the status
+                // line those updates must not leak into it. Remember the search line so switching
+                // back to the search tab restores the last search summary.
+                if (IsHistoryView) return;
+                _searchStatus = value;
+                SetProperty(ref _statusText, value);
+            }
+        }
+
+        void SetHistoryStatus(string value)
+        {
+            _statusText = value;
+            OnPropertyChanged(nameof(StatusText));
         }
 
         public string SearchText
