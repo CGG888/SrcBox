@@ -933,5 +933,4 @@
   <sys:String x:Key="Vod_Playback_SwitchSite">Switching source…</sys:String>
   <sys:String x:Key="Vod_Playback_Reconnect">Reconnecting…</sys:String>
   <sys:String x:Key="Vod_Playback_StartFailed">VOD failed to start — try another source or try again later</sys:String>
-  <sys:String x:Key="Vod_Dock_ActorHint">These sites only search titles; actor/director search depends on the site</sys:String>
 </ResourceDictionary>

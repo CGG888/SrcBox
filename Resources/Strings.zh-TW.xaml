@@ -933,5 +933,4 @@
   <sys:String x:Key="Vod_Playback_SwitchSite">正在切換站點…</sys:String>
   <sys:String x:Key="Vod_Playback_Reconnect">正在重連…</sys:String>
   <sys:String x:Key="Vod_Playback_StartFailed">點播啟動失敗，請換一個來源或稍後重試</sys:String>
-  <sys:String x:Key="Vod_Dock_ActorHint">採集站介面只按片名檢索，演員/導演需要站點命中片名</sys:String>
 </ResourceDictionary>

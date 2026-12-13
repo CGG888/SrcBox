@@ -15,7 +15,6 @@ namespace LibmpvIptvClient.Services.Vod
         Task<IReadOnlyList<VodItem>> SearchAsync(
             VodSite site,
             string keyword,
-            VodSearchScope scope,
             int page,
             int timeoutSeconds,
             CancellationToken cancellationToken);
@@ -48,13 +47,6 @@ namespace LibmpvIptvClient.Services.Vod
 
         public static string ListUrl(string api, int page)
             => Append(api, $"ac=list&pg={(page < 1 ? 1 : page)}");
-
-        /// <summary>
-        /// Full-detail page query without a keyword. Unlike <see cref="ListUrl"/> this returns the
-        /// cast/director columns, which is what the cast/director search needs.
-        /// </summary>
-        public static string BrowseUrl(string api, int page)
-            => Append(api, $"ac=videolist&pg={(page < 1 ? 1 : page)}");
 
         public static string DetailUrl(string api, string vodId)
             => Append(api, $"ac=detail&ids={System.Uri.EscapeDataString(vodId ?? string.Empty)}");

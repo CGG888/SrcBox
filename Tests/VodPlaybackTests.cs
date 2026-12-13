@@ -206,7 +206,7 @@ namespace LibmpvIptvClient.Tests
         {
             public VodSiteFormat Format => VodSiteFormat.Json;
             public IReadOnlyDictionary<string, VodItem?>? DetailBySite { get; set; }
-            public Task<IReadOnlyList<VodItem>> SearchAsync(VodSite site, string keyword, VodSearchScope scope, int page, int timeout, CancellationToken ct)
+            public Task<IReadOnlyList<VodItem>> SearchAsync(VodSite site, string keyword, int page, int timeout, CancellationToken ct)
                 => Task.FromResult<IReadOnlyList<VodItem>>(Array.Empty<VodItem>());
             public Task<VodItem?> LoadDetailAsync(VodSite site, string vodId, int timeout, CancellationToken ct)
             {

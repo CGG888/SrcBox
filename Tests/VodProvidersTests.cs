@@ -287,29 +287,12 @@ namespace LibmpvIptvClient.Tests
 
             public VodSiteFormat Format => VodSiteFormat.Json;
 
-            public VodSearchScope LastScope { get; private set; }
-
-            public Task<IReadOnlyList<VodItem>> SearchAsync(VodSite site, string keyword, VodSearchScope scope, int page, int timeoutSeconds, CancellationToken cancellationToken)
-            {
-                LastScope = scope;
-                return _handler(site, keyword, page);
-            }
+            public Task<IReadOnlyList<VodItem>> SearchAsync(VodSite site, string keyword, int page, int timeoutSeconds, CancellationToken cancellationToken)
+                => _handler(site, keyword, page);
         }
 
         [TestMethod]
-        public void SearchFilter_MatchesActorDirectorAndTitle()
-        {
-            var item = new VodItem { Title = "伟大的长征", Actor = "唐国强,刘劲", Director = "金韬" };
-            Assert.IsTrue(VodSearchFilter.Matches(item, VodText.Normalize("长征"), VodSearchScope.Name));
-            Assert.IsTrue(VodSearchFilter.Matches(item, VodText.Normalize("唐国强"), VodSearchScope.Actor));
-            Assert.IsFalse(VodSearchFilter.Matches(item, VodText.Normalize("唐国强"), VodSearchScope.Director));
-            Assert.IsTrue(VodSearchFilter.Matches(item, VodText.Normalize("金韬"), VodSearchScope.Director));
-            Assert.IsTrue(VodSearchFilter.Matches(item, VodText.Normalize("刘劲"), VodSearchScope.All));
-            Assert.IsFalse(VodSearchFilter.Matches(item, VodText.Normalize("长征"), VodSearchScope.Actor));
-        }
-
-        [TestMethod]
-        public async Task Aggregator_FiltersByYearAndKeepsScopeOnTheWire()
+        public async Task Aggregator_FiltersByYear()
         {
             var settings = Settings(Site("a", "https://a.example/api", VodSiteFormat.Json, true, 0));
             var current = DateTime.Now.Year.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -321,15 +304,14 @@ namespace LibmpvIptvClient.Tests
             }));
 
             var fresh = await new VodAggregator(_ => provider).SearchAsync(
-                settings, "片", false, CancellationToken.None, null, VodSearchScope.Actor, current);
+                settings, "片", false, CancellationToken.None, null, current);
 
-            Assert.AreEqual(VodSearchScope.Actor, provider.LastScope, "scope must reach the provider");
             Assert.AreEqual(1, fresh.Items.Count);
             Assert.AreEqual("新片", fresh.Items[0].Title);
         }
 
         [TestMethod]
-        public async Task Aggregator_CacheSeparatesScopeAndYear()
+        public async Task Aggregator_CacheSeparatesYear()
         {
             var settings = Settings(Site("a", "https://a.example/api", VodSiteFormat.Json, true, 0));
             var calls = 0;
@@ -341,16 +323,53 @@ namespace LibmpvIptvClient.Tests
             var aggregator = new VodAggregator(_ => provider);
             var year = DateTime.Now.Year.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-            await aggregator.SearchAsync(settings, "三体", false, CancellationToken.None, null, VodSearchScope.All, "");
-            var sameAgain = await aggregator.SearchAsync(settings, "三体", false, CancellationToken.None, null, VodSearchScope.All, "");
+            await aggregator.SearchAsync(settings, "三体", false, CancellationToken.None, null, "");
+            var sameAgain = await aggregator.SearchAsync(settings, "三体", false, CancellationToken.None, null, "");
             Assert.IsTrue(sameAgain.FromCache);
             Assert.AreEqual(1, calls);
 
-            await aggregator.SearchAsync(settings, "三体", false, CancellationToken.None, null, VodSearchScope.Director, "");
-            Assert.AreEqual(2, calls, "a different scope must not reuse the cache entry");
+            await aggregator.SearchAsync(settings, "三体", false, CancellationToken.None, null, year);
+            Assert.AreEqual(2, calls, "a different year must not reuse the cache entry");
+        }
 
-            await aggregator.SearchAsync(settings, "三体", false, CancellationToken.None, null, VodSearchScope.All, year);
-            Assert.AreEqual(3, calls, "a different year must not reuse the cache entry");
+        [TestMethod]
+        public async Task Aggregator_FillsPosterAndCastFromSecondarySource()
+        {
+            var primary = Site("p", "https://p.example/api", VodSiteFormat.Json, true, 0);
+            var secondary = Site("s", "https://s.example/api", VodSiteFormat.Json, false, 1);
+            var settings = Settings(primary, secondary);
+            var provider = new FakeProvider((site, keyword, page) => Task.FromResult<IReadOnlyList<VodItem>>(new[]
+            {
+                new VodItem
+                {
+                    SiteId = site.Id,
+                    SiteName = site.Name,
+                    SiteOrder = site.Order,
+                    IsPrimarySite = site.Primary,
+                    Format = site.Format,
+                    VodId = "1",
+                    Title = "三体",
+                    Year = "2023",
+                    Pic = site.Id == "p" ? string.Empty : "https://img.example/santi.webp",
+                    Actor = site.Id == "p" ? string.Empty : "张鲁一"
+                }
+            }));
+
+            var result = await new VodAggregator(_ => provider)
+                .SearchAsync(settings, "三体", false, CancellationToken.None);
+
+            Assert.AreEqual(1, result.Items.Count);
+            Assert.AreEqual("https://img.example/santi.webp", result.Items[0].Pic, "poster must fall back to the source that has one");
+            Assert.AreEqual("张鲁一", result.Items[0].Actor, "cast must fall back too");
+        }
+
+        [TestMethod]
+        public void Item_ResolveUrl_HandlesRelativePosterPaths()
+        {
+            Assert.AreEqual("https://cdn.example/pic.jpg", VodText.ResolveUrl("https://cdn.example/pic.jpg", "https://api.example/api.php"));
+            Assert.AreEqual("https://cdn.example/pic.jpg", VodText.ResolveUrl("//cdn.example/pic.jpg", "https://api.example/api.php"));
+            Assert.AreEqual("https://api.example/upload/pic.jpg", VodText.ResolveUrl("/upload/pic.jpg", "https://api.example/api.php"));
+            Assert.AreEqual("https://api.example/upload/pic.jpg", VodText.ResolveUrl("upload/pic.jpg", "https://api.example/api.php"));
         }
 
         [TestMethod]

@@ -40,7 +40,6 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         bool _onlyPrimary;
         string _selectedSiteId = AllSites;
         bool _suppressSearch;
-        int _scopeIndex;
         int _yearIndex;
         readonly List<string> _yearTokens = new();
 
@@ -76,14 +75,6 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             ShowNowPlayingDetailCommand = new RelayCommand(() => ShowNowPlayingDetailRequested?.Invoke());
             ToggleBrowseCommand = new RelayCommand(ToggleBrowseWhilePlaying);
 
-            ScopeOptionTexts = new[]
-            {
-                Localize("Vod_Scope_All", "全部"),
-                Localize("Vod_Scope_Name", "名称"),
-                Localize("Vod_Scope_Actor", "演员"),
-                Localize("Vod_Scope_Director", "导演")
-            };
-
             // "全部" + the last six years + "更早"; the tokens are what the aggregator filters on.
             var currentYear = DateTime.Now.Year;
             var yearTexts = new List<string> { Localize("Vod_Year_All", "全部") };
@@ -100,22 +91,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             OnSettingsChanged();
         }
 
-        /// <summary>Human readable items of the search-scope combo; the index maps to <see cref="VodSearchScope"/>.</summary>
-        public IReadOnlyList<string> ScopeOptionTexts { get; }
-
         /// <summary>Human readable items of the year combo; paired with the private year tokens.</summary>
         public IReadOnlyList<string> YearOptionTexts { get; }
-
-        /// <summary>0=All, 1=Name, 2=Actor, 3=Director. Changing it re-runs the current keyword.</summary>
-        public int ScopeIndex
-        {
-            get => _scopeIndex;
-            set
-            {
-                if (!SetProperty(ref _scopeIndex, Math.Clamp(value, 0, 3))) return;
-                if (HasSearchText) _ = SearchNowAsync();
-            }
-        }
 
         /// <summary>Index into <see cref="YearOptionTexts"/>; 0 means "no year filter".</summary>
         public int YearIndex
@@ -367,8 +344,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
             try
             {
-                var scope = (VodSearchScope)Math.Clamp(ScopeIndex, 0, 3);
-                var result = await _aggregator.SearchAsync(settings, keyword, primaryOnly, token, siteIds, scope, CurrentYearToken()).ConfigureAwait(true);
+                var result = await _aggregator.SearchAsync(settings, keyword, primaryOnly, token, siteIds, CurrentYearToken()).ConfigureAwait(true);
                 if (generation != _searchGeneration) return;
 
                 Cards.Clear();
@@ -391,15 +367,6 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                     StatusText += " · " + string.Format(
                         Localize("Vod_Dock_Failed", "{0} 个站点失败"),
                         failedSites);
-                }
-
-                // AppleCMS has no actor/director search parameter: every site only matches wd against
-                // the title. Say so instead of leaving "0 条结果" to look like a broken filter.
-                if (result.Items.Count == 0 && scope != VodSearchScope.Name)
-                {
-                    StatusText += " · " + Localize(
-                        "Vod_Dock_ActorHint",
-                        "采集站接口只按片名检索，演员/导演需要站点命中片名");
                 }
             }
             catch (OperationCanceledException)
