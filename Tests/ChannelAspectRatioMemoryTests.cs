@@ -138,5 +138,46 @@ namespace LibmpvIptvClient.Tests
                 try { Directory.Delete(tempDir, true); } catch { }
             }
         }
+
+        [TestMethod]
+        public void CurrentAspect_WithoutChannel_StillRemembersTheGlobalChoice()
+        {
+            var tempDir = CreateTempDir();
+            try
+            {
+                var store = new UserDataStore(tempDir);
+                var shell = BuildShell(store);
+
+                // The app opened without a playing channel; the user still picks a ratio.
+                shell.CurrentAspect = "fill";
+
+                // Fresh process: the global fallback survives even without a channel memory.
+                var reloaded = new UserDataStore(tempDir);
+                Assert.AreEqual("fill", reloaded.GetGlobalAspectRatio());
+            }
+            finally
+            {
+                try { Directory.Delete(tempDir, true); } catch { }
+            }
+        }
+
+        [TestMethod]
+        public void CurrentAspect_Default_ClearsTheGlobalChoice()
+        {
+            var tempDir = CreateTempDir();
+            try
+            {
+                var store = new UserDataStore(tempDir);
+                store.SetGlobalAspectRatio("fill");
+                store.SetGlobalAspectRatio("default");
+
+                Assert.IsNull(store.GetGlobalAspectRatio());
+                Assert.IsNull(new UserDataStore(tempDir).GetGlobalAspectRatio());
+            }
+            finally
+            {
+                try { Directory.Delete(tempDir, true); } catch { }
+            }
+        }
     }
 }

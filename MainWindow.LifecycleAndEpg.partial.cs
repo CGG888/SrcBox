@@ -427,15 +427,21 @@ namespace LibmpvIptvClient
             catch { }
         }
 
-        /// <summary>The picture ratio remembered for a channel, falling back to the player default.</summary>
+        /// <summary>The picture ratio remembered for a channel, falling back to the last global pick.</summary>
         string AspectRatioForChannel(Channel channel)
         {
             try
             {
+                if (_userDataStore == null) return "default";
                 var stored = channel == null
                     ? null
                     : _userDataStore.GetAspectRatio(UserDataStore.ComputeChannelKey(channel));
-                return string.IsNullOrWhiteSpace(stored) ? "default" : stored;
+                if (!string.IsNullOrWhiteSpace(stored)) return stored;
+
+                // No per-channel memory (new channel, or the playlist key changed between sessions):
+                // keep the ratio the user picked last instead of snapping back to "default".
+                var global = _userDataStore.GetGlobalAspectRatio();
+                return string.IsNullOrWhiteSpace(global) ? "default" : global;
             }
             catch { return "default"; }
         }

@@ -1317,13 +1317,20 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             {
                 if (!SetProperty(ref _currentAspect, value)) return;
                 // Picture ratio is a per-channel preference: remember the pick so reopening that
-                // channel (or the app) restores it instead of falling back to the default.
+                // channel (or the app) restores it instead of falling back to the default. The same
+                // pick is stored as a global fallback too: channel keys change between sessions
+                // (playlist urls with tokens) and the app opens without a playing channel, so the
+                // per-channel entry alone would silently lose the choice (issue #55).
                 try
                 {
                     var channel = CurrentChannel;
-                    if (channel != null && _userDataStore != null)
+                    if (_userDataStore != null)
                     {
-                        _userDataStore.SetAspectRatio(UserDataStore.ComputeChannelKey(channel), value);
+                        if (channel != null)
+                        {
+                            _userDataStore.SetAspectRatio(UserDataStore.ComputeChannelKey(channel), value);
+                        }
+                        _userDataStore.SetGlobalAspectRatio(value);
                     }
                 }
                 catch { }

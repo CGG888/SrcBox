@@ -157,6 +157,26 @@ namespace LibmpvIptvClient.Services
             Save();
         }
 
+        /// <summary>
+        /// Ratio the user picked most recently, regardless of channel. It is the fallback for channels
+        /// that have no memory of their own, so "set fill once and keep it after a restart" works even
+        /// when the channel key changes (issue #55). Null means nothing was picked yet.
+        /// </summary>
+        public string? GetGlobalAspectRatio()
+        {
+            return string.IsNullOrWhiteSpace(_data.GlobalAspectRatio) ? null : _data.GlobalAspectRatio;
+        }
+
+        /// <summary>Remembers the last picked ratio as the global fallback. "default" clears it.</summary>
+        public void SetGlobalAspectRatio(string ratio)
+        {
+            var value = string.IsNullOrWhiteSpace(ratio) ? "default" : ratio.Trim();
+            if (value.Equals("default", StringComparison.OrdinalIgnoreCase)) value = "";
+            if (string.Equals(_data.GlobalAspectRatio, value, StringComparison.OrdinalIgnoreCase)) return;
+            _data.GlobalAspectRatio = value;
+            Save();
+        }
+
         public IReadOnlyList<HistoryItem> GetHistory() => _data.History.OrderByDescending(h => h.LastPlayedAtUtc).ToList();
 
         public void AddOrUpdateHistory(HistoryItem item)
@@ -195,6 +215,8 @@ namespace LibmpvIptvClient.Services
         public Dictionary<string, string> PreferredSources { get; set; } = new Dictionary<string, string>();
         /// <summary>Per-channel memory of the picture aspect ratio (channel key → ratio).</summary>
         public Dictionary<string, string> AspectRatios { get; set; } = new Dictionary<string, string>();
+        /// <summary>Last ratio the user picked anywhere; the fallback for channels without their own entry.</summary>
+        public string GlobalAspectRatio { get; set; } = "";
     }
 
     public class HistoryItem
