@@ -302,6 +302,7 @@
 
                 <Grid Grid.Column="2" Margin="12,0,8,0" MaxWidth="230" HorizontalAlignment="Left">
                     <TextBox x:Name="SearchBox" Style="{StaticResource DockSearchBox}"
+                             PreviewMouseLeftButtonDown="OnSearchBoxPreviewMouseLeftButtonDown"
                              Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}">
                         <TextBox.InputBindings>
                             <KeyBinding Key="Enter" Command="{Binding SearchNowCommand}"/>
@@ -345,35 +346,53 @@
                           ToolTip="{DynamicResource Vod_Dock_YearHint}"/>
 
                 <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Command="{Binding ExpandCommand}">
+                    <Button Command="{Binding ExpandCommand}" Content="{DynamicResource Vod_Dock_Expand}">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource DockTextButton}">
                                 <Setter Property="Visibility" Value="Collapsed"/>
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsExpanded}" Value="False">
+                                    <!-- Bottom layout: expand the bar itself. -->
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding IsDrawer}" Value="False"/>
+                                            <Condition Binding="{Binding IsExpanded}" Value="False"/>
+                                        </MultiDataTrigger.Conditions>
                                         <Setter Property="Visibility" Value="Visible"/>
-                                        <Setter Property="Content" Value="{DynamicResource Vod_Dock_Expand}"/>
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding IsDrawer}" Value="True">
-                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                    </DataTrigger>
+                                    </MultiDataTrigger>
+                                    <!-- Drawer layout: the button reveals the side panel. -->
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding IsDrawer}" Value="True"/>
+                                            <Condition Binding="{Binding IsDrawerOpen}" Value="False"/>
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </MultiDataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>
                     </Button>
 
-                    <Button Command="{Binding CollapseCommand}">
+                    <Button Command="{Binding CollapseCommand}" Content="{DynamicResource Vod_Dock_Collapse}">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource DockTextButton}">
-                                <Setter Property="Visibility" Value="Visible"/>
-                                <Setter Property="Content" Value="{DynamicResource Vod_Dock_Collapse}"/>
+                                <Setter Property="Visibility" Value="Collapsed"/>
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsExpanded}" Value="False">
-                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding IsDrawer}" Value="True">
-                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                    </DataTrigger>
+                                    <!-- Bottom layout: only offered while the bar is actually expanded. -->
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding IsDrawer}" Value="False"/>
+                                            <Condition Binding="{Binding IsExpanded}" Value="True"/>
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </MultiDataTrigger>
+                                    <!-- Drawer layout: closes the side panel. -->
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding IsDrawer}" Value="True"/>
+                                            <Condition Binding="{Binding IsDrawerOpen}" Value="True"/>
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </MultiDataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>

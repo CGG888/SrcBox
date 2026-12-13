@@ -60,7 +60,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 OnPropertyChanged(nameof(ShowEmpty));
             };
 
-            ExpandCommand = new RelayCommand(() => IsExpanded = true, () => IsVisible);            CollapseCommand = new RelayCommand(Collapse);
+            ExpandCommand = new RelayCommand(Expand, () => IsVisible);            CollapseCommand = new RelayCommand(Collapse);
             ClearSearchCommand = new RelayCommand(ClearSearch);
             SearchNowCommand = new RelayCommand(() => _ = SearchNowAsync());
             ManageSitesCommand = new RelayCommand(() => ManageSitesRequested?.Invoke());
@@ -418,7 +418,16 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
                 SelectedSiteId = enabled.Any(s => s.Id == previous) ? previous : AllSites;
                 _onlyPrimary = settings?.OnlyPrimary ?? false;
-                IsExpanded = settings?.AutoExpand ?? false;
+                if (IsDrawer)
+                {
+                    // Drawer mode: the setting opens the side panel instead of stretching the bar.
+                    IsExpanded = false;
+                    IsDrawerOpen = settings?.AutoExpand ?? false;
+                }
+                else
+                {
+                    IsExpanded = settings?.AutoExpand ?? false;
+                }
             }
             finally
             {
@@ -476,6 +485,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         {
             var settings = _settingsProvider();
             var keyword = (SearchText ?? string.Empty).Trim();
+            if (IsDrawer && keyword.Length > 0 && IsVisible) IsDrawerOpen = true;
             if (settings == null || !settings.Enabled || !IsVisible || keyword.Length == 0)
             {
                 if (keyword.Length == 0)
@@ -673,10 +683,21 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             }
         }
 
+        /// <summary>
+        /// Header action: expands the bottom dock in bottom mode, or reveals the standalone side
+        /// panel in drawer mode, so the same button always does the thing the layout implies.
+        /// </summary>
+        void Expand()
+        {
+            if (IsDrawer) IsDrawerOpen = true;
+            else IsExpanded = true;
+        }
+
         void Collapse()
         {
             IsExpanded = false;
             IsBrowsingWhilePlaying = false;
+            IsDrawerOpen = false;
         }
 
         /// <summary>While playing: opens or closes the browse/search area without interrupting playback.</summary>
