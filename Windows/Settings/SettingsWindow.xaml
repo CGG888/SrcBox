@@ -593,6 +593,17 @@
           </TabItem>
 
           <!-- Web远程 -->
+          <!-- VOD collection sites -->
+          <TabItem x:Name="TabVod" Header="{DynamicResource UI_TabVod}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
+              <StackPanel Margin="16,8,24,8">
+                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16">
+                  <controls:VodSettingsView x:Name="VodSettingsControl"/>
+                </Border>
+              </StackPanel>
+            </ScrollViewer>
+          </TabItem>
+
           <TabItem x:Name="TabNetwork" Header="{DynamicResource UI_TabNetwork}">
             <ScrollViewer x:Name="NetworkScrollViewer" VerticalScrollBarVisibility="Auto" Background="Transparent">
               <StackPanel Margin="16,8,24,8">

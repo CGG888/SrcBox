@@ -63,6 +63,7 @@ namespace LibmpvIptvClient
         public SettingsWindow(PlaybackSettings current)
         {
             InitializeComponent();
+            try { VodSettingsControl?.LoadSettings(current?.Vod); } catch { }
             PreviewKeyDown += Settings_PreviewKeyDown;
             try
             {
@@ -458,6 +459,7 @@ namespace LibmpvIptvClient
                 _timeshiftDrawerViewModel.LoadDrawer(TimeshiftSettingsControl, _tempTimeshift);
                 _tempRecording = _recordingDrawerViewModel.BuildTempConfig(s.Recording);
                 _recordingDrawerViewModel.LoadDrawer(RecordingSettingsControl, _tempRecording);
+                try { VodSettingsControl?.LoadSettings(s.Vod); } catch { }
                 // 时间覆盖 UI
                 var toState = _timeOverrideViewModel.BuildFormState(s.TimeOverride);
                 if (CbTimeOverrideEnabled != null) CbTimeOverrideEnabled.IsChecked = toState.Enabled;
@@ -609,6 +611,22 @@ namespace LibmpvIptvClient
             _logoDrawerViewModel.SaveDrawer(_logoDrawer, _tempLogo);
             _recordingDrawerViewModel.SaveDrawer(_recordingDrawer, _tempRecording);
 
+            // VOD sites are validated before the whole settings object is built, so a typo cannot be
+            // persisted silently (an empty/ill-formed API URL would make every later search fail).
+            var vodError = VodSettingsControl?.ValidateSettings();
+            if (vodError != null)
+            {
+                try { NavTabs.SelectedItem = TabVod; } catch { }
+                try
+                {
+                    ModernMessageBox.Show(this, vodError,
+                        LibmpvIptvClient.Helpers.ResxLocalizer.Get("Common_Tips", "提示"),
+                        MessageBoxButton.OK);
+                }
+                catch { }
+                return;
+            }
+
             PlaybackSettings s;
             try
             {
@@ -622,7 +640,8 @@ namespace LibmpvIptvClient
                     _tempTimeshift,
                     _tempEpg,
                     _tempLogo,
-                    _tempRecording);
+                    _tempRecording,
+                    VodSettingsControl!.BuildSaveConfig());
             }
             catch (Exception ex)
             {
