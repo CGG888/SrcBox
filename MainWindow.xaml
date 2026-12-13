@@ -1451,8 +1451,8 @@
             </Grid>
         </Border>
 
-        <!-- 底部控制栏 -->
-        <Border x:Name="BottomBar" Grid.Row="2" Grid.Column="1" Background="{DynamicResource TopOverlayScrimBrush}" Height="64" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="0,1,0,0" PreviewMouseWheel="BottomBar_PreviewMouseWheel">
+        <!-- 底部控制栏：与顶部标题栏用同一个画刷，深色/浅色主题下两侧颜色才一致 -->
+        <Border x:Name="BottomBar" Grid.Row="2" Grid.Column="1" Background="{DynamicResource TitleBarBrush}" Height="64" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="0,1,0,0" PreviewMouseWheel="BottomBar_PreviewMouseWheel">
             <Border.Style>
                 <Style TargetType="Border">
                     <Setter Property="Visibility" Value="Visible"/>
