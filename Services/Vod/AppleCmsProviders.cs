@@ -1,0 +1,99 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace LibmpvIptvClient.Services.Vod
+{
+    /// <summary>
+    /// Shared HTTP plumbing for the AppleCMS list protocol. The two concrete providers only differ in
+    /// the format they announce: the payload is sniffed anyway, because more than one site answers
+    /// JSON from an XML style URL (and the other way round).
+    /// </summary>
+    public abstract class AppleCmsProviderBase : IVodProvider
+    {
+        public abstract VodSiteFormat Format { get; }
+
+        public async Task<IReadOnlyList<VodItem>> SearchAsync(VodSite site, string keyword, int page, int timeoutSeconds, CancellationToken cancellationToken)
+        {
+            if (site == null) throw new ArgumentNullException(nameof(site));
+            if (string.IsNullOrWhiteSpace(site.Api)) throw new InvalidOperationException("site has no api url");
+
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 3, 30)));
+            var client = HttpClientService.Instance.Client;
+
+            IReadOnlyList<VodItem> items;
+            try
+            {
+                var payload = await GetStringAsync(client, VodApiUrl.SearchUrl(site.Api, keyword, page), cts.Token).ConfigureAwait(false);
+                items = Parse(payload, site);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw new TimeoutException("search timed out");
+            }
+
+            if (items.Count == 0 && !string.IsNullOrWhiteSpace(keyword))
+            {
+                // Some forks ignore `wd` and only support the paged list; filter that page locally
+                // rather than reporting "no results" for a site that actually has the title.
+                try
+                {
+                    var fallback = await GetStringAsync(client, VodApiUrl.ListUrl(site.Api, 1), cts.Token).ConfigureAwait(false);
+                    items = FilterByKeyword(Parse(fallback, site), keyword);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    throw new TimeoutException("search timed out");
+                }
+            }
+
+            return items;
+        }
+
+        static async Task<string> GetStringAsync(HttpClient client, string url, CancellationToken cancellationToken)
+        {
+            using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+                throw new HttpRequestException($"HTTP {(int)response.StatusCode} ({response.StatusCode})", null, response.StatusCode);
+            return await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        /// <summary>Chooses the parser from the payload itself, not from the configured format.</summary>
+        static IReadOnlyList<VodItem> Parse(string payload, VodSite site)
+        {
+            if (string.IsNullOrWhiteSpace(payload)) return Array.Empty<VodItem>();
+            var trimmed = payload.TrimStart('\uFEFF', ' ', '\t', '\r', '\n');
+            if (trimmed.Length == 0) return Array.Empty<VodItem>();
+            return trimmed[0] == '<'
+                ? AppleCmsXmlParser.Parse(payload, site)
+                : AppleCmsJsonParser.Parse(payload, site);
+        }
+
+        /// <summary>Fallback matching for list-only APIs; matches either direction of containment.</summary>
+        static IReadOnlyList<VodItem> FilterByKeyword(IReadOnlyList<VodItem> items, string keyword)
+        {
+            var needle = VodText.Normalize(keyword);
+            if (needle.Length == 0) return items;
+            return items.Where(item =>
+            {
+                var title = VodText.Normalize(item.Title);
+                return title.Contains(needle, StringComparison.Ordinal) || needle.Contains(title, StringComparison.Ordinal);
+            }).ToList();
+        }
+    }
+
+    public sealed class AppleCmsJsonProvider : AppleCmsProviderBase
+    {
+        public override VodSiteFormat Format => VodSiteFormat.Json;
+    }
+
+    public sealed class AppleCmsXmlProvider : AppleCmsProviderBase
+    {
+        public override VodSiteFormat Format => VodSiteFormat.Xml;
+    }
+}
