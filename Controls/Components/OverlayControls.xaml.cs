@@ -257,6 +257,9 @@ namespace LibmpvIptvClient
         /// <summary>True once a pushed snapshot carried a schedule the EPG band could draw.</summary>
         private bool _hasSchedule;
 
+        /// <summary>True while VOD owns playback; keeps the plain meter regardless of the EPG style setting.</summary>
+        private bool _forceStandardBar;
+
         /// <summary>Whichever bar is on screen right now.</summary>
         private ISeekMeter ActiveMeter => _showTimeline ? (ISeekMeter) Timeline : SeekBar;
 
@@ -286,10 +289,22 @@ namespace LibmpvIptvClient
         }
 
         /// <summary>
+        /// Forces the plain meter while a VOD episode owns playback: the EPG band is built around
+        /// channel schedule times and would show a wrong "now" for a movie. Live/EPG behaviour is
+        /// untouched because the flag is only set while <c>PlaybackMode.Vod</c> is active.
+        /// </summary>
+        public void SetForceStandardBar(bool force)
+        {
+            if (_forceStandardBar == force) return;
+            _forceStandardBar = force;
+            if (WantsTimeline != _showTimeline) SetBarMode(WantsTimeline);
+        }
+
+        /// <summary>
         /// True when both inputs the bar mode depends on agree: the configured style asks for the EPG timeline and
         /// the pushed snapshot carried a schedule for it to draw.
         /// </summary>
-        bool WantsTimeline => _hasSchedule && AppSettings.Current.SeekBar != SeekBarStyle.Standard;
+        bool WantsTimeline => !_forceStandardBar && _hasSchedule && AppSettings.Current.SeekBar != SeekBarStyle.Standard;
 
         /// <summary>The hosted EPG timeline; the windowed bar's peer of this window talks to the same type.</summary>
         public TimeshiftTimeline TimelineControl => Timeline;

@@ -617,8 +617,12 @@ namespace LibmpvIptvClient
         /// </summary>
         void ApplyTimelineState(OverlayTimelineState? state)
         {
-            ApplyWindowedTimelineSnapshot(state);
-            try { _overlayManager?.OverlayWpf?.SetTimelineState(state); } catch { }
+            // VOD has no channel schedule: its timeline must be the plain meter with the episode duration,
+            // never the EPG band (which is built around "now" on the channel's schedule).
+            var forceStandard = _shell.PlaybackMode == LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow.PlaybackMode.Vod;
+            ApplyWindowedTimelineSnapshot(forceStandard ? null : state);
+            try { _overlayManager?.OverlayWpf?.SetForceStandardBar(forceStandard); } catch { }
+            try { _overlayManager?.OverlayWpf?.SetTimelineState(forceStandard ? null : state); } catch { }
         }
 
         /// <summary>Per-tick progress for every bar: the standard meter, the EPG band and the fullscreen overlay.</summary>
