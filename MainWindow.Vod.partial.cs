@@ -44,6 +44,12 @@ namespace LibmpvIptvClient
         string? _lastVodMediaUrl;
         string? _lastVodPageUrl;
 
+        // Steady-state buffering hint: shows while mpv is paused for cache or the clock stops
+        // advancing (seeking, stalling network) instead of only during the startup window.
+        double _vodLastTickPos = -1;
+        DateTime _vodLastProgressUtc;
+        bool _vodStallHintVisible;
+
         void InitVodPlayback()
         {
             _vodCoordinator = new VodPlaybackCoordinator(VodAggregator.Instance, _vodResumeStore);
@@ -95,6 +101,7 @@ namespace LibmpvIptvClient
                 }
 
                 var settings = AppSettings.Current?.Vod;
+                UpdateVodBufferHint(timePos ?? 0, duration ?? 0);
                 if (settings == null) return;
 
                 var pos = timePos ?? 0;
@@ -129,6 +136,58 @@ namespace LibmpvIptvClient
             {
                 Diagnostics.Logger.Warn($"[Vod] playback tick failed: {ex.Message}");
             }
+        }
+
+        /// <summary>
+        /// Shows the buffering overlay after the first frames too: a drag on the progress bar or a
+        /// network stall freezes time-pos (and sets paused-for-cache), which used to look like a
+        /// broken seek. Hides as soon as the clock moves again.
+        /// </summary>
+        void UpdateVodBufferHint(double pos, double dur)
+        {
+            try
+            {
+                if (dur <= 0 || pos < 0 || _shell.IsPaused) return;
+
+                var now = DateTime.UtcNow;
+                if (_vodLastTickPos < 0)
+                {
+                    _vodLastTickPos = pos;
+                    _vodLastProgressUtc = now;
+                    return;
+                }
+
+                if (Math.Abs(pos - _vodLastTickPos) > 0.05)
+                {
+                    _vodLastTickPos = pos;
+                    _vodLastProgressUtc = now;
+                    if (_vodStallHintVisible) HideVodBufferHint();
+                    return;
+                }
+
+                var pausedForCache = _shell.PlayerEngine?.GetPropertyBool("paused-for-cache") == true;
+                var stalled = (now - _vodLastProgressUtc).TotalSeconds >= 1.5;
+                if (!pausedForCache && !stalled) return;
+                if (_vodStallHintVisible) return;
+                if (!_vodStarted && VodBufferingOverlay.Visibility == Visibility.Visible) return;
+
+                _vodStallHintVisible = true;
+                VodBufferingOverlay.Visibility = Visibility.Visible;
+                _shell.VodDock.VodBufferingText = Localize("Vod_Playback_BufferingHint", "网络较慢，正在缓冲…");
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Debug($"[Vod] buffer hint failed: {ex.Message}");
+            }
+        }
+
+        void HideVodBufferHint()
+        {
+            _vodStallHintVisible = false;
+            // During the startup window the watchdog owns the overlay; it hides it when frames arrive.
+            if (!_vodStarted) return;
+            try { VodBufferingOverlay.Visibility = Visibility.Collapsed; } catch { }
+            try { _shell.VodDock.VodBufferingText = string.Empty; } catch { }
         }
 
         /// <summary>
@@ -322,6 +381,11 @@ namespace LibmpvIptvClient
         {
             try
             {
+                // A detail opened from the now-playing strip only knows the played site; the search
+                // card still carries every source and the best poster, so prefer the merged copy.
+                var merged = _shell.VodDock.FindMergedItem(item);
+                if (merged != null && merged.Sources.Count > item.Sources.Count) item = merged;
+
                 var viewModel = new VodDetailViewModel(item, VodAggregator.Instance, _vodResumeStore);
                 viewModel.Initialize();
                 var dialog = new VodDetailWindow(viewModel) { Owner = this };
@@ -383,6 +447,8 @@ namespace LibmpvIptvClient
             _currentVodEpisode = result.EpisodeIndex + 1;
             _vodIntroSeekApplied = false;
             _vodEndHandled = false;
+            _vodLastTickPos = -1;
+            _vodStallHintVisible = false;
 
             try
             {
@@ -450,6 +516,8 @@ namespace LibmpvIptvClient
             _vodRecoveryStage = 0;
             _lastVodMediaUrl = null;
             _lastVodPageUrl = null;
+            _vodStallHintVisible = false;
+            _vodLastTickPos = -1;
 
             _currentVodItem = null;
             _currentVodSource = null;
