@@ -944,4 +944,10 @@
     <sys:String x:Key="Vod_History_Resume">На {0}</sys:String>
     <sys:String x:Key="Vod_History_NotStarted">Не начато</sys:String>
     <sys:String x:Key="Vod_Detail_ResumeAt">Просмотрена серия {0} · {1}</sys:String>
+  <sys:String x:Key="Vod_Settings_ShowPrimary">Показывать ресурсы основного источника</sys:String>
+  <sys:String x:Key="Vod_Settings_ShowPrimaryHint">При пустом поле поиска показывать последние поступления основного источника</sys:String>
+  <sys:String x:Key="Vod_Dock_Latest">Новинки основного источника</sys:String>
+  <sys:String x:Key="Vod_Dock_LatestLoading">Загрузка новинок основного источника…</sys:String>
+  <sys:String x:Key="Vod_Dock_LatestEmpty">У основного источника пока нет ресурсов</sys:String>
+
 </ResourceDictionary>

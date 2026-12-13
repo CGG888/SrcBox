@@ -155,7 +155,8 @@ namespace LibmpvIptvClient.Services.Vod
             var previous = _resume.Find(detail.Title);
             var seconds = previous != null && previous.EpisodeIndex == episodeIndex ? previous.Seconds : 0;
             _resume.Save(detail.Title, detail.SiteId, detail.SiteName, detail.VodId, detail.DetailApiUrl,
-                lineIndex, episodeIndex, seconds);
+                lineIndex, episodeIndex, seconds,
+                VodText.ResolveUrl(detail.Pic, detail.DetailApiUrl));
 
             var result = new VodPlaybackResult(outcome, detail, source, lineIndex, episodeIndex,
                 mediaUrl, pageUrl, tried);

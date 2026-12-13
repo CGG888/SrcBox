@@ -119,6 +119,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             AppSettings.Current.VolumeGain = settings.VolumeGain;
             AppSettings.Current.VolumeMax = settings.VolumeMax;
             AppSettings.Current.Volume = settings.Volume;
+            AppSettings.Current.IsMuted = settings.IsMuted;
             AppSettings.Current.AudioDelay = settings.AudioDelay;
             AppSettings.Current.EnableChannelPreview = settings.EnableChannelPreview;
             AppSettings.Current.ChannelPreviewWidth = settings.ChannelPreviewWidth;

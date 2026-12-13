@@ -251,10 +251,7 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
-                    <TextBlock Text="{Binding ResumeHint}" FontSize="10.5" FontWeight="SemiBold"
-                               HorizontalAlignment="Right"
-                               Foreground="{DynamicResource AccentBrush}"/>
-                    <TextBlock Text="{Binding UpdatedText}" FontSize="10.5" Margin="0,3,0,0"
+                    <TextBlock Text="{Binding UpdatedText}" FontSize="10.5"
                                HorizontalAlignment="Right"
                                Foreground="{DynamicResource TextSecondaryBrush}"/>
                 </StackPanel>

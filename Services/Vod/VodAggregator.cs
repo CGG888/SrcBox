@@ -106,6 +106,65 @@ namespace LibmpvIptvClient.Services.Vod
             return result;
         }
 
+        /// <summary>
+        /// Loads one site's latest releases for the idle dock (empty search box). Reuses the list
+        /// endpoint through the provider's empty-keyword path, so no extra parsing code exists.
+        /// </summary>
+        public async Task<VodSearchResult> LoadLatestAsync(
+            VodSettings settings,
+            string? siteId,
+            CancellationToken cancellationToken)
+        {
+            var sites = settings?.GetEnabledSites() ?? (IReadOnlyList<VodSite>)Array.Empty<VodSite>();
+            if (!string.IsNullOrEmpty(siteId))
+                sites = sites.Where(s => string.Equals(s.Id, siteId, StringComparison.Ordinal)).ToList();
+            var site = sites.FirstOrDefault(s => s.Primary) ?? sites.FirstOrDefault();
+            if (site == null) return new VodSearchResult();
+
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(settings!.TimeoutSeconds, 3, 30)));
+            var provider = _providerFactory(site.Format);
+            if (provider == null)
+            {
+                return new VodSearchResult
+                {
+                    Statuses = new List<VodSearchStatus>
+                    {
+                        new() { SiteId = site.Id, SiteName = site.Name, Ok = false, Message = "rss sites are not supported yet" }
+                    }
+                };
+            }
+
+            var watch = Stopwatch.StartNew();
+            try
+            {
+                var items = await provider.SearchAsync(site, string.Empty, 1, settings.TimeoutSeconds, cts.Token).ConfigureAwait(false);
+                var limited = items.Take(Math.Clamp(settings.PageSize, 10, 60)).ToList();
+                return new VodSearchResult
+                {
+                    Items = limited,
+                    Statuses = new List<VodSearchStatus>
+                    {
+                        new() { SiteId = site.Id, SiteName = site.Name, Ok = true, Count = limited.Count, ElapsedMs = watch.ElapsedMilliseconds }
+                    }
+                };
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                return new VodSearchResult
+                {
+                    Statuses = new List<VodSearchStatus>
+                    {
+                        new() { SiteId = site.Id, SiteName = site.Name, Ok = false, Message = ex.Message, ElapsedMs = watch.ElapsedMilliseconds }
+                    }
+                };
+            }
+        }
+
         async Task<SearchSiteOutcome> SearchSiteAsync(VodSite site, string keyword, int timeoutSeconds, SemaphoreSlim gate, CancellationToken cancellationToken)
         {
             var watch = Stopwatch.StartNew();

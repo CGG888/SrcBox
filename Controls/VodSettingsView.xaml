@@ -196,6 +196,7 @@
         <RowDefinition Height="36"/>
         <RowDefinition Height="36"/>
         <RowDefinition Height="36"/>
+        <RowDefinition Height="36"/>
       </Grid.RowDefinitions>
 
       <TextBlock Grid.Row="0" Text="{DynamicResource Vod_Settings_EnableDock}" Style="{StaticResource VodLabel}"/>
@@ -232,7 +233,13 @@
         <TextBlock Text="{DynamicResource Vod_Settings_OnlyPrimaryHint}" Style="{StaticResource VodHint}" Margin="10,0,0,0"/>
       </StackPanel>
 
-      <TextBlock Grid.Row="5" Text="{DynamicResource Vod_Settings_Sort}" Style="{StaticResource VodLabel}"/>
+      <TextBlock Grid.Row="5" Text="{DynamicResource Vod_Settings_ShowPrimary}" Style="{StaticResource VodLabel}"/>
+      <StackPanel Grid.Row="5" Grid.Column="1" Orientation="Horizontal">
+        <CheckBox IsChecked="{Binding ShowPrimaryWhenEmpty, Mode=TwoWay}" Style="{StaticResource VodCheckBox}" VerticalAlignment="Center"/>
+        <TextBlock Text="{DynamicResource Vod_Settings_ShowPrimaryHint}" Style="{StaticResource VodHint}" Margin="10,0,0,0"/>
+      </StackPanel>
+
+      <TextBlock Grid.Row="6" Text="{DynamicResource Vod_Settings_Sort}" Style="{StaticResource VodLabel}"/>
       <ComboBox Grid.Row="5" Grid.Column="1" Style="{StaticResource VodFieldCombo}"
                 SelectedIndex="{Binding SortIndex, Mode=TwoWay}">
         <ComboBoxItem Content="{DynamicResource Vod_Settings_SortLatest}"/>

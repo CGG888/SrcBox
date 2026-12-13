@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -140,11 +140,27 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
-        public async Task Dock_EmptyKeyword_ShowsTypeHint()
+        public async Task Dock_EmptyKeyword_LoadsPrimarySiteLatest()
         {
             var settings = Settings(new[] { Site("a", primary: true) });
             var vm = NewDock(settings, new StubProvider((site, _) => new[] { Item(site, "x", "2000") }));
 
+            vm.ExpandCommand.Execute(null);
+            await vm.SearchNowAsync();
+
+            Assert.AreEqual(1, vm.Cards.Count, "空关键词时应有主源最新资源");
+            Assert.IsFalse(vm.HasSearched, "最新列表不算搜索结果");
+            Assert.IsFalse(string.IsNullOrEmpty(vm.StatusText));
+        }
+
+        [TestMethod]
+        public async Task Dock_EmptyKeyword_ShowsTypeHintWhenLatestDisabled()
+        {
+            var settings = Settings(new[] { Site("a", primary: true) });
+            settings.ShowPrimaryWhenEmpty = false;
+            var vm = NewDock(settings, new StubProvider((site, _) => new[] { Item(site, "x", "2000") }));
+
+            vm.ExpandCommand.Execute(null);
             await vm.SearchNowAsync();
 
             Assert.AreEqual(0, vm.Cards.Count);

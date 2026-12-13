@@ -53,7 +53,12 @@ namespace LibmpvIptvClient.Services.Vod
             IReadOnlyList<VodItem> items;
             try
             {
-                var payload = await GetStringAsync(client, VodApiUrl.SearchUrl(site.Api, keyword, page), budgetToken).ConfigureAwait(false);
+                // An empty keyword means "latest releases": the paged list costs one request and is
+                // what the dock shows before the user types anything.
+                var url = string.IsNullOrWhiteSpace(keyword)
+                    ? VodApiUrl.ListUrl(site.Api, page)
+                    : VodApiUrl.SearchUrl(site.Api, keyword, page);
+                var payload = await GetStringAsync(client, url, budgetToken).ConfigureAwait(false);
                 items = Parse(payload, site);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)

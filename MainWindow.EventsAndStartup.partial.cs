@@ -277,6 +277,41 @@ namespace LibmpvIptvClient
             {
                 ApplyMinimalMode(_shell.IsMinimalMode);
             }
+            else if (e.PropertyName == nameof(MainShellViewModel.Volume)
+                     || e.PropertyName == nameof(MainShellViewModel.IsMuted))
+            {
+                // Persist what the user just set; a drag fires dozens of changes, so the write is debounced.
+                ScheduleAudioSettingsSave();
+            }
+        }
+
+        System.Windows.Threading.DispatcherTimer? _audioSettingsSaveTimer;
+
+        void ScheduleAudioSettingsSave()
+        {
+            if (_audioSettingsSaveTimer == null)
+            {
+                _audioSettingsSaveTimer = new System.Windows.Threading.DispatcherTimer
+                {
+                    Interval = TimeSpan.FromMilliseconds(600)
+                };
+                _audioSettingsSaveTimer.Tick += (_, _) =>
+                {
+                    _audioSettingsSaveTimer!.Stop();
+                    try
+                    {
+                        AppSettings.Current.Volume = Math.Max(0, Math.Min(100, (int)Math.Round(_shell.Volume)));
+                        AppSettings.Current.IsMuted = _shell.IsMuted;
+                        AppSettings.Current.Save();
+                    }
+                    catch (Exception ex)
+                    {
+                        Diagnostics.Logger.Warn($"[Audio] persist failed: {ex.Message}");
+                    }
+                };
+            }
+            _audioSettingsSaveTimer.Stop();
+            _audioSettingsSaveTimer.Start();
         }
 
         void OnOverlayVolumeChanged(double v)
@@ -674,6 +709,13 @@ namespace LibmpvIptvClient
             );
 
             _shell.Volume = AppSettings.Current.Volume;
+            try
+            {
+                // Restore the last mute choice; the setter pushes it straight into mpv.
+                _shell.IsMuted = AppSettings.Current.IsMuted;
+                UpdateMuteIcon(_shell.IsMuted);
+            }
+            catch { }
 
             // 初始化 Web 遥控器服务
             try { LibmpvIptvClient.Services.WebRemote.WebRemoteManager.Initialize(_shell); } catch { }

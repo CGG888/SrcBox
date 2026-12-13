@@ -214,7 +214,7 @@
                            Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold"
                            VerticalAlignment="Center"/>
 
-                <Grid Grid.Column="2" Margin="12,0,8,0" MaxWidth="230" HorizontalAlignment="Left">
+                <Grid Grid.Column="2" Margin="12,0,8,0" Width="300" HorizontalAlignment="Left">
                     <TextBox x:Name="SearchBox" Style="{StaticResource DockSearchBox}"
                              PreviewMouseLeftButtonDown="OnSearchBoxPreviewMouseLeftButtonDown"
                              Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}">
