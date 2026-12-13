@@ -916,4 +916,5 @@
   <sys:String x:Key="EPG_Status_Vod">VOD</sys:String>
   <sys:String x:Key="Vod_Dock_Browse">Источники</sys:String>
   <sys:String x:Key="Vod_Dock_HideBrowse">Скрыть</sys:String>
+  <sys:String x:Key="Vod_Detail_EpisodeCount">{0} эпизодов</sys:String>
 </ResourceDictionary>

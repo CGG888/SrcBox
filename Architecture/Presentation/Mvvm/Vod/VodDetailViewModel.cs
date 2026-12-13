@@ -98,10 +98,28 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
         public string Title => Item.Title;
         public string MetaLine => Item.MetaLine;
+
+        /// <summary>Type/year/area line; remarks already appear as a chip, so they are left out.</summary>
+        public string InfoLine
+        {
+            get
+            {
+                var parts = new List<string>(3);
+                if (!string.IsNullOrWhiteSpace(_detail.TypeName)) parts.Add(_detail.TypeName.Trim());
+                if (!string.IsNullOrWhiteSpace(_detail.Year)) parts.Add(_detail.Year.Trim());
+                if (!string.IsNullOrWhiteSpace(_detail.Area)) parts.Add(_detail.Area.Trim());
+                if (parts.Count == 0 && !string.IsNullOrWhiteSpace(_detail.Remarks)) parts.Add(_detail.Remarks.Trim());
+                return string.Join(" · ", parts);
+            }
+        }
         public string Description => string.IsNullOrWhiteSpace(_detail.Description) ? Item.Description : _detail.Description;
         public string PosterUrl => string.IsNullOrWhiteSpace(_detail.Pic) ? Item.Pic : _detail.Pic;
         public string PosterInitial => string.IsNullOrEmpty(Title) ? "?" : Title.Substring(0, 1);
         public string Remarks => string.IsNullOrWhiteSpace(Item.Remarks) ? string.Empty : Item.Remarks;
+
+        /// <summary>"共 N 集" shown on the right of the episode section.</summary>
+        public string EpisodeCountText => string.Format(
+            ResxLocalizer.Get("Vod_Detail_EpisodeCount", "共 {0} 集"), Episodes.Count);
 
         public bool HasLines => Lines.Count > 1;
         public bool HasEpisodes => Episodes.Count > 0;
@@ -230,6 +248,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             if (_groups.Count == 0 || _selectedLineIndex < 0 || _selectedLineIndex >= _groups.Count)
             {
                 SelectedEpisode = null;
+                OnPropertyChanged(nameof(HasEpisodes));
+                OnPropertyChanged(nameof(EpisodeCountText));
                 return;
             }
 
@@ -239,6 +259,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
             SelectedEpisode = Episodes.FirstOrDefault();
             OnPropertyChanged(nameof(HasEpisodes));
+            OnPropertyChanged(nameof(EpisodeCountText));
         }
 
         void ApplyResume()
@@ -309,6 +330,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 StatusText = string.Empty;
                 OnPropertyChanged(nameof(Description));
                 OnPropertyChanged(nameof(PosterUrl));
+                OnPropertyChanged(nameof(InfoLine));
             }
             catch (OperationCanceledException)
             {

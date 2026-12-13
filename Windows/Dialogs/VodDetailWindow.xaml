@@ -150,7 +150,7 @@
               <TextBlock Text="{Binding Remarks}" FontSize="11" FontWeight="SemiBold"
                          Foreground="{DynamicResource AccentBrush}"/>
             </Border>
-            <TextBlock Text="{Binding MetaLine}" FontSize="12" VerticalAlignment="Center"
+            <TextBlock Text="{Binding InfoLine}" FontSize="12" VerticalAlignment="Center"
                        Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
           </StackPanel>
         </StackPanel>
@@ -198,7 +198,11 @@
           <TextBlock Text="{DynamicResource Vod_Detail_Line}" FontSize="12" VerticalAlignment="Center"
                      Foreground="{DynamicResource TextSecondaryBrush}"/>
           <ComboBox ItemsSource="{Binding Lines}" SelectedIndex="{Binding SelectedLineIndex}"
-                    MinWidth="140" Height="26" Margin="10,0,0,0"/>
+                    MinWidth="160" Height="26" Margin="10,0,0,0" Padding="6,0"
+                    VerticalContentAlignment="Center"
+                    Background="{DynamicResource InputBackgroundBrush}"
+                    Foreground="{DynamicResource TextPrimaryBrush}"
+                    BorderBrush="{DynamicResource InputBorderBrush}" BorderThickness="1"/>
         </StackPanel>
 
         <!-- Episodes -->
@@ -207,10 +211,15 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
           </Grid.RowDefinitions>
-          <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
-            <Border Style="{StaticResource SectionBar}"/>
-            <TextBlock Style="{StaticResource SectionLabel}" Text="{DynamicResource Vod_Detail_Episodes}"/>
-          </StackPanel>
+          <Grid Grid.Row="0" Margin="0,0,0,8">
+            <StackPanel Orientation="Horizontal">
+              <Border Style="{StaticResource SectionBar}"/>
+              <TextBlock Style="{StaticResource SectionLabel}" Text="{DynamicResource Vod_Detail_Episodes}"/>
+            </StackPanel>
+            <TextBlock Text="{Binding EpisodeCountText}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                       FontSize="11" Foreground="{DynamicResource MutedBrush}"
+                       Visibility="{Binding HasEpisodes, Converter={StaticResource BoolToVisibility}}"/>
+          </Grid>
           <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <ListBox ItemsSource="{Binding Episodes}" SelectedItem="{Binding SelectedEpisode}"
                      ItemContainerStyle="{StaticResource EpisodeStyle}"
