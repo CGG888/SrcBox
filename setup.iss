@@ -1,8 +1,8 @@
-; Script generated for Inno Setup
+﻿; Script generated for Inno Setup
 ; SEE THE DOCUMENTATION FOR DETAILS ON CREATING INNO SETUP SCRIPT FILES!
 
 #define MyAppName "SrcBox"
-#define MyAppVersion "1.1.22"
+#define MyAppVersion "1.1.23"
 #define MyAppPublisher "CGG888"
 #define MyAppExeName "SrcBox.exe"
 
