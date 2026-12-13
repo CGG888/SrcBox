@@ -239,36 +239,29 @@
 
     <UserControl.Style>
         <Style TargetType="UserControl">
-            <Setter Property="Height" Value="44"/>
+            <Setter Property="Height" Value="{Binding DockHeight}"/>
+            <Setter Property="Width" Value="{Binding DockWidth}"/>
             <Setter Property="Visibility" Value="Collapsed"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsVisible}" Value="True">
                     <Setter Property="Visibility" Value="Visible"/>
                 </DataTrigger>
-                <MultiDataTrigger>
-                    <MultiDataTrigger.Conditions>
-                        <Condition Binding="{Binding IsVisible}" Value="True"/>
-                        <Condition Binding="{Binding IsExpanded}" Value="True"/>
-                    </MultiDataTrigger.Conditions>
-                    <Setter Property="Height" Value="348"/>
-                </MultiDataTrigger>
-                <DataTrigger Binding="{Binding IsVodPlaying}" Value="True">
-                    <Setter Property="Height" Value="40"/>
-                </DataTrigger>
-                <MultiDataTrigger>
-                    <MultiDataTrigger.Conditions>
-                        <Condition Binding="{Binding IsVisible}" Value="True"/>
-                        <Condition Binding="{Binding IsVodPlaying}" Value="True"/>
-                        <Condition Binding="{Binding IsBrowsingWhilePlaying}" Value="True"/>
-                    </MultiDataTrigger.Conditions>
-                    <Setter Property="Height" Value="388"/>
-                </MultiDataTrigger>
             </Style.Triggers>
         </Style>
     </UserControl.Style>
 
     <Border Background="{DynamicResource CardBackgroundBrush}"
-            BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="0,1,0,0">
+            BorderBrush="{DynamicResource BorderBrushCommon}">
+        <Border.Style>
+            <Style TargetType="Border">
+                <Setter Property="BorderThickness" Value="0,1,0,0"/>
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsDrawer}" Value="True">
+                        <Setter Property="BorderThickness" Value="1,0,0,0"/>
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+        </Border.Style>
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
@@ -362,6 +355,9 @@
                                         <Setter Property="Visibility" Value="Visible"/>
                                         <Setter Property="Content" Value="{DynamicResource Vod_Dock_Expand}"/>
                                     </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsDrawer}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>
@@ -374,6 +370,9 @@
                                 <Setter Property="Content" Value="{DynamicResource Vod_Dock_Collapse}"/>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsExpanded}" Value="False">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsDrawer}" Value="True">
                                         <Setter Property="Visibility" Value="Collapsed"/>
                                     </DataTrigger>
                                 </Style.Triggers>
@@ -588,6 +587,19 @@
                             </Style.Triggers>
                         </Style>
                     </Grid.Style>
+
+                    <!-- Horizontal card row (bottom dock) -->
+                    <Grid>
+                        <Grid.Style>
+                            <Style TargetType="Grid">
+                                <Setter Property="Visibility" Value="Visible"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsDrawer}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Grid.Style>
                     <ScrollViewer x:Name="CardsScroll" HorizontalScrollBarVisibility="Auto"
                                   VerticalScrollBarVisibility="Disabled" PanningMode="HorizontalOnly"
                                   ScrollChanged="OnCardsScrollChanged" SizeChanged="OnCardsSizeChanged">
@@ -682,6 +694,80 @@
                             Background="#CC14151A" BorderThickness="0" Foreground="#E6FFFFFF"
                             Focusable="False" IsTabStop="False" Visibility="Collapsed"
                             Click="OnCardsScrollRightClick"/>
+                    </Grid>
+
+                    <!-- Drawer results: vertical rows instead of a horizontal card row -->
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                  Padding="0,2,4,2">
+                        <ScrollViewer.Style>
+                            <Style TargetType="ScrollViewer">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsDrawer}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ScrollViewer.Style>
+                        <ItemsControl ItemsSource="{Binding Cards}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Margin="0,2,0,2" Padding="6" CornerRadius="6" Cursor="Hand"
+                                            Background="Transparent" ToolTip="{Binding Title}"
+                                            MouseLeftButtonUp="OnCardClick">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Width="54" Height="74" CornerRadius="4"
+                                                    Background="{StaticResource DockPosterBrush}" ClipToBounds="True">
+                                                <Grid>
+                                                    <TextBlock Text="{Binding PosterInitial}" FontSize="20" Opacity="0.18"
+                                                               Foreground="White" HorizontalAlignment="Center"
+                                                               VerticalAlignment="Center"/>
+                                                    <Image Source="{Binding PosterImage}" Stretch="UniformToFill"/>
+                                                </Grid>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="9,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding MetaLine}" FontSize="10.5" Margin="0,3,0,0"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                                                    <Border Background="{DynamicResource AccentBrush}" CornerRadius="3"
+                                                            Padding="4,1" Margin="0,0,4,0">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsPrimary}" Value="False">
+                                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <TextBlock Text="{DynamicResource Vod_Dock_PrimaryBadge}" FontSize="9" Foreground="White"/>
+                                                    </Border>
+                                                    <Border Background="{DynamicResource ChipButtonBackgroundBrush}" CornerRadius="3"
+                                                            Padding="4,1">
+                                                        <TextBlock Text="{Binding SourceCountText}" FontSize="9"
+                                                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                    </Border>
+                                                </StackPanel>
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="2" Text="&#xE76C;" FontFamily="{StaticResource DockIconFont}"
+                                                       FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
 
                     <!-- Empty / hint states -->
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">

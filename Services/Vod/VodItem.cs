@@ -54,7 +54,13 @@ namespace LibmpvIptvClient.Services.Vod
         public IReadOnlyList<VodSourceRef> Sources { get; init; } = Array.Empty<VodSourceRef>();
 
         /// <summary>Returns a copy carrying aggregation metadata (the original stays untouched).</summary>
-        public VodItem WithMerge(int sourceCount, int groupIndex, int matchScore, IReadOnlyList<VodSourceRef> sources, VodItem? fallback = null) => new VodItem
+        public VodItem WithMerge(
+            int sourceCount,
+            int groupIndex,
+            int matchScore,
+            IReadOnlyList<VodSourceRef> sources,
+            VodItem? fallback = null,
+            VodItem? posterFallback = null) => new VodItem
         {
             SiteId = SiteId,
             SiteName = SiteName,
@@ -68,7 +74,7 @@ namespace LibmpvIptvClient.Services.Vod
             Area = FirstNonEmpty(Area, fallback?.Area),
             Lang = FirstNonEmpty(Lang, fallback?.Lang),
             Remarks = FirstNonEmpty(Remarks, fallback?.Remarks),
-            Pic = FirstNonEmpty(Pic, fallback?.Pic),
+            Pic = FirstNonEmpty(Pic, fallback?.Pic, posterFallback?.Pic),
             Actor = FirstNonEmpty(Actor, fallback?.Actor),
             Director = FirstNonEmpty(Director, fallback?.Director),
             Description = FirstNonEmpty(Description, fallback?.Description),
@@ -84,6 +90,13 @@ namespace LibmpvIptvClient.Services.Vod
 
         static string FirstNonEmpty(string? value, string? fallback)
             => string.IsNullOrWhiteSpace(value) ? (fallback ?? string.Empty) : value;
+
+        static string FirstNonEmpty(string? value, string? fallback, string? posterFallback)
+            => !string.IsNullOrWhiteSpace(value)
+                ? value!
+                : !string.IsNullOrWhiteSpace(fallback)
+                    ? fallback!
+                    : (posterFallback ?? string.Empty);
 
         /// <summary>
         /// De-duplication key: the title with width/case/space/parenthesis noise removed. The year is

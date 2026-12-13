@@ -5,6 +5,7 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Media.Imaging;
+using SixLabors.ImageSharp.Processing;
 
 namespace LibmpvIptvClient.Services.Vod
 {
@@ -17,6 +18,8 @@ namespace LibmpvIptvClient.Services.Vod
     {
         const int MaxEntries = 240;
         const int MaxBytes = 8 * 1024 * 1024;
+        /// <summary>Refuse decompression bombs before decoding a remote image into memory.</summary>
+        const long MaxPixels = 40L * 1000 * 1000;
         const string UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
 
         static readonly ConcurrentDictionary<string, Task<BitmapImage?>> Cache = new(StringComparer.Ordinal);
@@ -160,19 +163,24 @@ namespace LibmpvIptvClient.Services.Vod
         {
             try
             {
-                using var bitmap = WebP.Net.WebPDecoder.Decode(bytes);
+                using var image = SixLabors.ImageSharp.Image.Load(bytes);
+                if ((long)image.Width * image.Height > MaxPixels) return null;
+
+                var target = Math.Clamp(decodePixelWidth, 64, 960);
+                if (image.Width > target)
+                    image.Mutate(x => x.Resize(target, 0));
+
                 using var png = new MemoryStream();
-                bitmap.Save(png, System.Drawing.Imaging.ImageFormat.Png);
+                image.Save(png, new SixLabors.ImageSharp.Formats.Png.PngEncoder());
                 png.Position = 0;
 
-                var image = new BitmapImage();
-                image.BeginInit();
-                image.CacheOption = BitmapCacheOption.OnLoad;
-                image.DecodePixelWidth = Math.Max(decodePixelWidth, 1);
-                image.StreamSource = png;
-                image.EndInit();
-                image.Freeze();
-                return image;
+                var bitmap = new BitmapImage();
+                bitmap.BeginInit();
+                bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                bitmap.StreamSource = png;
+                bitmap.EndInit();
+                bitmap.Freeze();
+                return bitmap;
             }
             catch (Exception ex)
             {

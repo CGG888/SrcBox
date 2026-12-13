@@ -1,17 +1,11 @@
 Third-Party Notices
 
-WebP_Net (MIT)
-Copyright (c) Sharp0802
-A pure-managed WebP decoder/encoder used to render AppleCMS poster thumbnails that are served as
-.webp (WIC on a stock Windows install cannot decode WebP). See:
-https://github.com/Sharp0802/WebP.Net
-Licensed under the MIT License: permission is hereby granted, free of charge, to any person
-obtaining a copy of this software and associated documentation files (the "Software"), to deal in
-the Software without restriction, including without limitation the rights to use, copy, modify,
-merge, publish, distribute, sublicense, and/or sell copies of the Software, subject to the
-condition that the above copyright notice and this permission notice are included in all copies
-or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED.
+SixLabors.ImageSharp 2.x (Apache-2.0)
+Copyright (c) Six Labors
+Pure-managed image codec used to decode AppleCMS poster thumbnails served as .webp (WIC on a stock
+Windows install cannot decode WebP). See https://github.com/SixLabors/ImageSharp
+Licensed under the Apache License, Version 2.0: you may obtain a copy of the License at
+http://www.apache.org/licenses/LICENSE-2.0
 
 ModernWpf (MIT)
 Copyright (c) ModernWpf contributors

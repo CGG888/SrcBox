@@ -53,6 +53,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         readonly VodAggregator _aggregator;
         readonly VodResumeStore _resume;
         readonly Func<VodSettings?> _settingsProvider;
+        readonly string? _preferredSiteId;
 
         readonly List<VodEpisodeGroup> _groups = new();
         CancellationTokenSource? _load;
@@ -69,12 +70,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             VodItem item,
             VodAggregator aggregator,
             VodResumeStore resume,
-            Func<VodSettings?>? settingsProvider = null)
+            Func<VodSettings?>? settingsProvider = null,
+            string? preferredSiteId = null)
         {
             Item = item ?? throw new ArgumentNullException(nameof(item));
             _aggregator = aggregator ?? throw new ArgumentNullException(nameof(aggregator));
             _resume = resume ?? throw new ArgumentNullException(nameof(resume));
             _settingsProvider = settingsProvider ?? (() => AppSettings.Current.Vod);
+            _preferredSiteId = preferredSiteId;
             _detail = item;
 
             PlayCommand = new RelayCommand(() => Play(openInBrowser: false), () => CanPlay);
@@ -291,14 +294,33 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 };
 
             Sources.Clear();
+            var preferredIndex = 0;
+            if (!string.IsNullOrWhiteSpace(_preferredSiteId))
+            {
+                for (var i = 0; i < sources.Count; i++)
+                {
+                    if (!string.Equals(sources[i].SiteId, _preferredSiteId, StringComparison.Ordinal)) continue;
+                    preferredIndex = i;
+                    break;
+                }
+            }
             for (var i = 0; i < sources.Count; i++)
-                Sources.Add(new VodDetailSource(sources[i], i == 0));
+                Sources.Add(new VodDetailSource(sources[i], i == preferredIndex));
 
             _groups.Clear();
             _groups.AddRange(VodPlayUrlParser.Parse(Item.PlayUrl));
-            _selectedSource = Sources.FirstOrDefault();
+            _selectedSource = Sources.ElementAtOrDefault(preferredIndex) ?? Sources.FirstOrDefault();
             if (_selectedSource != null) _selectedSource.IsSelected = true;
             OnPropertyChanged(nameof(SelectedSource));
+
+            if (preferredIndex > 0 && _selectedSource != null)
+            {
+                // The dialog was opened while this title plays from another site: start on that site
+                // instead of the primary one, so the user sees the source they are actually watching.
+                StatusText = ResxLocalizer.Get("Vod_Detail_Loading", "正在加载来源…");
+                _ = SwitchSourceAsync(_selectedSource);
+                return;
+            }
 
             if (_groups.Count == 0)
             {

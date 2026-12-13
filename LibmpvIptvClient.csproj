@@ -27,9 +27,10 @@
     <PackageReference Include="Fleck" Version="1.2.0" />
     <PackageReference Include="ModernWpfUI" Version="0.9.6" />
     <PackageReference Include="QRCoder" Version="1.8.0" />
-    <!-- Pure-managed WebP decoder: AppleCMS posters (e.g. 巨量's CDN) are often .webp, which WIC
-         cannot decode on a stock Windows install. Only used for poster thumbnails. -->
-    <PackageReference Include="WebP_Net" Version="2.0.3" />
+    <!-- Pure-managed image codec: AppleCMS posters (e.g. 巨量's CDN) are often .webp, which WIC
+         cannot decode on a stock Windows install. ImageSharp 2.x is Apache-2.0 and ships no native
+         binaries (WebP_Net's bundled libwebp turned out to be unloadable on clean installs). -->
+    <PackageReference Include="SixLabors.ImageSharp" Version="2.1.9" />
     <PackageReference Include="System.Text.Encoding.CodePages" Version="8.0.0" />
     <PackageReference Include="Downloader" Version="4.1.1" />
     <!-- Offline speech recognition for the web remote's push-to-talk: ONNX Runtime plus the Paraformer/

@@ -114,6 +114,35 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void Detail_OpensTheCurrentlyPlayingSource()
+        {
+            var settings = Settings(Site("a", primary: true), Site("b", primary: false));
+            var item = new VodItem
+            {
+                SiteId = "a", SiteName = "A", VodId = "v1", Title = "San Ti",
+                IsPrimarySite = true,
+                Sources = new[]
+                {
+                    new VodSourceRef { SiteId = "a", SiteName = "A", VodId = "v1", IsPrimarySite = true },
+                    new VodSourceRef { SiteId = "b", SiteName = "B", VodId = "v9" }
+                }
+            };
+
+            var vm = new VodDetailViewModel(
+                item,
+                new VodAggregator(_ => new FakeProvider()),
+                new VodResumeStore(NewResumePath()),
+                () => settings,
+                preferredSiteId: "b");
+            vm.Initialize();
+
+            Assert.IsNotNull(vm.SelectedSource);
+            Assert.AreEqual("b", vm.SelectedSource!.Ref.SiteId);
+            Assert.IsTrue(vm.SelectedSource.IsSelected);
+            Assert.IsFalse(vm.Sources[0].IsSelected);
+        }
+
+        [TestMethod]
         public void ResumeStore_AllReturnsNewestFirst_AndHistoryViewUsesIt()
         {
             var path = NewResumePath();

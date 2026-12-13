@@ -417,7 +417,11 @@ namespace LibmpvIptvClient
                 var merged = _shell.VodDock.FindMergedItem(item);
                 if (merged != null && merged.Sources.Count > item.Sources.Count) item = merged;
 
-                var viewModel = new VodDetailViewModel(item, VodAggregator.Instance, _vodResumeStore);
+                var viewModel = new VodDetailViewModel(
+                    item,
+                    VodAggregator.Instance,
+                    _vodResumeStore,
+                    preferredSiteId: _currentVodSource?.SiteId);
                 viewModel.Initialize();
                 var dialog = new VodDetailWindow(viewModel) { Owner = this };
                 if (dialog.ShowDialog() == true && dialog.Result != null)
