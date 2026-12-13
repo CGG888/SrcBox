@@ -223,7 +223,8 @@ namespace LibmpvIptvClient
 
             if (_shell.IsDrawerCollapsed == collapsed) return;
             _shell.IsDrawerCollapsed = collapsed;
-            DrawerPanel.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+            // The VOD drawer owns the column while it is open; the channel list waits underneath.
+            DrawerPanel.Visibility = (collapsed || IsVodDrawerVisible) ? Visibility.Collapsed : Visibility.Visible;
             ApplyWindowWidthForPanels();
             if (!collapsed)
             {
@@ -257,7 +258,8 @@ namespace LibmpvIptvClient
                 _baseWindowWidth,
                 _shell.IsDrawerCollapsed,
                 _shell.DrawerWidth,
-                CbEpg.IsChecked == true);
+                CbEpg.IsChecked == true,
+                IsVodDrawerVisible);
             Width = _panelAppliedWidth;
         }
 
@@ -285,7 +287,7 @@ namespace LibmpvIptvClient
                 {
                     // No remembered size: keep the designed window width as the playback area.
                     _baseWindowWidth = Helpers.PanelWindowLayout.BaseWidthFromWindow(
-                        Width, _shell.IsDrawerCollapsed, _shell.DrawerWidth, CbEpg.IsChecked == true);
+                        Width, _shell.IsDrawerCollapsed, _shell.DrawerWidth, CbEpg.IsChecked == true, IsVodDrawerVisible);
                 }
 
                 var showDrawer = s.ShowChannelList;
@@ -477,7 +479,7 @@ namespace LibmpvIptvClient
                 if (!Helpers.PanelWindowLayout.IsUserResize(Width, _panelAppliedWidth)) return;
 
                 var baseWidth = Helpers.PanelWindowLayout.BaseWidthFromWindow(
-                    Width, _shell.IsDrawerCollapsed, _shell.DrawerWidth, CbEpg.IsChecked == true);
+                    Width, _shell.IsDrawerCollapsed, _shell.DrawerWidth, CbEpg.IsChecked == true, IsVodDrawerVisible);
                 if (baseWidth >= Helpers.PanelWindowLayout.MinBaseWidth) _baseWindowWidth = baseWidth;
             }
             catch { }

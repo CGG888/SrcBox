@@ -21,6 +21,16 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             ShortcutActions = new MainWindowShortcutActionsViewModel(this);
             DragDropActions = new MainWindowDragDropActionsViewModel(this);
             MediaInfo = new MainWindowMediaInfoViewModel(this);
+
+            // The VOD drawer shares the right-hand panel column with the channel drawer: opening it has to
+            // widen that column (and the window) even while the channel drawer itself is collapsed.
+            VodDock.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(VodDockViewModel.DrawerVisible))
+                {
+                    OnPropertyChanged(nameof(DrawerGridLength));
+                }
+            };
         }
 
         public event Action? RequestClose;
@@ -1220,7 +1230,18 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             }
         }
 
-        public GridLength DrawerGridLength => IsDrawerCollapsed ? new GridLength(0) : new GridLength(DrawerWidth > 0 ? DrawerWidth : 380);
+        public GridLength DrawerGridLength
+        {
+            get
+            {
+                // Minimal/fullscreen modes hide the panel columns entirely; the VOD drawer must not keep
+                // the column reserved there even while its own flag is still set.
+                if (IsMinimalMode || WindowStateActions.IsFullscreen) return new GridLength(0);
+                return (IsDrawerCollapsed && !VodDock.DrawerVisible)
+                    ? new GridLength(0)
+                    : new GridLength(DrawerWidth > 0 ? DrawerWidth : 380);
+            }
+        }
 
         private string _playbackStatusText = "";
         public string PlaybackStatusText

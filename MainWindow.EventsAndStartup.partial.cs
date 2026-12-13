@@ -426,7 +426,7 @@ namespace LibmpvIptvClient
             {
                 RestorePanelState();
                 _baseWindowWidth = Helpers.PanelWindowLayout.BaseWidthFromWindow(
-                    Width, _shell.IsDrawerCollapsed, _shell.DrawerWidth, CbEpg.IsChecked == true);
+                    Width, _shell.IsDrawerCollapsed, _shell.DrawerWidth, CbEpg.IsChecked == true, IsVodDrawerVisible);
 
                 InitializeAppServices();
                 var playerEngine = InitializePlayer();
@@ -750,6 +750,10 @@ namespace LibmpvIptvClient
             _shell.ShortcutActions.RequestVolumeDown += () => AdjustVolumeByWheel(-120);
             _shell.ShortcutActions.RequestToggleMinimalMode += (on) => _shell.MenuActions.ToggleMinimalMode(on);
             _shell.ShortcutActions.RequestOpenSettings += () => OpenSettings();
+            // The VOD drawer shares the right-hand panel column with the channel list: opening it hands
+            // the slot over and widens the window the same way the channel drawer does, so the video
+            // keeps its size; closing it gives the slot back to the channel list when that was open.
+            _shell.VodDock.PropertyChanged += OnVodDrawerVisibleChanged;
             // The dock's footer link belongs to the VOD settings section, not the first tab.
             _shell.VodDock.ManageSitesRequested += () => OpenSettings(SettingsWindow.VodTabIndex);
             _shell.ShortcutActions.RequestSearchVod += () => { try { VodDock.FocusSearch(); } catch { } };
@@ -769,9 +773,33 @@ namespace LibmpvIptvClient
             try { VideoHost.Visibility = Visibility.Collapsed; } catch { }
         }
 
-        void InitializeBindings()
+        /// <summary>
+        /// Keeps the VOD drawer and the channel list sharing the same right-hand column: opening either one
+        /// hands the slot over to it and lets the window widen so the video area keeps its width.
+        /// </summary>
+        void OnVodDrawerVisibleChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            ListChannels.SetBinding(System.Windows.Controls.ItemsControl.ItemsSourceProperty, new System.Windows.Data.Binding("FilteredChannels"));
+            if (e.PropertyName != nameof(LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod.VodDockViewModel.DrawerVisible)) return;
+            try
+            {
+                if (IsVodDrawerVisible)
+                {
+                    _channelDrawerBeforeVod = !_shell.IsDrawerCollapsed;
+                    if (_channelDrawerBeforeVod) SetDrawerCollapsed(true);
+                    else ApplyWindowWidthForPanels();
+                }
+                else
+                {
+                    if (_channelDrawerBeforeVod) SetDrawerCollapsed(false);
+                    else ApplyWindowWidthForPanels();
+                    _channelDrawerBeforeVod = false;
+                }
+            }
+            catch { }
+        }
+
+        void InitializeBindings()
+        {            ListChannels.SetBinding(System.Windows.Controls.ItemsControl.ItemsSourceProperty, new System.Windows.Data.Binding("FilteredChannels"));
             ListGroups.SetBinding(System.Windows.Controls.ItemsControl.ItemsSourceProperty, new System.Windows.Data.Binding("ChannelGroups"));
             ListFavorites.SetBinding(System.Windows.Controls.ItemsControl.ItemsSourceProperty, new System.Windows.Data.Binding("Favorites"));
             ListHistory.SetBinding(System.Windows.Controls.ItemsControl.ItemsSourceProperty, new System.Windows.Data.Binding("History"));

@@ -17,13 +17,22 @@ namespace LibmpvIptvClient.Helpers
 
         public static double EpgWidthFor(bool epgVisible) => epgVisible ? EpgWidth : 0;
 
+        /// <summary>
+        /// Width reserved by the right-hand panel column. The VOD drawer and the channel drawer share the
+        /// same column, so either one being open reserves a single panel width (never both).
+        /// </summary>
+        public static double PanelColumnWidth(bool drawerCollapsed, double configuredDrawerWidth, bool vodDrawerVisible)
+            => (drawerCollapsed && !vodDrawerVisible)
+                ? 0
+                : (configuredDrawerWidth > 0 ? configuredDrawerWidth : DefaultDrawerWidth);
+
         /// <summary>Window width for the given base (video area) width and panel state.</summary>
-        public static double WindowWidth(double baseWidth, bool drawerCollapsed, double configuredDrawerWidth, bool epgVisible)
-            => baseWidth + DrawerWidth(drawerCollapsed, configuredDrawerWidth) + EpgWidthFor(epgVisible);
+        public static double WindowWidth(double baseWidth, bool drawerCollapsed, double configuredDrawerWidth, bool epgVisible, bool vodDrawerVisible = false)
+            => baseWidth + PanelColumnWidth(drawerCollapsed, configuredDrawerWidth, vodDrawerVisible) + EpgWidthFor(epgVisible);
 
         /// <summary>Base (video area) width implied by a window width and the current panel state.</summary>
-        public static double BaseWidthFromWindow(double windowWidth, bool drawerCollapsed, double configuredDrawerWidth, bool epgVisible)
-            => windowWidth - DrawerWidth(drawerCollapsed, configuredDrawerWidth) - EpgWidthFor(epgVisible);
+        public static double BaseWidthFromWindow(double windowWidth, bool drawerCollapsed, double configuredDrawerWidth, bool epgVisible, bool vodDrawerVisible = false)
+            => windowWidth - PanelColumnWidth(drawerCollapsed, configuredDrawerWidth, vodDrawerVisible) - EpgWidthFor(epgVisible);
 
         /// <summary>
         /// Minimal mode hides the chrome and both panels, so only the playback area is shown: the

@@ -828,9 +828,10 @@
         </Grid>
 
         <!-- 独立的点播抽屉：只在抽屉模式且用户点「资源」时出现，不与频道列表抽屉共用。
-             作为根 Grid 的右对齐浮层（覆盖中心列 + 频道列），打开时视频宽度不变，不会挤在播放器里。 -->
-        <vodctl:VodDrawerPanel x:Name="VodDrawer" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2"
-                               Width="380" HorizontalAlignment="Right" Panel.ZIndex="20"
+             和频道列表抽屉一样占用右侧 PanelColumn：打开时窗口向右加宽、视频宽度不变，
+             频道列表在此期间让位（DrawerVisible 变化时由宿主同步）。 -->
+        <vodctl:VodDrawerPanel x:Name="VodDrawer" Grid.Row="1" Grid.Column="2"
+                               HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                DataContext="{Binding VodDock}">
             <vodctl:VodDrawerPanel.Style>
                 <Style TargetType="vodctl:VodDrawerPanel">

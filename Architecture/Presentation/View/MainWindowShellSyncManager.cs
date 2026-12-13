@@ -52,6 +52,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             else if (e.PropertyName == nameof(MainShellViewModel.IsDrawerCollapsed))
             {
                 var collapsed = _shell.IsDrawerCollapsed;
+                // The VOD drawer shares this column; opening the channel list takes the slot back no
+                // matter which path flipped the flag (toolbar button, app menu, shortcut).
+                if (!collapsed && _shell.VodDock.DrawerVisible)
+                {
+                    try { _shell.VodDock.IsDrawerOpen = false; } catch { }
+                }
                 try { _overlayManager.OverlayWpf?.SetDrawerVisible(!collapsed); } catch { }
                 try { _window.CbDrawer.IsChecked = !collapsed; } catch { }
 
