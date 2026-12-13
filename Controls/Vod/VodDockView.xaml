@@ -4,7 +4,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              mc:Ignorable="d"
-             d:DesignHeight="316" d:DesignWidth="900">
+             d:DesignHeight="348" d:DesignWidth="900">
     <UserControl.Resources>
         <FontFamily x:Key="DockIconFont">Segoe MDL2 Assets</FontFamily>
 
@@ -49,6 +49,56 @@
                     <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                 </DataTrigger>
             </Style.Triggers>
+        </Style>
+
+        <!-- Flat tab button used by the "search / history" switch in the dock body. -->
+        <Style x:Key="DockTabButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="10,3"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="TabBorder" Background="{TemplateBinding Background}" CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TabBorder" Property="Background" Value="{DynamicResource ButtonHoverBackgroundBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Full-width row button for the watch-history list. -->
+        <Style x:Key="DockHistoryRowButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="6,4"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="RowBorder" Background="{TemplateBinding Background}" CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="RowBorder" Property="Background" Value="{DynamicResource ButtonHoverBackgroundBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <!-- Borderless text button for the footer link / expand toggle. -->
@@ -200,7 +250,7 @@
                         <Condition Binding="{Binding IsVisible}" Value="True"/>
                         <Condition Binding="{Binding IsExpanded}" Value="True"/>
                     </MultiDataTrigger.Conditions>
-                    <Setter Property="Height" Value="316"/>
+                    <Setter Property="Height" Value="348"/>
                 </MultiDataTrigger>
                 <DataTrigger Binding="{Binding IsVodPlaying}" Value="True">
                     <Setter Property="Height" Value="40"/>
@@ -211,7 +261,7 @@
                         <Condition Binding="{Binding IsVodPlaying}" Value="True"/>
                         <Condition Binding="{Binding IsBrowsingWhilePlaying}" Value="True"/>
                     </MultiDataTrigger.Conditions>
-                    <Setter Property="Height" Value="356"/>
+                    <Setter Property="Height" Value="388"/>
                 </MultiDataTrigger>
             </Style.Triggers>
         </Style>
@@ -431,13 +481,61 @@
                     </Style>
                 </Grid.Style>
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="34"/>
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="24"/>
                 </Grid.RowDefinitions>
 
+                <!-- Search / history switch. The header search box keeps working from either tab. -->
+                <Grid Grid.Row="0" Margin="0,2,0,2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Button Grid.Column="0" Content="{DynamicResource Vod_Dock_TabSearch}"
+                            Command="{Binding ShowSearchCommand}">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource DockTabButton}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsSearchView}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                    <Button Grid.Column="1" Content="{DynamicResource Vod_Dock_TabHistory}"
+                            Command="{Binding ShowHistoryCommand}">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource DockTabButton}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsHistoryView}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                </Grid>
+
                 <!-- Site filter chips + primary switch + footer link -->
-                <Grid Grid.Row="0">
+                <Grid Grid.Row="1">
+                    <Grid.Style>
+                        <Style TargetType="Grid">
+                            <Setter Property="Visibility" Value="Visible"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsHistoryView}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Grid.Style>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
@@ -479,7 +577,17 @@
                 </Grid>
 
                 <!-- Result cards -->
-                <Grid Grid.Row="1" ClipToBounds="True">
+                <Grid Grid.Row="2" ClipToBounds="True">
+                    <Grid.Style>
+                        <Style TargetType="Grid">
+                            <Setter Property="Visibility" Value="Visible"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsHistoryView}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Grid.Style>
                     <ScrollViewer x:Name="CardsScroll" HorizontalScrollBarVisibility="Auto"
                                   VerticalScrollBarVisibility="Disabled" PanningMode="HorizontalOnly"
                                   ScrollChanged="OnCardsScrollChanged" SizeChanged="OnCardsSizeChanged">
@@ -594,8 +702,81 @@
                     </StackPanel>
                 </Grid>
 
+                <!-- Watch history: one row per remembered title, newest first. -->
+                <Grid Grid.Row="2" ClipToBounds="True">
+                    <Grid.Style>
+                        <Style TargetType="Grid">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsHistoryView}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Grid.Style>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,2,4,2">
+                        <ItemsControl ItemsSource="{Binding HistoryItems}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource DockHistoryRowButton}"
+                                            Command="{Binding DataContext.HistoryOpenCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            CommandParameter="{Binding}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Width="36" Height="36" CornerRadius="5" Margin="0,0,10,0"
+                                                    Background="{StaticResource DockPosterBrush}" ClipToBounds="True">
+                                                <Grid>
+                                                    <TextBlock Text="{Binding PosterInitial}" FontSize="17" Opacity="0.2"
+                                                               Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Title}" FontSize="12.5"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding MetaLine}" FontSize="10.5" Margin="0,2,0,0"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                                <TextBlock Text="{Binding ResumeHint}" FontSize="10.5" HorizontalAlignment="Right"
+                                                           Foreground="{DynamicResource AccentBrush}"/>
+                                                <TextBlock Text="{Binding UpdatedText}" FontSize="10" Margin="0,2,0,0"
+                                                           HorizontalAlignment="Right"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ShowHistoryEmpty}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+                        <TextBlock Text="{DynamicResource Vod_History_Empty}" HorizontalAlignment="Center"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13"/>
+                        <TextBlock Text="{DynamicResource Vod_History_EmptyHint}" HorizontalAlignment="Center" Margin="0,4,0,0"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5"/>
+                    </StackPanel>
+                </Grid>
+
                 <!-- One-line status: result counts and the legal note. -->
-                <Grid Grid.Row="2">
+                <Grid Grid.Row="3">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>

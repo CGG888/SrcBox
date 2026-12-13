@@ -74,6 +74,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             BackToLiveCommand = new RelayCommand(() => BackToLiveRequested?.Invoke());
             ShowNowPlayingDetailCommand = new RelayCommand(() => ShowNowPlayingDetailRequested?.Invoke());
             ToggleBrowseCommand = new RelayCommand(ToggleBrowseWhilePlaying);
+            ShowSearchCommand = new RelayCommand(ShowSearch);
+            ShowHistoryCommand = new RelayCommand(ShowHistory);
+            HistoryOpenCommand = new RelayCommand<VodHistoryItem?>(item =>
+            {
+                if (item != null) HistoryOpenRequested?.Invoke(item);
+            });
 
             // "全部" + the last six years + "更早"; the tokens are what the aggregator filters on.
             var currentYear = DateTime.Now.Year;
@@ -126,6 +132,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         /// <summary>Raised by the now-playing strip; the host reopens the detail dialog.</summary>
         public event Action? ShowNowPlayingDetailRequested;
 
+        /// <summary>Raised when the history tab is selected; the host answers with <see cref="SetHistory"/>.</summary>
+        public event Action? HistoryRefreshRequested;
+
+        /// <summary>Raised when a history row is clicked; the host reopens that title at the saved episode.</summary>
+        public event Action<VodHistoryItem>? HistoryOpenRequested;
+
         public ObservableCollection<VodDockCard> Cards { get; } = new();
 
         public ObservableCollection<VodDockSiteFilter> SiteFilters { get; } = new();
@@ -147,6 +159,60 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         /// browse (and search) the aggregation without stopping playback.
         /// </summary>
         public ICommand ToggleBrowseCommand { get; }
+
+        public ICommand ShowSearchCommand { get; }
+        public ICommand ShowHistoryCommand { get; }
+        public ICommand HistoryOpenCommand { get; }
+
+        // ---- watch history tab (sibling of the search view inside the expanded dock) ----
+
+        bool _isHistoryView;
+
+        public ObservableCollection<VodHistoryItem> HistoryItems { get; } = new();
+
+        /// <summary>True when the dock body shows watch history instead of search results.</summary>
+        public bool IsHistoryView
+        {
+            get => _isHistoryView;
+            private set
+            {
+                if (!SetProperty(ref _isHistoryView, value)) return;
+                OnPropertyChanged(nameof(IsSearchView));
+                OnPropertyChanged(nameof(ShowHistoryEmpty));
+            }
+        }
+
+        public bool IsSearchView => !_isHistoryView;
+
+        public bool HasHistory => HistoryItems.Count > 0;
+
+        public bool ShowHistoryEmpty => _isHistoryView && HistoryItems.Count == 0;
+
+        public void SetHistory(IEnumerable<VodResumeEntry> entries)
+        {
+            HistoryItems.Clear();
+            foreach (var entry in entries)
+            {
+                if (entry == null || string.IsNullOrWhiteSpace(entry.Title)) continue;
+                HistoryItems.Add(new VodHistoryItem(entry));
+            }
+            OnPropertyChanged(nameof(HasHistory));
+            OnPropertyChanged(nameof(ShowHistoryEmpty));
+            StatusText = string.Format(Localize("Vod_History_Count", "{0} 条观看记录"), HistoryItems.Count);
+        }
+
+        void ShowSearch()
+        {
+            IsHistoryView = false;
+            if (HasSearched) return;
+            StatusText = Localize("Vod_Dock_TypeHint", "输入关键词，搜索你添加的采集站");
+        }
+
+        void ShowHistory()
+        {
+            IsHistoryView = true;
+            HistoryRefreshRequested?.Invoke();
+        }
 
         /// <summary>
         /// True when VOD aggregation is switched on and at least one site is enabled. When this is
@@ -221,6 +287,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             {
                 if (!SetProperty(ref _searchText, value)) return;
                 OnPropertyChanged(nameof(HasSearchText));
+                if (_isHistoryView) IsHistoryView = false;
                 if (!_suppressSearch) ScheduleSearch();
             }
         }
@@ -692,5 +759,40 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
         public System.Windows.Visibility PrimaryBadgeVisibility =>
             IsPrimary ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+    }
+
+    /// <summary>One row of the dock's watch-history tab, built from a persisted resume entry.</summary>
+    public sealed class VodHistoryItem
+    {
+        public VodHistoryItem(VodResumeEntry entry)
+        {
+            Entry = entry;
+            Title = entry.Title;
+            PosterInitial = string.IsNullOrEmpty(entry.Title) ? "?" : entry.Title.Substring(0, 1);
+        }
+
+        public VodResumeEntry Entry { get; }
+        public string Title { get; }
+        public string PosterInitial { get; }
+
+        public string MetaLine => string.Format(
+            ResxLocalizer.Get("Vod_History_Meta", "第 {0} 集 · {1} · {2}"),
+            Entry.EpisodeIndex + 1,
+            FormatPosition(Entry.Seconds),
+            string.IsNullOrWhiteSpace(Entry.SiteName) ? "?" : Entry.SiteName);
+
+        public string UpdatedText => Entry.UpdatedUtc == DateTime.MinValue
+            ? string.Empty
+            : Entry.UpdatedUtc.ToLocalTime().ToString("MM-dd HH:mm", System.Globalization.CultureInfo.CurrentCulture);
+
+        public string ResumeHint => Entry.Seconds >= 5
+            ? string.Format(ResxLocalizer.Get("Vod_History_Resume", "看到 {0}"), FormatPosition(Entry.Seconds))
+            : ResxLocalizer.Get("Vod_History_NotStarted", "尚未开始");
+
+        static string FormatPosition(double seconds)
+        {
+            var span = TimeSpan.FromSeconds(Math.Max(0, seconds));
+            return span.TotalHours >= 1 ? span.ToString(@"h\:mm\:ss") : span.ToString(@"mm\:ss");
+        }
     }
 }

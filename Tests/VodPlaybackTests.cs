@@ -29,25 +29,105 @@ namespace LibmpvIptvClient.Tests
         static string NewResumePath() => Path.Combine(TempRoot, "resume-" + Guid.NewGuid().ToString("N") + ".json");
 
         [TestMethod]
-        public void ResumeStore_RoundTripsAndOverwritesSameEpisodeKey()
+        public void ResumeStore_KeyedByTitleSoSwitchingSiteKeepsProgress()
         {
             var path = NewResumePath();
             var store = new VodResumeStore(path);
 
-            store.Save("site-a", "v1", "San Ti", 0, 2);
-            store.Save("site-a", "v1", "San Ti", 0, 3);
-            store.Save("site-b", "v2", "Fan Hua", 1, 1);
+            store.Save("San Ti", "site-a", "A", "v1", "https://a/api?ac=detail", 0, 2, 600);
+            // Same title, other site: must overwrite the same title key and keep the minute.
+            store.Save("San Ti", "site-b", "B", "v9", "https://b/api?ac=detail", 0, 2, 640);
 
             store = new VodResumeStore(path);
-            var entry = store.Find("site-a", "v1");
+            var entry = store.Find("san ti");
             Assert.IsNotNull(entry);
-            Assert.AreEqual(3, entry.EpisodeIndex);
-            Assert.AreEqual("San Ti", entry.Title);
-            Assert.IsNotNull(store.Find("site-b", "v2"));
+            Assert.AreEqual("site-b", entry.SiteId);
+            Assert.AreEqual(2, entry.EpisodeIndex);
+            Assert.AreEqual(640, entry.Seconds, 0.01);
 
-            store.Clear("site-a", "v1");
-            Assert.IsNull(store.Find("site-a", "v1"));
-            Assert.IsNotNull(store.Find("site-b", "v2"));
+            store.Clear("San Ti");
+            Assert.IsNull(store.Find("San Ti"));
+        }
+
+        [TestMethod]
+        public void ResumeStore_MigratesOldSiteKeysAndKeepsNewestEntry()
+        {
+            var path = NewResumePath();
+            File.WriteAllText(path,
+                "[{\"Key\":\"a|v1\",\"Title\":\"San Ti\",\"SiteId\":\"a\",\"VodId\":\"v1\",\"EpisodeIndex\":1,\"UpdatedAt\":\"2026-01-01T00:00:00.0000000Z\"}," +
+                "{\"Key\":\"b|v2\",\"Title\":\"San Ti\",\"SiteId\":\"b\",\"VodId\":\"v2\",\"EpisodeIndex\":5,\"UpdatedAt\":\"2026-02-01T00:00:00.0000000Z\"}," +
+                "{\"Key\":\"c|v3\",\"Title\":\"Other\",\"SiteId\":\"c\",\"VodId\":\"v3\",\"EpisodeIndex\":0,\"UpdatedAt\":\"2026-02-02T00:00:00.0000000Z\"}]");
+
+            var store = new VodResumeStore(path);
+            var all = store.All();
+
+            Assert.AreEqual(2, all.Count);
+            Assert.AreEqual("Other", all[0].Title);
+            Assert.AreEqual("santi", all[1].Key);
+            var entry = store.Find("San Ti");
+            Assert.IsNotNull(entry);
+            Assert.AreEqual(5, entry.EpisodeIndex, "the newest San Ti entry wins during migration");
+            Assert.AreEqual("santi", entry.Key);
+        }
+
+        [TestMethod]
+        public void ResumeStore_AllReturnsNewestFirst()
+        {
+            var path = NewResumePath();
+            var store = new VodResumeStore(path);
+            store.Save("First", "a", "A", "1", "", 0, 0, 0);
+            store.Save("Second", "a", "A", "2", "", 0, 0, 0);
+
+            var all = store.All();
+            Assert.AreEqual("Second", all[0].Title);
+            Assert.AreEqual("First", all[1].Title);
+        }
+
+        [TestMethod]
+        public void Detail_ResumeFollowsTitleAcrossSites()
+        {
+            var path = NewResumePath();
+            var resume = new VodResumeStore(path);
+            // Saved while playing site B; the dialog opens an item whose own site is A.
+            resume.Save("San Ti", "b", "B", "v9", "https://b/api?ac=detail", 0, 1, 630);
+
+            var settings = Settings(Site("a", primary: true), Site("b", primary: false));
+            var aggregator = new VodAggregator(_ => new FakeProvider());
+            var item = new VodItem
+            {
+                SiteId = "a", SiteName = "A", VodId = "v1", Title = "San Ti",
+                PlayUrl = "Ep1$https://cdn/a/1.m3u8#Ep2$https://cdn/a/2.m3u8#Ep3$https://cdn/a/3.m3u8",
+                Sources = new[]
+                {
+                    new VodSourceRef { SiteId = "a", SiteName = "A", VodId = "v1", IsPrimarySite = true },
+                    new VodSourceRef { SiteId = "b", SiteName = "B", VodId = "v9" }
+                }
+            };
+
+            var vm = new VodDetailViewModel(item, aggregator, resume, () => settings);
+            vm.Initialize();
+
+            Assert.IsNotNull(vm.SelectedEpisode);
+            Assert.AreEqual(1, vm.SelectedEpisode!.Index, "the saved episode must survive the site switch");
+            Assert.IsTrue(vm.HasResumeHint, vm.ResumeHint);
+            Assert.IsTrue(vm.ResumeHint.Contains("10:30"), vm.ResumeHint);
+        }
+
+        [TestMethod]
+        public void ResumeStore_AllReturnsNewestFirst_AndHistoryViewUsesIt()
+        {
+            var path = NewResumePath();
+            var store = new VodResumeStore(path);
+            store.Save("Second", "a", "A", "2", "", 0, 3, 125);
+            store.Save("First", "b", "B", "1", "", 0, 0, 0);
+
+            var historyVm = NewHistoryDock();
+            historyVm.SetHistory(store.All());
+
+            Assert.AreEqual(2, historyVm.HistoryItems.Count);
+            Assert.AreEqual("First", historyVm.HistoryItems[0].Title);
+            Assert.AreEqual("第 4 集 · 02:05 · A", historyVm.HistoryItems[1].MetaLine);
+            Assert.IsTrue(historyVm.StatusText.Contains("2"), historyVm.StatusText);
         }
 
         [TestMethod]
@@ -84,7 +164,7 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual(VodPlayOutcome.Direct, result.Outcome);
             Assert.AreEqual("https://cdn/a/2.m3u8", result.MediaUrl);
             Assert.AreEqual(1, result.EpisodeIndex);
-            var saved = new VodResumeStore(path).Find("a", "v1");
+            var saved = new VodResumeStore(path).Find("San Ti");
             Assert.IsNotNull(saved);
             Assert.AreEqual(1, saved.EpisodeIndex);
         }
@@ -229,6 +309,13 @@ namespace LibmpvIptvClient.Tests
             FallbackEnabled = true,
             Sites = sites.ToList()
         };
+
+        static VodDockViewModel NewHistoryDock()
+        {
+            var settings = Settings(Site("a", primary: true));
+            var aggregator = new VodAggregator(_ => new FakeProvider());
+            return new VodDockViewModel(() => settings, aggregator, TimeSpan.FromMilliseconds(1));
+        }
 
         sealed class FakeProvider : IVodProvider
         {

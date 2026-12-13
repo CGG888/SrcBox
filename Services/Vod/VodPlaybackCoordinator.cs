@@ -150,7 +150,12 @@ namespace LibmpvIptvClient.Services.Vod
             string pageUrl,
             int tried)
         {
-            _resume.Save(detail.SiteId, detail.VodId, detail.Title, lineIndex, episodeIndex);
+            // Keyed by title: switching to another collection site must keep the episode and the
+            // minute the user was at. Keep the previous seconds only when it is the same episode.
+            var previous = _resume.Find(detail.Title);
+            var seconds = previous != null && previous.EpisodeIndex == episodeIndex ? previous.Seconds : 0;
+            _resume.Save(detail.Title, detail.SiteId, detail.SiteName, detail.VodId, detail.DetailApiUrl,
+                lineIndex, episodeIndex, seconds);
 
             var result = new VodPlaybackResult(outcome, detail, source, lineIndex, episodeIndex,
                 mediaUrl, pageUrl, tried);

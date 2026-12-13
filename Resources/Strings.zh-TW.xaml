@@ -933,4 +933,13 @@
   <sys:String x:Key="Vod_Playback_SwitchSite">正在切換站點…</sys:String>
   <sys:String x:Key="Vod_Playback_Reconnect">正在重連…</sys:String>
   <sys:String x:Key="Vod_Playback_StartFailed">點播啟動失敗，請換一個來源或稍後重試</sys:String>
+    <sys:String x:Key="Vod_Dock_TabSearch">搜尋資源</sys:String>
+    <sys:String x:Key="Vod_Dock_TabHistory">觀看歷史</sys:String>
+    <sys:String x:Key="Vod_History_Empty">還沒有觀看記錄</sys:String>
+    <sys:String x:Key="Vod_History_EmptyHint">播放任意劇集後，會自動記錄看到第幾集、第幾分鐘</sys:String>
+    <sys:String x:Key="Vod_History_Count">{0} 條觀看記錄</sys:String>
+    <sys:String x:Key="Vod_History_Meta">第 {0} 集 · {1} · {2}</sys:String>
+    <sys:String x:Key="Vod_History_Resume">看到 {0}</sys:String>
+    <sys:String x:Key="Vod_History_NotStarted">尚未開始</sys:String>
+    <sys:String x:Key="Vod_Detail_ResumeAt">上次看到第 {0} 集 · {1}</sys:String>
 </ResourceDictionary>

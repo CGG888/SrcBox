@@ -933,4 +933,13 @@
   <sys:String x:Key="Vod_Playback_SwitchSite">Switching source…</sys:String>
   <sys:String x:Key="Vod_Playback_Reconnect">Reconnecting…</sys:String>
   <sys:String x:Key="Vod_Playback_StartFailed">VOD failed to start — try another source or try again later</sys:String>
+    <sys:String x:Key="Vod_Dock_TabSearch">Search</sys:String>
+    <sys:String x:Key="Vod_Dock_TabHistory">History</sys:String>
+    <sys:String x:Key="Vod_History_Empty">No watch history yet</sys:String>
+    <sys:String x:Key="Vod_History_EmptyHint">Playing any episode records the episode and minute automatically</sys:String>
+    <sys:String x:Key="Vod_History_Count">{0} history entries</sys:String>
+    <sys:String x:Key="Vod_History_Meta">Episode {0} · {1} · {2}</sys:String>
+    <sys:String x:Key="Vod_History_Resume">At {0}</sys:String>
+    <sys:String x:Key="Vod_History_NotStarted">Not started</sys:String>
+    <sys:String x:Key="Vod_Detail_ResumeAt">Last watched episode {0} · {1}</sys:String>
 </ResourceDictionary>
