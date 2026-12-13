@@ -5,6 +5,7 @@
         xmlns:wfi="clr-namespace:System.Windows.Forms.Integration;assembly=WindowsFormsIntegration"
         xmlns:local="clr-namespace:LibmpvIptvClient"
         xmlns:controls="clr-namespace:LibmpvIptvClient.Controls"
+        xmlns:vodctl="clr-namespace:LibmpvIptvClient.Controls.Vod"
         xmlns:helpers="clr-namespace:LibmpvIptvClient.Helpers"
         xmlns:i="http://schemas.microsoft.com/xaml/behaviors"
         xmlns:behaviors="clr-namespace:LibmpvIptvClient.Behaviors"
@@ -771,8 +772,14 @@
             <Border Grid.Row="3" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="0,0,0,1"/>
         </Grid>
 
-        <!-- 视频区域 -->
-        <Grid x:Name="VideoArea" Grid.Row="1" Grid.Column="1" Background="Black" PreviewMouseWheel="VideoArea_PreviewMouseWheel" MouseLeftButtonDown="VideoArea_MouseLeftButtonDown" PreviewMouseLeftButtonDown="VideoArea_PreviewMouseLeftButtonDown" MouseMove="VideoArea_MouseMove">
+        <!-- 视频列：视频区 + 点播资源坞（资源坞收起或未启用时高度为 0，不影响原有布局） -->
+        <Grid Grid.Row="1" Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+        <Grid x:Name="VideoArea" Grid.Row="0" Background="Black" PreviewMouseWheel="VideoArea_PreviewMouseWheel" MouseLeftButtonDown="VideoArea_MouseLeftButtonDown" PreviewMouseLeftButtonDown="VideoArea_PreviewMouseLeftButtonDown" MouseMove="VideoArea_MouseMove">
             <wfi:WindowsFormsHost x:Name="VideoHost" Background="Black" PreviewMouseWheel="VideoHost_PreviewMouseWheel" PreviewMouseMove="VideoHost_PreviewMouseMove">
                 <wf:Panel x:Name="VideoPanel" BackColor="Black"/>
             </wfi:WindowsFormsHost>
@@ -789,6 +796,25 @@
                     Background="{DynamicResource StatusIndicatorBackgroundBrush}" CornerRadius="4" Padding="8,4" Visibility="{Binding PlaybackStatusText, Converter={StaticResource StringToVis}}" IsHitTestVisible="False">
                 <TextBlock x:Name="TxtPlaybackStatus" Text="{Binding PlaybackStatusText}" Foreground="{Binding PlaybackStatusBrush}" FontSize="12" FontWeight="Bold"/>
             </Border>
+        </Grid>
+
+        <!-- VOD aggregation dock: collapsed unless Settings → VOD is enabled with at least one site -->
+        <Grid x:Name="VodDockHost" Grid.Row="1">
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Setter Property="Visibility" Value="Visible"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsMinimalMode}" Value="True">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding WindowStateActions.IsFullscreen}" Value="True">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
+            <vodctl:VodDockView x:Name="VodDock" DataContext="{Binding VodDock}"/>
+        </Grid>
         </Grid>
 
         <!-- 右侧频道/分组抽屉 (Row 1，底部有边框) -->

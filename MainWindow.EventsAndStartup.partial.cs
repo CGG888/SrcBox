@@ -746,6 +746,9 @@ namespace LibmpvIptvClient
             _shell.ShortcutActions.RequestVolumeDown += () => AdjustVolumeByWheel(-120);
             _shell.ShortcutActions.RequestToggleMinimalMode += (on) => _shell.MenuActions.ToggleMinimalMode(on);
             _shell.ShortcutActions.RequestOpenSettings += () => OpenSettings();
+            // The dock's footer link belongs to the VOD settings section, not the first tab.
+            _shell.VodDock.ManageSitesRequested += () => OpenSettings(SettingsWindow.VodTabIndex);
+            _shell.ShortcutActions.RequestSearchVod += () => { try { VodDock.FocusSearch(); } catch { } };
             _shell.UpdateBadge.RequestOpenUpdateFlow += () => OpenSettings(0, triggerUpdateCheck: true);
             _shell.UpdateBadge.Changed += SyncUpdateBadgeToTopOverlay;
             _shell.ShortcutActions.RequestShowShortcuts += () => ShowShortcuts();

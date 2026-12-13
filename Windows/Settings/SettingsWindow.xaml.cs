@@ -1884,6 +1884,8 @@ namespace LibmpvIptvClient
             return null;
         }
 
+        public const int VodTabIndex = 6;
+
         public void SelectTab(int index)
         {
             if (index >= 0 && index < NavTabs.Items.Count)

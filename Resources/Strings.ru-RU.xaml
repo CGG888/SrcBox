@@ -876,4 +876,22 @@
   <sys:String x:Key="Vod_Settings_TestFail">Ошибка подключения: {0}</sys:String>
   <sys:String x:Key="Vod_Settings_ErrName">Укажите название источника</sys:String>
   <sys:String x:Key="Vod_Settings_ErrApi">Адрес API должен быть ссылкой http(s)</sys:String>
+  <sys:String x:Key="Vod_Dock_Title">VOD-ресурсы</sys:String>
+  <sys:String x:Key="Vod_Dock_SearchHint">Поиск фильмов, сериалов, шоу…</sys:String>
+  <sys:String x:Key="Vod_Dock_Expand">Развернуть</sys:String>
+  <sys:String x:Key="Vod_Dock_Collapse">Свернуть</sys:String>
+  <sys:String x:Key="Vod_Dock_AllSources">Все источники</sys:String>
+  <sys:String x:Key="Vod_Dock_PrimaryOnly">Только основной источник</sys:String>
+  <sys:String x:Key="Vod_Dock_Results">{0} результатов · {1} сайтов</sys:String>
+  <sys:String x:Key="Vod_Dock_Failed">{0} сайтов с ошибкой</sys:String>
+  <sys:String x:Key="Vod_Dock_Error">Ошибка поиска: {0}</sys:String>
+  <sys:String x:Key="Vod_Dock_Searching">Поиск…</sys:String>
+  <sys:String x:Key="Vod_Dock_TypeHint">Введите запрос для поиска по вашим сайтам</sys:String>
+  <sys:String x:Key="Vod_Dock_Empty">Ничего не найдено</sys:String>
+  <sys:String x:Key="Vod_Dock_EmptyHint">Измените запрос или добавьте сайты в Настройки → VOD</sys:String>
+  <sys:String x:Key="Vod_Dock_Manage">Управление сайтами</sys:String>
+  <sys:String x:Key="Vod_Dock_Disclaimer">Контент предоставляют добавленные вами сторонние сайты. SrcBox только агрегирует и воспроизводит его локально и не хранит медиафайлы.</sys:String>
+  <sys:String x:Key="Vod_Dock_SourceCount">{0} источников</sys:String>
+  <sys:String x:Key="Vod_Dock_PrimaryBadge">Основной</sys:String>
+    <sys:String x:Key="Shortcuts_VodSearch">Поиск фильмов и сериалов</sys:String>
 </ResourceDictionary>

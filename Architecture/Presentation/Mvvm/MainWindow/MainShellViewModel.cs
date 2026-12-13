@@ -5,6 +5,7 @@ using System.Windows;
 using ModernWpf.Controls;
 using LibmpvIptvClient.Architecture.Application.Player;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm;
+using LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod;
 using LibmpvIptvClient.Models;
 using LibmpvIptvClient.Services;
 
@@ -60,6 +61,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         public MainWindowSourceLoaderViewModel SourceLoader { get; } = new();
         public MainWindowDragDropActionsViewModel DragDropActions { get; }
         public MainWindowWindowStateActionsViewModel WindowStateActions { get; } = new();
+
+        /// <summary>Bottom VOD aggregation dock; hidden until the user enables it in Settings → VOD.</summary>
+        public VodDockViewModel VodDock { get; } = new();
         public MainWindowMediaInfoViewModel MediaInfo { get; }
         public MainWindowUpdateBadgeActionsViewModel UpdateBadge { get; } = new();
 

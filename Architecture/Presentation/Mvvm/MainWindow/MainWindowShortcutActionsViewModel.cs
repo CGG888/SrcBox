@@ -36,7 +36,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
     StartRecording,
     OpenMultiScreen4,
     OpenMultiScreen6,
-    OpenMultiScreen9
+    OpenMultiScreen9,
+    SearchVod
 }
 
 public sealed class MainWindowShortcutActionsViewModel : ViewModelBase
@@ -59,6 +60,7 @@ public sealed class MainWindowShortcutActionsViewModel : ViewModelBase
     public event System.Action? RequestShowShortcuts;
     public event System.Action? RequestStartRecording;
     public event System.Action<int>? RequestOpenMultiScreen;
+    public event System.Action? RequestSearchVod;
 
     public MainWindowShortcutActionsViewModel(MainShellViewModel shell)
     {
@@ -109,6 +111,7 @@ public sealed class MainWindowShortcutActionsViewModel : ViewModelBase
             Key.D4 => isCtrlPressed ? MainWindowShortcutAction.OpenMultiScreen4 : MainWindowShortcutAction.None,
             Key.D6 => isCtrlPressed ? MainWindowShortcutAction.OpenMultiScreen6 : MainWindowShortcutAction.None,
             Key.D9 => isCtrlPressed ? MainWindowShortcutAction.OpenMultiScreen9 : MainWindowShortcutAction.None,
+            Key.F => isCtrlPressed ? MainWindowShortcutAction.SearchVod : MainWindowShortcutAction.None,
             _ => MainWindowShortcutAction.None
         };
     }
@@ -211,6 +214,9 @@ public sealed class MainWindowShortcutActionsViewModel : ViewModelBase
                 break;
             case MainWindowShortcutAction.OpenMultiScreen9:
                 RequestOpenMultiScreen?.Invoke(9);
+                break;
+            case MainWindowShortcutAction.SearchVod:
+                RequestSearchVod?.Invoke();
                 break;
         }
     }

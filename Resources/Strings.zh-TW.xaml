@@ -874,4 +874,22 @@
   <sys:String x:Key="Vod_Settings_TestFail">連線失敗：{0}</sys:String>
   <sys:String x:Key="Vod_Settings_ErrName">請填寫採集站名稱</sys:String>
   <sys:String x:Key="Vod_Settings_ErrApi">介面位址必須是 http/https 連結</sys:String>
+  <sys:String x:Key="Vod_Dock_Title">點播資源</sys:String>
+  <sys:String x:Key="Vod_Dock_SearchHint">搜尋電影、劇集、綜藝…</sys:String>
+  <sys:String x:Key="Vod_Dock_Expand">展開</sys:String>
+  <sys:String x:Key="Vod_Dock_Collapse">收起</sys:String>
+  <sys:String x:Key="Vod_Dock_AllSources">全部來源</sys:String>
+  <sys:String x:Key="Vod_Dock_PrimaryOnly">僅顯示主要來源</sys:String>
+  <sys:String x:Key="Vod_Dock_Results">{0} 筆結果 · {1} 個採集站</sys:String>
+  <sys:String x:Key="Vod_Dock_Failed">{0} 個站點失敗</sys:String>
+  <sys:String x:Key="Vod_Dock_Error">搜尋失敗：{0}</sys:String>
+  <sys:String x:Key="Vod_Dock_Searching">搜尋中…</sys:String>
+  <sys:String x:Key="Vod_Dock_TypeHint">輸入關鍵字，搜尋你新增的採集站</sys:String>
+  <sys:String x:Key="Vod_Dock_Empty">沒有找到相關資源</sys:String>
+  <sys:String x:Key="Vod_Dock_EmptyHint">換個關鍵字，或在設定 → 點播 中新增、啟用採集站</sys:String>
+  <sys:String x:Key="Vod_Dock_Manage">管理採集站</sys:String>
+  <sys:String x:Key="Vod_Dock_Disclaimer">採集內容由你新增的第三方站點提供，SrcBox 只在本機聚合與播放，不儲存影視檔案。</sys:String>
+  <sys:String x:Key="Vod_Dock_SourceCount">{0} 個來源</sys:String>
+  <sys:String x:Key="Vod_Dock_PrimaryBadge">主要來源</sys:String>
+    <sys:String x:Key="Shortcuts_VodSearch">搜尋隨選資源</sys:String>
 </ResourceDictionary>

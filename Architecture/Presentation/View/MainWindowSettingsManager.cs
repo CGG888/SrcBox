@@ -344,6 +344,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 }
             }
             catch { }
+
+            // VOD dock reads its settings lazily; refresh its chips/visibility and re-run the current
+            // keyword so enabling a site takes effect without restarting the app.
+            try { _shell.VodDock.OnSettingsChanged(); } catch { }
         }
     }
 }
