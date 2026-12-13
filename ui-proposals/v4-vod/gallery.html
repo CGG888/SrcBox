@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>SrcBox · 点播采集资源坞 · 方案预览</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #161616; color: #e8e8e8;
+    font-family: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+    line-height: 1.7;
+  }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 40px 32px 80px; }
+  h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: .3px; }
+  .sub { color: #9a9a9a; font-size: 13px; margin-bottom: 28px; }
+  .verdict {
+    background: #1d1d1d; border: 1px solid #3a3a3a; border-left: 3px solid #0078d7;
+    border-radius: 4px; padding: 16px 20px; font-size: 14px; margin-bottom: 34px;
+  }
+  .verdict b { color: #8ec5ff; }
+  h2 { font-size: 16px; margin: 40px 0 4px; padding-bottom: 8px; border-bottom: 1px solid #333; }
+  .cap { color: #b8b8b8; font-size: 13px; margin: 8px 0 12px; }
+  .cap em { color: #f0b429; font-style: normal; }
+  figure { margin: 0 0 34px; }
+  img { width: 100%; display: block; border: 1px solid #3a3a3a; border-radius: 6px; background: #111; }
+  .note { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 14px 0 0; }
+  .card { background: #1c1c1c; border: 1px solid #333; border-radius: 4px; padding: 12px 14px; font-size: 12.5px; color: #c9c9c9; }
+  .card b { display: block; color: #eee; font-size: 12.5px; margin-bottom: 4px; }
+  ul { margin: 6px 0 0; padding-left: 18px; }
+  li { margin: 2px 0; }
+  code { font-family: Consolas, monospace; font-size: 12px; color: #9fd0ff; background: #202020; padding: 1px 4px; border-radius: 3px; }
+  .foot { margin-top: 44px; color: #7d7d7d; font-size: 12px; border-top: 1px solid #2c2c2c; padding-top: 16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SrcBox · 点播采集资源坞</h1>
+  <div class="sub">方案预览（v4-vod 原型，1440×1000 @2x；视觉参数取自真实主题 <code>Resources/Colors.Dark.xaml</code>，未改产品代码）</div>
+
+  <div class="verdict">
+    <b>推荐方案 A：底部可收资源坞（44px ↔ 316px）+ 独立详情窗。</b>
+    直播区三栏结构不动，点播坞只占用视频区下方新增的一行；点开资源进独立窗口，不进入视频区、不碰 mpv 宿主；
+    不启用任何采集站时不出现，老用户与现有逻辑零影响。右侧抽屉「点播」tab 作为备选（同源实现，设置里可切）。
+  </div>
+
+  <h2>1 · 直播态：收起为 44px 工具条</h2>
+  <figure>
+    <img src="01-live-dock-collapsed.png" alt="直播 + 收起态资源坞" />
+    <figcaption class="cap">
+      默认状态。<em>44px</em> 高度 = 图标 + "点播资源" + 搜索入口 + 主源 chip + 采集站数量 + 展开。
+      左栏 EPG、中央 mpv 画面、右栏频道列表、底部传输栏全部保持原状，仅中列视频区高度少 44px。
+    </figcaption>
+  </figure>
+
+  <h2>2 · 搜索态：展开为 316px 海报带</h2>
+  <figure>
+    <img src="02-live-dock-expanded.png" alt="展开态资源坞搜索结果" />
+    <figcaption class="cap">
+      输入"星际"即时搜索，<em>多站结果聚合</em>：主源置顶、同名合并（卡片右下角标"主源 / N 源"），
+      可按站点筛选、"仅显示主源"一键过滤；横向滚动，7 条结果中第 7 张在右边缘露出，提示可继续滚动。
+    </figcaption>
+    <div class="note">
+      <div class="card"><b>为什么放这里而不是抽屉</b>
+        搜索是"顺手一搜"的低频动作，常驻一条工具条比切 tab 更省一次点击；且右侧抽屉已有 6 个 tab，再加会拥挤。
+      </div>
+      <div class="card"><b>为什么不叠在画面上</b>
+        mpv 由 <code>WindowsFormsHost</code> 承载（HWND），WPF 元素无法覆盖视频区（airspace 限制），
+        所以坞必须放在视频 Grid 之外的新行；收起态才不挡画面。
+      </div>
+    </div>
+  </figure>
+
+  <h2>3 · 详情：独立窗口，来源 / 线路 / 选集分离</h2>
+  <figure>
+    <img src="03-vod-detail.png" alt="点播详情窗口" />
+    <figcaption class="cap">
+      一个资源 = 多个采集站的多条来源。来源 tab 展示"巨量资源站 · 主源 · 30 集"；
+      线路区区分 <em>智能线路（M3U8 · 内置播放器）</em>、备用线路、以及"播放器页（浏览器打开）"——
+      后者用于只有网页播放器的站点，避免逆向与内置站点逻辑。
+    </figcaption>
+  </figure>
+
+  <h2>4 · 播放中：坞变播放条，传输栏切点播模式</h2>
+  <figure>
+    <img src="04-vod-playing.png" alt="点播播放中" />
+    <figcaption class="cap">
+      坞收起为 56px <em>播放条</em>：当前标题、线路、选集、下一集、返回直播；传输栏左边出现"点播"徽标，
+      进度条改为点播进度，右侧保留"返回直播"。返回直播走现有"停止 + 重载当前频道"，不需要新播放状态机。
+    </figcaption>
+  </figure>
+
+  <h2>5 · 设置：新增"点播资源"分类</h2>
+  <figure>
+    <img src="05-settings-vod.png" alt="设置 → 点播资源" />
+    <figcaption class="cap">
+      站点表：启用 / 名称 / 接口地址 / 协议 / 主源 / 上移下移测试编辑；导入导出配置；
+      显示区（启用坞、位置、每页条数、默认展开、仅显示主源、排序）与播放区（默认播放方式、失败自动切源、超时、播放器页打开方式）。
+      底部常驻合规声明。<em>未启用任何站点时，资源坞不会出现。</em>
+    </figcaption>
+  </figure>
+
+  <h2>6 · 备选方案 B：右侧抽屉「点播」tab</h2>
+  <figure>
+    <img src="06-drawer-vod-tab.png" alt="抽屉方案" />
+    <figcaption class="cap">
+      中列完全不变、坞不出现；从右栏第 6 个 tab 进入，竖排结果信息量更大，适合"看剧为主、屏幕较窄"的场景。
+      与方案 A <em>共用同一套 ViewModel 与服务</em>，只是宿主容器不同，两种位置可在设置里切换。
+    </figcaption>
+  </figure>
+
+  <div class="foot">
+    交互可看：<code>index.html</code>（<code>?scene=live-collapsed | live-expanded | detail | playing | settings | drawer-tab</code>）。
+    完整方案（数据模型、服务分层、Juliang/AppleCMS 适配、风险与分期、i18n key）见 <code>README.md</code>。
+  </div>
+</div>
+</body>
+</html>
