@@ -38,6 +38,9 @@ namespace LibmpvIptvClient
         private bool _firstFrameLogged = false;
         private DateTime _lastHistoryUpdate = DateTime.MinValue;
         private readonly MainShellViewModel _shell = new();
+
+        /// <summary>The VOD drawer occupies the same right-hand panel column as the channel drawer.</summary>
+        internal bool IsVodDrawerVisible => _shell.VodDock.DrawerVisible;
         private readonly Action _epgRemindersChangedHandler;
         private DateTime _playStartTime;
         private double _baseWindowWidth = 1280;
@@ -47,6 +50,8 @@ namespace LibmpvIptvClient
         // True once a remembered window size was applied, so the panel restore knows whether the
         // base width comes from the settings or from the designed window size.
         private bool _geometryRestored;
+        // Remembered channel-list state while the VOD drawer borrows the shared right-hand column.
+        private bool _channelDrawerBeforeVod;
 
         public MainWindow()
         {
