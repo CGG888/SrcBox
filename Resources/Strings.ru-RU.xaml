@@ -961,6 +961,7 @@
     <sys:String x:Key="Vod_Cat_Short">Короткие сериалы</sys:String>
     <sys:String x:Key="Vod_Cat_All">Все</sys:String>
     <sys:String x:Key="Vod_Cat_DoubanTop250">Топ-250 Дубан</sys:String>
+    <sys:String x:Key="Vod_Cat_Ranking">Рейтинги</sys:String>
     <sys:String x:Key="Vod_History_Empty">История просмотра пуста</sys:String>
     <sys:String x:Key="Vod_History_EmptyHint">После запуска серии номер серии и минута сохраняются автоматически</sys:String>
     <sys:String x:Key="Vod_History_Count">Записей: {0}</sys:String>

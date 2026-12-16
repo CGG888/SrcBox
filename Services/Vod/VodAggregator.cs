@@ -59,7 +59,8 @@ namespace LibmpvIptvClient.Services.Vod
             bool primaryOnly,
             CancellationToken cancellationToken,
             IReadOnlyCollection<string>? siteIds = null,
-            string? yearToken = null)
+            string? yearToken = null,
+            int page = 1)
         {
             var needle = VodText.Normalize(keyword);
             var sites = settings?.GetEnabledSites() ?? (IReadOnlyList<VodSite>)Array.Empty<VodSite>();
@@ -68,13 +69,21 @@ namespace LibmpvIptvClient.Services.Vod
             if (needle.Length == 0 || sites.Count == 0)
                 return new VodSearchResult { Keyword = keyword ?? string.Empty };
 
-            var key = BuildCacheKey(settings, needle, sites, primaryOnly, yearToken);
+            var currentPage = Math.Max(1, page);
+            var key = BuildCacheKey(settings, needle, sites, primaryOnly, yearToken, currentPage);
             if (_cache.TryGetValue(key, out var cached) && !cached.Expired)
-                return new VodSearchResult { Keyword = keyword, Items = cached.Items, Statuses = cached.Statuses, FromCache = true };
+                return new VodSearchResult
+                {
+                    Keyword = keyword,
+                    Items = cached.Items,
+                    Statuses = cached.Statuses,
+                    FromCache = true,
+                    HasMore = cached.HasMore
+                };
 
             using var gate = new SemaphoreSlim(MaxConcurrency, MaxConcurrency);
             var timeout = Math.Clamp(settings!.TimeoutSeconds, 3, 30);
-            var tasks = sites.Select(site => SearchSiteAsync(site, keyword!, timeout, gate, cancellationToken)).ToList();
+            var tasks = sites.Select(site => SearchSiteAsync(site, keyword!, currentPage, timeout, gate, cancellationToken)).ToList();
 
             SearchSiteOutcome[] outcomes;
             try
@@ -101,7 +110,8 @@ namespace LibmpvIptvClient.Services.Vod
             var merged = Merge(outcomes, needle);
             var filtered = ApplyYearFilter(merged, yearToken);
             var sorted = Sort(filtered, settings.Sort, needle).Take(Math.Clamp(settings.PageSize, 10, 60)).ToList();
-            var result = new VodSearchResult { Keyword = keyword!, Items = sorted, Statuses = statuses };
+            var hasMore = currentPage < 20 && outcomes.Any(o => o.Error == null && o.Items.Count > 0);
+            var result = new VodSearchResult { Keyword = keyword!, Items = sorted, Statuses = statuses, HasMore = hasMore };
 
             Store(key, result);
             return result;
@@ -114,7 +124,8 @@ namespace LibmpvIptvClient.Services.Vod
         public async Task<VodSearchResult> LoadLatestAsync(
             VodSettings settings,
             string? siteId,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            int page = 1)
         {
             var sites = settings?.GetEnabledSites() ?? (IReadOnlyList<VodSite>)Array.Empty<VodSite>();
             if (!string.IsNullOrEmpty(siteId))
@@ -139,11 +150,13 @@ namespace LibmpvIptvClient.Services.Vod
             var watch = Stopwatch.StartNew();
             try
             {
-                var items = await provider.SearchAsync(site, string.Empty, 1, settings.TimeoutSeconds, cts.Token).ConfigureAwait(false);
+                var currentPage = Math.Max(1, page);
+                var items = await provider.SearchAsync(site, string.Empty, currentPage, settings.TimeoutSeconds, cts.Token).ConfigureAwait(false);
                 var limited = items.Take(Math.Clamp(settings.PageSize, 10, 60)).ToList();
                 return new VodSearchResult
                 {
                     Items = limited,
+                    HasMore = currentPage < 20 && limited.Count > 0,
                     Statuses = new List<VodSearchStatus>
                     {
                         new() { SiteId = site.Id, SiteName = site.Name, Ok = true, Count = limited.Count, ElapsedMs = watch.ElapsedMilliseconds }
@@ -166,7 +179,7 @@ namespace LibmpvIptvClient.Services.Vod
             }
         }
 
-        async Task<SearchSiteOutcome> SearchSiteAsync(VodSite site, string keyword, int timeoutSeconds, SemaphoreSlim gate, CancellationToken cancellationToken)
+        async Task<SearchSiteOutcome> SearchSiteAsync(VodSite site, string keyword, int page, int timeoutSeconds, SemaphoreSlim gate, CancellationToken cancellationToken)
         {
             var watch = Stopwatch.StartNew();
             await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -180,7 +193,7 @@ namespace LibmpvIptvClient.Services.Vod
 
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 cts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds + 1));
-                var items = await provider.SearchAsync(site, keyword, 1, timeoutSeconds, cts.Token).ConfigureAwait(false);
+                var items = await provider.SearchAsync(site, keyword, page, timeoutSeconds, cts.Token).ConfigureAwait(false);
                 return new SearchSiteOutcome(site, items, null, watch.ElapsedMilliseconds);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -491,11 +504,11 @@ namespace LibmpvIptvClient.Services.Vod
             return items.Where(item => VodSearchFilter.MatchesYear(item, token, oldest));
         }
 
-        static string BuildCacheKey(VodSettings settings, string needle, IReadOnlyList<VodSite> sites, bool primaryOnly, string? yearToken)
+        static string BuildCacheKey(VodSettings settings, string needle, IReadOnlyList<VodSite> sites, bool primaryOnly, string? yearToken, int page)
         {
             var signature = string.Join(",", sites.Select(s => s.Id + ":" + s.Order + ":" + (s.Primary ? "1" : "0")));
             return needle + "|" + (primaryOnly ? "p" : "a") + "|" + (int)settings.Sort + "|" + settings.PageSize + "|"
-                   + (yearToken ?? string.Empty) + "|" + signature;
+                   + (yearToken ?? string.Empty) + "|" + page + "|" + signature;
         }
 
         void Store(string key, VodSearchResult result)
@@ -505,7 +518,7 @@ namespace LibmpvIptvClient.Services.Vod
                 foreach (var pair in _cache)
                     if (pair.Value.Expired) _cache.TryRemove(pair.Key, out _);
             }
-            _cache[key] = new CacheEntry(result.Items, result.Statuses, DateTime.UtcNow + CacheTtl);
+            _cache[key] = new CacheEntry(result.Items, result.Statuses, result.HasMore, DateTime.UtcNow + CacheTtl);
         }
 
         /// <summary>
@@ -556,15 +569,17 @@ namespace LibmpvIptvClient.Services.Vod
 
         sealed class CacheEntry
         {
-            public CacheEntry(IReadOnlyList<VodItem> items, IReadOnlyList<VodSearchStatus> statuses, DateTime expiresAt)
+            public CacheEntry(IReadOnlyList<VodItem> items, IReadOnlyList<VodSearchStatus> statuses, bool hasMore, DateTime expiresAt)
             {
                 Items = items;
                 Statuses = statuses;
+                HasMore = hasMore;
                 ExpiresAt = expiresAt;
             }
 
             public IReadOnlyList<VodItem> Items { get; }
             public IReadOnlyList<VodSearchStatus> Statuses { get; }
+            public bool HasMore { get; }
             public DateTime ExpiresAt { get; }
             public bool Expired => DateTime.UtcNow >= ExpiresAt;
         }

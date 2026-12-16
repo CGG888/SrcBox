@@ -398,14 +398,149 @@ namespace LibmpvIptvClient.Tests
             var vm = new VodDockViewModel(() => settings, new VodAggregator(_ => provider), TimeSpan.FromMilliseconds(1), douban);
             vm.OpenDrawerCommand.Execute(null);
             vm.ShowCategoryCommand.Execute(null);
-            vm.SelectCategoryCommand.Execute(VodCategoryCatalog.DoubanTop250Key);
+            vm.SelectCategoryCommand.Execute(VodCategoryCatalog.RankingKey);
             await WaitUntilAsync(() => vm.IsCategoryView && vm.Cards.Count == 2 && !vm.IsSearching);
 
             Assert.AreEqual("9.7", vm.Cards[0].RatingText);
             Assert.IsTrue(vm.Cards[0].HasRating);
             Assert.AreEqual("TOP250", vm.Cards[0].SourceCountText);
             StringAssert.Contains(vm.Cards[0].MetaLine, "1994");
-            Assert.IsFalse(vm.HasSecondaryOptions);
+            Assert.AreEqual(VodCategoryCatalog.RankingKey, vm.SelectedCategoryKey);
+            Assert.AreEqual(VodCategoryCatalog.DoubanTop250Key, vm.SelectedSecondaryKey);
+            Assert.IsTrue(vm.HasSecondaryOptions);
+            Assert.AreEqual(1, vm.SecondaryOptions.Count);
+            Assert.IsTrue(vm.CategoryOptions.Any(o => o.Key == VodCategoryCatalog.RankingKey));
+            Assert.IsFalse(vm.CategoryOptions.Any(o => o.Key == VodCategoryCatalog.DoubanTop250Key),
+                "Douban Top 250 is a second-level entry under the ranking tab");
+        }
+
+        [TestMethod]
+        public void Dock_CategoryTabsOrderMatchesRequestedLayout()
+        {
+            var site = Site("a", "https://a.example/cat", primary: true);
+            var settings = Settings(site);
+            var provider = new CategoryProvider();
+            var vm = new VodDockViewModel(() => settings, new VodAggregator(_ => provider), TimeSpan.FromMilliseconds(1), new NullDouban());
+
+            Assert.AreEqual(
+                "movie,tv,variety,anime,documentary,short,ranking",
+                string.Join(",", vm.CategoryOptions.Select(o => o.Key)));
+
+            vm.SelectCategoryCommand.Execute(VodCategoryCatalog.RankingKey);
+            Assert.AreEqual(VodCategoryCatalog.RankingKey, vm.SelectedCategoryKey);
+            Assert.AreEqual(VodCategoryCatalog.DoubanTop250Key, vm.SelectedSecondaryKey);
+            Assert.IsTrue(vm.HasSecondaryOptions);
+            Assert.AreEqual(VodCategoryCatalog.DoubanTop250Key, vm.SecondaryOptions.Single().Key);
+            Assert.AreEqual("豆瓣 TOP250", vm.SecondaryOptions.Single().Name);
+        }
+
+        [TestMethod]
+        public async Task Dock_SearchLoadMoreAppendsNextPagesAndStopsAtEnd()
+        {
+            var site = Site("a", "https://a.example/cat", primary: true);
+            var settings = Settings(site);
+            var provider = new CategoryProvider
+            {
+                SearchItemsByPage = (s, keyword, page) => page switch
+                {
+                    1 => new[] { Item(s, "p1", "第一页影片", "2024", 0) },
+                    2 => new[] { Item(s, "p2", "第二页影片", "2024", 0) },
+                    _ => Array.Empty<VodItem>()
+                }
+            };
+            var vm = new VodDockViewModel(() => settings, new VodAggregator(_ => provider), TimeSpan.FromMilliseconds(1), new NullDouban());
+
+            vm.SearchText = "测试";
+            await vm.SearchNowAsync();
+            await WaitUntilAsync(() => vm.Cards.Count == 1 && !vm.IsSearching);
+            Assert.IsTrue(vm.CanLoadMore);
+            Assert.IsTrue(vm.LoadMoreCommand.CanExecute(null));
+
+            vm.LoadMoreCommand.Execute(null);
+            await WaitUntilAsync(() => vm.Cards.Count == 2 && !vm.IsSearching);
+            Assert.IsTrue(vm.CanLoadMore);
+            Assert.IsTrue(vm.LoadMoreCommand.CanExecute(null));
+            Assert.IsFalse(vm.Cards.Any(c => c.Title == "第一页影片" && c.Item.VodId == "p2"));
+
+            vm.LoadMoreCommand.Execute(null);
+            await WaitUntilAsync(() => provider.SearchPages.Contains(3) && !vm.IsSearching);
+            Assert.AreEqual(2, vm.Cards.Count);
+            Assert.IsFalse(vm.CanLoadMore);
+            Assert.IsFalse(vm.LoadMoreCommand.CanExecute(null));
+            CollectionAssert.AreEqual(new[] { 1, 2, 3 }, provider.SearchPages);
+            StringAssert.Contains(vm.StatusText, "2");
+        }
+
+        [TestMethod]
+        public async Task Dock_CategoryLoadMoreAppendsNextPagesAndStopsAtEnd()
+        {
+            var site = Site("a", "https://a.example/cat", primary: true);
+            var settings = Settings(site);
+            var provider = new CategoryProvider
+            {
+                Categories = _ => new[]
+                {
+                    new VodSiteCategory { SiteId = site.Id, SiteName = site.Name, Id = "1", Name = "电影", Order = 0 }
+                },
+                Items = (s, categoryId, page) => page switch
+                {
+                    1 => new[] { Item(s, "c1", "分类第一页", "2024", 0) },
+                    2 => new[] { Item(s, "c2", "分类第二页", "2024", 0) },
+                    _ => Array.Empty<VodItem>()
+                }
+            };
+            var vm = new VodDockViewModel(() => settings, new VodAggregator(_ => provider), TimeSpan.FromMilliseconds(1), new NullDouban());
+
+            vm.OpenDrawerCommand.Execute(null);
+            vm.ShowCategoryCommand.Execute(null);
+            await WaitUntilAsync(() => vm.IsCategoryView && vm.Cards.Count == 1 && !vm.IsSearching);
+            Assert.IsTrue(vm.CanLoadMore);
+
+            vm.LoadMoreCommand.Execute(null);
+            await WaitUntilAsync(() => vm.Cards.Count == 2 && !vm.IsSearching);
+            Assert.IsTrue(vm.CanLoadMore);
+            CollectionAssert.AreEqual(new[] { "分类第一页", "分类第二页" }, vm.Cards.Select(c => c.Title).ToArray());
+
+            vm.LoadMoreCommand.Execute(null);
+            await WaitUntilAsync(() => provider.CategoryCalls.Any(c => c.Page == 3) && !vm.IsSearching);
+            Assert.AreEqual(2, vm.Cards.Count);
+            Assert.IsFalse(vm.CanLoadMore);
+            StringAssert.Contains(vm.StatusText, "2");
+        }
+
+        [TestMethod]
+        public void Dock_ViewAndCategoryChangesRequestScrollReset()
+        {
+            var site = Site("a", "https://a.example/cat", primary: true);
+            var settings = Settings(site);
+            var provider = new CategoryProvider
+            {
+                Categories = _ => new[]
+                {
+                    new VodSiteCategory { SiteId = site.Id, SiteName = site.Name, Id = "1", Name = "电影", Order = 0 },
+                    new VodSiteCategory { SiteId = site.Id, SiteName = site.Name, Id = "2", Name = "电视剧", Order = 0 }
+                }
+            };
+            var vm = new VodDockViewModel(() => settings, new VodAggregator(_ => provider), TimeSpan.FromMilliseconds(1), new NullDouban());
+            var resets = 0;
+            vm.ScrollResetRequested += () => resets++;
+
+            vm.OpenDrawerCommand.Execute(null);
+            var afterOpen = resets;
+            vm.ShowCategoryCommand.Execute(null);
+            Assert.IsTrue(resets > afterOpen, "view switch must reset scroll");
+
+            var afterShow = resets;
+            vm.SelectCategoryCommand.Execute("tv");
+            Assert.IsTrue(resets > afterShow, "category switch must reset scroll");
+
+            var afterCategory = resets;
+            vm.ShowHistoryCommand.Execute(null);
+            Assert.IsTrue(resets > afterCategory, "history switch must reset scroll");
+
+            var afterHistory = resets;
+            vm.ShowSearchCommand.Execute(null);
+            Assert.IsTrue(resets > afterHistory, "search switch must reset scroll");
         }
 
         [TestMethod]
@@ -550,8 +685,10 @@ namespace LibmpvIptvClient.Tests
             public Func<VodSite, IReadOnlyList<VodSiteCategory>> Categories { get; set; } = _ => Array.Empty<VodSiteCategory>();
             public Func<VodSite, string, int, IReadOnlyList<VodItem>> Items { get; set; } = (_, _, _) => Array.Empty<VodItem>();
             public Func<VodSite, string, IReadOnlyList<VodItem>>? SearchItems { get; set; }
+            public Func<VodSite, string, int, IReadOnlyList<VodItem>>? SearchItemsByPage { get; set; }
             public List<string> CategoryListCalls { get; } = new();
             public List<(string SiteId, string CategoryId, int Page)> CategoryCalls { get; } = new();
+            public List<int> SearchPages { get; } = new();
             public int SearchCalls { get; private set; }
             public VodSiteFormat Format => VodSiteFormat.Json;
 
@@ -570,7 +707,11 @@ namespace LibmpvIptvClient.Tests
             public Task<IReadOnlyList<VodItem>> SearchAsync(VodSite site, string keyword, int page, int timeoutSeconds, CancellationToken cancellationToken)
             {
                 SearchCalls++;
-                return Task.FromResult(SearchItems?.Invoke(site, keyword) ?? Array.Empty<VodItem>());
+                lock (SearchPages) SearchPages.Add(page);
+                return Task.FromResult(
+                    SearchItemsByPage?.Invoke(site, keyword, page)
+                    ?? SearchItems?.Invoke(site, keyword)
+                    ?? Array.Empty<VodItem>());
             }
         }
     }

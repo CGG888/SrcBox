@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod;
 
 namespace LibmpvIptvClient.Controls.Vod
@@ -12,9 +13,49 @@ namespace LibmpvIptvClient.Controls.Vod
     /// </summary>
     public partial class VodDockView : System.Windows.Controls.UserControl
     {
+        VodDockViewModel? _vm;
+
         public VodDockView()
         {
             InitializeComponent();
+            DataContextChanged += OnDataContextChanged;
+        }
+
+        void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            if (_vm != null) _vm.ScrollResetRequested -= OnScrollResetRequested;
+            _vm = DataContext as VodDockViewModel;
+            if (_vm != null) _vm.ScrollResetRequested += OnScrollResetRequested;
+        }
+
+        void OnScrollResetRequested()
+        {
+            Dispatcher.BeginInvoke(new Action(ResetScrollOffsets), DispatcherPriority.Background);
+        }
+
+        void ResetScrollOffsets()
+        {
+            ScrollToStart(CardsScroll);
+            ScrollToStart(HistoryScroll);
+            ScrollToStart(SiteFiltersScroll);
+            ScrollToStart(CategoryOptionsScroll);
+            ScrollToStart(SecondaryOptionsScroll);
+            UpdateCardsArrows();
+            UpdateHistoryArrows();
+            UpdateChipArrows(SiteFiltersScroll);
+            UpdateChipArrows(CategoryOptionsScroll);
+            UpdateChipArrows(SecondaryOptionsScroll);
+        }
+
+        static void ScrollToStart(ScrollViewer? viewport)
+        {
+            try
+            {
+                if (viewport == null) return;
+                viewport.ScrollToHorizontalOffset(0);
+                viewport.ScrollToVerticalOffset(0);
+            }
+            catch { }
         }
 
         void OnCardClick(object sender, MouseButtonEventArgs e)
@@ -67,6 +108,52 @@ namespace LibmpvIptvClient.Controls.Vod
         void OnHistoryScrollLeftClick(object sender, RoutedEventArgs e) => ScrollRow(HistoryScroll, -1);
 
         void OnHistoryScrollRightClick(object sender, RoutedEventArgs e) => ScrollRow(HistoryScroll, 1);
+
+        void OnChipScrollChanged(object sender, ScrollChangedEventArgs e)
+        {
+            if (sender is ScrollViewer viewport) UpdateChipArrows(viewport);
+        }
+
+        void OnChipSizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (sender is ScrollViewer viewport) UpdateChipArrows(viewport);
+        }
+
+        void OnChipScrollLeftClick(object sender, RoutedEventArgs e) => ScrollChipFromTag(sender, -1);
+
+        void OnChipScrollRightClick(object sender, RoutedEventArgs e) => ScrollChipFromTag(sender, 1);
+
+        void ChipScroller_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (sender is not ScrollViewer viewport || viewport.ScrollableWidth <= 0) return;
+            var target = Math.Clamp(viewport.HorizontalOffset - e.Delta, 0, viewport.ScrollableWidth);
+            viewport.ScrollToHorizontalOffset(target);
+            e.Handled = true;
+        }
+
+        void ScrollChipFromTag(object sender, int direction)
+        {
+            if (sender is FrameworkElement { Tag: ScrollViewer viewport })
+            {
+                try
+                {
+                    var step = Math.Max(120, viewport.ViewportWidth * 0.7);
+                    viewport.ScrollToHorizontalOffset(
+                        Math.Clamp(viewport.HorizontalOffset + direction * step, 0, viewport.ScrollableWidth));
+                }
+                catch { }
+            }
+        }
+
+        void UpdateChipArrows(ScrollViewer? viewport)
+        {
+            if (viewport == SiteFiltersScroll)
+                UpdateRowArrows(viewport, SiteFiltersScrollLeft, SiteFiltersScrollRight);
+            else if (viewport == CategoryOptionsScroll)
+                UpdateRowArrows(viewport, CategoryOptionsScrollLeft, CategoryOptionsScrollRight);
+            else if (viewport == SecondaryOptionsScroll)
+                UpdateRowArrows(viewport, SecondaryOptionsScrollLeft, SecondaryOptionsScrollRight);
+        }
 
         static void ScrollRow(ScrollViewer? viewport, int direction)
         {

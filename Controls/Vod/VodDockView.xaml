@@ -308,30 +308,43 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <ScrollViewer Grid.Column="0" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
-                        <ItemsControl ItemsSource="{Binding SiteFilters}" VerticalAlignment="Center">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <StackPanel Orientation="Horizontal"/>
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Button Style="{StaticResource VodChipButton}"
-                                            Command="{Binding DataContext.SelectSiteCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                            CommandParameter="{Binding Id}">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="&#xE735;" FontFamily="{StaticResource DockIconFont}" FontSize="9"
-                                                       Margin="0,1,4,0" VerticalAlignment="Center"
-                                                       Visibility="{Binding PrimaryBadgeVisibility}"/>
-                                            <TextBlock Text="{Binding Name}"/>
-                                        </StackPanel>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
+                    <Grid Grid.Column="0">
+                        <ScrollViewer x:Name="SiteFiltersScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+                                      PreviewMouseWheel="ChipScroller_PreviewMouseWheel"
+                                      ScrollChanged="OnChipScrollChanged" SizeChanged="OnChipSizeChanged">
+                            <ItemsControl ItemsSource="{Binding SiteFilters}" VerticalAlignment="Center">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource VodChipButton}"
+                                                Command="{Binding DataContext.SelectSiteCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                CommandParameter="{Binding Id}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE735;" FontFamily="{StaticResource DockIconFont}" FontSize="9"
+                                                           Margin="0,1,4,0" VerticalAlignment="Center"
+                                                           Visibility="{Binding PrimaryBadgeVisibility}"/>
+                                                <TextBlock Text="{Binding Name}"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        <Button x:Name="SiteFiltersScrollLeft" Content="&#xE76B;" Style="{StaticResource VodChipScrollButton}"
+                                HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,4"
+                                Background="#DD14151A" Foreground="#E6FFFFFF" Visibility="Collapsed"
+                                Tag="{Binding ElementName=SiteFiltersScroll}" Click="OnChipScrollLeftClick"/>
+                        <Button x:Name="SiteFiltersScrollRight" Content="&#xE76C;" Style="{StaticResource VodChipScrollButton}"
+                                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,4"
+                                Background="#DD14151A" Foreground="#E6FFFFFF" Visibility="Collapsed"
+                                Tag="{Binding ElementName=SiteFiltersScroll}" Click="OnChipScrollRightClick"/>
+                    </Grid>
 
                     <CheckBox Grid.Column="1" Content="{DynamicResource Vod_Dock_PrimaryOnly}" Margin="12,0,10,0"
                               VerticalAlignment="Center" FontSize="12"
@@ -342,6 +355,20 @@
                     <Button Grid.Column="2" Style="{StaticResource DockTextButton}"
                             Content="{DynamicResource Vod_Dock_Manage}" Command="{Binding ManageSitesCommand}"
                             VerticalAlignment="Center"/>
+
+                    <Button Grid.Column="3" Content="{DynamicResource Vod_Dock_LoadMore}"
+                            Command="{Binding LoadMoreCommand}" VerticalAlignment="Center" Margin="8,0,0,0">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource DockTextButton}">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding CanLoadMore}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
                 </Grid>
 
                 <!-- Category chips + load more (category tab only) -->
@@ -361,26 +388,38 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                        <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
-                            <ItemsControl ItemsSource="{Binding CategoryOptions}" VerticalAlignment="Center">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <StackPanel Orientation="Horizontal"/>
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Button Style="{StaticResource VodChipButton}"
-                                                Command="{Binding DataContext.SelectCategoryCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                CommandParameter="{Binding Key}"
-                                                Content="{Binding Name}"/>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
-                        <ScrollViewer Margin="0,4,0,0" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
-                            <ScrollViewer.Style>
-                                <Style TargetType="ScrollViewer">
+                        <Grid>
+                            <ScrollViewer x:Name="CategoryOptionsScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+                                          PreviewMouseWheel="ChipScroller_PreviewMouseWheel"
+                                          ScrollChanged="OnChipScrollChanged" SizeChanged="OnChipSizeChanged">
+                                <ItemsControl ItemsSource="{Binding CategoryOptions}" VerticalAlignment="Center">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Style="{StaticResource VodChipButton}"
+                                                    Command="{Binding DataContext.SelectCategoryCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    CommandParameter="{Binding Key}"
+                                                    Content="{Binding Name}"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                            <Button x:Name="CategoryOptionsScrollLeft" Content="&#xE76B;" Style="{StaticResource VodChipScrollButton}"
+                                    HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,4"
+                                    Background="#DD14151A" Foreground="#E6FFFFFF" Visibility="Collapsed"
+                                    Tag="{Binding ElementName=CategoryOptionsScroll}" Click="OnChipScrollLeftClick"/>
+                            <Button x:Name="CategoryOptionsScrollRight" Content="&#xE76C;" Style="{StaticResource VodChipScrollButton}"
+                                    HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,4"
+                                    Background="#DD14151A" Foreground="#E6FFFFFF" Visibility="Collapsed"
+                                    Tag="{Binding ElementName=CategoryOptionsScroll}" Click="OnChipScrollRightClick"/>
+                        </Grid>
+                        <Grid Margin="0,4,0,0">
+                            <Grid.Style>
+                                <Style TargetType="Grid">
                                     <Setter Property="Visibility" Value="Collapsed"/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding HasSecondaryOptions}" Value="True">
@@ -388,23 +427,35 @@
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
-                            </ScrollViewer.Style>
-                            <ItemsControl ItemsSource="{Binding SecondaryOptions}" VerticalAlignment="Center">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <StackPanel Orientation="Horizontal"/>
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Button Style="{StaticResource VodChipButton}" FontSize="11"
-                                                Command="{Binding DataContext.SelectSecondaryCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                CommandParameter="{Binding Key}"
-                                                Content="{Binding Name}"/>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
+                            </Grid.Style>
+                            <ScrollViewer x:Name="SecondaryOptionsScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+                                          PreviewMouseWheel="ChipScroller_PreviewMouseWheel"
+                                          ScrollChanged="OnChipScrollChanged" SizeChanged="OnChipSizeChanged">
+                                <ItemsControl ItemsSource="{Binding SecondaryOptions}" VerticalAlignment="Center">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Style="{StaticResource VodChipButton}"
+                                                    Command="{Binding DataContext.SelectSecondaryCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    CommandParameter="{Binding Key}"
+                                                    Content="{Binding Name}"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                            <Button x:Name="SecondaryOptionsScrollLeft" Content="&#xE76B;" Style="{StaticResource VodChipScrollButton}"
+                                    HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,4"
+                                    Background="#DD14151A" Foreground="#E6FFFFFF" Visibility="Collapsed"
+                                    Tag="{Binding ElementName=SecondaryOptionsScroll}" Click="OnChipScrollLeftClick"/>
+                            <Button x:Name="SecondaryOptionsScrollRight" Content="&#xE76C;" Style="{StaticResource VodChipScrollButton}"
+                                    HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,4"
+                                    Background="#DD14151A" Foreground="#E6FFFFFF" Visibility="Collapsed"
+                                    Tag="{Binding ElementName=SecondaryOptionsScroll}" Click="OnChipScrollRightClick"/>
+                        </Grid>
                     </StackPanel>
                     <Button Grid.Column="1" Content="{DynamicResource Vod_Dock_LoadMore}"
                             Command="{Binding LoadMoreCommand}" VerticalAlignment="Center">
@@ -467,7 +518,7 @@
                                             ToolTip="{Binding ToolTipText}">
                                         <Grid>
                                             <Grid.RowDefinitions>
-                                                <RowDefinition Height="128"/>
+                                                <RowDefinition Height="174"/>
                                                 <RowDefinition Height="Auto"/>
                                                 <RowDefinition Height="Auto"/>
                                                 <RowDefinition Height="Auto"/>
@@ -478,7 +529,7 @@
                                                     <TextBlock Text="{Binding PosterInitial}" FontSize="34" Opacity="0.16"
                                                                Foreground="White" HorizontalAlignment="Center"
                                                                VerticalAlignment="Center"/>
-                                                    <Image Source="{Binding PosterImage}" Stretch="UniformToFill"/>
+                                                    <Image Source="{Binding PosterImage}" Stretch="Uniform"/>
                                                     <Border Background="#CC000000" CornerRadius="3" Padding="5,1"
                                                             HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6">
                                                         <Border.Style>

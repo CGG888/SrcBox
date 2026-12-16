@@ -103,16 +103,17 @@
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource ChipButtonBorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="Padding" Value="10,3"/>
+        <Setter Property="Height" Value="26"/>
+        <Setter Property="Padding" Value="10,0"/>
         <Setter Property="FontSize" Value="12"/>
-        <Setter Property="Margin" Value="0,0,6,0"/>
+        <Setter Property="Margin" Value="0,0,6,4"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="ChipBorder" Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="11" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                            CornerRadius="12" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -133,6 +134,38 @@
                 <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
             </DataTrigger>
         </Style.Triggers>
+    </Style>
+
+    <!-- Edge scroll arrows for a single-line chip row. -->
+    <Style x:Key="VodChipScrollButton" TargetType="Button">
+        <Setter Property="Width" Value="20"/>
+        <Setter Property="Height" Value="26"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+        <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+        <Setter Property="FontSize" Value="10"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="IsTabStop" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="ArrowBorder" Background="{TemplateBinding Background}" CornerRadius="6">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="ArrowBorder" Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="ArrowBorder" Property="Background" Value="{DynamicResource ChipButtonPressedBrush}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <!-- Flat hover row used by every vertical result/history list. -->
@@ -165,19 +198,19 @@
                 Command="{Binding DataContext.OpenCardCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                 CommandParameter="{Binding}"
                 ToolTip="{Binding ToolTipText}">
-            <Grid Height="136">
+            <Grid Height="176">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <Border Width="118" Height="128" CornerRadius="6" Background="{StaticResource VodPosterBrush}"
+                <Border Width="112" Height="168" CornerRadius="6" Background="{StaticResource VodPosterBrush}"
                         ClipToBounds="True">
                     <Grid>
                         <TextBlock Text="{Binding PosterInitial}" FontSize="34" Opacity="0.16"
                                    Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        <Image Source="{Binding PosterImage}" Stretch="UniformToFill"/>
+                        <Image Source="{Binding PosterImage}" Stretch="Uniform"/>
                         <Border Background="#CC000000" CornerRadius="3" Padding="4,1"
                                 HorizontalAlignment="Right" VerticalAlignment="Top" Margin="5">
                             <Border.Style>
@@ -240,19 +273,19 @@
                 Command="{Binding DataContext.HistoryOpenCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                 CommandParameter="{Binding}"
                 ToolTip="{Binding Title}">
-            <Grid Height="136">
+            <Grid Height="176">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <Border Width="118" Height="128" CornerRadius="6" Background="{StaticResource VodPosterBrush}"
+                <Border Width="112" Height="168" CornerRadius="6" Background="{StaticResource VodPosterBrush}"
                         ClipToBounds="True">
                     <Grid>
                         <TextBlock Text="{Binding PosterInitial}" FontSize="34" Opacity="0.16"
                                    Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        <Image Source="{Binding PosterImage}" Stretch="UniformToFill"/>
+                        <Image Source="{Binding PosterImage}" Stretch="Uniform"/>
                     </Grid>
                 </Border>
 
@@ -317,7 +350,7 @@
                 ToolTip="{Binding Title}">
             <Grid Width="116">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="128"/>
+                    <RowDefinition Height="174"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
@@ -328,7 +361,7 @@
                     <Grid>
                         <TextBlock Text="{Binding PosterInitial}" FontSize="34" Opacity="0.16"
                                    Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        <Image Source="{Binding PosterImage}" Stretch="UniformToFill"/>
+                        <Image Source="{Binding PosterImage}" Stretch="Uniform"/>
                         <Border Background="#B0000000" CornerRadius="3" Padding="5,1"
                                 HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6">
                             <Border.Style>

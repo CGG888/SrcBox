@@ -147,7 +147,7 @@ namespace LibmpvIptvClient.Tests
             Assert.IsFalse(vm.DrawerVisible);
             Assert.IsTrue(vm.ShowBottomDock);
             Assert.IsTrue(vm.ShowDock);
-            Assert.AreEqual(348d, vm.DockHeight, "auto-expand opens the resource area at the newly selected position");
+            Assert.AreEqual(410d, vm.DockHeight, "auto-expand opens the resource area at the newly selected position");
         }
 
         [TestMethod]
@@ -371,7 +371,7 @@ namespace LibmpvIptvClient.Tests
             Assert.IsTrue(vm.IsExpanded);
             Assert.IsTrue(vm.ShowDock);
             Assert.IsTrue(vm.ShowBottomDock);
-            Assert.AreEqual(348d, vm.DockHeight);
+            Assert.AreEqual(410d, vm.DockHeight);
 
             vm.ResourceCommand.Execute(null);
             Assert.IsFalse(vm.IsExpanded);
