@@ -447,7 +447,7 @@
                     </Grid.Style>
 
                     <!-- Horizontal card row (bottom dock) -->
-                    <Grid>
+                    <Grid VerticalAlignment="Bottom">
                         <Grid.Style>
                             <Style TargetType="Grid">
                                 <Setter Property="Visibility" Value="Visible"/>
@@ -602,7 +602,7 @@
                         </Style>
                     </Grid.Style>
 
-                    <Grid>
+                    <Grid VerticalAlignment="Bottom">
                         <Grid.Style>
                             <Style TargetType="Grid">
                                 <Setter Property="Visibility" Value="Visible"/>
