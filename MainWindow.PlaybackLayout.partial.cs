@@ -22,7 +22,6 @@ namespace LibmpvIptvClient
 
         // ----- Video top info overlay auto-hide -----
         readonly DispatcherTimer _videoInfoHideTimer = new DispatcherTimer();
-        bool _videoInfoOverlayHovering;
         bool _playbackLayoutInitialized;
 
         readonly VodSkipStore _vodSkipStore = new VodSkipStore();
@@ -32,12 +31,13 @@ namespace LibmpvIptvClient
             if (_playbackLayoutInitialized) return;
             _playbackLayoutInitialized = true;
 
-            // Match the existing overlay control bar hide timer (2 seconds).
-            _videoInfoHideTimer.Interval = TimeSpan.FromSeconds(2);
+            _videoInfoHideTimer.Interval = TimeSpan.FromSeconds(GetConfiguredOverlayHideSeconds());
             _videoInfoHideTimer.Tick += (_, __) =>
             {
-                if (!_shell.PlaybackInfoVisible || _shell.IsPaused || _videoInfoOverlayHovering) return;
                 _videoInfoHideTimer.Stop();
+                if (!_shell.PlaybackInfoVisible || _shell.IsPaused ||
+                    NormalizeOverlayDisplayMode(AppSettings.Current.OverlayDisplay) != OverlayDisplayMode.Timed)
+                    return;
                 HideVideoInfoOverlay();
             };
 
@@ -72,18 +72,43 @@ namespace LibmpvIptvClient
             StateChanged += (_, __) => UpdateVideoInfoOverlayVisibility();
             LocationChanged += (_, __) => HideVideoInfoOverlay();
             SizeChanged += (_, __) => HideVideoInfoOverlay();
-            Deactivated += (_, __) => { _videoInfoOverlayHovering = false; HideVideoInfoOverlay(); };
+            Deactivated += (_, __) => HideVideoInfoOverlay();
             Closed += (_, __) => HideVideoInfoOverlay();
             try { VideoInfoOverlayPopup.PlacementTarget = VideoArea; } catch { }
             VodDockHost.SizeChanged += (_, __) => ApplyWindowHeightForVodPanel();
             try { _shell.VodDock.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(VodDockViewModel.ShowDock)) ApplyWindowHeightForVodPanel(); }; } catch { }
+            ApplyVideoOverlaySettings();
+        }
+
+        static OverlayDisplayMode NormalizeOverlayDisplayMode(OverlayDisplayMode mode)
+        {
+            return mode == OverlayDisplayMode.AlwaysShow || mode == OverlayDisplayMode.AlwaysHide
+                ? mode
+                : OverlayDisplayMode.Timed;
+        }
+
+        static int GetConfiguredOverlayHideSeconds()
+        {
+            return Math.Clamp(AppSettings.Current?.OverlayHideSeconds ?? 2, 1, 60);
+        }
+
+        internal void ApplyVideoOverlaySettings()
+        {
+            try
+            {
+                _videoInfoHideTimer.Interval = TimeSpan.FromSeconds(GetConfiguredOverlayHideSeconds());
+                UpdateVideoInfoOverlayVisibility();
+            }
+            catch { }
         }
 
         internal void UpdateVideoInfoOverlayVisibility()
         {
             try
             {
-                if (!_shell.PlaybackInfoVisible ||
+                var mode = NormalizeOverlayDisplayMode(AppSettings.Current?.OverlayDisplay ?? OverlayDisplayMode.Timed);
+                if (mode == OverlayDisplayMode.AlwaysHide ||
+                    !_shell.PlaybackInfoVisible ||
                     _shell.IsMinimalMode ||
                     _shell.WindowStateActions.IsFullscreen ||
                     WindowState == WindowState.Minimized ||
@@ -95,13 +120,14 @@ namespace LibmpvIptvClient
                 }
 
                 ShowVideoInfoOverlay();
-                if (_shell.IsPaused || _videoInfoOverlayHovering)
+                if (mode == OverlayDisplayMode.AlwaysShow || _shell.IsPaused)
                 {
                     _videoInfoHideTimer.Stop();
                 }
                 else
                 {
                     _videoInfoHideTimer.Stop();
+                    _videoInfoHideTimer.Interval = TimeSpan.FromSeconds(GetConfiguredOverlayHideSeconds());
                     _videoInfoHideTimer.Start();
                 }
             }
@@ -122,7 +148,6 @@ namespace LibmpvIptvClient
         {
             try
             {
-                _videoInfoOverlayHovering = false;
                 if (VideoInfoOverlayPopup.IsOpen) VideoInfoOverlayPopup.IsOpen = false;
             }
             catch { }
@@ -135,16 +160,14 @@ namespace LibmpvIptvClient
             UpdateVideoInfoOverlayVisibility();
         }
 
-        void VideoInfoOverlay_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
+        void VideoInfoOverlay_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
         {
-            _videoInfoOverlayHovering = true;
-            _videoInfoHideTimer.Stop();
+            OnVideoOverlayPointerActivity();
         }
 
-        void VideoInfoOverlay_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
+        void VideoInfoOverlay_PreviewMouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
         {
-            _videoInfoOverlayHovering = false;
-            UpdateVideoInfoOverlayVisibility();
+            OnVideoOverlayPointerActivity();
         }
 
         void BtnInfoBackLive_Click(object sender, RoutedEventArgs e)
@@ -183,7 +206,7 @@ namespace LibmpvIptvClient
         {
             try
             {
-                CbDrawer_Click(CbDrawer, new RoutedEventArgs());
+                SetDrawerCollapsed(!_shell.IsDrawerCollapsed);
             }
             catch { }
         }

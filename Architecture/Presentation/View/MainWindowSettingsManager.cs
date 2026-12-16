@@ -101,6 +101,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             AppSettings.Current.CacheSecs = settings.CacheSecs;
             AppSettings.Current.SeekBar = settings.SeekBar;
             AppSettings.Current.ChannelSwitchClick = settings.ChannelSwitchClick;
+            AppSettings.Current.OverlayDisplay = settings.OverlayDisplay;
+            AppSettings.Current.OverlayHideSeconds = Math.Clamp(settings.OverlayHideSeconds, 1, 60);
             ApplyMemorySwitches(AppSettings.Current, settings);
             AppSettings.Current.DemuxerMaxBytesMiB = settings.DemuxerMaxBytesMiB;
             AppSettings.Current.DemuxerMaxBackBytesMiB = settings.DemuxerMaxBackBytesMiB;
@@ -287,6 +289,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             AppSettings.Current.Save();
             // Seek bar style takes effect at once: both bars read the same setting and repaint.
             try { _window.ApplySeekBarStyle(); } catch { }
+            // Video-top overlay visibility/delay takes effect immediately as well.
+            try { _window.ApplyVideoOverlaySettings(); } catch { }
             if (_window.PlayerInterop != null && mpvWillChange)
             {
                 _window.PlayerInterop.SetSettings(AppSettings.Current);

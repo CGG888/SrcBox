@@ -149,6 +149,10 @@ namespace LibmpvIptvClient
                 CbRememberChannelSource.IsChecked = current.RememberChannelSource;
                 SetComboByTag(CbSeekBarStyle, current.SeekBar.ToString());
                 SetComboByTag(CbChannelSwitchClick, current.ChannelSwitchClick.ToString());
+                SetComboByTag(CbOverlayDisplay, ParseOverlayDisplay(current.OverlayDisplay.ToString()).ToString());
+                if (TbOverlayHideSeconds != null)
+                    TbOverlayHideSeconds.Text = Math.Clamp(current.OverlayHideSeconds, 1, 60).ToString(CultureInfo.InvariantCulture);
+                UpdateOverlayHideDelayVisibility();
             }
             catch { }
 
@@ -356,7 +360,9 @@ namespace LibmpvIptvClient
                 CbRememberChannel?.IsChecked == true,
                 CbRememberChannelSource?.IsChecked == true,
                 ParseSeekBarStyle(GetComboTag(CbSeekBarStyle, "EpgTimeline")),
-                ParseChannelSwitchClick(GetComboTag(CbChannelSwitchClick, "DoubleClick")));
+                ParseChannelSwitchClick(GetComboTag(CbChannelSwitchClick, "DoubleClick")),
+                ParseOverlayDisplay(GetComboTag(CbOverlayDisplay, "Timed")),
+                TbOverlayHideSeconds?.Text ?? "2");
         }
 
         /// <summary>Maps the combo tag onto the persisted enum; anything unknown keeps double click.</summary>
@@ -373,6 +379,30 @@ namespace LibmpvIptvClient
             return string.Equals(tag, nameof(SeekBarStyle.Standard), StringComparison.OrdinalIgnoreCase)
                 ? SeekBarStyle.Standard
                 : SeekBarStyle.EpgTimeline;
+        }
+
+        /// <summary>Maps the combo tag onto the persisted overlay mode; anything unknown keeps timed auto-hide.</summary>
+        static OverlayDisplayMode ParseOverlayDisplay(string? tag)
+        {
+            if (string.Equals(tag, nameof(OverlayDisplayMode.AlwaysShow), StringComparison.OrdinalIgnoreCase))
+                return OverlayDisplayMode.AlwaysShow;
+            if (string.Equals(tag, nameof(OverlayDisplayMode.AlwaysHide), StringComparison.OrdinalIgnoreCase))
+                return OverlayDisplayMode.AlwaysHide;
+            return OverlayDisplayMode.Timed;
+        }
+
+        void CbOverlayDisplay_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            UpdateOverlayHideDelayVisibility();
+        }
+
+        void UpdateOverlayHideDelayVisibility()
+        {
+            if (OverlayHideDelayPanel == null) return;
+            var tag = GetComboTag(CbOverlayDisplay, nameof(OverlayDisplayMode.Timed));
+            OverlayHideDelayPanel.Visibility = string.Equals(tag, nameof(OverlayDisplayMode.Timed), StringComparison.OrdinalIgnoreCase)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
         }
         HttpHeaderConfig ReadHttpHeaderFormState()
         {
@@ -448,6 +478,9 @@ namespace LibmpvIptvClient
                 CbRememberChannelSource.IsChecked = pState.RememberChannelSource;
                 SetComboByTag(CbSeekBarStyle, pState.SeekBar.ToString());
                 SetComboByTag(CbChannelSwitchClick, pState.ChannelSwitchClick.ToString());
+                SetComboByTag(CbOverlayDisplay, pState.OverlayDisplay.ToString());
+                if (TbOverlayHideSeconds != null) TbOverlayHideSeconds.Text = pState.OverlayHideSeconds;
+                UpdateOverlayHideDelayVisibility();
                 // EPG/Logo/Replay/Timeshift 控件刷新
                 _tempReplay = _replayDrawerViewModel.BuildTempConfig(s.Replay);
                 _tempTimeshift = _timeshiftDrawerViewModel.BuildTempConfig(s.Timeshift);

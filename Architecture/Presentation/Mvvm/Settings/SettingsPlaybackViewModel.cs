@@ -20,7 +20,9 @@ public sealed record SettingsPlaybackFormState(
     bool RememberChannel,
     bool RememberChannelSource,
     SeekBarStyle SeekBar,
-    ChannelSwitchClickMode ChannelSwitchClick);
+    ChannelSwitchClickMode ChannelSwitchClick,
+    OverlayDisplayMode OverlayDisplay,
+    string OverlayHideSeconds);
 
 public sealed class SettingsPlaybackViewModel : ViewModelBase
 {
@@ -43,7 +45,9 @@ public sealed class SettingsPlaybackViewModel : ViewModelBase
             settings.RememberChannelPerPlaylist,
             settings.RememberChannelSource,
             settings.SeekBar,
-            settings.ChannelSwitchClick
+            settings.ChannelSwitchClick,
+            NormalizeOverlayDisplay(settings.OverlayDisplay),
+            Math.Clamp(settings.OverlayHideSeconds, 1, 60).ToString(CultureInfo.InvariantCulture)
         );
     }
 
@@ -89,5 +93,16 @@ public sealed class SettingsPlaybackViewModel : ViewModelBase
         settings.ChannelSwitchClick = form.ChannelSwitchClick == ChannelSwitchClickMode.SingleClick
             ? ChannelSwitchClickMode.SingleClick
             : ChannelSwitchClickMode.DoubleClick;
+
+        settings.OverlayDisplay = NormalizeOverlayDisplay(form.OverlayDisplay);
+        if (int.TryParse(form.OverlayHideSeconds, NumberStyles.Integer, CultureInfo.InvariantCulture, out var overlayHideSeconds))
+            settings.OverlayHideSeconds = Math.Clamp(overlayHideSeconds, 1, 60);
+    }
+
+    static OverlayDisplayMode NormalizeOverlayDisplay(OverlayDisplayMode mode)
+    {
+        return mode == OverlayDisplayMode.AlwaysShow || mode == OverlayDisplayMode.AlwaysHide
+            ? mode
+            : OverlayDisplayMode.Timed;
     }
 }

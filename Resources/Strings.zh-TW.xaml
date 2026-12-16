@@ -227,7 +227,7 @@
   <sys:String x:Key="Overlay_RecordNow">即時錄製</sys:String>
   <sys:String x:Key="Overlay_RecordStop">停止錄播</sys:String>
   <sys:String x:Key="Overlay_EPG">節目指南</sys:String>
-  <sys:String x:Key="Overlay_ToggleDrawer">折疊頻道列表</sys:String>
+  <sys:String x:Key="Overlay_ToggleDrawer">頻道列表</sys:String>
   <sys:String x:Key="Overlay_ToggleMinimal">精簡模式</sys:String>
   <sys:String x:Key="Overlay_ExitMinimal">退出精簡</sys:String>
   <sys:String x:Key="Tooltip_PinTop">置頂</sys:String>
@@ -243,6 +243,14 @@
   <sys:String x:Key="UI_Playback_ChannelSwitchClick_Double">雙擊換台</sys:String>
   <sys:String x:Key="UI_Playback_ChannelSwitchClick_Single">單擊換台</sys:String>
   <sys:String x:Key="UI_Playback_ChannelSwitchClick_Hint">對全部頻道、分組、收藏和全螢幕抽屜統一生效。單擊換台點一次即切換，適合習慣單擊換台的其他播放器使用者；雙擊換台可避免瀏覽列表時誤切換。</sys:String>
+  <sys:String x:Key="UI_Playback_OverlayTitle">播放器浮層</sys:String>
+  <sys:String x:Key="UI_Playback_OverlayDisplay">顯示方式</sys:String>
+  <sys:String x:Key="UI_Playback_OverlayDisplay_Timed">自訂隱藏時間</sys:String>
+  <sys:String x:Key="UI_Playback_OverlayDisplay_AlwaysShow">始終顯示</sys:String>
+  <sys:String x:Key="UI_Playback_OverlayDisplay_AlwaysHide">始終隱藏</sys:String>
+  <sys:String x:Key="UI_Playback_OverlayHideDelay">隱藏延遲</sys:String>
+  <sys:String x:Key="UI_Playback_OverlayHideDelaySeconds">秒</sys:String>
+  <sys:String x:Key="UI_Playback_OverlayHint">對直播、時移、回看和點播通用。自訂隱藏時間：播放中滑鼠停止操作後自動隱藏，暫停時保持顯示（1–60 秒）。始終顯示：浮層常駐。始終隱藏：不顯示浮層。</sys:String>
   <sys:String x:Key="UI_Playback_CacheSecs">快取秒數</sys:String>
   <sys:String x:Key="UI_Playback_DemuxerMaxBytes">demuxer-max-bytes (MiB)</sys:String>
   <sys:String x:Key="UI_Playback_DemuxerMaxBackBytes">demuxer-max-back-bytes (MiB)</sys:String>

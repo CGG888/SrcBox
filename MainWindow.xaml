@@ -863,7 +863,7 @@
                    HorizontalOffset="0" VerticalOffset="0" StaysOpen="True" AllowsTransparency="True"
                    PopupAnimation="None" Focusable="False">
                 <Border x:Name="VideoInfoOverlay" Background="#99000000"
-                        MouseEnter="VideoInfoOverlay_MouseEnter" MouseLeave="VideoInfoOverlay_MouseLeave">
+                        MouseMove="VideoInfoOverlay_MouseMove" PreviewMouseDown="VideoInfoOverlay_PreviewMouseDown">
                     <Grid Margin="16,8,12,8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>

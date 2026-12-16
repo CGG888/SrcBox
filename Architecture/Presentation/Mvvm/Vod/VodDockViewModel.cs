@@ -493,7 +493,6 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         {
             var settings = _settingsProvider();
             var keyword = (SearchText ?? string.Empty).Trim();
-            if (IsDrawer && keyword.Length > 0 && IsVisible) IsExpanded = true;
             if (settings == null || !settings.Enabled || !IsVisible)
             {
                 Cards.Clear();
@@ -519,6 +518,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
             CancellationToken token;
             int generation;
+            bool expandDrawer;
             lock (_searchGate)
             {
                 // Check and claim under the same lock: a debounce that elapsed earlier may not
@@ -531,12 +531,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 _runningSearch = new CancellationTokenSource();
                 token = _runningSearch.Token;
                 generation = ++_searchGeneration;
+                expandDrawer = IsDrawer && keyword.Length > 0 && IsVisible;
 
                 IsSearching = true;
                 StatusText = keyword.Length == 0
                     ? Localize("Vod_Dock_LatestLoading", "载入主源最新资源…")
                     : Localize("Vod_Dock_Searching", "搜索中…");
             }
+            if (expandDrawer) IsExpanded = true;
 
             if (keyword.Length == 0)
             {
@@ -812,6 +814,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 Localize("Vod_Dock_NowMeta", "第 {0} 集 · {1}"),
                 episodeNumber,
                 NowSourceName);
+            // Starting playback belongs to the player, not to a search the user typed before.
+            // Invalidate any pending debounce so it cannot reopen the resource panel afterwards.
+            lock (_searchGate)
+            {
+                CancelDebounce();
+                _searchGeneration++;
+            }
             IsVisible = true;
             IsExpanded = false;
             IsBrowsingWhilePlaying = false;

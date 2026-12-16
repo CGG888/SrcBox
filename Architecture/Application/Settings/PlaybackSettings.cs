@@ -191,6 +191,22 @@ namespace LibmpvIptvClient
         SingleClick = 1
     }
 
+    /// <summary>
+    /// Visibility behavior of the video-top playback info overlay. Persisted as its numeric value,
+    /// so an existing mode must never be renumbered.
+    /// </summary>
+    public enum OverlayDisplayMode
+    {
+        /// <summary>Show the overlay, then hide it after the configured delay.</summary>
+        Timed = 0,
+
+        /// <summary>Keep the overlay visible while playback info is available.</summary>
+        AlwaysShow = 1,
+
+        /// <summary>Never show the overlay unless the setting is changed.</summary>
+        AlwaysHide = 2
+    }
+
     public class PlaybackSettings
     {
         public string Decoder { get; set; } = "auto";
@@ -256,6 +272,16 @@ namespace LibmpvIptvClient
         /// and the fullscreen drawer). Default = double click, so upgrading users keep the familiar gesture.
         /// </summary>
         public ChannelSwitchClickMode ChannelSwitchClick { get; set; } = ChannelSwitchClickMode.DoubleClick;
+
+        /// <summary>
+        /// Video-top playback info overlay visibility mode, shared by live, timeshift, replay and VOD.
+        /// </summary>
+        public OverlayDisplayMode OverlayDisplay { get; set; } = OverlayDisplayMode.Timed;
+
+        /// <summary>
+        /// Delay before the timed info overlay hides, in seconds. Valid range: 1-60.
+        /// </summary>
+        public int OverlayHideSeconds { get; set; } = 2;
 
         public EpgConfig Epg { get; set; } = new EpgConfig();
         public LogoConfig Logo { get; set; } = new LogoConfig();
