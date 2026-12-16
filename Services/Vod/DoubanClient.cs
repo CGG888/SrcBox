@@ -24,6 +24,7 @@ namespace LibmpvIptvClient.Services.Vod
         public string Directors { get; init; } = "";
         public string Actors { get; init; } = "";
         public string Summary { get; init; } = "";
+        public int Rank { get; init; }
     }
 
     public interface IDoubanClient
@@ -34,16 +35,25 @@ namespace LibmpvIptvClient.Services.Vod
             string year,
             int timeoutSeconds,
             CancellationToken cancellationToken);
+
+        Task<IReadOnlyList<DoubanSubject>> LoadTop250Async(
+            VodSettings settings,
+            int start,
+            int count,
+            int timeoutSeconds,
+            CancellationToken cancellationToken);
     }
 
     /// <summary>
-    /// Looks up a title on Douban. Search uses subject_suggest and the detail call fills rating/genres.
-    /// Every failure returns null so the source site's data always remains the fallback.
+    /// Looks up a title on Douban through the mobile rexxar API. Search already carries rating and
+    /// poster; the detail call adds genres/credits. Every failure returns null so the source site's
+    /// data always remains the fallback.
     /// </summary>
     public sealed class DoubanClient : IDoubanClient
     {
-        const string SuggestUrl = "https://movie.douban.com/j/subject_suggest?q={0}";
+        const string SearchUrl = "https://m.douban.com/rexxar/api/v2/search?q={0}&type={1}";
         const string DetailUrl = "https://m.douban.com/rexxar/api/v2/subject/{0}";
+        const string Top250Url = "https://m.douban.com/rexxar/api/v2/subject_collection/movie_top250/items?start={0}&count={1}";
         const string UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36";
         static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(30);
         static readonly ConcurrentDictionary<string, CacheEntry> Cache = new(StringComparer.Ordinal);
@@ -65,19 +75,41 @@ namespace LibmpvIptvClient.Services.Vod
         {
             var normalized = VodText.Normalize(title);
             if (normalized.Length == 0) return null;
-            var key = normalized;
+            var key = BuildCacheKey(settings, normalized, year);
             if (Cache.TryGetValue(key, out var cached) && cached.ExpiresUtc > DateTime.UtcNow)
                 return cached.Subject;
 
             var timeout = Math.Clamp(timeoutSeconds <= 0 ? 8 : timeoutSeconds, 3, 15);
             try
             {
-                var searchUrl = string.Format(CultureInfo.InvariantCulture, SuggestUrl, Uri.EscapeDataString(title.Trim()));
-                var json = await GetJsonAsync(settings, searchUrl, timeout, cancellationToken).ConfigureAwait(false);
-                if (json == null) return CacheStore(key, null);
+                var query = Uri.EscapeDataString(title.Trim());
+                var jsonMovie = GetJsonAsync(
+                    settings,
+                    string.Format(CultureInfo.InvariantCulture, SearchUrl, query, "movie"),
+                    timeout,
+                    cancellationToken);
+                var jsonTv = GetJsonAsync(
+                    settings,
+                    string.Format(CultureInfo.InvariantCulture, SearchUrl, query, "tv"),
+                    timeout,
+                    cancellationToken);
+                var results = await Task.WhenAll(jsonMovie, jsonTv).ConfigureAwait(false);
 
-                var suggest = ParseSuggestJson(json);
-                var best = PickBestSubject(suggest, title, year);
+                // A network failure must not be cached as "no such title": the site may simply be
+                // temporarily unreachable or rate-limited.
+                if (results[0] == null && results[1] == null) return null;
+
+                var candidates = new List<DoubanSubject>();
+                foreach (var json in results)
+                {
+                    if (string.IsNullOrWhiteSpace(json)) continue;
+                    candidates.AddRange(ParseSearchJson(json!));
+                }
+                var deduped = candidates
+                    .GroupBy(item => item.Id, StringComparer.Ordinal)
+                    .Select(group => group.First())
+                    .ToList();
+                var best = PickBestSubject(deduped, title, year);
                 if (best == null) return CacheStore(key, null);
 
                 var subject = best;
@@ -109,6 +141,49 @@ namespace LibmpvIptvClient.Services.Vod
             }
         }
 
+        public async Task<IReadOnlyList<DoubanSubject>> LoadTop250Async(
+            VodSettings settings,
+            int start,
+            int count,
+            int timeoutSeconds,
+            CancellationToken cancellationToken)
+        {
+            var list = new List<DoubanSubject>();
+            var timeout = Math.Clamp(timeoutSeconds <= 0 ? 8 : timeoutSeconds, 3, 15);
+            try
+            {
+                var url = string.Format(
+                    CultureInfo.InvariantCulture,
+                    Top250Url,
+                    Math.Max(0, start),
+                    Math.Clamp(count, 1, 50));
+                var json = await GetJsonAsync(settings, url, timeout, cancellationToken).ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(json))
+                    list.AddRange(ParseTop250Json(json!));
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                // Best effort: the caller shows an empty/error state.
+            }
+            return list;
+        }
+
+        /// <summary>Drops cached lookups, e.g. after the Douban proxy settings changed or a manual refresh.</summary>
+        public static void ClearCache() => Cache.Clear();
+
+        static string BuildCacheKey(VodSettings settings, string normalizedTitle, string year)
+        {
+            var normalizedYear = (year ?? string.Empty).Trim();
+            var proxy = (settings?.DoubanDataProxy ?? DoubanDataProxy.Direct).ToString();
+            if (settings?.DoubanDataProxy == DoubanDataProxy.Custom)
+                proxy += ":" + (settings.DoubanDataProxyUrl ?? string.Empty);
+            return normalizedTitle + "|" + normalizedYear + "|" + proxy;
+        }
+
         static DoubanSubject? CacheStore(string key, DoubanSubject? subject)
         {
             if (Cache.Count > 500) Cache.Clear();
@@ -120,6 +195,10 @@ namespace LibmpvIptvClient.Services.Vod
         {
             var primary = DoubanProxyResolver.ResolveDataUrl(url, settings);
             var candidates = primary == url ? new[] { primary } : new[] { primary, url };
+            var referer = Uri.TryCreate(url, UriKind.Absolute, out var uri)
+                && string.Equals(uri.Host, "m.douban.com", StringComparison.OrdinalIgnoreCase)
+                    ? "https://m.douban.com/"
+                    : "https://movie.douban.com/";
             foreach (var candidate in candidates)
             {
                 using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -128,7 +207,7 @@ namespace LibmpvIptvClient.Services.Vod
                 {
                     using var request = new HttpRequestMessage(HttpMethod.Get, candidate);
                     request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
-                    request.Headers.TryAddWithoutValidation("Referer", "https://movie.douban.com/");
+                    request.Headers.TryAddWithoutValidation("Referer", referer);
                     request.Headers.TryAddWithoutValidation("Accept", "application/json, text/plain, */*");
                     using var response = await HttpClientService.Instance.Client
                         .SendAsync(request, HttpCompletionOption.ResponseContentRead, timeoutCts.Token)
@@ -146,6 +225,173 @@ namespace LibmpvIptvClient.Services.Vod
                 }
             }
             return null;
+        }
+
+        /// <summary>Parses <c>/rexxar/api/v2/search</c>: <c>subjects.items[].target</c>.</summary>
+        public static IReadOnlyList<DoubanSubject> ParseSearchJson(string json)
+        {
+            var list = new List<DoubanSubject>();
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                if (doc.RootElement.ValueKind != JsonValueKind.Object) return list;
+                if (!doc.RootElement.TryGetProperty("subjects", out var subjects)
+                    || subjects.ValueKind != JsonValueKind.Object
+                    || !subjects.TryGetProperty("items", out var items)
+                    || items.ValueKind != JsonValueKind.Array)
+                    return list;
+                foreach (var item in items.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object) continue;
+                    var target = item.TryGetProperty("target", out var targetEl) && targetEl.ValueKind == JsonValueKind.Object
+                        ? targetEl
+                        : item;
+                    var id = ReadString(target, "id");
+                    var title = ReadString(target, "title");
+                    if (id.Length == 0 || title.Length == 0) continue;
+                    list.Add(ParseSubjectObject(target, id, title));
+                }
+            }
+            catch
+            {
+            }
+            return list;
+        }
+
+        /// <summary>Parses the Douban Top 250 collection response (<c>subject_collection_items</c>).</summary>
+        public static IReadOnlyList<DoubanSubject> ParseTop250Json(string json)
+        {
+            var list = new List<DoubanSubject>();
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                if (doc.RootElement.ValueKind != JsonValueKind.Object) return list;
+                if (!doc.RootElement.TryGetProperty("subject_collection_items", out var items)
+                    || items.ValueKind != JsonValueKind.Array)
+                    return list;
+                foreach (var item in items.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object) continue;
+                    var id = ReadString(item, "id");
+                    var title = ReadString(item, "title");
+                    if (id.Length == 0 || title.Length == 0) continue;
+                    list.Add(ParseSubjectObject(item, id, title));
+                }
+            }
+            catch
+            {
+            }
+            return list;
+        }
+
+        static DoubanSubject ParseSubjectObject(JsonElement element, string id, string title)
+        {
+            var subtitle = ReadString(element, "card_subtitle");
+            var year = ReadString(element, "year");
+            if (year.Length == 0) year = ExtractYearFromSubtitle(subtitle);
+            var type = ReadString(element, "type");
+            if (type.Length == 0)
+            {
+                // Search results sometimes report the type only in the card subtitle.
+                if (subtitle.Contains("电视剧", StringComparison.Ordinal)) type = "tv";
+                else if (subtitle.Contains("电影", StringComparison.Ordinal)) type = "movie";
+            }
+            var genres = ReadGenresFromSubtitle(subtitle);
+            return new DoubanSubject
+            {
+                Id = id,
+                Title = title,
+                Year = year,
+                Type = type,
+                Poster = ReadPoster(element),
+                Rating = ReadRating(element),
+                Genres = genres,
+                Rank = ReadInt(element, "rank")
+            };
+        }
+
+        static string ExtractYearFromSubtitle(string subtitle)
+        {
+            if (string.IsNullOrWhiteSpace(subtitle)) return "";
+            foreach (var part in subtitle.Split('/'))
+            {
+                var text = part.Trim();
+                if (text.Length >= 4
+                    && int.TryParse(text.Substring(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var year)
+                    && year >= 1900 && year <= 2100)
+                    return year.ToString(CultureInfo.InvariantCulture);
+            }
+            return "";
+        }
+
+        /// <summary>Card subtitle shape: "1994 / 美国 / 剧情 犯罪 / 导演 / 演员".</summary>
+        static string ReadGenresFromSubtitle(string subtitle)
+        {
+            if (string.IsNullOrWhiteSpace(subtitle)) return "";
+            var parts = subtitle.Split('/')
+                .Select(part => part.Trim())
+                .Where(part => part.Length > 0)
+                .ToArray();
+            if (parts.Length < 2) return "";
+            var index = 0;
+            // Some search payloads omit the leading year ("中国大陆 / 剧情 犯罪 / 导演 / 演员"),
+            // while Top 250 rows keep it ("1994 / 美国 / 剧情 犯罪 / 导演 / 演员").
+            if (parts[index].Length == 4
+                && int.TryParse(parts[index], NumberStyles.None, CultureInfo.InvariantCulture, out var year)
+                && year >= 1900 && year <= 2100)
+            {
+                index++;
+            }
+            // The token after the optional year is the country/region, followed by genres.
+            if (index < parts.Length && parts.Length - index >= 3) index++;
+            if (index >= parts.Length) return "";
+            var text = parts[index];
+            if (text.Length == 0 || text.Any(char.IsDigit)) return "";
+            return text;
+        }
+
+        static string ReadRating(JsonElement element)
+        {
+            if (!element.TryGetProperty("rating", out var rating)) return "";
+            if (rating.ValueKind == JsonValueKind.Object)
+            {
+                var value = ReadNumber(rating, "value");
+                if (value <= 0) value = ReadNumber(rating, "average");
+                return value > 0 ? value.ToString("0.0", CultureInfo.InvariantCulture) : "";
+            }
+            if (rating.ValueKind == JsonValueKind.Number && rating.TryGetDouble(out var direct) && direct > 0)
+                return direct.ToString("0.0", CultureInfo.InvariantCulture);
+            return "";
+        }
+
+        static string ReadPoster(JsonElement element)
+        {
+            var cover = ReadString(element, "cover_url");
+            if (cover.Length > 0) return cover;
+            var pic = ReadString(element, "pic");
+            if (pic.Length > 0) return pic;
+            if (element.TryGetProperty("pic", out var picEl) && picEl.ValueKind == JsonValueKind.Object)
+            {
+                var large = ReadString(picEl, "large");
+                if (large.Length > 0) return large;
+                var normal = ReadString(picEl, "normal");
+                if (normal.Length > 0) return normal;
+            }
+            if (element.TryGetProperty("images", out var images) && images.ValueKind == JsonValueKind.Object)
+            {
+                var large = ReadString(images, "large");
+                if (large.Length > 0) return large;
+            }
+            return "";
+        }
+
+        static int ReadInt(JsonElement root, string property)
+        {
+            if (!root.TryGetProperty(property, out var el)) return 0;
+            if (el.ValueKind == JsonValueKind.Number && el.TryGetInt32(out var number)) return number;
+            if (el.ValueKind == JsonValueKind.String && int.TryParse(el.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var parsed))
+                return parsed;
+            return 0;
         }
 
         public static IReadOnlyList<DoubanSubject> ParseSuggestJson(string json)
@@ -214,26 +460,23 @@ namespace LibmpvIptvClient.Services.Vod
                 using var doc = JsonDocument.Parse(json);
                 if (doc.RootElement.ValueKind != JsonValueKind.Object) return baseSubject;
                 var root = doc.RootElement;
-                var rating = "";
-                if (root.TryGetProperty("rating", out var ratingEl) && ratingEl.ValueKind == JsonValueKind.Object)
-                {
-                    var average = ReadNumber(ratingEl, "average");
-                    if (average > 0) rating = average.ToString("0.0", CultureInfo.InvariantCulture);
-                }
-                var poster = FirstNonEmpty(ReadString(root, "pic"), ReadString(root, "cover_url"), baseSubject.Poster);
+                var rating = ReadRating(root);
+                if (rating.Length == 0) rating = baseSubject.Rating;
+                var poster = FirstNonEmpty(ReadPoster(root), baseSubject.Poster);
                 return new DoubanSubject
                 {
                     Id = baseSubject.Id,
                     Title = FirstNonEmpty(ReadString(root, "title"), baseSubject.Title),
                     Year = FirstNonEmpty(ReadString(root, "year"), baseSubject.Year),
-                    Type = baseSubject.Type,
+                    Type = FirstNonEmpty(baseSubject.Type, ReadString(root, "type")),
                     Poster = poster,
                     Rating = rating,
-                    Genres = JoinStrings(root, "genres", " / "),
-                    Area = JoinStrings(root, "countries", " / "),
-                    Directors = JoinObjectNames(root, "directors"),
-                    Actors = JoinObjectNames(root, "actors"),
-                    Summary = VodText.Clean(ReadString(root, "intro"))
+                    Genres = FirstNonEmpty(JoinStrings(root, "genres", " / "), baseSubject.Genres),
+                    Area = FirstNonEmpty(JoinStrings(root, "countries", " / "), baseSubject.Area),
+                    Directors = FirstNonEmpty(JoinObjectNames(root, "directors"), baseSubject.Directors),
+                    Actors = FirstNonEmpty(JoinObjectNames(root, "actors"), baseSubject.Actors),
+                    Summary = FirstNonEmpty(VodText.Clean(ReadString(root, "intro")), baseSubject.Summary),
+                    Rank = baseSubject.Rank
                 };
             }
             catch

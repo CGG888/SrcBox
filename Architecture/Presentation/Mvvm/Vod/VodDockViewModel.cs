@@ -43,6 +43,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         string _searchText = string.Empty;
         string _categoryStatus = string.Empty;
         string _selectedCategoryKey = VodCategoryCatalog.All[0].Key;
+        string _selectedSecondaryKey = string.Empty;
+        const int Top250PageSize = 20;
         int _categoryPage;
         bool _categoryHasMore;
         bool _onlyPrimary;
@@ -77,7 +79,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             RefreshCommand = new RelayCommand(Refresh);
             OpenCardCommand = new RelayCommand<VodDockCard?>(card =>
             {
-                if (card != null) OpenDetailRequested?.Invoke(card);
+                if (card == null) return;
+                if (IsDoubanTop250Item(card.Item))
+                    _ = OpenTop250CardAsync(card);
+                else
+                    OpenDetailRequested?.Invoke(card);
             });
             NextEpisodeCommand = new RelayCommand(() => NextEpisodeRequested?.Invoke());
             BackToLiveCommand = new RelayCommand(() => BackToLiveRequested?.Invoke());
@@ -95,6 +101,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             ShowHistoryCommand = new RelayCommand(ShowHistory);
             ShowCategoryCommand = new RelayCommand(ShowCategory);
             SelectCategoryCommand = new RelayCommand<string?>(SelectCategory);
+            SelectSecondaryCommand = new RelayCommand<string?>(SelectSecondary);
             LoadMoreCommand = new RelayCommand(LoadMore, () => CanLoadMore);
             HistoryOpenCommand = new RelayCommand<VodHistoryItem?>(item =>
             {
@@ -121,6 +128,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                     Localize(canonical.ResourceKey, canonical.Name),
                     string.Equals(canonical.Key, _selectedCategoryKey, StringComparison.Ordinal)));
             }
+            CategoryOptions.Add(new VodDockCategoryOption(
+                VodCategoryCatalog.DoubanTop250Key,
+                Localize("Vod_Cat_DoubanTop250", "豆瓣 TOP250"),
+                false));
 
             OnSettingsChanged();
         }
@@ -207,6 +218,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         public ICommand ShowHistoryCommand { get; }
         public ICommand ShowCategoryCommand { get; }
         public ICommand SelectCategoryCommand { get; }
+        public ICommand SelectSecondaryCommand { get; }
         public ICommand LoadMoreCommand { get; }
         public ICommand HistoryOpenCommand { get; }
 
@@ -223,11 +235,25 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
         public ObservableCollection<VodDockCategoryOption> CategoryOptions { get; } = new();
 
+        /// <summary>Second-level filters of the selected canonical category ("全部" + observed sub types).</summary>
+        public ObservableCollection<VodDockCategoryOption> SecondaryOptions { get; } = new();
+
+        public bool HasSecondaryOptions => SecondaryOptions.Count > 1;
+
         public string SelectedCategoryKey
         {
             get => _selectedCategoryKey;
             private set => SetProperty(ref _selectedCategoryKey, value);
         }
+
+        public string SelectedSecondaryKey
+        {
+            get => _selectedSecondaryKey;
+            private set => SetProperty(ref _selectedSecondaryKey, value);
+        }
+
+        public bool IsTop250Category =>
+            string.Equals(_selectedCategoryKey, VodCategoryCatalog.DoubanTop250Key, StringComparison.Ordinal);
 
         public bool CanLoadMore => IsCategoryView && _categoryHasMore && !IsSearching;
 
@@ -296,11 +322,15 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         void SelectCategory(string? key)
         {
             if (string.IsNullOrEmpty(key)) return;
-            if (!VodCategoryCatalog.All.Any(c => string.Equals(c.Key, key, StringComparison.Ordinal))) return;
+            var isCanonical = VodCategoryCatalog.All.Any(c => string.Equals(c.Key, key, StringComparison.Ordinal));
+            if (!isCanonical && !string.Equals(key, VodCategoryCatalog.DoubanTop250Key, StringComparison.Ordinal)) return;
             var changed = !string.Equals(_selectedCategoryKey, key, StringComparison.Ordinal);
             if (changed)
             {
                 SelectedCategoryKey = key!;
+                SelectedSecondaryKey = string.Empty;
+                SecondaryOptions.Clear();
+                OnPropertyChanged(nameof(HasSecondaryOptions));
                 foreach (var option in CategoryOptions)
                     option.IsSelected = string.Equals(option.Key, key, StringComparison.Ordinal);
             }
@@ -310,6 +340,42 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             {
                 if (IsVisible) _ = LoadCategoryAsync(0, true);
             }
+        }
+
+        void SelectSecondary(string? key)
+        {
+            var next = key ?? string.Empty;
+            if (next.Length > 0 && !SecondaryOptions.Any(o => string.Equals(o.Key, next, StringComparison.Ordinal)))
+                return;
+            if (string.Equals(_selectedSecondaryKey, next, StringComparison.Ordinal)) return;
+            SelectedSecondaryKey = next;
+            foreach (var option in SecondaryOptions)
+                option.IsSelected = string.Equals(option.Key, next, StringComparison.Ordinal);
+            if (IsVisible && IsCategoryView)
+                _ = LoadCategoryAsync(0, true);
+        }
+
+        void ApplySubCategories(IReadOnlyList<VodCategorySubOption> subs, bool reset)
+        {
+            if (!reset) return;
+            var keep = _selectedSecondaryKey;
+            SecondaryOptions.Clear();
+            SecondaryOptions.Add(new VodDockCategoryOption(
+                string.Empty,
+                Localize("Vod_Cat_All", "全部"),
+                keep.Length == 0));
+            foreach (var sub in subs)
+            {
+                if (string.IsNullOrEmpty(sub.Key)) continue;
+                if (SecondaryOptions.Any(o => string.Equals(o.Key, sub.Key, StringComparison.Ordinal))) continue;
+                SecondaryOptions.Add(new VodDockCategoryOption(
+                    sub.Key,
+                    sub.Name,
+                    string.Equals(sub.Key, keep, StringComparison.Ordinal)));
+            }
+            if (keep.Length > 0 && !SecondaryOptions.Any(o => string.Equals(o.Key, keep, StringComparison.Ordinal)))
+                SelectedSecondaryKey = string.Empty;
+            OnPropertyChanged(nameof(HasSecondaryOptions));
         }
 
         void SetView(DockView view)
@@ -827,6 +893,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 return;
             }
 
+            var isTop250 = IsTop250Category;
             CancellationToken token;
             int generation;
             lock (_searchGate)
@@ -842,15 +909,56 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                     _categoryHasMore = false;
                 }
                 IsSearching = true;
-                SetCategoryStatus(Localize("Vod_Dock_CategoryLoading", "正在载入分类…"));
+                SetCategoryStatus(isTop250
+                    ? Localize("Vod_Dock_Top250Loading", "正在载入豆瓣 TOP250…")
+                    : Localize("Vod_Dock_CategoryLoading", "正在载入分类…"));
                 RaiseLoadMore();
             }
 
             var newCards = new List<VodDockCard>();
             try
             {
-                var result = await _aggregator.LoadCategoryAsync(settings, _selectedCategoryKey, page, token).ConfigureAwait(true);
-                if (generation != _searchGeneration || !IsCategoryView) return;
+                if (isTop250)
+                {
+                    if (_douban == null)
+                    {
+                        if (reset) Cards.Clear();
+                        HasSearched = true;
+                        SetCategoryStatus(string.Format(
+                            Localize("Vod_Dock_Error", "搜索失败：{0}"),
+                            "豆瓣客户端不可用"));
+                        return;
+                    }
+
+                    var subjects = await _douban.LoadTop250Async(
+                        settings,
+                        page * Top250PageSize,
+                        Top250PageSize,
+                        Math.Min(settings.TimeoutSeconds, 8),
+                        token).ConfigureAwait(true);
+                    if (generation != _searchGeneration || !IsCategoryView || !IsTop250Category) return;
+
+                    if (reset) Cards.Clear();
+                    foreach (var subject in subjects)
+                    {
+                        var card = BuildTop250Card(subject);
+                        Cards.Add(card);
+                        newCards.Add(card);
+                        _ = card.LoadPosterAsync();
+                    }
+                    _categoryPage = page;
+                    _categoryHasMore = subjects.Count >= Top250PageSize && (page + 1) * Top250PageSize < 250;
+                    HasSearched = true;
+                    var loaded = page * Top250PageSize + subjects.Count;
+                    SetCategoryStatus(string.Format(
+                        Localize("Vod_Dock_Top250Results", "豆瓣 TOP250 · 已加载 {0} 部"),
+                        loaded));
+                    return;
+                }
+
+                var secondary = string.IsNullOrEmpty(_selectedSecondaryKey) ? null : _selectedSecondaryKey;
+                var result = await _aggregator.LoadCategoryAsync(settings, _selectedCategoryKey, page, token, secondary).ConfigureAwait(true);
+                if (generation != _searchGeneration || !IsCategoryView || IsTop250Category) return;
 
                 if (reset) Cards.Clear();
                 foreach (var item in result.Items)
@@ -860,6 +968,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                     newCards.Add(card);
                     _ = card.LoadPosterAsync();
                 }
+                if (reset) ApplySubCategories(result.SubCategories, true);
                 _categoryPage = page;
                 _categoryHasMore = result.HasMore;
                 HasSearched = true;
@@ -889,6 +998,108 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 SetCategoryStatus(string.Format(
                     Localize("Vod_Dock_Error", "搜索失败：{0}"),
                     ex.Message));
+            }
+            finally
+            {
+                if (generation == _searchGeneration)
+                {
+                    IsSearching = false;
+                    RaiseLoadMore();
+                }
+            }
+        }
+
+        static bool IsDoubanTop250Item(VodItem item) =>
+            string.Equals(item.SiteId, VodCategoryCatalog.DoubanTop250Key, StringComparison.Ordinal);
+
+        static VodDockCard BuildTop250Card(DoubanSubject subject)
+        {
+            var item = new VodItem
+            {
+                SiteId = VodCategoryCatalog.DoubanTop250Key,
+                SiteName = "豆瓣",
+                SiteOrder = 0,
+                IsPrimarySite = false,
+                Format = VodSiteFormat.Json,
+                VodId = subject.Id,
+                Title = subject.Title,
+                Year = subject.Year,
+                Pic = subject.Poster,
+                Remarks = subject.Rank > 0 ? "No." + subject.Rank : string.Empty,
+                Description = subject.Summary
+            };
+            var card = new VodDockCard(item);
+            card.ApplyDouban(subject);
+            return card;
+        }
+
+        /// <summary>
+        /// A Top 250 row only knows the Douban id; before opening the detail dialog, search the
+        /// configured collection sites for a playable copy. When nothing matches, fall back to the
+        /// search tab with the title prefilled so the user can choose another spelling/source.
+        /// </summary>
+        async Task OpenTop250CardAsync(VodDockCard card)
+        {
+            var settings = _settingsProvider();
+            if (settings == null || !settings.Enabled || !IsVisible)
+            {
+                OpenDetailRequested?.Invoke(card);
+                return;
+            }
+
+            CancellationToken token;
+            int generation;
+            lock (_searchGate)
+            {
+                CancelDebounce();
+                CancelRunningSearch();
+                _runningSearch = new CancellationTokenSource();
+                token = _runningSearch.Token;
+                generation = ++_searchGeneration;
+                IsSearching = true;
+                SetCategoryStatus(Localize("Vod_Dock_FindingSource", "正在查找播放源…"));
+                RaiseLoadMore();
+            }
+
+            try
+            {
+                var result = await _aggregator.SearchAsync(
+                    settings,
+                    card.Title,
+                    settings.OnlyPrimary,
+                    token,
+                    null,
+                    null).ConfigureAwait(true);
+                if (generation != _searchGeneration || !IsCategoryView || !IsTop250Category) return;
+
+                var wanted = VodText.Normalize(card.Title);
+                var best = result.Items.FirstOrDefault(i => string.Equals(VodText.Normalize(i.Title), wanted, StringComparison.Ordinal))
+                    ?? result.Items.FirstOrDefault();
+                if (best != null)
+                {
+                    OpenDetailRequested?.Invoke(new VodDockCard(best));
+                    return;
+                }
+
+                _suppressSearch = true;
+                try
+                {
+                    SearchText = card.Title;
+                }
+                finally
+                {
+                    _suppressSearch = false;
+                }
+                SetView(DockView.Search);
+                _ = SearchNowAsync();
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                if (generation == _searchGeneration && IsCategoryView)
+                    SetCategoryStatus(string.Format(Localize("Vod_Dock_Error", "搜索失败：{0}"), ex.Message));
             }
             finally
             {
@@ -1138,9 +1349,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             Title = item.Title;
             _metaLine = item.MetaLine;
             Remarks = item.Remarks ?? string.Empty;
-            SourceCountText = string.Format(
-                ResxLocalizer.Get("Vod_Dock_SourceCount", "{0} 源"),
-                Math.Max(1, item.SourceCount));
+            SourceCountText = string.Equals(item.SiteId, VodCategoryCatalog.DoubanTop250Key, StringComparison.Ordinal)
+                ? "TOP250"
+                : string.Format(
+                    ResxLocalizer.Get("Vod_Dock_SourceCount", "{0} 源"),
+                    Math.Max(1, item.SourceCount));
             IsPrimary = item.IsPrimarySite || item.GroupIndex == 0 && item.SourceCount > 0;
             PosterInitial = string.IsNullOrEmpty(item.Title) ? "?" : item.Title.Substring(0, 1);
             SourceName = item.SiteName;

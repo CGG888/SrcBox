@@ -220,7 +220,8 @@ namespace LibmpvIptvClient.Services.Vod
             VodSettings settings,
             string categoryKey,
             int page,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            string? secondaryKey = null)
         {
             var canonical = VodCategoryCatalog.All.FirstOrDefault(c => string.Equals(c.Key, categoryKey, StringComparison.Ordinal))
                             ?? VodCategoryCatalog.All[0];
@@ -233,7 +234,7 @@ namespace LibmpvIptvClient.Services.Vod
             using var gate = new SemaphoreSlim(MaxConcurrency, MaxConcurrency);
             var timeout = Math.Clamp(settings!.TimeoutSeconds, 3, 30);
             var tasks = sites.Select(site =>
-                LoadCategorySiteAsync(site, canonical, currentPage, timeout, gate, cancellationToken)).ToList();
+                LoadCategorySiteAsync(site, canonical, currentPage, timeout, gate, cancellationToken, secondaryKey)).ToList();
 
             var outcomes = await Task.WhenAll(tasks).ConfigureAwait(false);
             var statuses = outcomes
@@ -253,7 +254,14 @@ namespace LibmpvIptvClient.Services.Vod
                 .Take(Math.Clamp(settings.PageSize, 10, 60))
                 .ToList();
             var hasMore = currentPage < 20 && outcomes.Any(o => o.Error == null && o.Items.Count > 0);
-            return new VodCategoryResult { Items = sorted, Statuses = statuses, HasMore = hasMore };
+            var subCategories = CollectSubCategories(outcomes);
+            return new VodCategoryResult
+            {
+                Items = sorted,
+                Statuses = statuses,
+                SubCategories = subCategories,
+                HasMore = hasMore
+            };
         }
 
         async Task<SearchSiteOutcome> LoadCategorySiteAsync(
@@ -262,7 +270,8 @@ namespace LibmpvIptvClient.Services.Vod
             int page,
             int timeoutSeconds,
             SemaphoreSlim gate,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            string? secondaryKey)
         {
             var watch = Stopwatch.StartNew();
             await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -276,16 +285,32 @@ namespace LibmpvIptvClient.Services.Vod
                 cts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds + 1));
                 var categories = await GetSiteCategoriesAsync(site, provider, timeoutSeconds, cts.Token).ConfigureAwait(false);
                 var byId = categories.Where(c => !string.IsNullOrEmpty(c.Id)).ToDictionary(c => c.Id, c => c.Name, StringComparer.Ordinal);
-                var matched = categories
+                var candidates = categories
                     .Where(c => string.Equals(ClassifyCategory(c, byId), canonical.Key, StringComparison.Ordinal))
-                    .OrderBy(c => string.Equals(c.Name, canonical.Name, StringComparison.Ordinal) ? 0 : 1)
-                    .ThenBy(c => c.Order)
-                    .FirstOrDefault();
+                    .ToList();
+                var subs = CollectSiteSubCategories(candidates);
+                VodSiteCategory? matched;
+                if (string.IsNullOrWhiteSpace(secondaryKey))
+                {
+                    matched = candidates
+                        .OrderBy(c => VodCategoryCatalog.IsRootName(c.Name) ? 0 : 1)
+                        .ThenBy(c => string.Equals(c.Name, canonical.Name, StringComparison.Ordinal) ? 0 : 1)
+                        .ThenBy(c => c.Order)
+                        .FirstOrDefault();
+                }
+                else
+                {
+                    matched = candidates
+                        .Where(c => string.Equals(VodCategoryCatalog.SecondaryKey(c.Name), secondaryKey, StringComparison.Ordinal))
+                        .OrderBy(c => string.IsNullOrEmpty(c.ParentId) ? 1 : 0)
+                        .ThenBy(c => c.Order)
+                        .FirstOrDefault();
+                }
                 if (matched == null)
-                    return new SearchSiteOutcome(site, Array.Empty<VodItem>(), null, watch.ElapsedMilliseconds);
+                    return new SearchSiteOutcome(site, Array.Empty<VodItem>(), null, watch.ElapsedMilliseconds, subs);
 
                 var items = await provider.LoadCategoryAsync(site, matched.Id, page, timeoutSeconds, cts.Token).ConfigureAwait(false);
-                return new SearchSiteOutcome(site, items, null, watch.ElapsedMilliseconds);
+                return new SearchSiteOutcome(site, items, null, watch.ElapsedMilliseconds, subs);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -323,6 +348,47 @@ namespace LibmpvIptvClient.Services.Vod
             if (!string.IsNullOrEmpty(category.ParentId) && byId.TryGetValue(category.ParentId, out var parentName))
                 return VodCategoryCatalog.Classify(parentName);
             return string.Empty;
+        }
+
+        static IReadOnlyList<VodCategorySubOption> CollectSiteSubCategories(IReadOnlyList<VodSiteCategory> candidates)
+        {
+            var result = new List<VodCategorySubOption>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var category in candidates.OrderBy(c => c.Order))
+            {
+                var name = (category.Name ?? string.Empty).Trim();
+                if (VodCategoryCatalog.IsRootName(name)) continue;
+                var key = VodCategoryCatalog.SecondaryKey(name);
+                if (key.Length == 0 || !seen.Add(key)) continue;
+                result.Add(new VodCategorySubOption { Key = key, Name = name });
+            }
+            return result;
+        }
+
+        static IReadOnlyList<VodCategorySubOption> CollectSubCategories(IReadOnlyList<SearchSiteOutcome> outcomes)
+        {
+            var keys = new List<string>();
+            var stats = new Dictionary<string, (string Name, int Count, int Order)>(StringComparer.Ordinal);
+            foreach (var outcome in outcomes)
+            {
+                foreach (var sub in outcome.SubCategories)
+                {
+                    if (!stats.TryGetValue(sub.Key, out var entry))
+                    {
+                        keys.Add(sub.Key);
+                        stats[sub.Key] = (sub.Name, 1, keys.Count);
+                    }
+                    else
+                    {
+                        stats[sub.Key] = (entry.Name, entry.Count + 1, entry.Order);
+                    }
+                }
+            }
+            return stats
+                .OrderByDescending(pair => pair.Value.Count)
+                .ThenBy(pair => pair.Value.Order)
+                .Select(pair => new VodCategorySubOption { Key = pair.Key, Name = pair.Value.Name })
+                .ToList();
         }
 
         async Task<IReadOnlyList<VodSiteCategory>> GetSiteCategoriesAsync(
@@ -505,18 +571,25 @@ namespace LibmpvIptvClient.Services.Vod
 
         sealed class SearchSiteOutcome
         {
-            public SearchSiteOutcome(VodSite site, IReadOnlyList<VodItem> items, string? error, long elapsedMs)
+            public SearchSiteOutcome(
+                VodSite site,
+                IReadOnlyList<VodItem> items,
+                string? error,
+                long elapsedMs,
+                IReadOnlyList<VodCategorySubOption>? subCategories = null)
             {
                 Site = site;
                 Items = items;
                 Error = error;
                 ElapsedMs = elapsedMs;
+                SubCategories = subCategories ?? Array.Empty<VodCategorySubOption>();
             }
 
             public VodSite Site { get; }
             public IReadOnlyList<VodItem> Items { get; }
             public string? Error { get; }
             public long ElapsedMs { get; }
+            public IReadOnlyList<VodCategorySubOption> SubCategories { get; }
         }
     }
 }
