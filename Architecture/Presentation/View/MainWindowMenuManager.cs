@@ -39,10 +39,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         {
             MenuBuilder.SetSpeedCallback((speed) =>
             {
+                if (!MainWindowPlaybackSpeedOverlaySyncActionsViewModel.IsSpeedMode(_shell.PlaybackMode)) return;
                 System.Diagnostics.Debug.WriteLine($"[MenuManager.SetSpeedCallback] ENTER speed={speed}");
                 System.Diagnostics.Debug.WriteLine($"[MenuManager.SetSpeedCallback] OverlayWpf is null: {_overlayManager.OverlayWpf == null}");
                 _shell.PlaybackSpeed = speed;
-                _shell.IsSpeedEnabled = true;
                 MenuBuilder.SetCurrentSpeed(speed);
                 MenuBuilder.RefreshAllSpeedChecks(speed);
                 if (_overlayManager.OverlayWpf != null)
@@ -113,6 +113,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     try { _window.ApplyDecoder(decoder); } catch { }
                 });
             });
+            MenuBuilder.SetSpeedEnabled(_shell.IsSpeedEnabled);
             return MenuBuilder.BuildMainMenu(
                 openFile: () => _shell.MenuActions.OpenFile(),
                 openUrl: () => _shell.MenuActions.OpenUrl(),
@@ -232,9 +233,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             {
                 if (_window.LblSpeedWindow != null)
                 {
-                    var noXxList = new double[] { 0.75, 1.25, 1.75 };
-                    var suffix = noXxList.Contains(speed) ? "" : "x";
-                    _window.LblSpeedWindow.Text = $"{speed:0.##}{suffix}";
+                    _window.LblSpeedWindow.Text = $"{speed:0.##}x";
                 }
             }
             catch { }
@@ -246,14 +245,15 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             {
                 var menu = new ContextMenu();
                 var isVod = _shell.PlaybackMode == PlaybackMode.Vod && _shell.VodDock.IsVodPlaying;
+                var speedAllowed = MainWindowPlaybackSpeedOverlaySyncActionsViewModel.IsSpeedMode(_shell.PlaybackMode);
                 var speeds = _shell.PlaybackActions.GetSpeedOptions();
                 Style? miStyle = null;
                 try { miStyle = _window.FindResource(typeof(MenuItem)) as Style; } catch { }
 
                 void ApplySpeed(double speed)
                 {
+                    if (!speedAllowed) return;
                     _shell.PlaybackSpeed = speed;
-                    _shell.IsSpeedEnabled = true;
                     UpdateSpeedLabelWindow(speed);
                     MenuBuilder.SetCurrentSpeed(speed);
                     MenuBuilder.RefreshAllSpeedChecks(speed);
@@ -269,6 +269,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                             : sp.Label,
                         IsCheckable = true,
                         IsChecked = Math.Abs(_shell.PlaybackSpeed - sp.Speed) < 0.001,
+                        IsEnabled = speedAllowed,
                     };
                     if (miStyle != null) mi.Style = miStyle;
                     mi.Click += (s, ev) => ApplySpeed(sp.Speed);

@@ -52,13 +52,17 @@ namespace LibmpvIptvClient
                 }
             };
 
-            PreviewMouseMove += (_, __) => OnVideoOverlayPointerActivity();
-            PreviewMouseDown += (_, __) => OnVideoOverlayPointerActivity();
+            // Closed clicks on the main window (title bar, EPG, channel list, dock, bottom bar):
+            // only the video area/popup may wake the overlay, and a click outside the popup dismisses it.
+            PreviewMouseDown += (_, __) => CloseVideoInfoOverlayOnOutsideClick();
+            VideoArea.PreviewMouseMove += (_, __) => OnVideoOverlayPointerActivity();
+            VideoArea.PreviewMouseDown += (_, __) => CloseVideoInfoOverlayOnOutsideClick();
             try
             {
                 // The WinForms video panel receives its own mouse events, so WPF PreviewMouseMove alone
                 // does not wake the overlay while the pointer is over the video picture.
                 VideoPanel.MouseMove += (_, __) => OnVideoOverlayPointerActivity();
+                VideoPanel.MouseDown += (_, __) => CloseVideoInfoOverlayOnOutsideClick();
             }
             catch { }
             VideoArea.SizeChanged += (_, __) =>
@@ -69,7 +73,11 @@ namespace LibmpvIptvClient
                 }
                 catch { }
             };
-            StateChanged += (_, __) => UpdateVideoInfoOverlayVisibility();
+            StateChanged += (_, __) =>
+            {
+                UpdateVideoInfoOverlayVisibility();
+                ApplyWindowHeightForVodPanel();
+            };
             LocationChanged += (_, __) => HideVideoInfoOverlay();
             SizeChanged += (_, __) => HideVideoInfoOverlay();
             Deactivated += (_, __) => HideVideoInfoOverlay();
@@ -158,6 +166,20 @@ namespace LibmpvIptvClient
             if (!_playbackLayoutInitialized) return;
             if (!_shell.PlaybackInfoVisible) return;
             UpdateVideoInfoOverlayVisibility();
+        }
+
+        void CloseVideoInfoOverlayOnOutsideClick()
+        {
+            try
+            {
+                if (!VideoInfoOverlayPopup.IsOpen) return;
+                var mode = NormalizeOverlayDisplayMode(AppSettings.Current?.OverlayDisplay ?? OverlayDisplayMode.Timed);
+                if (mode != OverlayDisplayMode.Timed) return;
+                if (VideoInfoOverlay.IsMouseOver) return;
+                _videoInfoHideTimer.Stop();
+                HideVideoInfoOverlay();
+            }
+            catch { }
         }
 
         void VideoInfoOverlay_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)

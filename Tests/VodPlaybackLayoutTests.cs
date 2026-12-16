@@ -65,8 +65,22 @@ namespace LibmpvIptvClient.Tests
         public void SpeedResolve_IncludesVodButLeavesLiveDisabled()
         {
             var sync = new MainWindowPlaybackSpeedOverlaySyncActionsViewModel();
-            Assert.IsFalse(sync.ResolveEnabled(false, false, false));
-            Assert.IsTrue(sync.ResolveEnabled(false, false, false, isVodPlaying: true));
+            Assert.IsTrue(MainWindowPlaybackSpeedOverlaySyncActionsViewModel.IsSpeedMode(PlaybackMode.Replay));
+            Assert.IsTrue(MainWindowPlaybackSpeedOverlaySyncActionsViewModel.IsSpeedMode(PlaybackMode.Timeshift));
+            Assert.IsTrue(MainWindowPlaybackSpeedOverlaySyncActionsViewModel.IsSpeedMode(PlaybackMode.RecordingPlayback));
+            Assert.IsTrue(MainWindowPlaybackSpeedOverlaySyncActionsViewModel.IsSpeedMode(PlaybackMode.Vod));
+            Assert.IsFalse(MainWindowPlaybackSpeedOverlaySyncActionsViewModel.IsSpeedMode(PlaybackMode.Live));
+            Assert.IsFalse(MainWindowPlaybackSpeedOverlaySyncActionsViewModel.IsSpeedMode(PlaybackMode.Stopped));
+            Assert.IsFalse(sync.ResolveEnabled(PlaybackMode.Live, false, true, false, false),
+                "live must stay disabled even while a program is playing");
+            Assert.IsFalse(sync.ResolveEnabled(PlaybackMode.Stopped, false, true, true, true));
+            Assert.IsTrue(sync.ResolveEnabled(PlaybackMode.Replay, false, true, false, false));
+            Assert.IsFalse(sync.ResolveEnabled(PlaybackMode.Replay, false, false, false, false));
+            Assert.IsTrue(sync.ResolveEnabled(PlaybackMode.Timeshift, true, false, false, false));
+            Assert.IsFalse(sync.ResolveEnabled(PlaybackMode.Timeshift, false, true, false, false));
+            Assert.IsTrue(sync.ResolveEnabled(PlaybackMode.RecordingPlayback, false, false, true, false));
+            Assert.IsTrue(sync.ResolveEnabled(PlaybackMode.Vod, false, false, false, isVodPlaying: true));
+            Assert.IsFalse(sync.ResolveEnabled(PlaybackMode.Vod, false, false, false, false));
         }
 
         [TestMethod]

@@ -604,10 +604,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 null
             );
 
-            IsSpeedEnabled = state.Mode == PlaybackMode.Replay ||
-                             state.Mode == PlaybackMode.Timeshift ||
-                             state.Mode == PlaybackMode.RecordingPlayback ||
-                             state.Mode == PlaybackMode.Vod;
+            IsSpeedEnabled = MainWindowPlaybackSpeedOverlaySyncActionsViewModel.IsSpeedMode(state.Mode);
             UpdatePlayPauseSymbol();
             RefreshPlaybackInfo();
         }

@@ -30,6 +30,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         CancellationTokenSource? _debounceSearch;
         CancellationTokenSource? _runningSearch;
         int _searchGeneration;
+        bool _settingsInitialized;
+        bool _lastAutoExpand;
 
         bool _isVisible;
         bool _isExpanded;
@@ -429,8 +431,16 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 SelectedSiteId = enabled.Any(s => s.Id == previous) ? previous : AllSites;
                 _onlyPrimary = settings?.OnlyPrimary ?? false;
                 // Both positions share the same expanded state; the toolbar toggle opens whichever
-                // layout the position setting selects.
-                IsExpanded = settings?.AutoExpand ?? false;
+                // layout the position setting selects. AutoExpand only seeds the state initially or
+                // when that setting itself changes, so saving unrelated settings keeps the user's
+                // current open/closed choice.
+                var autoExpand = settings?.AutoExpand ?? false;
+                if (!_settingsInitialized || autoExpand != _lastAutoExpand)
+                {
+                    IsExpanded = autoExpand;
+                }
+                _settingsInitialized = true;
+                _lastAutoExpand = autoExpand;
             }
             finally
             {
@@ -845,7 +855,6 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         {
             if (string.IsNullOrWhiteSpace(message)) return;
             StatusText = message;
-            if (IsVisible) IsExpanded = true;
         }
 
         static string Localize(string key, string fallback) =>
