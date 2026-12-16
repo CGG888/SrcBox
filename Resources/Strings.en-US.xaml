@@ -236,7 +236,7 @@
   <sys:String x:Key="Overlay_RecordNow">Record Now</sys:String>
   <sys:String x:Key="Overlay_RecordStop">Stop Recording</sys:String>
   <sys:String x:Key="Overlay_EPG">Program guide</sys:String>
-  <sys:String x:Key="Overlay_ToggleDrawer">Toggle channel list</sys:String>
+  <sys:String x:Key="Overlay_ToggleDrawer">Channel list</sys:String>
   <sys:String x:Key="Overlay_ToggleMinimal">Minimal mode</sys:String>
   <sys:String x:Key="Overlay_ExitMinimal">Exit minimal</sys:String>
   <sys:String x:Key="Tooltip_PinTop">Always on top</sys:String>
@@ -251,6 +251,14 @@
   <sys:String x:Key="UI_Playback_ChannelSwitchClick_Double">Double click</sys:String>
   <sys:String x:Key="UI_Playback_ChannelSwitchClick_Single">Single click</sys:String>
   <sys:String x:Key="UI_Playback_ChannelSwitchClick_Hint">Applies to every channel list: all channels, groups, favourites and the fullscreen drawer. Single click switches after the first click, matching other players that switch on click; double click avoids accidental switches while browsing.</sys:String>
+  <sys:String x:Key="UI_Playback_OverlayTitle">Player overlay</sys:String>
+  <sys:String x:Key="UI_Playback_OverlayDisplay">Display mode</sys:String>
+  <sys:String x:Key="UI_Playback_OverlayDisplay_Timed">Custom hide delay</sys:String>
+  <sys:String x:Key="UI_Playback_OverlayDisplay_AlwaysShow">Always show</sys:String>
+  <sys:String x:Key="UI_Playback_OverlayDisplay_AlwaysHide">Always hide</sys:String>
+  <sys:String x:Key="UI_Playback_OverlayHideDelay">Hide delay</sys:String>
+  <sys:String x:Key="UI_Playback_OverlayHideDelaySeconds">sec</sys:String>
+  <sys:String x:Key="UI_Playback_OverlayHint">Shared by live, timeshift, replay and VOD. Custom hide delay: hides after the pointer stops moving during playback and stays visible while paused (1-60 seconds). Always show: keep the overlay visible. Always hide: never show the overlay.</sys:String>
   <sys:String x:Key="UI_Playback_CacheSecs">Cache seconds</sys:String>
   <sys:String x:Key="UI_Playback_DemuxerMaxBytes">demuxer-max-bytes (MiB)</sys:String>
   <sys:String x:Key="UI_Playback_DemuxerMaxBackBytes">demuxer-max-back-bytes (MiB)</sys:String>

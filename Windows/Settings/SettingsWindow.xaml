@@ -404,6 +404,27 @@
                   </StackPanel>
                 </Border>
 
+                <!-- 视频顶部播放信息浮层：自定义隐藏时间 / 始终显示 / 始终隐藏 -->
+                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
+                  <StackPanel>
+                    <TextBlock Text="{DynamicResource UI_Playback_OverlayTitle}" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Text="{DynamicResource UI_Playback_OverlayDisplay}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                      <ComboBox x:Name="CbOverlayDisplay" Width="220" HorizontalAlignment="Left" SelectionChanged="CbOverlayDisplay_SelectionChanged">
+                        <ComboBoxItem Content="{DynamicResource UI_Playback_OverlayDisplay_Timed}" Tag="Timed"/>
+                        <ComboBoxItem Content="{DynamicResource UI_Playback_OverlayDisplay_AlwaysShow}" Tag="AlwaysShow"/>
+                        <ComboBoxItem Content="{DynamicResource UI_Playback_OverlayDisplay_AlwaysHide}" Tag="AlwaysHide"/>
+                      </ComboBox>
+                    </StackPanel>
+                    <StackPanel x:Name="OverlayHideDelayPanel" Orientation="Horizontal" Margin="0,10,0,0">
+                      <TextBlock Text="{DynamicResource UI_Playback_OverlayHideDelay}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                      <TextBox x:Name="TbOverlayHideSeconds" Width="80" Height="24" VerticalContentAlignment="Center" HorizontalContentAlignment="Center" MaxLength="2"/>
+                      <TextBlock Text="{DynamicResource UI_Playback_OverlayHideDelaySeconds}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                    </StackPanel>
+                    <TextBlock Text="{DynamicResource UI_Playback_OverlayHint}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </Border>
+
                 <!-- 记忆与恢复 -->
                 <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
                   <StackPanel>

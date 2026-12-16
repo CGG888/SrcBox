@@ -227,7 +227,7 @@
   <sys:String x:Key="Overlay_RecordNow">Запись сейчас</sys:String>
   <sys:String x:Key="Overlay_RecordStop">Остановить запись</sys:String>
   <sys:String x:Key="Overlay_EPG">Программа</sys:String>
-  <sys:String x:Key="Overlay_ToggleDrawer">Свернуть список</sys:String>
+  <sys:String x:Key="Overlay_ToggleDrawer">Список каналов</sys:String>
   <sys:String x:Key="Overlay_ToggleMinimal">Минимальный режим</sys:String>
   <sys:String x:Key="Overlay_ExitMinimal">Выйти из мини-режима</sys:String>
   <sys:String x:Key="Tooltip_PinTop">Поверх всех</sys:String>
@@ -243,6 +243,14 @@
   <sys:String x:Key="UI_Playback_ChannelSwitchClick_Double">Двойной клик</sys:String>
   <sys:String x:Key="UI_Playback_ChannelSwitchClick_Single">Одинарный клик</sys:String>
   <sys:String x:Key="UI_Playback_ChannelSwitchClick_Hint">Действует на все списки каналов: все каналы, группы, избранное и полноэкранную панель. Одинарный клик переключает канал первым нажатием; двойной клик защищает от случайного переключения при просмотре списка.</sys:String>
+  <sys:String x:Key="UI_Playback_OverlayTitle">Оверлей плеера</sys:String>
+  <sys:String x:Key="UI_Playback_OverlayDisplay">Режим отображения</sys:String>
+  <sys:String x:Key="UI_Playback_OverlayDisplay_Timed">Настраиваемая задержка скрытия</sys:String>
+  <sys:String x:Key="UI_Playback_OverlayDisplay_AlwaysShow">Всегда показывать</sys:String>
+  <sys:String x:Key="UI_Playback_OverlayDisplay_AlwaysHide">Всегда скрывать</sys:String>
+  <sys:String x:Key="UI_Playback_OverlayHideDelay">Задержка скрытия</sys:String>
+  <sys:String x:Key="UI_Playback_OverlayHideDelaySeconds">сек</sys:String>
+  <sys:String x:Key="UI_Playback_OverlayHint">Общий для прямого эфира, таймшифта, архива и видео по запросу. Настраиваемая задержка: скрывается, когда указатель перестаёт двигаться во время воспроизведения; на паузе остаётся видимым (1–60 с). Всегда показывать: оверлей остаётся видимым. Всегда скрывать: оверлей не отображается.</sys:String>
   <sys:String x:Key="UI_Playback_CacheSecs">Кэш (сек)</sys:String>
   <sys:String x:Key="UI_Playback_DemuxerMaxBytes">demuxer-max-bytes (MiB)</sys:String>
   <sys:String x:Key="UI_Playback_DemuxerMaxBackBytes">demuxer-max-back-bytes (MiB)</sys:String>
