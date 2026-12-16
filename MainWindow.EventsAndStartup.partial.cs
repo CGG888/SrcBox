@@ -955,7 +955,7 @@ namespace LibmpvIptvClient
                                 GetCurrentAspectRatio: () => _shell.CurrentAspect,
                                 RatioChanged: (val) => { _shell.CurrentAspect = val; LibmpvIptvClient.Helpers.MenuBuilder.SetCurrentAspectRatio(val); LibmpvIptvClient.Helpers.MenuBuilder.RefreshAllRatioChecks(val); _shell.PlayerEngine?.SetAspectRatio(val); _overlayManager.SetOverlayAspectRatio(val); },
                                 GetCurrentSpeed: () => _shell.PlaybackSpeed,
-                                SpeedChanged: (sp) => { _shell.PlaybackSpeed = sp; _shell.IsSpeedEnabled = true; LibmpvIptvClient.Helpers.MenuBuilder.SetCurrentSpeed(sp); LibmpvIptvClient.Helpers.MenuBuilder.RefreshAllSpeedChecks(sp); try { _overlayManager.OverlayWpf?.SetSpeed(sp); } catch { } },
+                                SpeedChanged: (sp) => { if (!MainWindowPlaybackSpeedOverlaySyncActionsViewModel.IsSpeedMode(_shell.PlaybackMode)) return; _shell.PlaybackSpeed = sp; LibmpvIptvClient.Helpers.MenuBuilder.SetCurrentSpeed(sp); LibmpvIptvClient.Helpers.MenuBuilder.RefreshAllSpeedChecks(sp); try { _overlayManager.OverlayWpf?.SetSpeed(sp); } catch { } },
                                 ShortcutKeyPressed: (key, modifiers) => {
                                     var action = _shell.ShortcutActions.ResolveAction(key, modifiers);
                                     if (action != MainWindowShortcutAction.None)
@@ -1024,6 +1024,7 @@ namespace LibmpvIptvClient
 
                     // 恢复窗口宽度：面板状态已还原，按同一套布局重新计算
                     try { ApplyWindowWidthForPanels(); } catch { }
+                    try { ApplyWindowHeightForVodPanel(true); } catch { }
 
                     // 修复 Bug #2：精简模式退出时强制刷新频道列表
                     // 解决 ListBox 虚拟化（Recycling）在 DrawerPanel 隐藏→显示后容器未重新生成的问题

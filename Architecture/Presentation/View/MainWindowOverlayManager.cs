@@ -266,7 +266,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     try
                     {
                         _shell.PlaybackSpeed = sp;
-                        _shell.IsSpeedEnabled = _shell.PlaybackSpeedOverlaySyncActions.ResolveEnabled(_shell.IsTimeshiftActive, _shell.CurrentPlayingProgram != null, _shell.CurrentRecordingPlaying != null, _shell.VodDock.IsVodPlaying);
+                        _shell.IsSpeedEnabled = _shell.PlaybackSpeedOverlaySyncActions.ResolveEnabled(
+                            _shell.PlaybackMode,
+                            _shell.IsTimeshiftActive,
+                            _shell.CurrentPlayingProgram != null,
+                            _shell.CurrentRecordingPlaying != null,
+                            _shell.VodDock.IsVodPlaying);
                         MenuBuilder.SetCurrentSpeed(sp);
                         MenuBuilder.RefreshAllSpeedChecks(sp);
                         try { if (_overlayWpf != null) _overlayWpf.SetSpeed(sp); } catch { }

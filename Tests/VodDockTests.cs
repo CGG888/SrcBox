@@ -151,6 +151,42 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void Dock_SettingsChange_KeepsUserExpandedStateWhenAutoExpandUnchanged()
+        {
+            var settings = Settings(new[] { Site("a", primary: true) });
+            var vm = NewDock(settings);
+
+            vm.ResourceCommand.Execute(null);
+            Assert.IsTrue(vm.IsExpanded);
+
+            settings.OnlyPrimary = true;
+            vm.OnSettingsChanged();
+            Assert.IsTrue(vm.IsExpanded, "saving unrelated settings must not reset the panel state");
+
+            settings.AutoExpand = true;
+            vm.OnSettingsChanged();
+            vm.ResourceCommand.Execute(null);
+            Assert.IsFalse(vm.IsExpanded);
+            vm.OnSettingsChanged();
+            Assert.IsFalse(vm.IsExpanded, "AutoExpand only applies when the setting itself changes");
+        }
+
+        [TestMethod]
+        public void Dock_Notify_DoesNotForcePanelOpen()
+        {
+            var settings = Settings(new[] { Site("a", primary: true) });
+            settings.DockPosition = VodDockPosition.Drawer;
+            var vm = NewDock(settings);
+            vm.SetNowPlaying(Item(Site("a", primary: true), "漫长的季节", "2023"), 3, "量子资源");
+
+            vm.Notify("请先设置片头或片尾");
+
+            Assert.AreEqual("请先设置片头或片尾", vm.StatusText);
+            Assert.IsFalse(vm.IsExpanded);
+            Assert.IsFalse(vm.DrawerVisible);
+        }
+
+        [TestMethod]
         public async Task Dock_SiteFilter_QueriesOnlySelectedSite()
         {
             var a = Site("a", primary: true);

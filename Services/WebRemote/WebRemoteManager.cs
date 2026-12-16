@@ -745,7 +745,8 @@ namespace LibmpvIptvClient.Services.WebRemote
         {
             System.Windows.Application.Current?.Dispatcher.Invoke(() =>
             {
-                if (_shell != null) _shell.PlaybackSpeed = speed;
+                if (_shell != null && MainWindowPlaybackSpeedOverlaySyncActionsViewModel.IsSpeedMode(_shell.PlaybackMode))
+                    _shell.PlaybackSpeed = speed;
             });
         }
 

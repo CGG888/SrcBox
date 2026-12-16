@@ -194,7 +194,7 @@ namespace LibmpvIptvClient.Helpers
             foreach (var sp in speeds)
             {
                 var miSp = new MenuItem { Header = $"{sp:0.##}x", Tag = sp, IsCheckable = true, IsChecked = Math.Abs(sp - _currentSpeed) < 0.001 };
-                if (_speedCallback == null) miSp.IsEnabled = false;   // no handler bound (e.g. the title bar menu)
+                if (_speedCallback == null || !_speedEnabled) miSp.IsEnabled = false;
                 miSp.Click += (s, args) =>
                 {
                     _currentSpeed = sp;
@@ -437,6 +437,7 @@ namespace LibmpvIptvClient.Helpers
         private static string _currentAspectRatio = "default";
         private static string _currentDecoder = "auto";
         private static double _currentSpeed = 1.0;
+        private static bool _speedEnabled = true;
         private static readonly List<System.Windows.Controls.MenuItem> _ratioMenuItems = new();
         private static readonly List<System.Windows.Controls.ContextMenu> _ratioMenus = new();
         private static readonly List<System.Windows.Controls.MenuItem> _decoderMenuItems = new();
@@ -444,6 +445,14 @@ namespace LibmpvIptvClient.Helpers
         private static readonly List<System.Windows.Controls.ContextMenu> _speedMenus = new();
 
         public static void SetSpeedCallback(Action<double> callback) => _speedCallback = callback;
+        public static void SetSpeedEnabled(bool enabled)
+        {
+            _speedEnabled = enabled;
+            foreach (var mi in _speedMenuItems)
+            {
+                try { mi.IsEnabled = _speedCallback != null && enabled; } catch { }
+            }
+        }
         public static void SetRatioCallback(Action<string> callback) => _ratioCallback = callback;
 
         /// <summary>

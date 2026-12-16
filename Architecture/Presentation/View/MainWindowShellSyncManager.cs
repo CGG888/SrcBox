@@ -108,6 +108,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             else if (e.PropertyName == nameof(MainShellViewModel.IsSpeedEnabled))
             {
                 try { _overlayManager.OverlayWpf?.SetSpeedEnabled(_shell.IsSpeedEnabled); } catch { }
+                try { MenuBuilder.SetSpeedEnabled(_shell.IsSpeedEnabled); } catch { }
             }
             else if (e.PropertyName == nameof(MainShellViewModel.PlaybackMode))
             {

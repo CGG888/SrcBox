@@ -926,13 +926,16 @@
                                     Click="BtnInfoBackLive_Click">
                                 <Button.Style>
                                     <Style TargetType="Button" BasedOn="{StaticResource InfoActionButton}">
-                                        <Setter Property="Visibility" Value="Visible"/>
+                                        <Setter Property="Visibility" Value="Collapsed"/>
                                         <Style.Triggers>
-                                            <DataTrigger Binding="{Binding PlaybackMode}" Value="Live">
-                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            <DataTrigger Binding="{Binding PlaybackMode}" Value="Vod">
+                                                <Setter Property="Visibility" Value="Visible"/>
                                             </DataTrigger>
-                                            <DataTrigger Binding="{Binding PlaybackMode}" Value="Stopped">
-                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            <DataTrigger Binding="{Binding PlaybackMode}" Value="Timeshift">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding PlaybackMode}" Value="Replay">
+                                                <Setter Property="Visibility" Value="Visible"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>

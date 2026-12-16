@@ -7,9 +7,35 @@ public sealed record PlaybackSpeedState(double Speed, bool Enabled, string Label
 
 public sealed class MainWindowPlaybackSpeedOverlaySyncActionsViewModel : ViewModelBase
 {
-    public bool ResolveEnabled(bool timeshiftActive, bool hasPlayingProgram, bool isRecordingPlaying, bool isVodPlaying = false)
+    /// <summary>Speed control is only available for replay, timeshift, recording playback and VOD.</summary>
+    public static bool IsSpeedMode(PlaybackMode mode)
     {
-        return timeshiftActive || hasPlayingProgram || isRecordingPlaying || isVodPlaying;
+        return mode == PlaybackMode.Replay ||
+               mode == PlaybackMode.Timeshift ||
+               mode == PlaybackMode.RecordingPlayback ||
+               mode == PlaybackMode.Vod;
+    }
+
+    public bool ResolveEnabled(
+        PlaybackMode mode,
+        bool timeshiftActive,
+        bool hasPlayingProgram,
+        bool isRecordingPlaying,
+        bool isVodPlaying = false)
+    {
+        if (!IsSpeedMode(mode))
+        {
+            return false;
+        }
+
+        return mode switch
+        {
+            PlaybackMode.Timeshift => timeshiftActive,
+            PlaybackMode.Replay => hasPlayingProgram,
+            PlaybackMode.RecordingPlayback => isRecordingPlaying,
+            PlaybackMode.Vod => isVodPlaying,
+            _ => false,
+        };
     }
 
     public PlaybackSpeedState BuildState(double speed, bool enabled)
