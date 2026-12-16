@@ -295,7 +295,6 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                         Header = ResxLocalizer.Get("Vod_Menu_Skip", "跳过片头片尾"),
                         IsCheckable = true,
                         IsChecked = hasMarkers && entry!.Enabled,
-                        IsEnabled = hasMarkers,
                         InputGestureText = hasMarkers && entry!.Enabled
                             ? ResxLocalizer.Get("Vod_Skip_On", "已开启")
                             : ResxLocalizer.Get("Vod_Skip_Off", "已关闭"),

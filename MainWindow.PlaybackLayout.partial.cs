@@ -38,13 +38,15 @@ namespace LibmpvIptvClient
             {
                 if (!_shell.PlaybackInfoVisible || _shell.IsPaused || _videoInfoOverlayHovering) return;
                 _videoInfoHideTimer.Stop();
-                try { VideoInfoOverlay.Visibility = Visibility.Collapsed; } catch { }
+                HideVideoInfoOverlay();
             };
 
             _shell.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(MainShellViewModel.PlaybackInfoVisible) ||
-                    e.PropertyName == nameof(MainShellViewModel.IsPaused))
+                    e.PropertyName == nameof(MainShellViewModel.IsPaused) ||
+                    e.PropertyName == nameof(MainShellViewModel.IsMinimalMode) ||
+                    e.PropertyName == nameof(MainShellViewModel.PlaybackMode))
                 {
                     UpdateVideoInfoOverlayVisibility();
                 }
@@ -52,6 +54,27 @@ namespace LibmpvIptvClient
 
             PreviewMouseMove += (_, __) => OnVideoOverlayPointerActivity();
             PreviewMouseDown += (_, __) => OnVideoOverlayPointerActivity();
+            try
+            {
+                // The WinForms video panel receives its own mouse events, so WPF PreviewMouseMove alone
+                // does not wake the overlay while the pointer is over the video picture.
+                VideoPanel.MouseMove += (_, __) => OnVideoOverlayPointerActivity();
+            }
+            catch { }
+            VideoArea.SizeChanged += (_, __) =>
+            {
+                try
+                {
+                    if (VideoInfoOverlayPopup.IsOpen) VideoInfoOverlayPopup.Width = Math.Max(0, VideoArea.ActualWidth);
+                }
+                catch { }
+            };
+            StateChanged += (_, __) => UpdateVideoInfoOverlayVisibility();
+            LocationChanged += (_, __) => HideVideoInfoOverlay();
+            SizeChanged += (_, __) => HideVideoInfoOverlay();
+            Deactivated += (_, __) => { _videoInfoOverlayHovering = false; HideVideoInfoOverlay(); };
+            Closed += (_, __) => HideVideoInfoOverlay();
+            try { VideoInfoOverlayPopup.PlacementTarget = VideoArea; } catch { }
             VodDockHost.SizeChanged += (_, __) => ApplyWindowHeightForVodPanel();
             try { _shell.VodDock.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(VodDockViewModel.ShowDock)) ApplyWindowHeightForVodPanel(); }; } catch { }
         }
@@ -60,14 +83,18 @@ namespace LibmpvIptvClient
         {
             try
             {
-                if (!_shell.PlaybackInfoVisible)
+                if (!_shell.PlaybackInfoVisible ||
+                    _shell.IsMinimalMode ||
+                    _shell.WindowStateActions.IsFullscreen ||
+                    WindowState == WindowState.Minimized ||
+                    !IsVisible)
                 {
                     _videoInfoHideTimer.Stop();
-                    VideoInfoOverlay.Visibility = Visibility.Collapsed;
+                    HideVideoInfoOverlay();
                     return;
                 }
 
-                VideoInfoOverlay.Visibility = Visibility.Visible;
+                ShowVideoInfoOverlay();
                 if (_shell.IsPaused || _videoInfoOverlayHovering)
                 {
                     _videoInfoHideTimer.Stop();
@@ -77,6 +104,26 @@ namespace LibmpvIptvClient
                     _videoInfoHideTimer.Stop();
                     _videoInfoHideTimer.Start();
                 }
+            }
+            catch { }
+        }
+
+        void ShowVideoInfoOverlay()
+        {
+            try
+            {
+                VideoInfoOverlayPopup.Width = Math.Max(0, VideoArea.ActualWidth);
+                if (!VideoInfoOverlayPopup.IsOpen) VideoInfoOverlayPopup.IsOpen = true;
+            }
+            catch { }
+        }
+
+        void HideVideoInfoOverlay()
+        {
+            try
+            {
+                _videoInfoOverlayHovering = false;
+                if (VideoInfoOverlayPopup.IsOpen) VideoInfoOverlayPopup.IsOpen = false;
             }
             catch { }
         }
@@ -276,7 +323,9 @@ namespace LibmpvIptvClient
                 var dur = _shell.SeekMaximum;
                 if (dur <= 5 || pos < 1 || pos >= dur - 1) return;
                 var marker = (int)Math.Floor(pos);
-                var entry = _vodSkipStore.Find(item.Title) ?? new VodSkipEntry { Key = VodSkipStore.KeyFor(item.Title), Title = item.Title };
+                var current = _vodSkipStore.Find(item.Title);
+                var isNewEntry = current == null || (current.IntroSeconds <= 0 && current.OutroSeconds <= 0);
+                var entry = current ?? new VodSkipEntry { Key = VodSkipStore.KeyFor(item.Title), Title = item.Title };
                 if (intro)
                 {
                     if (entry.OutroSeconds > 0 && marker >= entry.OutroSeconds) return;
@@ -287,7 +336,22 @@ namespace LibmpvIptvClient
                     if (entry.IntroSeconds > 0 && marker <= entry.IntroSeconds) return;
                     entry.OutroSeconds = marker;
                 }
-                _vodSkipStore.Save(entry.Key, entry.Title, entry.IntroSeconds, entry.OutroSeconds, entry.Enabled);
+                var enabled = isNewEntry ? true : entry.Enabled;
+                _vodSkipStore.Save(entry.Key, entry.Title, entry.IntroSeconds, entry.OutroSeconds, enabled);
+                _vodIntroSeekApplied = false;
+                _vodEndHandled = false;
+                _vodPrevTickPos = -1;
+                if (!enabled)
+                {
+                    _shell.VodDock.Notify(Helpers.ResxLocalizer.Get("Vod_Skip_MarkerSavedHint", "标记已保存，开启「跳过片头片尾」后生效"));
+                }
+                else
+                {
+                    var hintFormat = intro
+                        ? Helpers.ResxLocalizer.Get("Vod_Skip_IntroSavedFormat", "已设置片头 {0}，跳过已开启")
+                        : Helpers.ResxLocalizer.Get("Vod_Skip_OutroSavedFormat", "已设置片尾 {0}，跳过已开启");
+                    _shell.VodDock.Notify(string.Format(hintFormat, FormatVodMarker(marker)));
+                }
             }
             catch { }
         }
@@ -302,6 +366,9 @@ namespace LibmpvIptvClient
                     intro ? 0 : entry.IntroSeconds,
                     intro ? entry.OutroSeconds : 0,
                     entry.Enabled);
+                _vodIntroSeekApplied = false;
+                _vodEndHandled = false;
+                _vodPrevTickPos = -1;
             }
             catch { }
         }
@@ -314,6 +381,9 @@ namespace LibmpvIptvClient
                 if (entry == null || (entry.IntroSeconds <= 0 && entry.OutroSeconds <= 0)) return false;
                 var on = !entry.Enabled;
                 _vodSkipStore.Save(entry.Key, entry.Title, entry.IntroSeconds, entry.OutroSeconds, on);
+                _vodIntroSeekApplied = false;
+                _vodEndHandled = false;
+                _vodPrevTickPos = -1;
                 return on;
             }
             catch { return false; }

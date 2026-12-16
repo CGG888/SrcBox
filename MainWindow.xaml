@@ -110,6 +110,38 @@
                 </Setter>
             </Style>
 
+            <Style x:Key="InfoActionButton" TargetType="Button">
+                <Setter Property="Background" Value="#33FFFFFF"/>
+                <Setter Property="Foreground" Value="White"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="Height" Value="26"/>
+                <Setter Property="Padding" Value="10,0"/>
+                <Setter Property="Margin" Value="6,0,0,0"/>
+                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="bd" Property="Background" Value="#4DFFFFFF"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="bd" Property="Background" Value="#66FFFFFF"/>
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Opacity" Value="0.45"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
             <Style x:Key="BarToggle" TargetType="ToggleButton">
                 <Setter Property="Background" Value="Transparent"/>
                 <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
@@ -826,118 +858,122 @@
                 </StackPanel>
             </Border>
 
-            <!-- Video top info overlay: mirrors the title bar info and auto-hides while playing. -->
-            <Grid x:Name="VideoInfoOverlay" VerticalAlignment="Top" Panel.ZIndex="10" Visibility="Collapsed"
-                  Background="#99000000" MouseEnter="VideoInfoOverlay_MouseEnter" MouseLeave="VideoInfoOverlay_MouseLeave">
-                <Grid Margin="16,8,12,8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" ClipToBounds="True">
-                        <Border Background="{Binding PlaybackInfoModeBrush}" CornerRadius="3" Padding="6,2" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding PlaybackInfoModeText}" FontSize="10" FontWeight="SemiBold" Foreground="White"/>
-                        </Border>
-                        <TextBlock Text="{Binding PlaybackInfoTitle}" FontSize="14" FontWeight="SemiBold" Foreground="White"
-                                   Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="320"/>
-                        <TextBlock Text="{Binding PlaybackInfoSubtitle}" FontSize="11.5" Foreground="#E6E6E6"
-                                   Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="260"
-                                   Visibility="{Binding PlaybackInfoSubtitle, Converter={StaticResource StringToVis}}"/>
-                        <TextBlock Text="{Binding PlaybackInfoSource}" FontSize="11" Foreground="#B8B8BC"
-                                   Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="200"
-                                   Visibility="{Binding PlaybackInfoSource, Converter={StaticResource StringToVis}}"/>
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button x:Name="BtnInfoVodBrowse" Content="{DynamicResource Vod_Dock_Browse}"
-                                Command="{Binding VodDock.ResourceCommand}" Margin="4,0,0,0">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource BarButton}">
-                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding PlaybackMode}" Value="Vod">
-                                            <Setter Property="Visibility" Value="Visible"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                        <Button x:Name="BtnInfoVodDetails" Content="{DynamicResource Vod_Dock_Details}"
-                                Command="{Binding VodDock.ShowNowPlayingDetailCommand}" Margin="4,0,0,0">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource BarButton}">
-                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding PlaybackMode}" Value="Vod">
-                                            <Setter Property="Visibility" Value="Visible"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                        <Button x:Name="BtnInfoVodNext" Content="{DynamicResource Vod_Dock_Next}"
-                                Command="{Binding VodDock.NextEpisodeCommand}" Margin="4,0,0,0">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource BarButton}">
-                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding PlaybackMode}" Value="Vod">
-                                            <Setter Property="Visibility" Value="Visible"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                        <Button x:Name="BtnInfoBackLive" Content="{DynamicResource Vod_Dock_BackLive}"
-                                Click="BtnInfoBackLive_Click" Margin="4,0,0,0">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource BarButton}">
-                                    <Setter Property="Visibility" Value="Visible"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding PlaybackMode}" Value="Live">
-                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding PlaybackMode}" Value="Stopped">
-                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                        <Button x:Name="BtnInfoEpg" Content="{DynamicResource Overlay_EPG}"
-                                Click="BtnInfoEpg_Click" Margin="4,0,0,0">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource BarButton}">
-                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding PlaybackMode}" Value="Live">
-                                            <Setter Property="Visibility" Value="Visible"/>
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding PlaybackMode}" Value="Timeshift">
-                                            <Setter Property="Visibility" Value="Visible"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                        <Button x:Name="BtnInfoDrawer" Content="{DynamicResource Overlay_ToggleDrawer}"
-                                Click="BtnInfoDrawer_Click" Margin="4,0,0,0">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource BarButton}">
-                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding PlaybackMode}" Value="Live">
-                                            <Setter Property="Visibility" Value="Visible"/>
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding PlaybackMode}" Value="Timeshift">
-                                            <Setter Property="Visibility" Value="Visible"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                    </StackPanel>
-                </Grid>
-            </Grid>
+            <!-- Video top info overlay: hosted in a Popup so the WinForms video HWND cannot cover it. -->
+            <Popup x:Name="VideoInfoOverlayPopup" Placement="Relative" PlacementTarget="{Binding ElementName=VideoArea}"
+                   HorizontalOffset="0" VerticalOffset="0" StaysOpen="True" AllowsTransparency="True"
+                   PopupAnimation="None" Focusable="False">
+                <Border x:Name="VideoInfoOverlay" Background="#99000000"
+                        MouseEnter="VideoInfoOverlay_MouseEnter" MouseLeave="VideoInfoOverlay_MouseLeave">
+                    <Grid Margin="16,8,12,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" ClipToBounds="True">
+                            <Border Background="{Binding PlaybackInfoModeBrush}" CornerRadius="3" Padding="6,2" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding PlaybackInfoModeText}" FontSize="10" FontWeight="SemiBold" Foreground="White"/>
+                            </Border>
+                            <TextBlock Text="{Binding PlaybackInfoTitle}" FontSize="14" FontWeight="SemiBold" Foreground="White"
+                                       Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="320"/>
+                            <TextBlock Text="{Binding PlaybackInfoSubtitle}" FontSize="11.5" Foreground="#E6E6E6"
+                                       Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="260"
+                                       Visibility="{Binding PlaybackInfoSubtitle, Converter={StaticResource StringToVis}}"/>
+                            <TextBlock Text="{Binding PlaybackInfoSource}" FontSize="11" Foreground="#D0D0D4"
+                                       Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="200"
+                                       Visibility="{Binding PlaybackInfoSource, Converter={StaticResource StringToVis}}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="BtnInfoVodBrowse" Content="{DynamicResource Vod_Dock_Browse}"
+                                    Command="{Binding VodDock.ResourceCommand}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource InfoActionButton}">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding PlaybackMode}" Value="Vod">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button x:Name="BtnInfoVodDetails" Content="{DynamicResource Vod_Dock_Details}"
+                                    Command="{Binding VodDock.ShowNowPlayingDetailCommand}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource InfoActionButton}">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding PlaybackMode}" Value="Vod">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button x:Name="BtnInfoVodNext" Content="{DynamicResource Vod_Dock_Next}"
+                                    Command="{Binding VodDock.NextEpisodeCommand}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource InfoActionButton}">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding PlaybackMode}" Value="Vod">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button x:Name="BtnInfoBackLive" Content="{DynamicResource Vod_Dock_BackLive}"
+                                    Click="BtnInfoBackLive_Click">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource InfoActionButton}">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding PlaybackMode}" Value="Live">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding PlaybackMode}" Value="Stopped">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button x:Name="BtnInfoEpg" Content="{DynamicResource Overlay_EPG}"
+                                    Click="BtnInfoEpg_Click">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource InfoActionButton}">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding PlaybackMode}" Value="Live">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding PlaybackMode}" Value="Timeshift">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button x:Name="BtnInfoDrawer" Content="{DynamicResource Overlay_ToggleDrawer}"
+                                    Click="BtnInfoDrawer_Click">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource InfoActionButton}">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding PlaybackMode}" Value="Live">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding PlaybackMode}" Value="Timeshift">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Popup>
         </Grid>
         </Grid>
 

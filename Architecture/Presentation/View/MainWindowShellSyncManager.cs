@@ -139,6 +139,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     }
                 }
                 catch { }
+                _shell.RefreshPlaybackInfo();
             }
             else if (e.PropertyName == nameof(MainShellViewModel.PlaybackWindowForm))
             {

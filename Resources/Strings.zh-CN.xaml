@@ -966,6 +966,9 @@
   <sys:String x:Key="Vod_Skip_On">已开启</sys:String>
   <sys:String x:Key="Vod_Skip_Off">已关闭</sys:String>
   <sys:String x:Key="Vod_Skip_NeedMarker">请先设置片头或片尾</sys:String>
+  <sys:String x:Key="Vod_Skip_MarkerSavedHint">标记已保存，开启「跳过片头片尾」后生效</sys:String>
+  <sys:String x:Key="Vod_Skip_IntroSavedFormat">已设置片头 {0}，跳过已开启</sys:String>
+  <sys:String x:Key="Vod_Skip_OutroSavedFormat">已设置片尾 {0}，跳过已开启</sys:String>
   <sys:String x:Key="Vod_Skip_IntroSet">已设置片头 {0}</sys:String>
   <sys:String x:Key="Vod_Skip_OutroSet">已设置片尾 {0}</sys:String>
 

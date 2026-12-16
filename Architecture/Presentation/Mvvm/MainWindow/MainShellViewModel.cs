@@ -1516,22 +1516,24 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     source = VodDock.NowSourceName;
                     break;
                 case PlaybackMode.Timeshift:
-                    title = CurrentChannel?.Name ?? "";
+                    var shiftChannel = ResolvePlaybackChannel();
+                    title = shiftChannel?.Name ?? "";
                     var delay = Math.Max(0, (DateTime.Now - TimeshiftStart.AddSeconds(CurrentTimePos)).TotalSeconds);
                     var delayText = string.Format(LibmpvIptvClient.Helpers.ResxLocalizer.Get("PlaybackInfo_TimeshiftDelay", "延迟 {0}"), FormatTime(Math.Floor(delay)));
                     subtitle = string.IsNullOrWhiteSpace(CurrentPlayingProgram?.Title)
                         ? delayText
                         : $"{CurrentPlayingProgram!.Title} · {delayText}";
-                    source = CurrentChannel?.Tag?.Name ?? "";
+                    source = shiftChannel?.Tag?.Name ?? "";
                     break;
                 case PlaybackMode.Replay:
-                    title = CurrentChannel?.Name ?? "";
+                    var replayChannel = ResolvePlaybackChannel();
+                    title = replayChannel?.Name ?? "";
                     var prog = CurrentPlayingProgram;
                     var range = prog != null ? $"{prog.Start:HH:mm}–{prog.End:HH:mm}" : "";
                     subtitle = string.IsNullOrWhiteSpace(prog?.Title)
                         ? range
                         : string.IsNullOrEmpty(range) ? prog!.Title : $"{prog!.Title} · {range}";
-                    source = CurrentChannel?.Tag?.Name ?? "";
+                    source = replayChannel?.Tag?.Name ?? "";
                     break;
                 case PlaybackMode.RecordingPlayback:
                     title = CurrentRecordingPlaying?.Title ?? "";
@@ -1543,10 +1545,17 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     subtitle = CurrentPlayingProgram?.Title ?? "";
                     source = "";
                     break;
+                case PlaybackMode.Live:
+                    var liveChannel = ResolvePlaybackChannel();
+                    title = liveChannel?.Name ?? "";
+                    subtitle = ResolveLiveProgramTitle(liveChannel);
+                    source = liveChannel?.Tag?.Name ?? "";
+                    break;
                 default:
-                    title = CurrentChannel?.Name ?? "";
+                    var fallbackChannel = ResolvePlaybackChannel();
+                    title = fallbackChannel?.Name ?? "";
                     subtitle = CurrentPlayingProgram?.Title ?? "";
-                    source = CurrentChannel?.Tag?.Name ?? "";
+                    source = fallbackChannel?.Tag?.Name ?? "";
                     break;
             }
 
@@ -1556,6 +1565,33 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 ? ""
                 : string.Format(LibmpvIptvClient.Helpers.ResxLocalizer.Get("PlaybackInfo_SourceFormat", "源：{0}"), source);
             OnPropertyChanged(nameof(PlaybackInfoVisible));
+        }
+
+        Channel? ResolvePlaybackChannel()
+        {
+            if (CurrentChannel != null) return CurrentChannel;
+            var id = _playbackState.CurrentChannelId;
+            if (string.IsNullOrWhiteSpace(id) || Channels == null) return null;
+            try
+            {
+                return Channels.Find(c =>
+                    string.Equals(c.TvgId, id, StringComparison.Ordinal) ||
+                    string.Equals(c.Id, id, StringComparison.Ordinal) ||
+                    string.Equals(c.Name, id, StringComparison.Ordinal));
+            }
+            catch { return null; }
+        }
+
+        string ResolveLiveProgramTitle(Channel? channel)
+        {
+            if (!string.IsNullOrWhiteSpace(CurrentPlayingProgram?.Title)) return CurrentPlayingProgram!.Title;
+            if (channel == null || EpgService == null) return "";
+            try
+            {
+                var t = GetPlaybackLocalTime() ?? PlaybackFocusTime ?? DateTime.Now;
+                return EpgService.GetProgramAt(channel.TvgId, t, channel.Name)?.Title ?? "";
+            }
+            catch { return ""; }
         }
 
         static System.Windows.Media.Brush MakeInfoBrush(string hex)

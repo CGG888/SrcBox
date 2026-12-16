@@ -47,6 +47,7 @@ namespace LibmpvIptvClient
         // Steady-state buffering hint: shows while mpv is paused for cache or the clock stops
         // advancing (seeking, stalling network) instead of only during the startup window.
         double _vodLastTickPos = -1;
+        double _vodPrevTickPos = -1;
         DateTime _vodLastProgressUtc;
         bool _vodStallHintVisible;
 
@@ -139,25 +140,27 @@ namespace LibmpvIptvClient
                 var dur = duration ?? 0;
                 if (dur <= 0 || pos < 0) return;
 
+                // A backward jump (user seek back to the start, or replaying an episode) should re-arm
+                // both the intro skip and the end-of-episode handling for the new position.
+                if (_vodPrevTickPos >= 0 && pos < _vodPrevTickPos - 3)
+                {
+                    _vodIntroSeekApplied = false;
+                    _vodEndHandled = false;
+                }
+                _vodPrevTickPos = pos;
+
                 var skipEntry = _vodSkipStore.Find(_currentVodItem.Title);
-                var skipEnabled = skipEntry != null && skipEntry.Enabled;
-                if (skipEnabled && !_vodIntroSeekApplied && skipEntry!.IntroSeconds > 0)
+                var introTarget = VodSkipPlaybackRules.GetIntroSeekTarget(skipEntry, pos, dur, _vodIntroSeekApplied);
+                if (introTarget.HasValue)
                 {
                     _vodIntroSeekApplied = true;
-                    var target = Math.Min(skipEntry.IntroSeconds, Math.Max(0, dur - 5));
-                    // Only jump forward, and only when the stream has just started: a user seek back
-                    // into the intro must not be undone on the next tick.
-                    if (pos < target - 1)
-                    {
-                        try { _shell.PlayerEngine?.SeekAbsolute(target); } catch { }
-                    }
+                    try { _shell.PlayerEngine?.SeekAbsolute(introTarget.Value); } catch { }
                     return;
                 }
 
                 if (_vodEndHandled) return;
 
-                var outroStart = skipEnabled ? skipEntry!.OutroSeconds : 0;
-                var inOutro = outroStart > 0 && dur > outroStart + 1 && pos >= outroStart;
+                var inOutro = VodSkipPlaybackRules.IsInOutro(skipEntry, pos, dur);
                 var eof = _shell.PlayerEngine?.IsEofReached() == true;
                 if (!inOutro && !eof) return;
 
@@ -565,6 +568,7 @@ namespace LibmpvIptvClient
             _currentVodEpisode = result.EpisodeIndex + 1;
             _vodIntroSeekApplied = false;
             _vodEndHandled = false;
+            _vodPrevTickPos = -1;
             _vodLastTickPos = -1;
             _vodStallHintVisible = false;
 
@@ -659,6 +663,7 @@ namespace LibmpvIptvClient
             _vodEpisodeCount = 0;
             _vodIntroSeekApplied = false;
             _vodEndHandled = false;
+            _vodPrevTickPos = -1;
             _shell.VodDock.ClearNowPlaying();
 
             var channel = _lastLiveChannelBeforeVod ?? _shell.CurrentChannel;
