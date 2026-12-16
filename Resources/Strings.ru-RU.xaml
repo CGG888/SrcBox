@@ -969,6 +969,9 @@
   <sys:String x:Key="Vod_Skip_On">Вкл</sys:String>
   <sys:String x:Key="Vod_Skip_Off">Выкл</sys:String>
   <sys:String x:Key="Vod_Skip_NeedMarker">Сначала установите метку</sys:String>
+  <sys:String x:Key="Vod_Skip_MarkerSavedHint">Метка сохранена. Включите «Пропуск заставки и титров», чтобы применить её.</sys:String>
+  <sys:String x:Key="Vod_Skip_IntroSavedFormat">Заставка: {0}. Пропуск включён</sys:String>
+  <sys:String x:Key="Vod_Skip_OutroSavedFormat">Титры: {0}. Пропуск включён</sys:String>
   <sys:String x:Key="Vod_Skip_IntroSet">Метка вступления: {0}</sys:String>
   <sys:String x:Key="Vod_Skip_OutroSet">Метка титров: {0}</sys:String>
 

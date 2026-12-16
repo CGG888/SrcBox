@@ -967,6 +967,9 @@
   <sys:String x:Key="Vod_Skip_On">On</sys:String>
   <sys:String x:Key="Vod_Skip_Off">Off</sys:String>
   <sys:String x:Key="Vod_Skip_NeedMarker">Set an intro or outro marker first</sys:String>
+  <sys:String x:Key="Vod_Skip_MarkerSavedHint">Marker saved. Turn on "Skip intro &amp; outro" to apply it.</sys:String>
+  <sys:String x:Key="Vod_Skip_IntroSavedFormat">Intro set to {0}; skipping enabled</sys:String>
+  <sys:String x:Key="Vod_Skip_OutroSavedFormat">Outro set to {0}; skipping enabled</sys:String>
   <sys:String x:Key="Vod_Skip_IntroSet">Intro marker set to {0}</sys:String>
   <sys:String x:Key="Vod_Skip_OutroSet">Outro marker set to {0}</sys:String>
 

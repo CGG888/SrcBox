@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
+using LibmpvIptvClient.Models;
 using LibmpvIptvClient.Services.Vod;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -91,6 +92,40 @@ namespace LibmpvIptvClient.Tests
             shell.DispatchPlaybackEvent(new StartLivePlayback("", null, ""));
             Assert.AreEqual(PlaybackMode.Live, shell.PlaybackMode);
             Assert.IsFalse(shell.IsSpeedEnabled, "live playback must not expose speed control");
+        }
+
+        [TestMethod]
+        public void SkipRules_IntroAppliesOnlyInsideIntroAndNotAfterAlreadyApplied()
+        {
+            var entry = new VodSkipEntry { IntroSeconds = 60, OutroSeconds = 2400, Enabled = true };
+            Assert.AreEqual(60d, VodSkipPlaybackRules.GetIntroSeekTarget(entry, 5, 2700, false)!.Value);
+            Assert.IsNull(VodSkipPlaybackRules.GetIntroSeekTarget(entry, 5, 2700, true), "applied intro should not loop");
+            Assert.IsNull(VodSkipPlaybackRules.GetIntroSeekTarget(entry, 90, 2700, false), "already past intro");
+            entry.Enabled = false;
+            Assert.IsNull(VodSkipPlaybackRules.GetIntroSeekTarget(entry, 5, 2700, false), "disabled skip must not seek");
+        }
+
+        [TestMethod]
+        public void SkipRules_OutroTriggersAtMarkerOnlyWhenEnabled()
+        {
+            var entry = new VodSkipEntry { IntroSeconds = 60, OutroSeconds = 2400, Enabled = true };
+            Assert.IsFalse(VodSkipPlaybackRules.IsInOutro(entry, 2300, 2700));
+            Assert.IsTrue(VodSkipPlaybackRules.IsInOutro(entry, 2400, 2700));
+            entry.Enabled = false;
+            Assert.IsFalse(VodSkipPlaybackRules.IsInOutro(entry, 2400, 2700));
+        }
+
+        [TestMethod]
+        public void Shell_LiveInfoShowsChannelNameAndMode()
+        {
+            var shell = new MainShellViewModel();
+            shell.CurrentChannel = new Channel { Name = "广东卫视", TvgId = "gd" };
+            shell.DispatchPlaybackEvent(new StartLivePlayback("gd", null, ""));
+
+            Assert.AreEqual(PlaybackMode.Live, shell.PlaybackMode);
+            Assert.AreEqual("广东卫视", shell.PlaybackInfoTitle);
+            Assert.IsTrue(shell.PlaybackInfoVisible);
+            Assert.IsFalse(string.IsNullOrWhiteSpace(shell.PlaybackInfoModeText));
         }
     }
 }
