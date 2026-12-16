@@ -921,6 +921,7 @@
   <sys:String x:Key="Vod_Settings_SkipIntroHint">Jump to N seconds after each episode starts</sys:String>
   <sys:String x:Key="Vod_Settings_SkipOutro">Skip outro</sys:String>
   <sys:String x:Key="Vod_Settings_SkipOutroHint">Jump to the next episode when N seconds remain</sys:String>
+  <sys:String x:Key="Vod_Settings_SkipMovedHint">Intro/outro skipping is now configured per series from the playback speed menu while a VOD episode is playing</sys:String>
   <sys:String x:Key="Vod_Settings_Seconds">s</sys:String>
   <sys:String x:Key="Vod_Settings_ErrSkipIntro">Skip intro must be a whole number of seconds between 0 and 600</sys:String>
   <sys:String x:Key="Vod_Settings_ErrSkipOutro">Skip outro must be a whole number of seconds between 0 and 600</sys:String>
@@ -947,5 +948,26 @@
   <sys:String x:Key="Vod_Dock_Latest">Latest from primary site</sys:String>
   <sys:String x:Key="Vod_Dock_LatestLoading">Loading latest from the primary site…</sys:String>
   <sys:String x:Key="Vod_Dock_LatestEmpty">The primary site has no resources yet</sys:String>
+  <sys:String x:Key="PlaybackInfo_EpisodeFormat">Episode {0}</sys:String>
+  <sys:String x:Key="PlaybackInfo_TimeshiftDelay">Delay {0}</sys:String>
+  <sys:String x:Key="PlaybackInfo_SourceFormat">Source: {0}</sys:String>
+  <sys:String x:Key="PlaybackInfo_Live">Live</sys:String>
+  <sys:String x:Key="PlaybackInfo_Timeshift">Timeshift</sys:String>
+  <sys:String x:Key="PlaybackInfo_Replay">Replay</sys:String>
+  <sys:String x:Key="PlaybackInfo_Vod">VOD</sys:String>
+  <sys:String x:Key="PlaybackInfo_Recording">Recording</sys:String>
+  <sys:String x:Key="PlaybackInfo_Local">Local</sys:String>
+  <sys:String x:Key="PlaybackInfo_Stopped">Stopped</sys:String>
+  <sys:String x:Key="Vod_Speed_Normal">Normal</sys:String>
+  <sys:String x:Key="Vod_Menu_Skip">Skip intro &amp; outro</sys:String>
+  <sys:String x:Key="Vod_Menu_SetIntro">Set intro end</sys:String>
+  <sys:String x:Key="Vod_Menu_SetOutro">Set outro start</sys:String>
+  <sys:String x:Key="Vod_Menu_ClearIntro">Clear intro marker</sys:String>
+  <sys:String x:Key="Vod_Menu_ClearOutro">Clear outro marker</sys:String>
+  <sys:String x:Key="Vod_Skip_On">On</sys:String>
+  <sys:String x:Key="Vod_Skip_Off">Off</sys:String>
+  <sys:String x:Key="Vod_Skip_NeedMarker">Set an intro or outro marker first</sys:String>
+  <sys:String x:Key="Vod_Skip_IntroSet">Intro marker set to {0}</sys:String>
+  <sys:String x:Key="Vod_Skip_OutroSet">Outro marker set to {0}</sys:String>
 
 </ResourceDictionary>

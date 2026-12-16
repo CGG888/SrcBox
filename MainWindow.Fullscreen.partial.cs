@@ -195,14 +195,14 @@ namespace LibmpvIptvClient
             {
                 Grid.SetRow(DrawerPanel, 1);
                 Grid.SetColumn(DrawerPanel, 2);
-                Grid.SetRowSpan(DrawerPanel, 1);
+                Grid.SetRowSpan(DrawerPanel, 3);
             }
             catch { }
             try
             {
                 Grid.SetRow(EpgPanel, 1);
                 Grid.SetColumn(EpgPanel, 0);
-                Grid.SetRowSpan(EpgPanel, 1);
+                Grid.SetRowSpan(EpgPanel, 3);
             }
             catch { }
         }

@@ -369,7 +369,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                         drawerPanel.ClearValue(UIElement.VisibilityProperty);
                         Grid.SetRow(drawerPanel, 1);
                         Grid.SetColumn(drawerPanel, 2);
-                        Grid.SetRowSpan(drawerPanel, 1);
+                        Grid.SetRowSpan(drawerPanel, 3);
                     }
                     catch { }
                 }
@@ -445,7 +445,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                         epgPanel.ClearValue(UIElement.VisibilityProperty);
                         Grid.SetRow(epgPanel, 1);
                         Grid.SetColumn(epgPanel, 0);
-                        Grid.SetRowSpan(epgPanel, 1);
+                        Grid.SetRowSpan(epgPanel, 3);
                     }
                     catch { }
                 }

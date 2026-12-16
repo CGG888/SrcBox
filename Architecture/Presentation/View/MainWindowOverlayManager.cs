@@ -126,6 +126,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         {
             _overlayWpf = new OverlayControls();
             _overlayWpf.Owner = _window;
+            try { _overlayWpf.SpeedMenuFactory = () => _window.MenuManagerForManager?.BuildSpeedMenu(); } catch { }
 
             // The bar is built lazily, so it has to pick the fullscreen palette up here when it happens to
             // be created while fullscreen is already active.
@@ -265,7 +266,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     try
                     {
                         _shell.PlaybackSpeed = sp;
-                        _shell.IsSpeedEnabled = _shell.PlaybackSpeedOverlaySyncActions.ResolveEnabled(_shell.IsTimeshiftActive, _shell.CurrentPlayingProgram != null, _shell.CurrentRecordingPlaying != null);
+                        _shell.IsSpeedEnabled = _shell.PlaybackSpeedOverlaySyncActions.ResolveEnabled(_shell.IsTimeshiftActive, _shell.CurrentPlayingProgram != null, _shell.CurrentRecordingPlaying != null, _shell.VodDock.IsVodPlaying);
                         MenuBuilder.SetCurrentSpeed(sp);
                         MenuBuilder.RefreshAllSpeedChecks(sp);
                         try { if (_overlayWpf != null) _overlayWpf.SetSpeed(sp); } catch { }

@@ -240,35 +240,127 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             catch { }
         }
 
-        public void BtnSpeed_Click(object sender, RoutedEventArgs e)
+        public ContextMenu? BuildSpeedMenu()
         {
             try
             {
                 var menu = new ContextMenu();
+                var isVod = _shell.PlaybackMode == PlaybackMode.Vod && _shell.VodDock.IsVodPlaying;
                 var speeds = _shell.PlaybackActions.GetSpeedOptions();
-                foreach (var sp in speeds)
+                Style? miStyle = null;
+                try { miStyle = _window.FindResource(typeof(MenuItem)) as Style; } catch { }
+
+                void ApplySpeed(double speed)
                 {
-                    var mi = new MenuItem();
-                    mi.Header = sp.Label;
-                    mi.IsCheckable = true;
-                    mi.IsChecked = Math.Abs(_shell.PlaybackSpeed - sp.Speed) < 0.001;
-                    mi.Click += (s, ev) =>
-                    {
-                        _shell.PlaybackSpeed = sp.Speed;
-                        _shell.IsSpeedEnabled = true;
-                        UpdateSpeedLabelWindow(sp.Speed);
-                    };
-                    menu.Items.Add(mi);
+                    _shell.PlaybackSpeed = speed;
+                    _shell.IsSpeedEnabled = true;
+                    UpdateSpeedLabelWindow(speed);
+                    MenuBuilder.SetCurrentSpeed(speed);
+                    MenuBuilder.RefreshAllSpeedChecks(speed);
+                    try { _overlayManager.OverlayWpf?.SetSpeed(speed); } catch { }
                 }
+
+                MenuItem MakeSpeedItem(PlaybackSpeedOption sp, bool markNormal)
+                {
+                    var mi = new MenuItem
+                    {
+                        Header = markNormal && Math.Abs(sp.Speed - 1.0) < 0.001
+                            ? sp.Label + "（正常）"
+                            : sp.Label,
+                        IsCheckable = true,
+                        IsChecked = Math.Abs(_shell.PlaybackSpeed - sp.Speed) < 0.001,
+                    };
+                    if (miStyle != null) mi.Style = miStyle;
+                    mi.Click += (s, ev) => ApplySpeed(sp.Speed);
+                    return mi;
+                }
+
+                if (isVod)
+                {
+                    var entry = _window.GetCurrentVodSkipEntry();
+                    var hasMarkers = entry != null && (entry.IntroSeconds > 0 || entry.OutroSeconds > 0);
+                    var speedHeader = new MenuItem
+                    {
+                        Header = ResxLocalizer.Get("Menu_Speed", "播放速度"),
+                        InputGestureText = Math.Abs(_shell.PlaybackSpeed - 1.0) < 0.001
+                            ? ResxLocalizer.Get("Vod_Speed_Normal", "正常")
+                            : $"{_shell.PlaybackSpeed:0.##}x",
+                    };
+                    if (miStyle != null) speedHeader.Style = miStyle;
+                    foreach (var sp in speeds) speedHeader.Items.Add(MakeSpeedItem(sp, true));
+                    menu.Items.Add(speedHeader);
+
+                    var skipItem = new MenuItem
+                    {
+                        Header = ResxLocalizer.Get("Vod_Menu_Skip", "跳过片头片尾"),
+                        IsCheckable = true,
+                        IsChecked = hasMarkers && entry!.Enabled,
+                        IsEnabled = hasMarkers,
+                        InputGestureText = hasMarkers && entry!.Enabled
+                            ? ResxLocalizer.Get("Vod_Skip_On", "已开启")
+                            : ResxLocalizer.Get("Vod_Skip_Off", "已关闭"),
+                    };
+                    if (miStyle != null) skipItem.Style = miStyle;
+                    skipItem.Click += (s, ev) =>
+                    {
+                        if (!hasMarkers)
+                        {
+                            _shell.VodDock.Notify(ResxLocalizer.Get("Vod_Skip_NeedMarker", "请先设置片头或片尾"));
+                            return;
+                        }
+                        _window.ToggleVodSkipEnabled();
+                    };
+                    menu.Items.Add(skipItem);
+
+                    var canMark = _shell.SeekMaximum > 5 && _shell.CurrentTimePos >= 1 && _shell.CurrentTimePos < _shell.SeekMaximum - 1;
+                    var introItem = new MenuItem
+                    {
+                        Header = ResxLocalizer.Get("Vod_Menu_SetIntro", "设为片头"),
+                        InputGestureText = entry != null && entry.IntroSeconds > 0
+                            ? MainWindow.FormatVodMarker(entry.IntroSeconds)
+                            : "00:00",
+                        IsEnabled = canMark,
+                    };
+                    if (miStyle != null) introItem.Style = miStyle;
+                    introItem.Click += (s, ev) => _window.SetVodSkipMarker(true);
+                    menu.Items.Add(introItem);
+
+                    var outroItem = new MenuItem
+                    {
+                        Header = ResxLocalizer.Get("Vod_Menu_SetOutro", "设为片尾"),
+                        InputGestureText = entry != null && entry.OutroSeconds > 0
+                            ? MainWindow.FormatVodMarker(entry.OutroSeconds)
+                            : "00:00",
+                        IsEnabled = canMark,
+                    };
+                    if (miStyle != null) outroItem.Style = miStyle;
+                    outroItem.Click += (s, ev) => _window.SetVodSkipMarker(false);
+                    menu.Items.Add(outroItem);
+
+                    if (entry != null && entry.IntroSeconds > 0)
+                    {
+                        var clearIntro = new MenuItem { Header = ResxLocalizer.Get("Vod_Menu_ClearIntro", "清除片头标记") };
+                        if (miStyle != null) clearIntro.Style = miStyle;
+                        clearIntro.Click += (s, ev) => _window.ClearVodSkipMarker(true);
+                        menu.Items.Add(clearIntro);
+                    }
+                    if (entry != null && entry.OutroSeconds > 0)
+                    {
+                        var clearOutro = new MenuItem { Header = ResxLocalizer.Get("Vod_Menu_ClearOutro", "清除片尾标记") };
+                        if (miStyle != null) clearOutro.Style = miStyle;
+                        clearOutro.Click += (s, ev) => _window.ClearVodSkipMarker(false);
+                        menu.Items.Add(clearOutro);
+                    }
+                }
+                else
+                {
+                    foreach (var sp in speeds) menu.Items.Add(MakeSpeedItem(sp, false));
+                }
+
                 try
                 {
                     var cmStyle = (Style)_window.FindResource(typeof(ContextMenu));
                     if (cmStyle != null) menu.Style = cmStyle;
-                    var miStyle = (Style)_window.FindResource(typeof(MenuItem));
-                    foreach (var obj in menu.Items)
-                    {
-                        if (obj is MenuItem mi && miStyle != null) mi.Style = miStyle;
-                    }
                 }
                 catch { }
                 menu.Closed += (s, ev) =>
@@ -276,6 +368,17 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     if (_window.BtnSpeed is System.Windows.Controls.Primitives.ToggleButton tb)
                         tb.IsChecked = false;
                 };
+                return menu;
+            }
+            catch { return null; }
+        }
+
+        public void BtnSpeed_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var menu = BuildSpeedMenu();
+                if (menu == null) return;
                 _window.BtnSpeed.ContextMenu = menu;
                 _window.BtnSpeed.ContextMenu.PlacementTarget = _window.BtnSpeed;
                 _window.BtnSpeed.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Custom;

@@ -67,8 +67,6 @@ public sealed class SettingsVodViewModel : ViewModelBase
     private int _playModeIndex;
     private bool _fallbackEnabled = true;
     private bool _autoNextEpisode = true;
-    private string _skipIntroText = "0";
-    private string _skipOutroText = "0";
     private int _timeoutIndex = 1;
     private string _statusText = "";
     private bool _isTesting;
@@ -98,8 +96,6 @@ public sealed class SettingsVodViewModel : ViewModelBase
     public int PlayModeIndex { get => _playModeIndex; set => SetProperty(ref _playModeIndex, value); }
     public bool FallbackEnabled { get => _fallbackEnabled; set => SetProperty(ref _fallbackEnabled, value); }
     public bool AutoNextEpisode { get => _autoNextEpisode; set => SetProperty(ref _autoNextEpisode, value); }
-    public string SkipIntroText { get => _skipIntroText; set => SetProperty(ref _skipIntroText, value); }
-    public string SkipOutroText { get => _skipOutroText; set => SetProperty(ref _skipOutroText, value); }
     public int TimeoutIndex { get => _timeoutIndex; set => SetProperty(ref _timeoutIndex, value); }
     public string StatusText { get => _statusText; set => SetProperty(ref _statusText, value); }
     public bool IsTesting { get => _isTesting; set => SetProperty(ref _isTesting, value); }
@@ -123,8 +119,6 @@ public sealed class SettingsVodViewModel : ViewModelBase
         PlayModeIndex = (int)source.DefaultPlayMode;
         FallbackEnabled = source.FallbackEnabled;
         AutoNextEpisode = source.AutoNextEpisode;
-        SkipIntroText = source.SkipIntroSeconds.ToString();
-        SkipOutroText = source.SkipOutroSeconds.ToString();
         TimeoutIndex = Math.Max(0, Array.IndexOf(TimeoutOptions, source.TimeoutSeconds));
         StatusText = "";
     }
@@ -143,8 +137,6 @@ public sealed class SettingsVodViewModel : ViewModelBase
             DefaultPlayMode = (VodPlayMode)Math.Clamp(PlayModeIndex, 0, 1),
             FallbackEnabled = FallbackEnabled,
             AutoNextEpisode = AutoNextEpisode,
-            SkipIntroSeconds = ParseSkipSeconds(SkipIntroText),
-            SkipOutroSeconds = ParseSkipSeconds(SkipOutroText),
             TimeoutSeconds = TimeoutOptions[Math.Clamp(TimeoutIndex, 0, TimeoutOptions.Length - 1)]
         };
 
@@ -153,10 +145,6 @@ public sealed class SettingsVodViewModel : ViewModelBase
         settings.Normalize();
         return settings;
     }
-
-    /// <summary>Blank, negative or non-numeric input means "off"; the model clamps the upper bound.</summary>
-    private static int ParseSkipSeconds(string? text)
-        => int.TryParse((text ?? "").Trim(), out var value) && value > 0 ? value : 0;
 
     public void AddSite()
     {
@@ -205,14 +193,8 @@ public sealed class SettingsVodViewModel : ViewModelBase
                 (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
                 return Localizer.S("Vod_Settings_ErrApi", "接口地址必须是 http/https 链接");
         }
-        if (!IsSkipSecondsValid(SkipIntroText)) return Localizer.S("Vod_Settings_ErrSkipIntro", "跳过片头必须是 0-600 的整数秒");
-        if (!IsSkipSecondsValid(SkipOutroText)) return Localizer.S("Vod_Settings_ErrSkipOutro", "跳过片尾必须是 0-600 的整数秒");
         return null;
     }
-
-    private static bool IsSkipSecondsValid(string? text)
-        => string.IsNullOrWhiteSpace(text) ||
-           (int.TryParse(text.Trim(), out var value) && value >= VodSettings.MinSkipSeconds && value <= VodSettings.MaxSkipSeconds);
 
     public async Task TestSiteAsync(VodSiteRow? row)
     {

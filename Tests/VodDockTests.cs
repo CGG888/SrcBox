@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -84,7 +84,7 @@ namespace LibmpvIptvClient.Tests
             Assert.IsFalse(vm.DrawerVisible, "switching back to the bottom layout hides the side panel");
             Assert.IsTrue(double.IsNaN(vm.DockWidth));
             Assert.IsFalse(double.IsNaN(vm.DockHeight));
-            Assert.AreEqual(44d, vm.DockHeight, "a fresh bottom dock starts collapsed");
+            Assert.AreEqual(0d, vm.DockHeight, "a closed bottom resource panel occupies no space");
         }
 
         [TestMethod]
@@ -271,6 +271,26 @@ namespace LibmpvIptvClient.Tests
 
             Assert.IsFalse(vm.IsBrowsingWhilePlaying);
             Assert.IsFalse(vm.IsExpanded);
+        }
+
+        [TestMethod]
+        public void Dock_BottomResourcePanel_StartsClosedAndTogglesWithoutOccupyingSpace()
+        {
+            var vm = NewDock(Settings(new[] { Site("a", primary: true) }));
+
+            Assert.IsTrue(vm.IsVisible);
+            Assert.IsFalse(vm.ShowDock);
+            Assert.AreEqual(0d, vm.DockHeight, "closed resource panel takes no space below the progress bar");
+
+            vm.ResourceCommand.Execute(null);
+            Assert.IsTrue(vm.IsExpanded);
+            Assert.IsTrue(vm.ShowDock);
+            Assert.AreEqual(348d, vm.DockHeight);
+
+            vm.ResourceCommand.Execute(null);
+            Assert.IsFalse(vm.IsExpanded);
+            Assert.IsFalse(vm.ShowDock);
+            Assert.AreEqual(0d, vm.DockHeight);
         }
 
         [TestMethod]

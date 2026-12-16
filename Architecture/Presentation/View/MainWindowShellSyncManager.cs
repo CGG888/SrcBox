@@ -69,7 +69,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
 
                 // Remember the layout so the next launch opens the same panels. Minimal mode
                 // collapses the drawer only for the duration of that mode, so it is not persisted.
-                if (!_shell.IsMinimalMode)
+                if (!_shell.IsMinimalMode && !_window.SuppressPanelLayoutPersistence)
                 {
                     try
                     {
@@ -111,6 +111,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             }
             else if (e.PropertyName == nameof(MainShellViewModel.PlaybackMode))
             {
+                _window.OnPlaybackModeChangedForLayout(_shell.PlaybackMode);
                 if (_shell.PlaybackMode == PlaybackMode.Stopped) return;
                 if (_shell.PlaybackMode == PlaybackMode.RecordingPlayback &&
                     _shell.PlaybackFocusTime == null &&
@@ -154,6 +155,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             else if (e.PropertyName == nameof(MainShellViewModel.IsPaused))
             {
                 _window.UpdatePlayPauseIconFromManager();
+                _window.UpdateVideoInfoOverlayVisibility();
             }
             else if (e.PropertyName == nameof(MainShellViewModel.PlayPauseSymbol))
             {
@@ -181,6 +183,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 || e.PropertyName == nameof(MainShellViewModel.IsTimeshiftActive))
             {
                 RefreshTrayTooltip();
+                _shell.RefreshPlaybackInfo();
             }
         }
 

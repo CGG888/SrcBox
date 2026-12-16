@@ -477,6 +477,8 @@ namespace LibmpvIptvClient
                 );
 
                 InitializeBindings();
+                InitPlaybackLayoutHelpers();
+                InitWindowHeightForVodPanel();
                 SyncM3uComboBoxSelection();
 
                 Dispatcher.BeginInvoke(new Action(() =>
