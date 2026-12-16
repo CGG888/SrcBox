@@ -127,5 +127,24 @@ namespace LibmpvIptvClient.Tests
             Assert.IsTrue(shell.PlaybackInfoVisible);
             Assert.IsFalse(string.IsNullOrWhiteSpace(shell.PlaybackInfoModeText));
         }
+
+        [TestMethod]
+        public void Shell_PlaybackTickDoesNotReRaisePlaybackInfoVisible()
+        {
+            var shell = new MainShellViewModel();
+            shell.CurrentChannel = new Channel { Name = "广东卫视", TvgId = "gd" };
+            shell.DispatchPlaybackEvent(new StartLivePlayback("gd", null, ""));
+
+            var visibleNotifications = 0;
+            shell.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(MainShellViewModel.PlaybackInfoVisible))
+                    visibleNotifications++;
+            };
+            shell.RefreshPlaybackInfo();
+            shell.RefreshPlaybackInfo();
+
+            Assert.AreEqual(0, visibleNotifications, "repeated ticks must not restart the overlay hide timer");
+        }
     }
 }
