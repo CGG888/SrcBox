@@ -156,7 +156,7 @@
             <Setter Property="Height" Value="{Binding DockHeight}"/>
             <Setter Property="Visibility" Value="Collapsed"/>
             <Style.Triggers>
-                <DataTrigger Binding="{Binding ShowDock}" Value="True">
+                <DataTrigger Binding="{Binding ShowBottomDock}" Value="True">
                     <Setter Property="Visibility" Value="Visible"/>
                 </DataTrigger>
             </Style.Triggers>
@@ -164,41 +164,16 @@
     </UserControl.Style>
 
     <Border Background="{DynamicResource CardBackgroundBrush}"
-            BorderBrush="{DynamicResource BorderBrushCommon}">
-        <Border.Style>
-            <Style TargetType="Border">
-                <Setter Property="BorderThickness" Value="0,1,0,0"/>
-                <Style.Triggers>
-                    <DataTrigger Binding="{Binding IsDrawer}" Value="True">
-                        <Setter Property="BorderThickness" Value="1,0,0,0"/>
-                    </DataTrigger>
-                </Style.Triggers>
-            </Style>
-        </Border.Style>
+            BorderBrush="{DynamicResource BorderBrushCommon}"
+            BorderThickness="0,1,0,0">
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <!-- Header: 44px row, hidden while a VOD episode plays unless the user is browsing. -->
+            <!-- Header: 44px row. -->
             <Grid Grid.Row="0" Height="44" Margin="12,0,8,0">
-                <Grid.Style>
-                    <Style TargetType="Grid">
-                        <Setter Property="Visibility" Value="Visible"/>
-                        <Style.Triggers>
-                            <MultiDataTrigger>
-                                <MultiDataTrigger.Conditions>
-                                    <Condition Binding="{Binding IsDrawer}" Value="True"/>
-                                    <Condition Binding="{Binding IsVodPlaying}" Value="True"/>
-                                    <Condition Binding="{Binding IsBrowsingWhilePlaying}" Value="False"/>
-                                </MultiDataTrigger.Conditions>
-                                <Setter Property="Visibility" Value="Collapsed"/>
-                            </MultiDataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Grid.Style>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
@@ -217,7 +192,6 @@
 
                 <Grid Grid.Column="2" Margin="12,0,8,0" Width="300" HorizontalAlignment="Left">
                     <TextBox x:Name="SearchBox" Style="{StaticResource DockSearchBox}"
-                             PreviewMouseLeftButtonDown="OnSearchBoxPreviewMouseLeftButtonDown"
                              Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}">
                         <TextBox.InputBindings>
                             <KeyBinding Key="Enter" Command="{Binding SearchNowCommand}"/>
@@ -264,24 +238,11 @@
                     <Button Command="{Binding ExpandCommand}" Content="{DynamicResource Vod_Dock_Expand}">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource DockTextButton}">
-                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Setter Property="Visibility" Value="Visible"/>
                                 <Style.Triggers>
-                                    <!-- Bottom layout: expand the bar itself. -->
-                                    <MultiDataTrigger>
-                                        <MultiDataTrigger.Conditions>
-                                            <Condition Binding="{Binding IsDrawer}" Value="False"/>
-                                            <Condition Binding="{Binding IsExpanded}" Value="False"/>
-                                        </MultiDataTrigger.Conditions>
-                                        <Setter Property="Visibility" Value="Visible"/>
-                                    </MultiDataTrigger>
-                                    <!-- Drawer layout: the button reveals the side panel. -->
-                                    <MultiDataTrigger>
-                                        <MultiDataTrigger.Conditions>
-                                            <Condition Binding="{Binding IsDrawer}" Value="True"/>
-                                            <Condition Binding="{Binding IsDrawerOpen}" Value="False"/>
-                                        </MultiDataTrigger.Conditions>
-                                        <Setter Property="Visibility" Value="Visible"/>
-                                    </MultiDataTrigger>
+                                    <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>
@@ -292,22 +253,9 @@
                             <Style TargetType="Button" BasedOn="{StaticResource DockTextButton}">
                                 <Setter Property="Visibility" Value="Collapsed"/>
                                 <Style.Triggers>
-                                    <!-- Bottom layout: only offered while the bar is actually expanded. -->
-                                    <MultiDataTrigger>
-                                        <MultiDataTrigger.Conditions>
-                                            <Condition Binding="{Binding IsDrawer}" Value="False"/>
-                                            <Condition Binding="{Binding IsExpanded}" Value="True"/>
-                                        </MultiDataTrigger.Conditions>
+                                    <DataTrigger Binding="{Binding IsExpanded}" Value="True">
                                         <Setter Property="Visibility" Value="Visible"/>
-                                    </MultiDataTrigger>
-                                    <!-- Drawer layout: closes the side panel. -->
-                                    <MultiDataTrigger>
-                                        <MultiDataTrigger.Conditions>
-                                            <Condition Binding="{Binding IsDrawer}" Value="True"/>
-                                            <Condition Binding="{Binding IsDrawerOpen}" Value="True"/>
-                                        </MultiDataTrigger.Conditions>
-                                        <Setter Property="Visibility" Value="Visible"/>
-                                    </MultiDataTrigger>
+                                    </DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>
@@ -315,100 +263,15 @@
                 </StackPanel>
             </Grid>
 
-            <!-- Now-playing strip: replaces the search UI while a VOD episode owns playback. -->
-            <Grid Grid.Row="1" Height="40" Margin="12,0,8,0">
+            <!-- Body: filters, cards, status. Visible while the resource area is expanded. -->
+            <Grid Grid.Row="1" Margin="12,0,12,0">
                 <Grid.Style>
                     <Style TargetType="Grid">
                         <Setter Property="Visibility" Value="Collapsed"/>
                         <Style.Triggers>
-                            <MultiDataTrigger>
-                                <MultiDataTrigger.Conditions>
-                                    <Condition Binding="{Binding IsVodPlaying}" Value="True"/>
-                                    <Condition Binding="{Binding IsDrawer}" Value="True"/>
-                                </MultiDataTrigger.Conditions>
+                            <DataTrigger Binding="{Binding IsExpanded}" Value="True">
                                 <Setter Property="Visibility" Value="Visible"/>
-                            </MultiDataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Grid.Style>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-
-                <TextBlock Grid.Column="0" Text="&#xE768;" FontFamily="{StaticResource DockIconFont}"
-                           FontSize="15" Foreground="{DynamicResource AccentBrush}"
-                           VerticalAlignment="Center" Margin="2,0,8,0"/>
-
-                <Border Grid.Column="1" Background="{DynamicResource AccentBrush}" CornerRadius="3"
-                        Padding="5,2" VerticalAlignment="Center" Margin="0,0,10,0">
-                    <TextBlock Text="{DynamicResource Vod_Dock_VodTag}" FontSize="9.5" Foreground="White"/>
-                </Border>
-
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" ClipToBounds="True">
-                    <TextBlock Text="{DynamicResource Vod_Dock_NowPlayingLabel}" FontSize="12"
-                               Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
-                    <TextBlock Text="{Binding NowTitle}" FontSize="13" FontWeight="SemiBold" Margin="6,0,0,0"
-                               Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"
-                               TextTrimming="CharacterEllipsis" MaxWidth="320"/>
-                    <TextBlock Text="{Binding NowMeta}" FontSize="10.5" Margin="8,0,0,0"
-                               Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"
-                               TextTrimming="CharacterEllipsis" MaxWidth="220"/>
-                    <TextBlock Text="{Binding VodBufferingText}" FontSize="10.5" Margin="10,0,0,0"
-                               Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"
-                               TextTrimming="CharacterEllipsis" MaxWidth="240">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Style.Triggers>
-                                    <Trigger Property="Text" Value="">
-                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                </StackPanel>
-
-                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Command="{Binding ResourceCommand}" Margin="0,0,2,0">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource DockTextButton}">
-                                <Setter Property="Content" Value="{DynamicResource Vod_Dock_Browse}"/>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsBrowsingWhilePlaying}" Value="True">
-                                        <Setter Property="Content" Value="{DynamicResource Vod_Dock_HideBrowse}"/>
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding IsDrawer}" Value="True">
-                                        <Setter Property="Content" Value="{DynamicResource Vod_Dock_Browse}"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                    </Button>
-                    <Button Style="{StaticResource DockTextButton}" Content="{DynamicResource Vod_Dock_Details}"
-                            Command="{Binding ShowNowPlayingDetailCommand}" Margin="0,0,2,0"/>
-                    <Button Style="{StaticResource DockTextButton}" Content="{DynamicResource Vod_Dock_Next}"
-                            Command="{Binding NextEpisodeCommand}" Margin="0,0,2,0"/>
-                    <Button Style="{StaticResource DockTextButton}" Content="{DynamicResource Vod_Dock_BackLive}"
-                            Command="{Binding BackToLiveCommand}"/>
-                </StackPanel>
-            </Grid>
-
-            <!-- Body: filters, cards, status. Visible when expanded, or while browsing during playback. -->
-            <Grid Grid.Row="2" Margin="12,0,12,0">
-                <Grid.Style>
-                    <Style TargetType="Grid">
-                        <Setter Property="Visibility" Value="Collapsed"/>
-                        <Style.Triggers>
-                            <MultiDataTrigger>
-                                <MultiDataTrigger.Conditions>
-                                    <Condition Binding="{Binding IsExpanded}" Value="True"/>
-                                    <Condition Binding="{Binding IsDrawer}" Value="False"/>
-                                </MultiDataTrigger.Conditions>
-                                <Setter Property="Visibility" Value="Visible"/>
-                            </MultiDataTrigger>
+                            </DataTrigger>
                         </Style.Triggers>
                     </Style>
                 </Grid.Style>
