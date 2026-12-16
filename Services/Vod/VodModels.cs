@@ -34,6 +34,26 @@ public enum VodPlayMode
     PlayerPage = 1
 }
 
+/// <summary>Douban metadata proxy selection. Persisted by numeric value: never renumber.</summary>
+public enum DoubanDataProxy
+{
+    Direct = 0,
+    CorsProxyZwei = 1,
+    CmliusssTencent = 2,
+    CmliusssAli = 3,
+    Custom = 4
+}
+
+/// <summary>Douban image proxy selection. Persisted by numeric value: never renumber.</summary>
+public enum DoubanImageProxy
+{
+    Direct = 0,
+    Img3 = 1,
+    CmliusssTencent = 2,
+    CmliusssAli = 3,
+    Custom = 4
+}
+
 /// <summary>A third-party AppleCMS collection site added by the user.</summary>
 public sealed class VodSite
 {
@@ -97,6 +117,18 @@ public sealed class VodSettings
     /// <summary>Seconds before the end that count as the credits; 0 disables the skip.</summary>
     public int SkipOutroSeconds { get; set; }
 
+    /// <summary>How Douban metadata requests are routed (direct, public proxy, or custom).</summary>
+    public DoubanDataProxy DoubanDataProxy { get; set; } = DoubanDataProxy.Direct;
+
+    /// <summary>Prefix/template for <see cref="DoubanDataProxy.Custom"/>; <c>{url}</c> is substituted when present.</summary>
+    public string DoubanDataProxyUrl { get; set; } = "";
+
+    /// <summary>How Douban poster URLs are routed.</summary>
+    public DoubanImageProxy DoubanImageProxy { get; set; } = DoubanImageProxy.Direct;
+
+    /// <summary>Prefix/template for <see cref="DoubanImageProxy.Custom"/>.</summary>
+    public string DoubanImageProxyUrl { get; set; } = "";
+
     public List<VodSite> Sites { get; set; } = new();
 
     [JsonIgnore]
@@ -121,6 +153,10 @@ public sealed class VodSettings
         AutoNextEpisode = AutoNextEpisode,
         SkipIntroSeconds = SkipIntroSeconds,
         SkipOutroSeconds = SkipOutroSeconds,
+        DoubanDataProxy = DoubanDataProxy,
+        DoubanDataProxyUrl = DoubanDataProxyUrl,
+        DoubanImageProxy = DoubanImageProxy,
+        DoubanImageProxyUrl = DoubanImageProxyUrl,
         Sites = Sites.Select(s => s.Clone()).ToList()
     };
 
@@ -131,6 +167,10 @@ public sealed class VodSettings
         TimeoutSeconds = Math.Clamp(TimeoutSeconds, MinTimeoutSeconds, MaxTimeoutSeconds);
         SkipIntroSeconds = Math.Clamp(SkipIntroSeconds, MinSkipSeconds, MaxSkipSeconds);
         SkipOutroSeconds = Math.Clamp(SkipOutroSeconds, MinSkipSeconds, MaxSkipSeconds);
+        if (!Enum.IsDefined(typeof(DoubanDataProxy), DoubanDataProxy)) DoubanDataProxy = DoubanDataProxy.Direct;
+        if (!Enum.IsDefined(typeof(DoubanImageProxy), DoubanImageProxy)) DoubanImageProxy = DoubanImageProxy.Direct;
+        DoubanDataProxyUrl = (DoubanDataProxyUrl ?? "").Trim();
+        DoubanImageProxyUrl = (DoubanImageProxyUrl ?? "").Trim();
         Sites ??= new List<VodSite>();
 
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

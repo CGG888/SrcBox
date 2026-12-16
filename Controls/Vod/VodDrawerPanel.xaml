@@ -47,6 +47,8 @@
                         Tag="{Binding IsSearchView}" Command="{Binding ShowSearchCommand}"/>
                 <Button Content="{DynamicResource Vod_Dock_TabHistory}" Style="{StaticResource VodTabButton}"
                         Tag="{Binding IsHistoryView}" Command="{Binding ShowHistoryCommand}"/>
+                <Button Content="{DynamicResource Vod_Dock_TabCategory}" Style="{StaticResource VodTabButton}"
+                        Tag="{Binding IsCategoryView}" Command="{Binding ShowCategoryCommand}"/>
             </StackPanel>
 
             <!-- Search field -->
@@ -96,10 +98,10 @@
             <ItemsControl Grid.Row="3" ItemsSource="{Binding SiteFilters}" Margin="0,0,0,4">
                 <ItemsControl.Style>
                     <Style TargetType="ItemsControl">
-                        <Setter Property="Visibility" Value="Visible"/>
+                        <Setter Property="Visibility" Value="Collapsed"/>
                         <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsHistoryView}" Value="True">
-                                <Setter Property="Visibility" Value="Collapsed"/>
+                            <DataTrigger Binding="{Binding IsSearchView}" Value="True">
+                                <Setter Property="Visibility" Value="Visible"/>
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
@@ -114,6 +116,32 @@
                         <Button Content="{Binding Name}" Style="{StaticResource VodChipButton}"
                                 Command="{Binding DataContext.SelectSiteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                 CommandParameter="{Binding Id}"/>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- Category chips (category view only) -->
+            <ItemsControl Grid.Row="3" ItemsSource="{Binding CategoryOptions}" Margin="0,0,0,4">
+                <ItemsControl.Style>
+                    <Style TargetType="ItemsControl">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsCategoryView}" Value="True">
+                                <Setter Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ItemsControl.Style>
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Button Content="{Binding Name}" Style="{StaticResource VodChipButton}"
+                                Command="{Binding DataContext.SelectCategoryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding Key}"/>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
@@ -151,6 +179,20 @@
                         </TextBlock>
 
                         <ItemsControl ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource VodSearchRow}"/>
+
+                        <Button Content="{DynamicResource Vod_Dock_LoadMore}" Command="{Binding LoadMoreCommand}"
+                                HorizontalAlignment="Center" Margin="0,8,0,0">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource VodLinkButton}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CanLoadMore}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
 
                         <StackPanel Margin="6,18,6,0">
                             <StackPanel.Style>

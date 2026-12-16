@@ -82,5 +82,47 @@ namespace LibmpvIptvClient.Services.Vod
             }
             return string.Empty;
         }
+
+        /// <summary>Parses the <c>class</c> array returned by <c>ac=list</c>.</summary>
+        public static IReadOnlyList<VodSiteCategory> ParseCategories(string payload, VodSite site)
+        {
+            var result = new List<VodSiteCategory>();
+            if (string.IsNullOrWhiteSpace(payload)) return result;
+            using var document = JsonDocument.Parse(payload);
+            var root = document.RootElement;
+            if (!TryGetClasses(root, out var classes)) return result;
+
+            var order = 0;
+            foreach (var node in classes.EnumerateArray())
+            {
+                if (node.ValueKind != JsonValueKind.Object) continue;
+                var id = Text(node, "type_id", "id", "tid");
+                var name = VodText.Clean(Text(node, "type_name", "name"));
+                if (id.Length == 0 || name.Length == 0) continue;
+                result.Add(new VodSiteCategory
+                {
+                    SiteId = site.Id,
+                    SiteName = site.Name,
+                    Id = id,
+                    Name = name,
+                    ParentId = Text(node, "type_pid", "pid"),
+                    Order = order++
+                });
+            }
+            return result;
+        }
+
+        static bool TryGetClasses(JsonElement root, out JsonElement classes)
+        {
+            if (root.ValueKind == JsonValueKind.Object)
+            {
+                if (root.TryGetProperty("class", out classes) && classes.ValueKind == JsonValueKind.Array) return true;
+                if (root.TryGetProperty("classes", out classes) && classes.ValueKind == JsonValueKind.Array) return true;
+                if (root.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object)
+                    return TryGetClasses(data, out classes);
+            }
+            classes = default;
+            return false;
+        }
     }
 }

@@ -288,16 +288,18 @@
                             Tag="{Binding IsSearchView}" Command="{Binding ShowSearchCommand}"/>
                     <Button Content="{DynamicResource Vod_Dock_TabHistory}" Style="{StaticResource VodTabButton}"
                             Tag="{Binding IsHistoryView}" Command="{Binding ShowHistoryCommand}"/>
+                    <Button Content="{DynamicResource Vod_Dock_TabCategory}" Style="{StaticResource VodTabButton}"
+                            Tag="{Binding IsCategoryView}" Command="{Binding ShowCategoryCommand}"/>
                 </StackPanel>
 
                 <!-- Site filter chips + primary switch + footer link -->
                 <Grid Grid.Row="1">
                     <Grid.Style>
                         <Style TargetType="Grid">
-                            <Setter Property="Visibility" Value="Visible"/>
+                            <Setter Property="Visibility" Value="Collapsed"/>
                             <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsHistoryView}" Value="True">
-                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                <DataTrigger Binding="{Binding IsSearchView}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible"/>
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -342,14 +344,65 @@
                             VerticalAlignment="Center"/>
                 </Grid>
 
+                <!-- Category chips + load more (category tab only) -->
+                <Grid Grid.Row="1">
+                    <Grid.Style>
+                        <Style TargetType="Grid">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsCategoryView}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Grid.Style>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <ScrollViewer Grid.Column="0" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding CategoryOptions}" VerticalAlignment="Center">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource VodChipButton}"
+                                            Command="{Binding DataContext.SelectCategoryCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            CommandParameter="{Binding Key}"
+                                            Content="{Binding Name}"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <Button Grid.Column="1" Content="{DynamicResource Vod_Dock_LoadMore}"
+                            Command="{Binding LoadMoreCommand}" VerticalAlignment="Center">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource DockTextButton}">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding CanLoadMore}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                </Grid>
+
                 <!-- Result cards -->
                 <Grid Grid.Row="2" ClipToBounds="True">
                     <Grid.Style>
                         <Style TargetType="Grid">
-                            <Setter Property="Visibility" Value="Visible"/>
+                            <Setter Property="Visibility" Value="Collapsed"/>
                             <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsHistoryView}" Value="True">
-                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                <DataTrigger Binding="{Binding IsSearchView}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsCategoryView}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible"/>
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -382,7 +435,7 @@
                                             Cursor="Hand" MouseLeftButtonUp="OnCardClick"
                                             Background="{DynamicResource ChipButtonBackgroundBrush}"
                                             BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1"
-                                            ToolTip="{Binding Title}">
+                                            ToolTip="{Binding ToolTipText}">
                                         <Grid>
                                             <Grid.RowDefinitions>
                                                 <RowDefinition Height="128"/>
@@ -397,6 +450,21 @@
                                                                Foreground="White" HorizontalAlignment="Center"
                                                                VerticalAlignment="Center"/>
                                                     <Image Source="{Binding PosterImage}" Stretch="UniformToFill"/>
+                                                    <Border Background="#CC000000" CornerRadius="3" Padding="5,1"
+                                                            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding HasRating}" Value="True">
+                                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <TextBlock Text="{Binding RatingText}" FontSize="10" FontWeight="SemiBold"
+                                                                   Foreground="#FFD166"/>
+                                                    </Border>
                                                     <Border Background="#B0000000" CornerRadius="3" Padding="5,1"
                                                             HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6">
                                                         <TextBlock Text="{Binding Remarks}" FontSize="10" Foreground="#E6FFFFFF"
@@ -418,7 +486,7 @@
 
                                             <TextBlock Grid.Row="1" Text="{Binding Title}" Margin="7,6,7,0" FontSize="12.5" FontWeight="SemiBold"
                                                        Foreground="{DynamicResource TextPrimaryBrush}"
-                                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
+                                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding ToolTipText}"/>
 
                                             <TextBlock Grid.Row="2" Text="{Binding MetaLine}" Margin="7,2,7,0" FontSize="10.5"
                                                        Foreground="{DynamicResource TextSecondaryBrush}"

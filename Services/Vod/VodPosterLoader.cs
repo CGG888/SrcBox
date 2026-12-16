@@ -35,8 +35,11 @@ namespace LibmpvIptvClient.Services.Vod
             var absolute = Normalize(url);
             if (absolute == null) return Task.FromResult<BitmapImage?>(null);
 
-            var key = absolute + "|" + Math.Clamp(decodePixelWidth, 64, 960);
-            return LoadOnceAsync(Cache.GetOrAdd(key, _ => LoadAsync(absolute, decodePixelWidth)), key, absolute);
+            var resolved = DoubanProxyResolver.ResolveImageUrl(absolute, AppSettings.Current?.Vod);
+            var key = resolved + "|" + Math.Clamp(decodePixelWidth, 64, 960);
+            return LoadOnceAsync(
+                Cache.GetOrAdd(key, _ => LoadAsync(resolved, absolute, decodePixelWidth)),
+                key, resolved);
         }
 
         /// <summary>A failed poster is not cached: a later search may succeed after a transient CDN error.</summary>
@@ -51,15 +54,21 @@ namespace LibmpvIptvClient.Services.Vod
             return bitmap;
         }
 
-        static async Task<BitmapImage?> LoadAsync(string url, int decodePixelWidth)
+        static async Task<BitmapImage?> LoadAsync(string resolvedUrl, string originalUrl, int decodePixelWidth)
         {
+            var candidates = string.Equals(resolvedUrl, originalUrl, StringComparison.Ordinal)
+                ? new[] { resolvedUrl }
+                : new[] { resolvedUrl, originalUrl };
+            for (var i = 0; i < candidates.Length; i++)
+            {
+                var candidate = candidates[i];
             try
             {
                 await Gate.WaitAsync().ConfigureAwait(false);
                 try
                 {
-                    var bytes = await DownloadAsync(url).ConfigureAwait(false);
-                    return bytes == null ? null : Decode(bytes, decodePixelWidth);
+                        var bytes = await DownloadAsync(candidate).ConfigureAwait(false);
+                        if (bytes != null) return Decode(bytes, decodePixelWidth);
                 }
                 finally
                 {
@@ -68,9 +77,10 @@ namespace LibmpvIptvClient.Services.Vod
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Debug($"[Vod] poster load failed ({url}): {ex.Message}");
-                return null;
+                    Diagnostics.Logger.Debug($"[Vod] poster load failed ({candidate}): {ex.Message}");
             }
+            }
+            return null;
         }
 
         const int DownloadAttempts = 2;

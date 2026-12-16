@@ -103,6 +103,45 @@ namespace LibmpvIptvClient.Services.Vod
             }
         }
 
+        public async Task<IReadOnlyList<VodSiteCategory>> LoadCategoriesAsync(VodSite site, int timeoutSeconds, CancellationToken cancellationToken)
+        {
+            if (site == null) throw new ArgumentNullException(nameof(site));
+            if (string.IsNullOrWhiteSpace(site.Api)) throw new InvalidOperationException("site has no api url");
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 3, 30)));
+            try
+            {
+                var payload = await GetStringAsync(HttpClientService.Instance.Client, VodApiUrl.CategoryListUrl(site.Api), cts.Token).ConfigureAwait(false);
+                var trimmed = payload.TrimStart('\uFEFF', ' ', '\t', '\r', '\n');
+                if (trimmed.Length == 0) return Array.Empty<VodSiteCategory>();
+                return trimmed[0] == '<'
+                    ? AppleCmsXmlParser.ParseCategories(payload, site)
+                    : AppleCmsJsonParser.ParseCategories(payload, site);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw new TimeoutException("category list timed out");
+            }
+        }
+
+        public async Task<IReadOnlyList<VodItem>> LoadCategoryAsync(VodSite site, string categoryId, int page, int timeoutSeconds, CancellationToken cancellationToken)
+        {
+            if (site == null) throw new ArgumentNullException(nameof(site));
+            if (string.IsNullOrWhiteSpace(site.Api) || string.IsNullOrWhiteSpace(categoryId))
+                return Array.Empty<VodItem>();
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 3, 30)));
+            try
+            {
+                var payload = await GetStringAsync(HttpClientService.Instance.Client, VodApiUrl.CategoryUrl(site.Api, categoryId, page), cts.Token).ConfigureAwait(false);
+                return Parse(payload, site);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw new TimeoutException("category page timed out");
+            }
+        }
+
         static async Task<string> GetStringAsync(HttpClient client, string url, CancellationToken cancellationToken)
         {
             using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);

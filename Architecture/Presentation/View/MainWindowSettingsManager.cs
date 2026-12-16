@@ -173,7 +173,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 if (settings.Vod != null)
                 {
                     // Detached copy: the window keeps editing its own snapshot after the save.
-                    AppSettings.Current.Vod = settings.Vod.Clone();
+            AppSettings.Current.Vod = settings.Vod.Clone();
+            try { LibmpvIptvClient.Services.Vod.VodPosterLoader.Clear(); } catch { }
                 }
             }
             catch { }

@@ -25,6 +25,20 @@ namespace LibmpvIptvClient.Services.Vod
         /// </summary>
         Task<VodItem?> LoadDetailAsync(VodSite site, string vodId, int timeoutSeconds, CancellationToken cancellationToken)
             => Task.FromResult<VodItem?>(null);
+
+        /// <summary>
+        /// Loads the site's category list (<c>ac=list</c>). Default implementation returns an empty
+        /// list so lightweight test doubles do not need to implement browsing.
+        /// </summary>
+        Task<IReadOnlyList<VodSiteCategory>> LoadCategoriesAsync(VodSite site, int timeoutSeconds, CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<VodSiteCategory>>(Array.Empty<VodSiteCategory>());
+
+        /// <summary>
+        /// Loads one page of a site category (<c>ac=videolist&amp;t=id&amp;pg=</c>). Default returns
+        /// an empty list.
+        /// </summary>
+        Task<IReadOnlyList<VodItem>> LoadCategoryAsync(VodSite site, string categoryId, int page, int timeoutSeconds, CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<VodItem>>(Array.Empty<VodItem>());
     }
 
     /// <summary>AppleCMS style query string handling shared by the JSON and XML providers.</summary>
@@ -53,5 +67,10 @@ namespace LibmpvIptvClient.Services.Vod
 
         public static string DetailUrl(string api, string vodId)
             => Append(api, $"ac=detail&ids={System.Uri.EscapeDataString(vodId ?? string.Empty)}");
+
+        public static string CategoryListUrl(string api) => Append(api, "ac=list");
+
+        public static string CategoryUrl(string api, string categoryId, int page)
+            => Append(api, $"ac=videolist&t={System.Uri.EscapeDataString(categoryId ?? string.Empty)}&pg={(page < 1 ? 1 : page)}");
     }
 }

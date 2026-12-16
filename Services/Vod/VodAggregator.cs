@@ -25,6 +25,7 @@ namespace LibmpvIptvClient.Services.Vod
         static readonly IVodProvider XmlProvider = new AppleCmsXmlProvider();
 
         readonly ConcurrentDictionary<string, CacheEntry> _cache = new ConcurrentDictionary<string, CacheEntry>(StringComparer.Ordinal);
+        readonly ConcurrentDictionary<string, CategoryCacheEntry> _categoryCache = new ConcurrentDictionary<string, CategoryCacheEntry>(StringComparer.Ordinal);
         readonly Func<VodSiteFormat, IVodProvider?> _providerFactory;
 
         public VodAggregator()
@@ -211,6 +212,133 @@ namespace LibmpvIptvClient.Services.Vod
             }
         }
 
+        /// <summary>
+        /// Loads one canonical category page from every enabled site. Each site's own category list is
+        /// cached for ten minutes and mapped onto the canonical bucket by name/parent name.
+        /// </summary>
+        public async Task<VodCategoryResult> LoadCategoryAsync(
+            VodSettings settings,
+            string categoryKey,
+            int page,
+            CancellationToken cancellationToken)
+        {
+            var canonical = VodCategoryCatalog.All.FirstOrDefault(c => string.Equals(c.Key, categoryKey, StringComparison.Ordinal))
+                            ?? VodCategoryCatalog.All[0];
+            var sites = settings?.GetEnabledSites() ?? (IReadOnlyList<VodSite>)Array.Empty<VodSite>();
+            if (settings?.OnlyPrimary == true)
+                sites = sites.Where(s => s.Primary).ToList();
+            if (sites.Count == 0) return new VodCategoryResult();
+
+            var currentPage = Math.Max(1, page);
+            using var gate = new SemaphoreSlim(MaxConcurrency, MaxConcurrency);
+            var timeout = Math.Clamp(settings!.TimeoutSeconds, 3, 30);
+            var tasks = sites.Select(site =>
+                LoadCategorySiteAsync(site, canonical, currentPage, timeout, gate, cancellationToken)).ToList();
+
+            var outcomes = await Task.WhenAll(tasks).ConfigureAwait(false);
+            var statuses = outcomes
+                .Select(o => new VodSearchStatus
+                {
+                    SiteId = o.Site.Id,
+                    SiteName = o.Site.Name,
+                    Ok = o.Error == null,
+                    Count = o.Items.Count,
+                    ElapsedMs = o.ElapsedMs,
+                    Message = o.Error ?? string.Empty
+                })
+                .ToList();
+
+            var merged = Merge(outcomes, string.Empty);
+            var sorted = Sort(merged, settings.Sort, string.Empty)
+                .Take(Math.Clamp(settings.PageSize, 10, 60))
+                .ToList();
+            var hasMore = currentPage < 20 && outcomes.Any(o => o.Error == null && o.Items.Count > 0);
+            return new VodCategoryResult { Items = sorted, Statuses = statuses, HasMore = hasMore };
+        }
+
+        async Task<SearchSiteOutcome> LoadCategorySiteAsync(
+            VodSite site,
+            VodCategoryCatalog.Canonical canonical,
+            int page,
+            int timeoutSeconds,
+            SemaphoreSlim gate,
+            CancellationToken cancellationToken)
+        {
+            var watch = Stopwatch.StartNew();
+            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                var provider = _providerFactory(site.Format);
+                if (provider == null)
+                    return new SearchSiteOutcome(site, Array.Empty<VodItem>(), "rss sites are not supported yet", watch.ElapsedMilliseconds);
+
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                cts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds + 1));
+                var categories = await GetSiteCategoriesAsync(site, provider, timeoutSeconds, cts.Token).ConfigureAwait(false);
+                var byId = categories.Where(c => !string.IsNullOrEmpty(c.Id)).ToDictionary(c => c.Id, c => c.Name, StringComparer.Ordinal);
+                var matched = categories
+                    .Where(c => string.Equals(ClassifyCategory(c, byId), canonical.Key, StringComparison.Ordinal))
+                    .OrderBy(c => string.Equals(c.Name, canonical.Name, StringComparison.Ordinal) ? 0 : 1)
+                    .ThenBy(c => c.Order)
+                    .FirstOrDefault();
+                if (matched == null)
+                    return new SearchSiteOutcome(site, Array.Empty<VodItem>(), null, watch.ElapsedMilliseconds);
+
+                var items = await provider.LoadCategoryAsync(site, matched.Id, page, timeoutSeconds, cts.Token).ConfigureAwait(false);
+                return new SearchSiteOutcome(site, items, null, watch.ElapsedMilliseconds);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (TimeoutException)
+            {
+                return new SearchSiteOutcome(site, Array.Empty<VodItem>(), "timeout", watch.ElapsedMilliseconds);
+            }
+            catch (OperationCanceledException)
+            {
+                return new SearchSiteOutcome(site, Array.Empty<VodItem>(), "timeout", watch.ElapsedMilliseconds);
+            }
+            catch (System.Net.Http.HttpRequestException ex)
+            {
+                var status = ex.StatusCode.HasValue
+                    ? ((int)ex.StatusCode.Value).ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    : ex.Message;
+                return new SearchSiteOutcome(site, Array.Empty<VodItem>(), "http " + status, watch.ElapsedMilliseconds);
+            }
+            catch (Exception ex)
+            {
+                return new SearchSiteOutcome(site, Array.Empty<VodItem>(), "category error: " + ex.Message, watch.ElapsedMilliseconds);
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
+
+        static string ClassifyCategory(VodSiteCategory category, IReadOnlyDictionary<string, string> byId)
+        {
+            var key = VodCategoryCatalog.Classify(category.Name);
+            if (key.Length > 0) return key;
+            if (!string.IsNullOrEmpty(category.ParentId) && byId.TryGetValue(category.ParentId, out var parentName))
+                return VodCategoryCatalog.Classify(parentName);
+            return string.Empty;
+        }
+
+        async Task<IReadOnlyList<VodSiteCategory>> GetSiteCategoriesAsync(
+            VodSite site,
+            IVodProvider provider,
+            int timeoutSeconds,
+            CancellationToken cancellationToken)
+        {
+            var key = site.Id + "|" + site.Api;
+            if (_categoryCache.TryGetValue(key, out var cached) && cached.ExpiresUtc > DateTime.UtcNow)
+                return cached.Categories;
+            var categories = await provider.LoadCategoriesAsync(site, timeoutSeconds, cancellationToken).ConfigureAwait(false);
+            _categoryCache[key] = new CategoryCacheEntry(categories, DateTime.UtcNow + CacheTtl);
+            return categories;
+        }
+
         static List<VodItem> Merge(IReadOnlyList<SearchSiteOutcome> outcomes, string needle)
         {
             var merged = new List<VodItem>();
@@ -342,7 +470,23 @@ namespace LibmpvIptvClient.Services.Vod
             }
         }
         /// <summary>Called when sites/settings change so a stale aggregate is not shown.</summary>
-        public void ClearCache() => _cache.Clear();
+        public void ClearCache()
+        {
+            _cache.Clear();
+            _categoryCache.Clear();
+        }
+
+        sealed class CategoryCacheEntry
+        {
+            public CategoryCacheEntry(IReadOnlyList<VodSiteCategory> categories, DateTime expiresUtc)
+            {
+                Categories = categories;
+                ExpiresUtc = expiresUtc;
+            }
+
+            public IReadOnlyList<VodSiteCategory> Categories { get; }
+            public DateTime ExpiresUtc { get; }
+        }
 
         sealed class CacheEntry
         {
