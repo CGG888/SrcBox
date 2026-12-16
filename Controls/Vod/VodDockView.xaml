@@ -13,35 +13,6 @@
 
         <FontFamily x:Key="DockIconFont">Segoe MDL2 Assets</FontFamily>
 
-        <!-- Borderless text button for the footer link / expand toggle. -->
-        <Style x:Key="DockTextButton" TargetType="Button">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="8,3"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="BtnBorder" Background="{TemplateBinding Background}" CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="BtnBorder" Property="Background" Value="{DynamicResource ButtonHoverBackgroundBrush}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="BtnBorder" Property="Background" Value="{DynamicResource ButtonPressedBackgroundBrush}"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
         <Style x:Key="DockSearchBox" TargetType="TextBox">
             <Setter Property="Background" Value="{DynamicResource ChipButtonBackgroundBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
@@ -237,7 +208,7 @@
                 <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Command="{Binding ExpandCommand}" Content="{DynamicResource Vod_Dock_Expand}">
                         <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource DockTextButton}">
+                            <Style TargetType="Button" BasedOn="{StaticResource VodActionButton}">
                                 <Setter Property="Visibility" Value="Visible"/>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsExpanded}" Value="True">
@@ -250,7 +221,7 @@
 
                     <Button Command="{Binding CollapseCommand}" Content="{DynamicResource Vod_Dock_Collapse}">
                         <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource DockTextButton}">
+                            <Style TargetType="Button" BasedOn="{StaticResource VodActionButton}">
                                 <Setter Property="Visibility" Value="Collapsed"/>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsExpanded}" Value="True">
@@ -283,14 +254,33 @@
                 </Grid.RowDefinitions>
 
                 <!-- Search / history switch. The header search box keeps working from either tab. -->
-                <StackPanel Grid.Row="0" Orientation="Horizontal">
-                    <Button Content="{DynamicResource Vod_Dock_TabSearch}" Style="{StaticResource VodTabButton}"
-                            Tag="{Binding IsSearchView}" Command="{Binding ShowSearchCommand}"/>
-                    <Button Content="{DynamicResource Vod_Dock_TabHistory}" Style="{StaticResource VodTabButton}"
-                            Tag="{Binding IsHistoryView}" Command="{Binding ShowHistoryCommand}"/>
-                    <Button Content="{DynamicResource Vod_Dock_TabCategory}" Style="{StaticResource VodTabButton}"
-                            Tag="{Binding IsCategoryView}" Command="{Binding ShowCategoryCommand}"/>
-                </StackPanel>
+                <Grid Grid.Row="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal">
+                        <Button Content="{DynamicResource Vod_Dock_TabSearch}" Style="{StaticResource VodTabButton}"
+                                Tag="{Binding IsSearchView}" Command="{Binding ShowSearchCommand}"/>
+                        <Button Content="{DynamicResource Vod_Dock_TabHistory}" Style="{StaticResource VodTabButton}"
+                                Tag="{Binding IsHistoryView}" Command="{Binding ShowHistoryCommand}"/>
+                        <Button Content="{DynamicResource Vod_Dock_TabCategory}" Style="{StaticResource VodTabButton}"
+                                Tag="{Binding IsCategoryView}" Command="{Binding ShowCategoryCommand}"/>
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="{DynamicResource Vod_Dock_LoadMore}"
+                            Command="{Binding LoadMoreCommand}" VerticalAlignment="Center">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource VodActionButton}">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding CanLoadMore}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                </Grid>
 
                 <!-- Site filter chips + primary switch + footer link -->
                 <Grid Grid.Row="1">
@@ -306,7 +296,6 @@
                     </Grid.Style>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
@@ -352,26 +341,12 @@
                               IsChecked="{Binding OnlyPrimary, Mode=TwoWay}"
                               IsEnabled="{Binding IsAllSitesSelected}"/>
 
-                    <Button Grid.Column="2" Style="{StaticResource DockTextButton}"
+                    <Button Grid.Column="2" Style="{StaticResource VodActionButton}"
                             Content="{DynamicResource Vod_Dock_Manage}" Command="{Binding ManageSitesCommand}"
                             VerticalAlignment="Center"/>
-
-                    <Button Grid.Column="3" Content="{DynamicResource Vod_Dock_LoadMore}"
-                            Command="{Binding LoadMoreCommand}" VerticalAlignment="Center" Margin="8,0,0,0">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource DockTextButton}">
-                                <Setter Property="Visibility" Value="Collapsed"/>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding CanLoadMore}" Value="True">
-                                        <Setter Property="Visibility" Value="Visible"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                    </Button>
                 </Grid>
 
-                <!-- Category chips + load more (category tab only) -->
+                <!-- Category chips (category tab only) -->
                 <Grid Grid.Row="1">
                     <Grid.Style>
                         <Style TargetType="Grid">
@@ -383,11 +358,7 @@
                             </Style.Triggers>
                         </Style>
                     </Grid.Style>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <StackPanel VerticalAlignment="Center">
                         <Grid>
                             <ScrollViewer x:Name="CategoryOptionsScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
                                           PreviewMouseWheel="ChipScroller_PreviewMouseWheel"
@@ -457,19 +428,6 @@
                                     Tag="{Binding ElementName=SecondaryOptionsScroll}" Click="OnChipScrollRightClick"/>
                         </Grid>
                     </StackPanel>
-                    <Button Grid.Column="1" Content="{DynamicResource Vod_Dock_LoadMore}"
-                            Command="{Binding LoadMoreCommand}" VerticalAlignment="Center">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource DockTextButton}">
-                                <Setter Property="Visibility" Value="Collapsed"/>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding CanLoadMore}" Value="True">
-                                        <Setter Property="Visibility" Value="Visible"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                    </Button>
                 </Grid>
 
                 <!-- Result cards -->
@@ -511,7 +469,7 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Width="118" Margin="0,0,10,0" Padding="0" CornerRadius="6"
+                                    <Border Width="118" Margin="0,0,10,0" Padding="0" CornerRadius="6" VerticalAlignment="Top"
                                             Cursor="Hand" MouseLeftButtonUp="OnCardClick"
                                             Background="{DynamicResource ChipButtonBackgroundBrush}"
                                             BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1"
@@ -519,9 +477,9 @@
                                         <Grid>
                                             <Grid.RowDefinitions>
                                                 <RowDefinition Height="174"/>
-                                                <RowDefinition Height="Auto"/>
-                                                <RowDefinition Height="Auto"/>
-                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="26"/>
+                                                <RowDefinition Height="18"/>
+                                                <RowDefinition Height="28"/>
                                             </Grid.RowDefinitions>
 
                                             <Border Grid.Row="0" CornerRadius="6,6,0,0" Background="{StaticResource VodPosterBrush}" ClipToBounds="True">
@@ -564,15 +522,18 @@
                                                 </Grid>
                                             </Border>
 
-                                            <TextBlock Grid.Row="1" Text="{Binding Title}" Margin="7,6,7,0" FontSize="12.5" FontWeight="SemiBold"
+                                            <TextBlock Grid.Row="1" Text="{Binding Title}" Margin="7,0,7,0" FontSize="12.5" FontWeight="SemiBold"
                                                        Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       VerticalAlignment="Center"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{Binding ToolTipText}"/>
 
-                                            <TextBlock Grid.Row="2" Text="{Binding MetaLine}" Margin="7,2,7,0" FontSize="10.5"
+                                            <TextBlock Grid.Row="2" Text="{Binding MetaLine}" Margin="7,0,7,0" FontSize="10.5"
                                                        Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       VerticalAlignment="Center"
                                                        TextTrimming="CharacterEllipsis"/>
 
-                                            <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="7,4,7,6">
+                                            <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="7,0,7,2"
+                                                        VerticalAlignment="Center">
                                                 <Border Background="{DynamicResource AccentBrush}" CornerRadius="3" Padding="4,1" Margin="0,0,4,0">
                                                     <Border.Style>
                                                         <Style TargetType="Border">

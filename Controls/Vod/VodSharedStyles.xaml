@@ -229,7 +229,7 @@
                     </Grid>
                 </Border>
 
-                <StackPanel Grid.Column="1" Margin="12,0,8,0" VerticalAlignment="Center">
+                <StackPanel Grid.Column="1" Margin="12,8,8,0" VerticalAlignment="Top">
                     <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimaryBrush}"
                                TextTrimming="CharacterEllipsis"/>
@@ -258,11 +258,15 @@
                                        Foreground="{DynamicResource TextSecondaryBrush}"/>
                         </Border>
                     </StackPanel>
+                    <TextBlock Text="{Binding Synopsis}" FontSize="10.5" Margin="0,7,0,0"
+                               Foreground="{DynamicResource TextSecondaryBrush}" Opacity="0.9"
+                               TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                               LineHeight="15" LineStackingStrategy="BlockLineHeight" MaxHeight="45"/>
                 </StackPanel>
 
                 <TextBlock Grid.Column="2" Text="&#xE76C;" FontFamily="{StaticResource VodIconFont}"
                            FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
-                           VerticalAlignment="Center" Margin="4,0,2,0"/>
+                           VerticalAlignment="Top" Margin="4,12,2,0"/>
             </Grid>
         </Button>
     </DataTemplate>
@@ -289,7 +293,7 @@
                     </Grid>
                 </Border>
 
-                <StackPanel Grid.Column="1" Margin="12,0,8,0" VerticalAlignment="Center">
+                <StackPanel Grid.Column="1" Margin="12,8,8,0" VerticalAlignment="Top">
                     <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimaryBrush}"
                                TextTrimming="CharacterEllipsis"/>
@@ -299,9 +303,14 @@
                     <TextBlock Text="{Binding ResumeHint}" FontSize="9.5" Margin="0,5,0,0"
                                Foreground="{DynamicResource AccentBrush}"
                                TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding Synopsis}" FontSize="10" Margin="0,5,0,0"
+                               Foreground="{DynamicResource TextSecondaryBrush}" Opacity="0.85"
+                               TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                               LineHeight="14" LineStackingStrategy="BlockLineHeight" MaxHeight="42"/>
                 </StackPanel>
 
-                <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <StackPanel Grid.Column="2" VerticalAlignment="Top" HorizontalAlignment="Right"
+                            Margin="0,10,2,0">
                     <TextBlock Text="{Binding UpdatedText}" FontSize="10.5"
                                HorizontalAlignment="Right"
                                Foreground="{DynamicResource TextSecondaryBrush}"/>
@@ -344,16 +353,16 @@
 
     <!-- Bottom-dock history card: same geometry as a search card, with resume progress. -->
     <DataTemplate x:Key="VodHistoryCard">
-        <Button Style="{StaticResource VodCardButton}" Width="118" Margin="0,0,10,0"
+        <Button Style="{StaticResource VodCardButton}" Width="118" Margin="0,0,10,0" VerticalAlignment="Top"
                 Command="{Binding DataContext.HistoryOpenCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                 CommandParameter="{Binding}"
                 ToolTip="{Binding Title}">
             <Grid Width="116">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="174"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="26"/>
+                    <RowDefinition Height="18"/>
+                    <RowDefinition Height="28"/>
                 </Grid.RowDefinitions>
 
                 <Border Grid.Row="0" CornerRadius="6,6,0,0" Background="{StaticResource VodPosterBrush}"
@@ -380,15 +389,17 @@
                     </Grid>
                 </Border>
 
-                <TextBlock Grid.Row="1" Text="{Binding Title}" Margin="7,6,7,0" FontSize="12.5" FontWeight="SemiBold"
+                <TextBlock Grid.Row="1" Text="{Binding Title}" Margin="7,0,7,0" FontSize="12.5" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextPrimaryBrush}"
+                           VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
 
-                <TextBlock Grid.Row="2" Text="{Binding MetaLine}" Margin="7,2,7,0" FontSize="10.5"
+                <TextBlock Grid.Row="2" Text="{Binding MetaLine}" Margin="7,0,7,0" FontSize="10.5"
                            Foreground="{DynamicResource TextSecondaryBrush}"
+                           VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis"/>
 
-                <Grid Grid.Row="3" Margin="7,4,7,6">
+                <Grid Grid.Row="3" Margin="7,0,7,2" VerticalAlignment="Center">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
@@ -448,6 +459,36 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ButtonHoverBackgroundBrush}"/>
                             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Unified compact text action (load more, collapse, manage sites): same size and padding everywhere. -->
+    <Style x:Key="VodActionButton" TargetType="Button">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Padding" Value="8,3"/>
+        <Setter Property="Height" Value="22"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"
+                            CornerRadius="4">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ButtonHoverBackgroundBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ButtonPressedBackgroundBrush}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

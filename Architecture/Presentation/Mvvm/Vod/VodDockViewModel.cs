@@ -1590,6 +1590,18 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             get => _toolTipText;
             private set => SetProperty(ref _toolTipText, value);
         }
+        public string Synopsis
+        {
+            get
+            {
+                var text = !string.IsNullOrWhiteSpace(_douban?.Summary)
+                    ? _douban!.Summary
+                    : Item.Description;
+                if (string.IsNullOrWhiteSpace(text))
+                    return ResxLocalizer.Get("Vod_Dock_NoSynopsis", "暂无简介");
+                return text!.Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ').Trim();
+            }
+        }
         public string RatingText => _douban?.Rating ?? string.Empty;
         public bool HasRating => !string.IsNullOrWhiteSpace(RatingText);
         public string Remarks { get; }
@@ -1628,6 +1640,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             ToolTipText = BuildToolTip(Item, subject);
             OnPropertyChanged(nameof(RatingText));
             OnPropertyChanged(nameof(HasRating));
+            OnPropertyChanged(nameof(Synopsis));
             if (PosterImage == null && !string.IsNullOrWhiteSpace(subject.Poster))
                 _posterRequested = false;
         }
@@ -1745,6 +1758,15 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         public string PosterInitial => string.IsNullOrEmpty(Title) ? "?" : Title.Substring(0, 1);
         public string Remarks => Entry.Remarks ?? string.Empty;
         public bool HasRemarks => !string.IsNullOrWhiteSpace(Entry.Remarks);
+        public string Synopsis
+        {
+            get
+            {
+                if (string.IsNullOrWhiteSpace(Entry.Description))
+                    return ResxLocalizer.Get("Vod_Dock_NoSynopsis", "暂无简介");
+                return Entry.Description.Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ').Trim();
+            }
+        }
 
         /// <summary>Applies a newer snapshot in place without dropping the already loaded poster.</summary>
         public void Update(VodResumeEntry entry)
@@ -1765,6 +1787,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             OnPropertyChanged(nameof(UpdatedText));
             OnPropertyChanged(nameof(UpdatedShortText));
             OnPropertyChanged(nameof(ResumeHint));
+            OnPropertyChanged(nameof(Synopsis));
         }
 
         /// <summary>Poster saved with the resume entry; falls back to the letter tile when absent.</summary>

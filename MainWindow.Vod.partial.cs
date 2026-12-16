@@ -491,7 +491,8 @@ namespace LibmpvIptvClient
                     ResolveVodPoster(detail, source),
                     detail.Year,
                     detail.TypeName,
-                    detail.Remarks);
+                    detail.Remarks,
+                    detail.Description);
                 _vodLastSavedPos = seconds;
                 _vodLastSavedUtc = DateTime.UtcNow;
             }
