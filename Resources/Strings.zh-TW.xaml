@@ -959,6 +959,7 @@
     <sys:String x:Key="Vod_Cat_Short">短劇</sys:String>
     <sys:String x:Key="Vod_Cat_All">全部</sys:String>
     <sys:String x:Key="Vod_Cat_DoubanTop250">豆瓣 TOP250</sys:String>
+    <sys:String x:Key="Vod_Cat_Ranking">排行榜</sys:String>
     <sys:String x:Key="Vod_History_Empty">還沒有觀看記錄</sys:String>
     <sys:String x:Key="Vod_History_EmptyHint">播放任意劇集後，會自動記錄看到第幾集、第幾分鐘</sys:String>
     <sys:String x:Key="Vod_History_Count">{0} 條觀看記錄</sys:String>

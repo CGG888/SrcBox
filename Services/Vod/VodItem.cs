@@ -147,6 +147,7 @@ namespace LibmpvIptvClient.Services.Vod
         public IReadOnlyList<VodItem> Items { get; init; } = Array.Empty<VodItem>();
         public IReadOnlyList<VodSearchStatus> Statuses { get; init; } = Array.Empty<VodSearchStatus>();
         public bool FromCache { get; init; }
+        public bool HasMore { get; init; }
     }
 
     /// <summary>Text clean-up shared by the AppleCMS parsers and the merge key.</summary>

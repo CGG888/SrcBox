@@ -40,6 +40,9 @@ namespace LibmpvIptvClient.Services.Vod
         /// <summary>Special category key that opens the Douban Top 250 list instead of site categories.</summary>
         public const string DoubanTop250Key = "douban_top250";
 
+        /// <summary>Primary bucket that owns ranking lists such as Douban Top 250.</summary>
+        public const string RankingKey = "ranking";
+
         public sealed class Canonical
         {
             public string Key { get; init; } = string.Empty;
