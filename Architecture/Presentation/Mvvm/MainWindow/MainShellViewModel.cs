@@ -1454,11 +1454,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         public string PlaybackInfoTitle
         {
             get => _playbackInfoTitle;
-            private set
-            {
-                if (SetProperty(ref _playbackInfoTitle, value))
-                    OnPropertyChanged(nameof(PlaybackInfoVisible));
-            }
+            private set => SetProperty(ref _playbackInfoTitle, value);
         }
 
         private string _playbackInfoSubtitle = "";
@@ -1481,13 +1477,15 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         /// <summary>Rebuilds the shared info model used by the title bar and the video overlay.</summary>
         public void RefreshPlaybackInfo()
         {
+            var wasVisible = PlaybackInfoVisible;
             if (PlaybackMode == PlaybackMode.Stopped)
             {
                 PlaybackInfoModeText = "";
                 PlaybackInfoTitle = "";
                 PlaybackInfoSubtitle = "";
                 PlaybackInfoSource = "";
-                OnPropertyChanged(nameof(PlaybackInfoVisible));
+                if (wasVisible != PlaybackInfoVisible)
+                    OnPropertyChanged(nameof(PlaybackInfoVisible));
                 return;
             }
 
@@ -1564,7 +1562,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             PlaybackInfoSource = string.IsNullOrWhiteSpace(source)
                 ? ""
                 : string.Format(LibmpvIptvClient.Helpers.ResxLocalizer.Get("PlaybackInfo_SourceFormat", "源：{0}"), source);
-            OnPropertyChanged(nameof(PlaybackInfoVisible));
+            // Called on every playback tick: only notify when availability actually flips, so
+            // the overlay timer is not restarted and the title bar is not re-evaluated needlessly.
+            if (wasVisible != PlaybackInfoVisible)
+                OnPropertyChanged(nameof(PlaybackInfoVisible));
         }
 
         Channel? ResolvePlaybackChannel()
