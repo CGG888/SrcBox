@@ -443,6 +443,39 @@ namespace LibmpvIptvClient.Tests
             Assert.IsFalse(vm.IsHistoryView);
         }
 
+        [TestMethod]
+        public void Dock_HistoryRefresh_ReusesRowsAndRefreshesCardMetadata()
+        {
+            var vm = NewDock(Settings(new[] { Site("a", primary: true) }));
+            var entry = new VodResumeEntry
+            {
+                Key = "xingjichuanyue", Title = "星际穿越", SiteId = "a", SiteName = "A",
+                EpisodeIndex = 4, Seconds = 75, Remarks = "更新至 12 集",
+                UpdatedAt = DateTime.UtcNow.ToString("O")
+            };
+
+            vm.SetHistory(new[] { entry });
+            var row = vm.HistoryItems[0];
+            Assert.IsTrue(row.HasRemarks);
+            Assert.AreEqual("更新至 12 集", row.Remarks);
+            Assert.IsFalse(string.IsNullOrEmpty(row.ResumeHint));
+            Assert.IsFalse(string.IsNullOrEmpty(row.UpdatedShortText));
+
+            var updated = new VodResumeEntry
+            {
+                Key = entry.Key, Title = entry.Title, SiteId = "a", SiteName = "A",
+                EpisodeIndex = 5, Seconds = 610, Remarks = "全 30 集",
+                UpdatedAt = DateTime.UtcNow.ToString("O")
+            };
+            vm.SetHistory(new[] { updated });
+
+            Assert.AreEqual(1, vm.HistoryItems.Count);
+            Assert.AreSame(row, vm.HistoryItems[0], "refresh should reuse the existing row instance");
+            Assert.AreEqual("全 30 集", vm.HistoryItems[0].Remarks);
+            StringAssert.Contains(vm.HistoryItems[0].MetaLine, "第 6 集");
+            StringAssert.Contains(vm.HistoryItems[0].MetaLine, "10:10");
+        }
+
         static VodSettings Settings(IEnumerable<VodSite> sites)
         {
             var list = sites.ToList();

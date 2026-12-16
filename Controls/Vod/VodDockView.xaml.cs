@@ -31,34 +31,47 @@ namespace LibmpvIptvClient.Controls.Vod
 
         void OnCardsSizeChanged(object sender, SizeChangedEventArgs e) => UpdateCardsArrows();
 
+        void OnHistoryScrollChanged(object sender, ScrollChangedEventArgs e) => UpdateHistoryArrows();
+
+        void OnHistorySizeChanged(object sender, SizeChangedEventArgs e) => UpdateHistoryArrows();
+
         /// <summary>
         /// Shows the edge handles only while the row can actually scroll in that direction. The card
         /// row is a horizontal ScrollViewer, so the default 118px cards start overflowing once a
         /// result set has more than the panel width worth of hits.
         /// </summary>
-        void UpdateCardsArrows()
+        void UpdateCardsArrows() => UpdateRowArrows(CardsScroll, CardsScrollLeft, CardsScrollRight);
+
+        void UpdateHistoryArrows() => UpdateRowArrows(HistoryScroll, HistoryScrollLeft, HistoryScrollRight);
+
+        static void UpdateRowArrows(
+            ScrollViewer? viewport,
+            System.Windows.Controls.Button? left,
+            System.Windows.Controls.Button? right)
         {
             try
             {
-                var viewport = CardsScroll;
-                if (viewport == null || CardsScrollLeft == null || CardsScrollRight == null) return;
-                CardsScrollLeft.Visibility = viewport.HorizontalOffset > 1 ? Visibility.Visible : Visibility.Collapsed;
-                CardsScrollRight.Visibility = viewport.HorizontalOffset < viewport.ScrollableWidth - 1
+                if (viewport == null || left == null || right == null) return;
+                left.Visibility = viewport.HorizontalOffset > 1 ? Visibility.Visible : Visibility.Collapsed;
+                right.Visibility = viewport.HorizontalOffset < viewport.ScrollableWidth - 1
                     ? Visibility.Visible
                     : Visibility.Collapsed;
             }
             catch { }
         }
 
-        void OnCardsScrollLeftClick(object sender, RoutedEventArgs e) => ScrollCards(-1);
+        void OnCardsScrollLeftClick(object sender, RoutedEventArgs e) => ScrollRow(CardsScroll, -1);
 
-        void OnCardsScrollRightClick(object sender, RoutedEventArgs e) => ScrollCards(1);
+        void OnCardsScrollRightClick(object sender, RoutedEventArgs e) => ScrollRow(CardsScroll, 1);
 
-        void ScrollCards(int direction)
+        void OnHistoryScrollLeftClick(object sender, RoutedEventArgs e) => ScrollRow(HistoryScroll, -1);
+
+        void OnHistoryScrollRightClick(object sender, RoutedEventArgs e) => ScrollRow(HistoryScroll, 1);
+
+        static void ScrollRow(ScrollViewer? viewport, int direction)
         {
             try
             {
-                var viewport = CardsScroll;
                 if (viewport == null) return;
                 var step = Math.Max(118, viewport.ViewportWidth - 118);
                 viewport.ScrollToHorizontalOffset(

@@ -18,6 +18,9 @@ namespace LibmpvIptvClient.Services.Vod
         public string VodId { get; set; } = "";
         public string DetailApiUrl { get; set; } = "";
         public string PosterUrl { get; set; } = "";
+        public string Year { get; set; } = "";
+        public string TypeName { get; set; } = "";
+        public string Remarks { get; set; } = "";
         public int LineIndex { get; set; }
         public int EpisodeIndex { get; set; }
         public double Seconds { get; set; }
@@ -86,7 +89,10 @@ namespace LibmpvIptvClient.Services.Vod
             int lineIndex,
             int episodeIndex,
             double seconds,
-            string? posterUrl = null)
+            string? posterUrl = null,
+            string? year = null,
+            string? typeName = null,
+            string? remarks = null)
         {
             var key = KeyFor(title);
             if (key.Length == 0) return;
@@ -104,6 +110,9 @@ namespace LibmpvIptvClient.Services.Vod
                     VodId = vodId ?? string.Empty,
                     DetailApiUrl = detailApiUrl ?? string.Empty,
                     PosterUrl = posterUrl ?? string.Empty,
+                    Year = year ?? string.Empty,
+                    TypeName = typeName ?? string.Empty,
+                    Remarks = remarks ?? string.Empty,
                     LineIndex = Math.Max(0, lineIndex),
                     EpisodeIndex = Math.Max(0, episodeIndex),
                     Seconds = Math.Max(0, seconds),
