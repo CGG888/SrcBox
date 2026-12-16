@@ -7,9 +7,9 @@ public sealed record PlaybackSpeedState(double Speed, bool Enabled, string Label
 
 public sealed class MainWindowPlaybackSpeedOverlaySyncActionsViewModel : ViewModelBase
 {
-    public bool ResolveEnabled(bool timeshiftActive, bool hasPlayingProgram, bool isRecordingPlaying)
+    public bool ResolveEnabled(bool timeshiftActive, bool hasPlayingProgram, bool isRecordingPlaying, bool isVodPlaying = false)
     {
-        return timeshiftActive || hasPlayingProgram || isRecordingPlaying;
+        return timeshiftActive || hasPlayingProgram || isRecordingPlaying || isVodPlaying;
     }
 
     public PlaybackSpeedState BuildState(double speed, bool enabled)

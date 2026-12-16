@@ -81,7 +81,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             ResourceCommand = new RelayCommand(() =>
             {
                 if (IsDrawer) IsDrawerOpen = !IsDrawerOpen;
-                else ToggleBrowseWhilePlaying();
+                else
+                {
+                    IsExpanded = !IsExpanded;
+                    if (IsExpanded && !HasSearchText) _ = SearchNowAsync();
+                }
             });
             ShowSearchCommand = new RelayCommand(ShowSearch);
             ShowHistoryCommand = new RelayCommand(ShowHistory);
@@ -252,9 +256,19 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             private set
             {
                 if (SetProperty(ref _isVisible, value))
+                {
                     (ExpandCommand as RelayCommand)?.RaiseCanExecuteChanged();
+                    OnPropertyChanged(nameof(ShowDock));
+                }
             }
         }
+
+        /// <summary>
+        /// True when the bottom dock should be in the visual tree. In bottom layout the dock is now
+        /// completely hidden unless explicitly expanded (the toggle sits in the bottom toolbar);
+        /// drawer layout keeps its compact bar so the search entry stays reachable.
+        /// </summary>
+        public bool ShowDock => IsVisible && (IsDrawer || IsExpanded);
 
         public bool IsExpanded
         {
@@ -263,6 +277,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             {
                 if (!SetProperty(ref _isExpanded, value)) return;
                 OnPropertyChanged(nameof(DockHeight));
+                OnPropertyChanged(nameof(ShowDock));
             }
         }
 
@@ -288,6 +303,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 if (!SetProperty(ref _isDrawerOpen, value)) return;
                 OnPropertyChanged(nameof(DrawerVisible));
                 OnPropertyChanged(nameof(DockHeight));
+                OnPropertyChanged(nameof(ShowDock));
             }
         }
 
@@ -306,8 +322,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             get
             {
                 if (IsDrawer) return IsVodPlaying ? 40 : 44;
-                if (IsVodPlaying) return IsBrowsingWhilePlaying ? 388 : 40;
-                return IsExpanded ? 348 : 44;
+                return IsExpanded ? 348 : 0;
             }
         }
 
@@ -460,6 +475,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             OnPropertyChanged(nameof(DrawerVisible));
             OnPropertyChanged(nameof(DockWidth));
             OnPropertyChanged(nameof(DockHeight));
+            OnPropertyChanged(nameof(ShowDock));
 
             IsVisible = _isVodPlaying || (settings?.Enabled == true && enabled.Count > 0);
             OnPropertyChanged(nameof(OnlyPrimary));
@@ -727,6 +743,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         bool _isBrowsingWhilePlaying;
         string _nowTitle = string.Empty;
         string _nowMeta = string.Empty;
+        string _nowSourceName = string.Empty;
 
         /// <summary>True while a VOD episode owns the dock; the search UI is replaced by the strip.</summary>
         public bool IsVodPlaying
@@ -736,6 +753,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             {
                 if (!SetProperty(ref _isVodPlaying, value)) return;
                 OnPropertyChanged(nameof(DockHeight));
+                OnPropertyChanged(nameof(ShowDock));
             }
         }
 
@@ -794,6 +812,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             private set => SetProperty(ref _nowMeta, value);
         }
 
+        /// <summary>Display name of the site currently supplying the VOD playback.</summary>
+        public string NowSourceName
+        {
+            get => _nowSourceName;
+            private set => SetProperty(ref _nowSourceName, value);
+        }
+
         string _vodBufferingText = string.Empty;
 
         /// <summary>
@@ -816,11 +841,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             if (item == null) return;
             NowPlayingItem = item;
             NowPlayingEpisode = episodeNumber;
+            NowSourceName = string.IsNullOrWhiteSpace(sourceName) ? item.SiteName : sourceName;
             NowTitle = item.Title;
             NowMeta = string.Format(
                 Localize("Vod_Dock_NowMeta", "第 {0} 集 · {1}"),
                 episodeNumber,
-                string.IsNullOrWhiteSpace(sourceName) ? item.SiteName : sourceName);
+                NowSourceName);
             IsVisible = true;
             IsExpanded = false;
             IsBrowsingWhilePlaying = false;
@@ -838,6 +864,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             IsExpanded = false;
             NowTitle = string.Empty;
             NowMeta = string.Empty;
+            NowSourceName = string.Empty;
         }
 
         /// <summary>Shows a one-line status message (used by the host when playback fails).</summary>

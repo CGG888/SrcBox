@@ -923,6 +923,7 @@
   <sys:String x:Key="Vod_Settings_SkipIntroHint">Переходить на N секунд после начала серии</sys:String>
   <sys:String x:Key="Vod_Settings_SkipOutro">Пропуск титров</sys:String>
   <sys:String x:Key="Vod_Settings_SkipOutroHint">Переходить к следующей серии за N секунд до конца</sys:String>
+  <sys:String x:Key="Vod_Settings_SkipMovedHint">Пропуск вступления и титров теперь настраивается для каждого сериала в меню скорости при воспроизведении VOD</sys:String>
   <sys:String x:Key="Vod_Settings_Seconds">с</sys:String>
   <sys:String x:Key="Vod_Settings_ErrSkipIntro">Пропуск вступления — целое число секунд от 0 до 600</sys:String>
   <sys:String x:Key="Vod_Settings_ErrSkipOutro">Пропуск титров — целое число секунд от 0 до 600</sys:String>
@@ -949,5 +950,26 @@
   <sys:String x:Key="Vod_Dock_Latest">Новинки основного источника</sys:String>
   <sys:String x:Key="Vod_Dock_LatestLoading">Загрузка новинок основного источника…</sys:String>
   <sys:String x:Key="Vod_Dock_LatestEmpty">У основного источника пока нет ресурсов</sys:String>
+  <sys:String x:Key="PlaybackInfo_EpisodeFormat">Серия {0}</sys:String>
+  <sys:String x:Key="PlaybackInfo_TimeshiftDelay">Задержка {0}</sys:String>
+  <sys:String x:Key="PlaybackInfo_SourceFormat">Источник: {0}</sys:String>
+  <sys:String x:Key="PlaybackInfo_Live">Эфир</sys:String>
+  <sys:String x:Key="PlaybackInfo_Timeshift">Сдвиг</sys:String>
+  <sys:String x:Key="PlaybackInfo_Replay">Повтор</sys:String>
+  <sys:String x:Key="PlaybackInfo_Vod">Видео</sys:String>
+  <sys:String x:Key="PlaybackInfo_Recording">Запись</sys:String>
+  <sys:String x:Key="PlaybackInfo_Local">Локально</sys:String>
+  <sys:String x:Key="PlaybackInfo_Stopped">Остановлено</sys:String>
+  <sys:String x:Key="Vod_Speed_Normal">Обычная</sys:String>
+  <sys:String x:Key="Vod_Menu_Skip">Пропуск вступления и титров</sys:String>
+  <sys:String x:Key="Vod_Menu_SetIntro">Конец вступления</sys:String>
+  <sys:String x:Key="Vod_Menu_SetOutro">Начало титров</sys:String>
+  <sys:String x:Key="Vod_Menu_ClearIntro">Сбросить метку вступления</sys:String>
+  <sys:String x:Key="Vod_Menu_ClearOutro">Сбросить метку титров</sys:String>
+  <sys:String x:Key="Vod_Skip_On">Вкл</sys:String>
+  <sys:String x:Key="Vod_Skip_Off">Выкл</sys:String>
+  <sys:String x:Key="Vod_Skip_NeedMarker">Сначала установите метку</sys:String>
+  <sys:String x:Key="Vod_Skip_IntroSet">Метка вступления: {0}</sys:String>
+  <sys:String x:Key="Vod_Skip_OutroSet">Метка титров: {0}</sys:String>
 
 </ResourceDictionary>

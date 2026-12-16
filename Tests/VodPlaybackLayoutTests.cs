@@ -1,0 +1,96 @@
+using System;
+using System.IO;
+using LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
+using LibmpvIptvClient.Services.Vod;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace LibmpvIptvClient.Tests
+{
+    [TestClass]
+    public class VodPlaybackLayoutTests
+    {
+        [TestMethod]
+        public void SkipStore_StoresMarkersPerSeriesAndPersists()
+        {
+            var path = Path.Combine(Path.GetTempPath(), "srcbox-vod-skip-" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                var store = new VodSkipStore(path);
+                var keyA = VodSkipStore.KeyFor("漫长的季节");
+                store.Save(keyA, "漫长的季节", 420, 2400, true);
+                store.Save(VodSkipStore.KeyFor("繁花"), "繁花", 180, 0, false);
+
+                var reloaded = new VodSkipStore(path);
+                var a = reloaded.Find("漫长的季节");
+                Assert.IsNotNull(a);
+                Assert.AreEqual(420, a!.IntroSeconds);
+                Assert.AreEqual(2400, a.OutroSeconds);
+                Assert.IsTrue(a.Enabled);
+                var b = reloaded.Find("繁花");
+                Assert.IsNotNull(b);
+                Assert.AreEqual(180, b!.IntroSeconds);
+                Assert.IsFalse(b.Enabled);
+                Assert.IsNull(reloaded.Find("不存在的剧"));
+            }
+            finally
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+        }
+
+        [TestMethod]
+        public void SkipStore_InvalidMarkersAreSanitizedAndClearRemovesEntry()
+        {
+            var path = Path.Combine(Path.GetTempPath(), "srcbox-vod-skip-" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                var store = new VodSkipStore(path);
+                var key = VodSkipStore.KeyFor("繁花");
+                store.Save(key, "繁花", 300, 200, true);
+                var entry = store.Find("繁花");
+                Assert.IsNotNull(entry);
+                Assert.AreEqual(0, entry!.OutroSeconds, "an outro before the intro is discarded");
+
+                store.Save(key, "繁花", 0, 0, true);
+                Assert.IsNull(store.Find("繁花"), "clearing both markers removes the series entry");
+            }
+            finally
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+        }
+
+        [TestMethod]
+        public void SpeedResolve_IncludesVodButLeavesLiveDisabled()
+        {
+            var sync = new MainWindowPlaybackSpeedOverlaySyncActionsViewModel();
+            Assert.IsFalse(sync.ResolveEnabled(false, false, false));
+            Assert.IsTrue(sync.ResolveEnabled(false, false, false, isVodPlaying: true));
+        }
+
+        [TestMethod]
+        public void Shell_EnablesSpeedForVodTimeshiftReplayButNotLive()
+        {
+            var shell = new MainShellViewModel();
+            shell.DispatchPlaybackEvent(new StartReplayPlayback("", null, ""));
+            Assert.AreEqual(PlaybackMode.Replay, shell.PlaybackMode);
+            Assert.IsTrue(shell.IsSpeedEnabled, "speed should be enabled for Replay");
+
+            shell.DispatchPlaybackEvent(new StartTimeshiftPlayback("", DateTime.Now, null, ""));
+            Assert.AreEqual(PlaybackMode.Timeshift, shell.PlaybackMode);
+            Assert.IsTrue(shell.IsSpeedEnabled, "speed should be enabled for Timeshift");
+
+            shell.DispatchPlaybackEvent(new StartRecordingPlayback(""));
+            Assert.AreEqual(PlaybackMode.RecordingPlayback, shell.PlaybackMode);
+            Assert.IsTrue(shell.IsSpeedEnabled, "speed should be enabled for RecordingPlayback");
+
+            shell.DispatchPlaybackEvent(new StartVodPlayback("", "漫长的季节", 3));
+            Assert.AreEqual(PlaybackMode.Vod, shell.PlaybackMode);
+            Assert.IsTrue(shell.IsSpeedEnabled, "speed should be enabled for VOD");
+
+            shell.DispatchPlaybackEvent(new StartLivePlayback("", null, ""));
+            Assert.AreEqual(PlaybackMode.Live, shell.PlaybackMode);
+            Assert.IsFalse(shell.IsSpeedEnabled, "live playback must not expose speed control");
+        }
+    }
+}

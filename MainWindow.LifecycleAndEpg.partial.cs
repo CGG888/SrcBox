@@ -386,7 +386,9 @@ namespace LibmpvIptvClient
                     s.WindowLeft = restore.Left;
                     s.WindowTop = restore.Top;
                     s.WindowWidth = _baseWindowWidth >= 640 ? _baseWindowWidth : Math.Max(640, restore.Width);
-                    s.WindowHeight = restore.Height;
+                    s.WindowHeight = !double.IsNaN(_baseWindowHeight) && _baseWindowHeight >= 150
+                        ? _baseWindowHeight
+                        : Math.Max(150, restore.Height - _vodDockExtraHeight);
                     s.WindowMaximized = restore.State == WindowState.Maximized;
                     s.Save();
                     return;
@@ -402,7 +404,9 @@ namespace LibmpvIptvClient
                 // Persist the video area width, not the composite window width: whether a panel
                 // happened to be open at exit must not change the next launch.
                 s.WindowWidth = _baseWindowWidth >= 640 ? _baseWindowWidth : Math.Max(640, bounds.Width);
-                s.WindowHeight = bounds.Height;
+                s.WindowHeight = !double.IsNaN(_baseWindowHeight) && _baseWindowHeight >= 150
+                    ? _baseWindowHeight
+                    : bounds.Height;
                 s.WindowMaximized = WindowState == WindowState.Maximized;
                 s.Save();
             }
@@ -479,6 +483,8 @@ namespace LibmpvIptvClient
             {
                 if (WindowState != WindowState.Normal) return;
                 if (_shell.WindowStateActions.IsFullscreen || _shell.IsMinimalMode) return;
+
+                TrackUserHeightResize();
 
                 // Ignore the width we applied for the panel layout: only a real user resize may
                 // redefine the base (video area) width.

@@ -400,6 +400,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>    <!-- 视频区 -->
             <RowDefinition Height="Auto"/> <!-- 底部控制栏 -->
+            <RowDefinition Height="Auto"/> <!-- 点播资源面板（位于进度条/底栏下方） -->
         </Grid.RowDefinitions>
 
         <!-- Custom Title Bar -->
@@ -449,6 +450,28 @@
                         <Ellipse Width="9" Height="9" Fill="#E5484D" Margin="6,0,4,0" VerticalAlignment="Center"/>
                     </Button>
                 </StackPanel>
+
+                <!-- Centre: current playback info (kept in sync with the video top overlay). -->
+                <Grid Grid.Column="1" ClipToBounds="True" Margin="8,0">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            IsHitTestVisible="False"
+                            Visibility="{Binding PlaybackInfoVisible, Converter={StaticResource BoolToVis}}">
+                    <Border Background="{Binding PlaybackInfoModeBrush}" CornerRadius="3" Padding="6,2" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding PlaybackInfoModeText}" FontSize="10" FontWeight="SemiBold" Foreground="White"/>
+                    </Border>
+                    <TextBlock Text="{Binding PlaybackInfoTitle}" FontSize="13" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" Margin="8,0,0,0"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="260"/>
+                    <TextBlock Text="{Binding PlaybackInfoSubtitle}" FontSize="11"
+                               Foreground="{DynamicResource TextSecondaryBrush}" Margin="8,0,0,0"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="220"
+                               Visibility="{Binding PlaybackInfoSubtitle, Converter={StaticResource StringToVis}}"/>
+                    <TextBlock Text="{Binding PlaybackInfoSource}" FontSize="11"
+                               Foreground="{DynamicResource TextSecondaryBrush}" Margin="8,0,0,0"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="170"
+                               Visibility="{Binding PlaybackInfoSource, Converter={StaticResource StringToVis}}"/>
+                </StackPanel>
+                </Grid>
 
                 <!-- Right: Window Buttons -->
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
@@ -558,7 +581,7 @@
         </Border>
 
         <!-- 左侧 EPG 抽屉 (Row 1，底部有边框) -->
-        <Grid x:Name="EpgPanel" Grid.Row="1" Grid.Column="0" Background="{DynamicResource CardBackgroundBrush}" Visibility="Collapsed">
+        <Grid x:Name="EpgPanel" Grid.Row="1" Grid.RowSpan="3" Grid.Column="0" Background="{DynamicResource CardBackgroundBrush}" Visibility="Collapsed">
              <!-- ... EPG Content (Same as before) ... -->
              <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
@@ -772,12 +795,8 @@
             <Border Grid.Row="3" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="0,0,0,1"/>
         </Grid>
 
-        <!-- 视频列：视频区 + 底部点播坞（右侧点播抽屉是独立浮层，见下方 VodDrawer） -->
+        <!-- 视频列：视频区（点播资源面板移到根布局底部，见下方 VodDockHost） -->
         <Grid Grid.Row="1" Grid.Column="1">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="*"/>
-                <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
 
         <Grid x:Name="VideoArea" Grid.Row="0" Grid.Column="0" Background="Black" PreviewMouseWheel="VideoArea_PreviewMouseWheel" MouseLeftButtonDown="VideoArea_MouseLeftButtonDown" PreviewMouseLeftButtonDown="VideoArea_PreviewMouseLeftButtonDown" MouseMove="VideoArea_MouseMove">
             <wfi:WindowsFormsHost x:Name="VideoHost" Background="Black" PreviewMouseWheel="VideoHost_PreviewMouseWheel" PreviewMouseMove="VideoHost_PreviewMouseMove">
@@ -806,31 +825,126 @@
                                Margin="0,8,0,0" HorizontalAlignment="Center" MaxWidth="420" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
             </Border>
-        </Grid>
 
-        <!-- VOD aggregation dock: bottom bar below the video, or a full-height right drawer -->
-        <Grid x:Name="VodDockHost" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2">
-            <Grid.Style>
-                <Style TargetType="Grid">
-                    <Setter Property="Visibility" Value="Visible"/>
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding IsMinimalMode}" Value="True">
-                            <Setter Property="Visibility" Value="Collapsed"/>
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding WindowStateActions.IsFullscreen}" Value="True">
-                            <Setter Property="Visibility" Value="Collapsed"/>
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </Grid.Style>
-            <vodctl:VodDockView x:Name="VodDock" DataContext="{Binding VodDock}"/>
+            <!-- Video top info overlay: mirrors the title bar info and auto-hides while playing. -->
+            <Grid x:Name="VideoInfoOverlay" VerticalAlignment="Top" Panel.ZIndex="10" Visibility="Collapsed"
+                  Background="#99000000" MouseEnter="VideoInfoOverlay_MouseEnter" MouseLeave="VideoInfoOverlay_MouseLeave">
+                <Grid Margin="16,8,12,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" ClipToBounds="True">
+                        <Border Background="{Binding PlaybackInfoModeBrush}" CornerRadius="3" Padding="6,2" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding PlaybackInfoModeText}" FontSize="10" FontWeight="SemiBold" Foreground="White"/>
+                        </Border>
+                        <TextBlock Text="{Binding PlaybackInfoTitle}" FontSize="14" FontWeight="SemiBold" Foreground="White"
+                                   Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="320"/>
+                        <TextBlock Text="{Binding PlaybackInfoSubtitle}" FontSize="11.5" Foreground="#E6E6E6"
+                                   Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="260"
+                                   Visibility="{Binding PlaybackInfoSubtitle, Converter={StaticResource StringToVis}}"/>
+                        <TextBlock Text="{Binding PlaybackInfoSource}" FontSize="11" Foreground="#B8B8BC"
+                                   Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="200"
+                                   Visibility="{Binding PlaybackInfoSource, Converter={StaticResource StringToVis}}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="BtnInfoVodBrowse" Content="{DynamicResource Vod_Dock_Browse}"
+                                Command="{Binding VodDock.ResourceCommand}" Margin="4,0,0,0">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource BarButton}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding PlaybackMode}" Value="Vod">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button x:Name="BtnInfoVodDetails" Content="{DynamicResource Vod_Dock_Details}"
+                                Command="{Binding VodDock.ShowNowPlayingDetailCommand}" Margin="4,0,0,0">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource BarButton}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding PlaybackMode}" Value="Vod">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button x:Name="BtnInfoVodNext" Content="{DynamicResource Vod_Dock_Next}"
+                                Command="{Binding VodDock.NextEpisodeCommand}" Margin="4,0,0,0">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource BarButton}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding PlaybackMode}" Value="Vod">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button x:Name="BtnInfoBackLive" Content="{DynamicResource Vod_Dock_BackLive}"
+                                Click="BtnInfoBackLive_Click" Margin="4,0,0,0">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource BarButton}">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding PlaybackMode}" Value="Live">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding PlaybackMode}" Value="Stopped">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button x:Name="BtnInfoEpg" Content="{DynamicResource Overlay_EPG}"
+                                Click="BtnInfoEpg_Click" Margin="4,0,0,0">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource BarButton}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding PlaybackMode}" Value="Live">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding PlaybackMode}" Value="Timeshift">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button x:Name="BtnInfoDrawer" Content="{DynamicResource Overlay_ToggleDrawer}"
+                                Click="BtnInfoDrawer_Click" Margin="4,0,0,0">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource BarButton}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding PlaybackMode}" Value="Live">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding PlaybackMode}" Value="Timeshift">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Grid>
         </Grid>
         </Grid>
 
         <!-- 独立的点播抽屉：只在抽屉模式且用户点「资源」时出现，不与频道列表抽屉共用。
              和频道列表抽屉一样占用右侧 PanelColumn：打开时窗口向右加宽、视频宽度不变，
              频道列表在此期间让位（DrawerVisible 变化时由宿主同步）。 -->
-        <vodctl:VodDrawerPanel x:Name="VodDrawer" Grid.Row="1" Grid.Column="2"
+        <vodctl:VodDrawerPanel x:Name="VodDrawer" Grid.Row="1" Grid.RowSpan="3" Grid.Column="2"
                                HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                DataContext="{Binding VodDock}">
             <vodctl:VodDrawerPanel.Style>
@@ -852,7 +966,7 @@
         </vodctl:VodDrawerPanel>
 
         <!-- 右侧频道/分组抽屉 (Row 1，底部有边框) -->
-        <Border Grid.Row="1" Grid.Column="2" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1,0,0,1" x:Name="DrawerPanel">
+        <Border Grid.Row="1" Grid.RowSpan="3" Grid.Column="2" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1,0,0,1" x:Name="DrawerPanel">
              <!-- ... Drawer Content (Same as before) ... -->
               <Grid>
                  <Grid.RowDefinitions>
@@ -1591,6 +1705,13 @@
                         <ToggleButton x:Name="BtnSources" Style="{StaticResource BarToggle}" Click="BtnSources_Click" ToolTip="{DynamicResource Overlay_SwitchSource}">
                             <ContentControl x:Name="BtnSourcesIcon"/>
                         </ToggleButton>
+                        <ToggleButton x:Name="BtnVodResources" Style="{StaticResource BarToggle}" Click="BtnVodResources_Click"
+                                      IsChecked="{Binding VodDock.ShowDock, Mode=OneWay}"
+                                      IsEnabled="{Binding VodDock.IsVisible, Mode=OneWay}"
+                                      ToolTip="{DynamicResource Vod_Dock_Title}">
+                            <TextBlock Text="&#xE7F4;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                        </ToggleButton>
                         <ToggleButton x:Name="BtnRatio" Style="{StaticResource BarToggle}" Click="BtnRatio_Click" ToolTip="{DynamicResource Overlay_AspectRatio}">
                             <ContentControl x:Name="BtnRatioIcon"/>
                         </ToggleButton>
@@ -1624,5 +1745,23 @@
                 </Grid>
             </Grid>
         </Border>
+
+        <!-- VOD aggregation panel: lives below the progress bar / bottom control bar (root row 3). -->
+        <Grid x:Name="VodDockHost" Grid.Row="3" Grid.Column="1">
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Setter Property="Visibility" Value="Visible"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsMinimalMode}" Value="True">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding WindowStateActions.IsFullscreen}" Value="True">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
+            <vodctl:VodDockView x:Name="VodDock" DataContext="{Binding VodDock}"/>
+        </Grid>
     </Grid>
 </Window>

@@ -920,6 +920,7 @@
   <sys:String x:Key="Vod_Settings_SkipIntroHint">开播后自动跳到第 N 秒</sys:String>
   <sys:String x:Key="Vod_Settings_SkipOutro">跳过片尾</sys:String>
   <sys:String x:Key="Vod_Settings_SkipOutroHint">剩余不足 N 秒时直接切到下一集</sys:String>
+  <sys:String x:Key="Vod_Settings_SkipMovedHint">跳过片头/片尾已改为在点播播放时的「播放速度」菜单中按剧集设置</sys:String>
   <sys:String x:Key="Vod_Settings_Seconds">秒</sys:String>
   <sys:String x:Key="Vod_Settings_ErrSkipIntro">跳过片头必须是 0-600 的整数秒</sys:String>
   <sys:String x:Key="Vod_Settings_ErrSkipOutro">跳过片尾必须是 0-600 的整数秒</sys:String>
@@ -946,5 +947,26 @@
   <sys:String x:Key="Vod_Dock_Latest">主源最近更新</sys:String>
   <sys:String x:Key="Vod_Dock_LatestLoading">正在获取主源最新资源…</sys:String>
   <sys:String x:Key="Vod_Dock_LatestEmpty">主源暂无资源</sys:String>
+  <sys:String x:Key="PlaybackInfo_EpisodeFormat">第 {0} 集</sys:String>
+  <sys:String x:Key="PlaybackInfo_TimeshiftDelay">延迟 {0}</sys:String>
+  <sys:String x:Key="PlaybackInfo_SourceFormat">源：{0}</sys:String>
+  <sys:String x:Key="PlaybackInfo_Live">直播</sys:String>
+  <sys:String x:Key="PlaybackInfo_Timeshift">时移</sys:String>
+  <sys:String x:Key="PlaybackInfo_Replay">回看</sys:String>
+  <sys:String x:Key="PlaybackInfo_Vod">点播</sys:String>
+  <sys:String x:Key="PlaybackInfo_Recording">录播</sys:String>
+  <sys:String x:Key="PlaybackInfo_Local">本地</sys:String>
+  <sys:String x:Key="PlaybackInfo_Stopped">已停止</sys:String>
+  <sys:String x:Key="Vod_Speed_Normal">正常</sys:String>
+  <sys:String x:Key="Vod_Menu_Skip">跳过片头片尾</sys:String>
+  <sys:String x:Key="Vod_Menu_SetIntro">设为片头</sys:String>
+  <sys:String x:Key="Vod_Menu_SetOutro">设为片尾</sys:String>
+  <sys:String x:Key="Vod_Menu_ClearIntro">清除片头标记</sys:String>
+  <sys:String x:Key="Vod_Menu_ClearOutro">清除片尾标记</sys:String>
+  <sys:String x:Key="Vod_Skip_On">已开启</sys:String>
+  <sys:String x:Key="Vod_Skip_Off">已关闭</sys:String>
+  <sys:String x:Key="Vod_Skip_NeedMarker">请先设置片头或片尾</sys:String>
+  <sys:String x:Key="Vod_Skip_IntroSet">已设置片头 {0}</sys:String>
+  <sys:String x:Key="Vod_Skip_OutroSet">已设置片尾 {0}</sys:String>
 
 </ResourceDictionary>

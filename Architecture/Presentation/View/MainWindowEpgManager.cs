@@ -93,7 +93,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
 
             // Remember the layout so the next launch opens the same panels (not in fullscreen, where
             // the EPG is a floating window, and not in minimal mode, which hides it temporarily).
-            if (!_shell.WindowStateActions.IsFullscreen && !_shell.IsMinimalMode)
+            if (!_shell.WindowStateActions.IsFullscreen && !_shell.IsMinimalMode && !_window.SuppressPanelLayoutPersistence)
             {
                 try
                 {

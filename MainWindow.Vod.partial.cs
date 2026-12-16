@@ -139,10 +139,12 @@ namespace LibmpvIptvClient
                 var dur = duration ?? 0;
                 if (dur <= 0 || pos < 0) return;
 
-                if (!_vodIntroSeekApplied && settings.SkipIntroSeconds > 0)
+                var skipEntry = _vodSkipStore.Find(_currentVodItem.Title);
+                var skipEnabled = skipEntry != null && skipEntry.Enabled;
+                if (skipEnabled && !_vodIntroSeekApplied && skipEntry!.IntroSeconds > 0)
                 {
                     _vodIntroSeekApplied = true;
-                    var target = Math.Min(settings.SkipIntroSeconds, Math.Max(0, dur - 5));
+                    var target = Math.Min(skipEntry.IntroSeconds, Math.Max(0, dur - 5));
                     // Only jump forward, and only when the stream has just started: a user seek back
                     // into the intro must not be undone on the next tick.
                     if (pos < target - 1)
@@ -154,8 +156,8 @@ namespace LibmpvIptvClient
 
                 if (_vodEndHandled) return;
 
-                var skipOutro = Math.Clamp(settings.SkipOutroSeconds, 0, Services.Vod.VodSettings.MaxSkipSeconds);
-                var inOutro = skipOutro > 0 && dur > skipOutro + 5 && pos >= dur - skipOutro;
+                var outroStart = skipEnabled ? skipEntry!.OutroSeconds : 0;
+                var inOutro = outroStart > 0 && dur > outroStart + 1 && pos >= outroStart;
                 var eof = _shell.PlayerEngine?.IsEofReached() == true;
                 if (!inOutro && !eof) return;
 
@@ -601,6 +603,7 @@ namespace LibmpvIptvClient
 
             _shell.ChannelPlaybackActions.PlayVodUrl(result.MediaUrl!, result.Detail.Title, _currentVodEpisode);
             _shell.VodDock.SetNowPlaying(result.Detail, _currentVodEpisode, result.Source.SiteName);
+            _shell.RefreshPlaybackInfo();
 
             _lastVodMediaUrl = result.MediaUrl;
             _lastVodPageUrl = result.PageUrl;

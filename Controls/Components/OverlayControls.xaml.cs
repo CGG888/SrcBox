@@ -25,6 +25,8 @@ namespace LibmpvIptvClient
         public event Action<bool>? DrawerToggled;
         public event Action<bool>? EpgToggled;
         public event Action<string>? AspectRatioChanged;
+        /// <summary>Optional host-supplied speed menu so the fullscreen overlay shares the windowed menu.</summary>
+        public Func<ContextMenu?>? SpeedMenuFactory { get; set; }
         public bool IsSourcesMenuOpen { get; private set; } = false;
         public bool IsRatioMenuOpen { get; private set; } = false;
         public bool IsAnyMenuOpen => IsSourcesMenuOpen || IsRatioMenuOpen;
@@ -485,6 +487,22 @@ namespace LibmpvIptvClient
         private List<System.Windows.Controls.MenuItem>? _bottomBarSpeedItems;
         void BtnSpeed_Click(object sender, RoutedEventArgs e)
         {
+            ContextMenu? customMenu = null;
+            try { customMenu = SpeedMenuFactory?.Invoke(); } catch { }
+            if (customMenu != null)
+            {
+                try
+                {
+                    BtnSpeed.ContextMenu = customMenu;
+                    BtnSpeed.ContextMenu.PlacementTarget = BtnSpeed;
+                    BtnSpeed.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Custom;
+                    BtnSpeed.ContextMenu.CustomPopupPlacementCallback = (popupSize, targetSize, offset) =>
+                        new[] { new System.Windows.Controls.Primitives.CustomPopupPlacement(new System.Windows.Point((targetSize.Width - popupSize.Width) / 2, -popupSize.Height - 30), System.Windows.Controls.Primitives.PopupPrimaryAxis.Horizontal) };
+                    BtnSpeed.ContextMenu.IsOpen = true;
+                }
+                catch { }
+                return;
+            }
             var menu = new ContextMenu();
             double[] speeds = new double[] { 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0, 5.0 };
             var items = new List<MenuItem>();

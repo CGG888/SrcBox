@@ -156,7 +156,7 @@
             <Setter Property="Height" Value="{Binding DockHeight}"/>
             <Setter Property="Visibility" Value="Collapsed"/>
             <Style.Triggers>
-                <DataTrigger Binding="{Binding IsVisible}" Value="True">
+                <DataTrigger Binding="{Binding ShowDock}" Value="True">
                     <Setter Property="Visibility" Value="Visible"/>
                 </DataTrigger>
             </Style.Triggers>
@@ -190,6 +190,7 @@
                         <Style.Triggers>
                             <MultiDataTrigger>
                                 <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsDrawer}" Value="True"/>
                                     <Condition Binding="{Binding IsVodPlaying}" Value="True"/>
                                     <Condition Binding="{Binding IsBrowsingWhilePlaying}" Value="False"/>
                                 </MultiDataTrigger.Conditions>
@@ -320,9 +321,13 @@
                     <Style TargetType="Grid">
                         <Setter Property="Visibility" Value="Collapsed"/>
                         <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsVodPlaying}" Value="True">
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsVodPlaying}" Value="True"/>
+                                    <Condition Binding="{Binding IsDrawer}" Value="True"/>
+                                </MultiDataTrigger.Conditions>
                                 <Setter Property="Visibility" Value="Visible"/>
-                            </DataTrigger>
+                            </MultiDataTrigger>
                         </Style.Triggers>
                     </Style>
                 </Grid.Style>
@@ -400,15 +405,6 @@
                             <MultiDataTrigger>
                                 <MultiDataTrigger.Conditions>
                                     <Condition Binding="{Binding IsExpanded}" Value="True"/>
-                                    <Condition Binding="{Binding IsVodPlaying}" Value="False"/>
-                                    <Condition Binding="{Binding IsDrawer}" Value="False"/>
-                                </MultiDataTrigger.Conditions>
-                                <Setter Property="Visibility" Value="Visible"/>
-                            </MultiDataTrigger>
-                            <MultiDataTrigger>
-                                <MultiDataTrigger.Conditions>
-                                    <Condition Binding="{Binding IsExpanded}" Value="True"/>
-                                    <Condition Binding="{Binding IsBrowsingWhilePlaying}" Value="True"/>
                                     <Condition Binding="{Binding IsDrawer}" Value="False"/>
                                 </MultiDataTrigger.Conditions>
                                 <Setter Property="Visibility" Value="Visible"/>

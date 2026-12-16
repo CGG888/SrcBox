@@ -349,6 +349,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             // branches above so CurrentPlayingProgram / TimeshiftCursorSec are already up to date.
             try { _overlayTimelineSync?.Invoke(); } catch { }
             UpdateHistoryProgress();
+            RefreshPlaybackInfo();
 
             try { VodPlaybackTick?.Invoke(timePos, duration); } catch { }
         }
@@ -585,6 +586,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 IsSpeedEnabled = false;
                 IsPaused = false;
                 UpdatePlayPauseSymbol();
+                RefreshPlaybackInfo();
                 return;
             }
 
@@ -604,8 +606,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
             IsSpeedEnabled = state.Mode == PlaybackMode.Replay ||
                              state.Mode == PlaybackMode.Timeshift ||
-                             state.Mode == PlaybackMode.RecordingPlayback;
+                             state.Mode == PlaybackMode.RecordingPlayback ||
+                             state.Mode == PlaybackMode.Vod;
             UpdatePlayPauseSymbol();
+            RefreshPlaybackInfo();
         }
 
         private void UpdatePlayPauseSymbol()
@@ -1428,6 +1432,145 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         public void ClearRecordingPlayingIndicator()
         {
             CurrentRecordingPlaying = null;
+        }
+
+        // ----- Unified playback information (title bar centre + video top overlay) -----
+
+        private string _playbackInfoModeText = "";
+        public string PlaybackInfoModeText
+        {
+            get => _playbackInfoModeText;
+            private set => SetProperty(ref _playbackInfoModeText, value);
+        }
+
+        private System.Windows.Media.Brush _playbackInfoModeBrush = System.Windows.Media.Brushes.Gray;
+        public System.Windows.Media.Brush PlaybackInfoModeBrush
+        {
+            get => _playbackInfoModeBrush;
+            private set => SetProperty(ref _playbackInfoModeBrush, value);
+        }
+
+        private string _playbackInfoTitle = "";
+        public string PlaybackInfoTitle
+        {
+            get => _playbackInfoTitle;
+            private set
+            {
+                if (SetProperty(ref _playbackInfoTitle, value))
+                    OnPropertyChanged(nameof(PlaybackInfoVisible));
+            }
+        }
+
+        private string _playbackInfoSubtitle = "";
+        public string PlaybackInfoSubtitle
+        {
+            get => _playbackInfoSubtitle;
+            private set => SetProperty(ref _playbackInfoSubtitle, value);
+        }
+
+        private string _playbackInfoSource = "";
+        public string PlaybackInfoSource
+        {
+            get => _playbackInfoSource;
+            private set => SetProperty(ref _playbackInfoSource, value);
+        }
+
+        public bool PlaybackInfoVisible =>
+            PlaybackMode != PlaybackMode.Stopped && !string.IsNullOrWhiteSpace(PlaybackInfoTitle);
+
+        /// <summary>Rebuilds the shared info model used by the title bar and the video overlay.</summary>
+        public void RefreshPlaybackInfo()
+        {
+            if (PlaybackMode == PlaybackMode.Stopped)
+            {
+                PlaybackInfoModeText = "";
+                PlaybackInfoTitle = "";
+                PlaybackInfoSubtitle = "";
+                PlaybackInfoSource = "";
+                OnPropertyChanged(nameof(PlaybackInfoVisible));
+                return;
+            }
+
+            var mode = PlaybackMode;
+            PlaybackInfoModeText = ResolvePlaybackStatusText(mode);
+            PlaybackInfoModeBrush = mode switch
+            {
+                PlaybackMode.Timeshift => MakeInfoBrush("#D99A2B"),
+                PlaybackMode.Replay => MakeInfoBrush("#3B82F6"),
+                PlaybackMode.Vod => MakeInfoBrush("#35C759"),
+                PlaybackMode.RecordingPlayback => MakeInfoBrush("#9B7BD4"),
+                PlaybackMode.LocalFile => MakeInfoBrush("#8E8E93"),
+                _ => MakeInfoBrush("#E5484D"),
+            };
+
+            string title = "";
+            string subtitle = "";
+            string source = "";
+            switch (mode)
+            {
+                case PlaybackMode.Vod:
+                    title = VodDock.NowTitle;
+                    subtitle = VodDock.NowPlayingEpisode > 0
+                        ? string.Format(LibmpvIptvClient.Helpers.ResxLocalizer.Get("PlaybackInfo_EpisodeFormat", "第 {0} 集"), VodDock.NowPlayingEpisode)
+                        : "";
+                    source = VodDock.NowSourceName;
+                    break;
+                case PlaybackMode.Timeshift:
+                    title = CurrentChannel?.Name ?? "";
+                    var delay = Math.Max(0, (DateTime.Now - TimeshiftStart.AddSeconds(CurrentTimePos)).TotalSeconds);
+                    var delayText = string.Format(LibmpvIptvClient.Helpers.ResxLocalizer.Get("PlaybackInfo_TimeshiftDelay", "延迟 {0}"), FormatTime(Math.Floor(delay)));
+                    subtitle = string.IsNullOrWhiteSpace(CurrentPlayingProgram?.Title)
+                        ? delayText
+                        : $"{CurrentPlayingProgram!.Title} · {delayText}";
+                    source = CurrentChannel?.Tag?.Name ?? "";
+                    break;
+                case PlaybackMode.Replay:
+                    title = CurrentChannel?.Name ?? "";
+                    var prog = CurrentPlayingProgram;
+                    var range = prog != null ? $"{prog.Start:HH:mm}–{prog.End:HH:mm}" : "";
+                    subtitle = string.IsNullOrWhiteSpace(prog?.Title)
+                        ? range
+                        : string.IsNullOrEmpty(range) ? prog!.Title : $"{prog!.Title} · {range}";
+                    source = CurrentChannel?.Tag?.Name ?? "";
+                    break;
+                case PlaybackMode.RecordingPlayback:
+                    title = CurrentRecordingPlaying?.Title ?? "";
+                    subtitle = "";
+                    source = CurrentRecordingPlaying?.SourceLabel ?? "";
+                    break;
+                case PlaybackMode.LocalFile:
+                    title = CurrentPlayingProgram?.Title ?? System.IO.Path.GetFileName(CurrentUrl ?? "");
+                    subtitle = CurrentPlayingProgram?.Title ?? "";
+                    source = "";
+                    break;
+                default:
+                    title = CurrentChannel?.Name ?? "";
+                    subtitle = CurrentPlayingProgram?.Title ?? "";
+                    source = CurrentChannel?.Tag?.Name ?? "";
+                    break;
+            }
+
+            PlaybackInfoTitle = title ?? "";
+            PlaybackInfoSubtitle = subtitle ?? "";
+            PlaybackInfoSource = string.IsNullOrWhiteSpace(source)
+                ? ""
+                : string.Format(LibmpvIptvClient.Helpers.ResxLocalizer.Get("PlaybackInfo_SourceFormat", "源：{0}"), source);
+            OnPropertyChanged(nameof(PlaybackInfoVisible));
+        }
+
+        static System.Windows.Media.Brush MakeInfoBrush(string hex)
+        {
+            try
+            {
+                var color = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex);
+                var brush = new System.Windows.Media.SolidColorBrush(color);
+                brush.Freeze();
+                return brush;
+            }
+            catch
+            {
+                return System.Windows.Media.Brushes.Gray;
+            }
         }
     }
 }
