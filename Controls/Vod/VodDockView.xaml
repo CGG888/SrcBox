@@ -577,7 +577,7 @@
                     </StackPanel>
                 </Grid>
 
-                <!-- Watch history: one row per remembered title, newest first. -->
+                <!-- Watch history: horizontal poster cards matching the search mode, newest first. -->
                 <Grid Grid.Row="2" ClipToBounds="True">
                     <Grid.Style>
                         <Style TargetType="Grid">
@@ -590,11 +590,46 @@
                         </Style>
                     </Grid.Style>
 
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,2,4,2">
-                        <ItemsControl ItemsSource="{Binding HistoryItems}" ItemTemplate="{StaticResource VodHistoryRow}"/>
-                    </ScrollViewer>
+                    <Grid>
+                        <Grid.Style>
+                            <Style TargetType="Grid">
+                                <Setter Property="Visibility" Value="Visible"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ShowHistoryEmpty}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Grid.Style>
 
-                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                        <ScrollViewer x:Name="HistoryScroll" HorizontalScrollBarVisibility="Hidden"
+                                      VerticalScrollBarVisibility="Disabled" PanningMode="HorizontalOnly"
+                                      ScrollChanged="OnHistoryScrollChanged" SizeChanged="OnHistorySizeChanged">
+                            <ItemsControl ItemsSource="{Binding HistoryItems}"
+                                          ItemTemplate="{StaticResource VodHistoryCard}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                        </ScrollViewer>
+
+                        <Button x:Name="HistoryScrollLeft" Content="&#xE76B;" FontFamily="{StaticResource DockIconFont}"
+                                FontSize="12" Width="24" Height="64" Padding="0" Cursor="Hand"
+                                HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,6"
+                                Background="#CC14151A" BorderThickness="0" Foreground="#E6FFFFFF"
+                                Focusable="False" IsTabStop="False" Visibility="Collapsed"
+                                Click="OnHistoryScrollLeftClick"/>
+                        <Button x:Name="HistoryScrollRight" Content="&#xE76C;" FontFamily="{StaticResource DockIconFont}"
+                                FontSize="12" Width="24" Height="64" Padding="0" Cursor="Hand"
+                                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,6"
+                                Background="#CC14151A" BorderThickness="0" Foreground="#E6FFFFFF"
+                                Focusable="False" IsTabStop="False" Visibility="Collapsed"
+                                Click="OnHistoryScrollRightClick"/>
+                    </Grid>
+
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                         <StackPanel.Style>
                             <Style TargetType="StackPanel">
                                 <Setter Property="Visibility" Value="Collapsed"/>

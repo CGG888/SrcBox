@@ -450,6 +450,10 @@ namespace LibmpvIptvClient
                 SiteName = entry.SiteName,
                 VodId = entry.VodId,
                 Title = entry.Title,
+                Year = entry.Year,
+                TypeName = entry.TypeName,
+                Remarks = entry.Remarks,
+                Pic = entry.PosterUrl,
                 DetailApiUrl = entry.DetailApiUrl,
                 Sources = new[]
                 {
@@ -484,7 +488,10 @@ namespace LibmpvIptvClient
                     _currentVodLine,
                     _currentVodEpisode - 1,
                     Math.Max(0, seconds),
-                    ResolveVodPoster(detail, source));
+                    ResolveVodPoster(detail, source),
+                    detail.Year,
+                    detail.TypeName,
+                    detail.Remarks);
                 _vodLastSavedPos = seconds;
                 _vodLastSavedUtc = DateTime.UtcNow;
             }

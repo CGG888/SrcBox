@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -81,6 +81,22 @@ namespace LibmpvIptvClient.Tests
             var all = store.All();
             Assert.AreEqual("Second", all[0].Title);
             Assert.AreEqual("First", all[1].Title);
+        }
+
+        [TestMethod]
+        public void ResumeStore_PersistsHistoryCardMetadata()
+        {
+            var path = NewResumePath();
+            var store = new VodResumeStore(path);
+            store.Save("漫长的季节", "a", "A", "1", "https://a/api?ac=detail", 0, 2, 125,
+                "https://img/a.jpg", "2023", "电视剧", "全 12 集");
+
+            var entry = new VodResumeStore(path).Find("漫长的季节");
+            Assert.IsNotNull(entry);
+            Assert.AreEqual("https://img/a.jpg", entry.PosterUrl);
+            Assert.AreEqual("2023", entry.Year);
+            Assert.AreEqual("电视剧", entry.TypeName);
+            Assert.AreEqual("全 12 集", entry.Remarks);
         }
 
         [TestMethod]

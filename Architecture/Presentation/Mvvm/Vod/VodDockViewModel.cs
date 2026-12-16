@@ -276,19 +276,52 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
         public void SetHistory(IEnumerable<VodResumeEntry> entries)
         {
-            HistoryItems.Clear();
+            // Reuse existing rows so reopening the history tab keeps loaded posters and avoids
+            // rebuilding the whole collection when only progress or ordering changed.
+            var existing = new Dictionary<string, VodHistoryItem>(StringComparer.Ordinal);
+            foreach (var row in HistoryItems)
+            {
+                var key = HistoryKey(row.Entry);
+                if (key.Length > 0) existing[key] = row;
+            }
+
+            var next = new List<VodHistoryItem>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var entry in entries)
             {
                 if (entry == null || string.IsNullOrWhiteSpace(entry.Title)) continue;
-                var row = new VodHistoryItem(entry);
-                HistoryItems.Add(row);
-                _ = row.LoadPosterAsync();
+                var key = HistoryKey(entry);
+                if (key.Length > 0 && !seen.Add(key)) continue;
+                if (existing.TryGetValue(key, out var row))
+                {
+                    row.Update(entry);
+                    next.Add(row);
+                }
+                else
+                {
+                    next.Add(new VodHistoryItem(entry));
+                }
             }
+
+            for (var i = 0; i < next.Count; i++)
+            {
+                var row = next[i];
+                var current = HistoryItems.IndexOf(row);
+                if (current < 0) HistoryItems.Insert(i, row);
+                else if (current != i) HistoryItems.Move(current, i);
+            }
+            while (HistoryItems.Count > next.Count)
+                HistoryItems.RemoveAt(HistoryItems.Count - 1);
+            foreach (var row in next) _ = row.LoadPosterAsync();
+
             OnPropertyChanged(nameof(HasHistory));
             OnPropertyChanged(nameof(ShowHistoryEmpty));
             // The host pushes the snapshot when the history tab opens; it owns the status line then.
             SetHistoryStatus(string.Format(Localize("Vod_History_Count", "{0} 条观看记录"), HistoryItems.Count));
         }
+
+        static string HistoryKey(VodResumeEntry entry) =>
+            string.IsNullOrWhiteSpace(entry.Key) ? VodResumeStore.KeyFor(entry.Title) : entry.Key;
 
         void ShowSearch()
         {
@@ -1515,17 +1548,39 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
     public sealed class VodHistoryItem : ViewModelBase
     {
         ImageSource? _posterImage;
+        string? _posterUrlRequested;
 
         public VodHistoryItem(VodResumeEntry entry)
         {
-            Entry = entry;
-            Title = entry.Title;
-            PosterInitial = string.IsNullOrEmpty(entry.Title) ? "?" : entry.Title.Substring(0, 1);
+            Entry = entry ?? new VodResumeEntry();
         }
 
-        public VodResumeEntry Entry { get; }
-        public string Title { get; }
-        public string PosterInitial { get; }
+        public VodResumeEntry Entry { get; private set; }
+        public new string Title => Entry.Title;
+        public string PosterInitial => string.IsNullOrEmpty(Title) ? "?" : Title.Substring(0, 1);
+        public string Remarks => Entry.Remarks ?? string.Empty;
+        public bool HasRemarks => !string.IsNullOrWhiteSpace(Entry.Remarks);
+
+        /// <summary>Applies a newer snapshot in place without dropping the already loaded poster.</summary>
+        public void Update(VodResumeEntry entry)
+        {
+            var previousPoster = Entry.PosterUrl;
+            Entry = entry ?? new VodResumeEntry();
+            if (!string.Equals(previousPoster, Entry.PosterUrl, StringComparison.Ordinal))
+            {
+                _posterUrlRequested = null;
+                PosterImage = null;
+            }
+            OnPropertyChanged(nameof(Entry));
+            OnPropertyChanged(nameof(Title));
+            OnPropertyChanged(nameof(PosterInitial));
+            OnPropertyChanged(nameof(Remarks));
+            OnPropertyChanged(nameof(HasRemarks));
+            OnPropertyChanged(nameof(MetaLine));
+            OnPropertyChanged(nameof(UpdatedText));
+            OnPropertyChanged(nameof(UpdatedShortText));
+            OnPropertyChanged(nameof(ResumeHint));
+        }
 
         /// <summary>Poster saved with the resume entry; falls back to the letter tile when absent.</summary>
         public ImageSource? PosterImage
@@ -1538,16 +1593,29 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         {
             var url = Entry.PosterUrl;
             if (string.IsNullOrWhiteSpace(url)) return;
+            if (string.Equals(_posterUrlRequested, url, StringComparison.Ordinal)) return;
+            _posterUrlRequested = url;
             try
             {
                 var context = SynchronizationContext.Current;
                 var bitmap = await VodPosterLoader.GetAsync(url).ConfigureAwait(false);
-                if (bitmap == null) return;
-                void Apply() => PosterImage = bitmap;
+                if (bitmap == null)
+                {
+                    _posterUrlRequested = null;
+                    return;
+                }
+                void Apply()
+                {
+                    if (!string.Equals(Entry.PosterUrl, url, StringComparison.Ordinal)) return;
+                    PosterImage = bitmap;
+                }
                 if (context != null) context.Post(_ => Apply(), null);
                 else Apply();
             }
-            catch { }
+            catch
+            {
+                _posterUrlRequested = null;
+            }
         }
 
         public string MetaLine => string.Format(
@@ -1559,6 +1627,22 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         public string UpdatedText => Entry.UpdatedUtc == DateTime.MinValue
             ? string.Empty
             : Entry.UpdatedUtc.ToLocalTime().ToString("MM-dd HH:mm", System.Globalization.CultureInfo.CurrentCulture);
+
+        /// <summary>Compact timestamp for the poster card: time today, month-day this year, else date.</summary>
+        public string UpdatedShortText
+        {
+            get
+            {
+                if (Entry.UpdatedUtc == DateTime.MinValue) return string.Empty;
+                var local = Entry.UpdatedUtc.ToLocalTime();
+                var now = DateTime.Now;
+                if (local.Date == now.Date)
+                    return local.ToString("HH:mm", System.Globalization.CultureInfo.CurrentCulture);
+                return local.Year == now.Year
+                    ? local.ToString("MM-dd", System.Globalization.CultureInfo.CurrentCulture)
+                    : local.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.CurrentCulture);
+            }
+        }
 
         public string ResumeHint => Entry.Seconds >= 5
             ? string.Format(ResxLocalizer.Get("Vod_History_Resume", "看到 {0}"), FormatPosition(Entry.Seconds))
