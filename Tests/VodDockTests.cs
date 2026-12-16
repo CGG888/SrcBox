@@ -451,6 +451,7 @@ namespace LibmpvIptvClient.Tests
             {
                 Key = "xingjichuanyue", Title = "星际穿越", SiteId = "a", SiteName = "A",
                 EpisodeIndex = 4, Seconds = 75, Remarks = "更新至 12 集",
+                Description = "宇航员穿越虫洞寻找新家园。",
                 UpdatedAt = DateTime.UtcNow.ToString("O")
             };
 
@@ -460,11 +461,13 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual("更新至 12 集", row.Remarks);
             Assert.IsFalse(string.IsNullOrEmpty(row.ResumeHint));
             Assert.IsFalse(string.IsNullOrEmpty(row.UpdatedShortText));
+            Assert.AreEqual("宇航员穿越虫洞寻找新家园。", row.Synopsis);
 
             var updated = new VodResumeEntry
             {
                 Key = entry.Key, Title = entry.Title, SiteId = "a", SiteName = "A",
                 EpisodeIndex = 5, Seconds = 610, Remarks = "全 30 集",
+                Description = "更新后的简介。",
                 UpdatedAt = DateTime.UtcNow.ToString("O")
             };
             vm.SetHistory(new[] { updated });
@@ -472,6 +475,7 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual(1, vm.HistoryItems.Count);
             Assert.AreSame(row, vm.HistoryItems[0], "refresh should reuse the existing row instance");
             Assert.AreEqual("全 30 集", vm.HistoryItems[0].Remarks);
+            Assert.AreEqual("更新后的简介。", vm.HistoryItems[0].Synopsis);
             StringAssert.Contains(vm.HistoryItems[0].MetaLine, "第 6 集");
             StringAssert.Contains(vm.HistoryItems[0].MetaLine, "10:10");
         }

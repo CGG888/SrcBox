@@ -89,7 +89,7 @@ namespace LibmpvIptvClient.Tests
             var path = NewResumePath();
             var store = new VodResumeStore(path);
             store.Save("漫长的季节", "a", "A", "1", "https://a/api?ac=detail", 0, 2, 125,
-                "https://img/a.jpg", "2023", "电视剧", "全 12 集");
+                "https://img/a.jpg", "2023", "电视剧", "全 12 集", "东北小城的故事。");
 
             var entry = new VodResumeStore(path).Find("漫长的季节");
             Assert.IsNotNull(entry);
@@ -97,6 +97,7 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual("2023", entry.Year);
             Assert.AreEqual("电视剧", entry.TypeName);
             Assert.AreEqual("全 12 集", entry.Remarks);
+            Assert.AreEqual("东北小城的故事。", entry.Description);
         }
 
         [TestMethod]

@@ -612,6 +612,7 @@ namespace LibmpvIptvClient.Tests
             StringAssert.Contains(card.ToolTipText, "豆瓣 9.4");
             StringAssert.Contains(card.ToolTipText, "辛爽");
             StringAssert.Contains(card.ToolTipText, "东北小城的故事。");
+            Assert.AreEqual("东北小城的故事。", card.Synopsis);
         }
 
         static VodSettings Settings(params VodSite[] sites)

@@ -953,6 +953,7 @@
     <sys:String x:Key="Vod_Dock_FindingSource">Поиск источника воспроизведения…</sys:String>
     <sys:String x:Key="Vod_Dock_CategoryResults">{0} результатов · {1} сайтов</sys:String>
     <sys:String x:Key="Vod_Dock_LoadMore">Загрузить ещё</sys:String>
+    <sys:String x:Key="Vod_Dock_NoSynopsis">Описание недоступно</sys:String>
     <sys:String x:Key="Vod_Cat_Movie">Фильмы</sys:String>
     <sys:String x:Key="Vod_Cat_Tv">Сериалы</sys:String>
     <sys:String x:Key="Vod_Cat_Variety">Шоу</sys:String>
