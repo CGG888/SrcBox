@@ -75,17 +75,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             BackToLiveCommand = new RelayCommand(() => BackToLiveRequested?.Invoke());
             ShowNowPlayingDetailCommand = new RelayCommand(() => ShowNowPlayingDetailRequested?.Invoke());
             ToggleBrowseCommand = new RelayCommand(ToggleBrowseWhilePlaying);
-            OpenDrawerCommand = new RelayCommand(() => IsDrawerOpen = true);
-            CloseDrawerCommand = new RelayCommand(() => IsDrawerOpen = false);
-            ToggleDrawerCommand = new RelayCommand(() => IsDrawerOpen = !IsDrawerOpen);
+            OpenDrawerCommand = new RelayCommand(() => IsExpanded = true);
+            CloseDrawerCommand = new RelayCommand(() => IsExpanded = false);
+            ToggleDrawerCommand = new RelayCommand(() => IsExpanded = !IsExpanded);
             ResourceCommand = new RelayCommand(() =>
             {
-                if (IsDrawer) IsDrawerOpen = !IsDrawerOpen;
-                else
-                {
-                    IsExpanded = !IsExpanded;
-                    if (IsExpanded && !HasSearchText) _ = SearchNowAsync();
-                }
+                IsExpanded = !IsExpanded;
+                if (IsExpanded && !HasSearchText) _ = SearchNowAsync();
             });
             ShowSearchCommand = new RelayCommand(ShowSearch);
             ShowHistoryCommand = new RelayCommand(ShowHistory);
@@ -258,17 +254,21 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 if (SetProperty(ref _isVisible, value))
                 {
                     (ExpandCommand as RelayCommand)?.RaiseCanExecuteChanged();
+                    OnPropertyChanged(nameof(DrawerVisible));
                     OnPropertyChanged(nameof(ShowDock));
+                    OnPropertyChanged(nameof(ShowBottomDock));
                 }
             }
         }
 
         /// <summary>
-        /// True when the bottom dock should be in the visual tree. In bottom layout the dock is now
-        /// completely hidden unless explicitly expanded (the toggle sits in the bottom toolbar);
-        /// drawer layout keeps its compact bar so the search entry stays reachable.
+        /// True when the VOD resource area (bottom dock or right drawer) should be shown. Both layouts
+        /// are driven by the same expanded state and the same toolbar toggle.
         /// </summary>
-        public bool ShowDock => IsVisible && (IsDrawer || IsExpanded);
+        public bool ShowDock => IsVisible && IsExpanded;
+
+        /// <summary>True only when the bottom dock should be in the visual tree.</summary>
+        public bool ShowBottomDock => IsVisible && !IsDrawer && IsExpanded;
 
         public bool IsExpanded
         {
@@ -278,53 +278,29 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 if (!SetProperty(ref _isExpanded, value)) return;
                 OnPropertyChanged(nameof(DockHeight));
                 OnPropertyChanged(nameof(ShowDock));
+                OnPropertyChanged(nameof(ShowBottomDock));
+                OnPropertyChanged(nameof(DrawerVisible));
             }
         }
 
         /// <summary>
-        /// Settings → VOD → Display position. In drawer mode the dock becomes a full-height panel on
-        /// the right of the video instead of a bar below it.
+        /// Settings → VOD → Display position. In drawer mode the resource area is a full-height
+        /// panel on the right of the video instead of a bar below it.
         /// </summary>
         public bool IsDrawer =>
             (_settingsProvider()?.DockPosition ?? VodDockPosition.Bottom) == VodDockPosition.Drawer;
 
-        bool _isDrawerOpen;
-
-        /// <summary>
-        /// Drawer mode only: true while the side panel is on screen. It is independent of playback —
-        /// the strip stays at the bottom of the video and its "资源" action toggles this flag, which
-        /// keeps the side panel out of the channel list's own collapse logic.
-        /// </summary>
-        public bool IsDrawerOpen
-        {
-            get => _isDrawerOpen;
-            set
-            {
-                if (!SetProperty(ref _isDrawerOpen, value)) return;
-                OnPropertyChanged(nameof(DrawerVisible));
-                OnPropertyChanged(nameof(DockHeight));
-                OnPropertyChanged(nameof(ShowDock));
-            }
-        }
-
         /// <summary>True only when the side panel should be in the visual tree.</summary>
-        public bool DrawerVisible => IsDrawer && IsDrawerOpen;
+        public bool DrawerVisible => IsDrawer && IsVisible && IsExpanded;
 
         /// <summary>Fixed drawer width; NaN lets the bottom dock stretch across the video column.</summary>
         public double DockWidth => IsDrawer ? 380 : double.NaN;
 
         /// <summary>
-        /// Bottom bar height in DIPs. In drawer mode the bar only ever hosts the compact search
-        /// trigger (44) or the now-playing strip (40); the drawer itself owns the full height.
+        /// Bottom dock height in DIPs. Drawer mode never reserves space below the player; the side
+        /// panel owns its own area.
         /// </summary>
-        public double DockHeight
-        {
-            get
-            {
-                if (IsDrawer) return IsVodPlaying ? 40 : 44;
-                return IsExpanded ? 348 : 0;
-            }
-        }
+        public double DockHeight => IsDrawer ? 0 : (IsExpanded ? 348 : 0);
 
         public bool IsSearching
         {
@@ -397,7 +373,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 if (!_suppressSearch)
                 {
                     // Drawer mode: typing anywhere opens the side panel so the hits are visible.
-                    if (IsDrawer && !string.IsNullOrWhiteSpace(value)) IsDrawerOpen = true;
+                    if (IsDrawer && !string.IsNullOrWhiteSpace(value)) IsExpanded = true;
                     ScheduleSearch();
                 }
             }
@@ -452,30 +428,21 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
                 SelectedSiteId = enabled.Any(s => s.Id == previous) ? previous : AllSites;
                 _onlyPrimary = settings?.OnlyPrimary ?? false;
-                if (IsDrawer)
-                {
-                    // Drawer mode: the setting opens the side panel instead of stretching the bar.
-                    IsExpanded = false;
-                    IsDrawerOpen = settings?.AutoExpand ?? false;
-                }
-                else
-                {
-                    IsExpanded = settings?.AutoExpand ?? false;
-                }
+                // Both positions share the same expanded state; the toolbar toggle opens whichever
+                // layout the position setting selects.
+                IsExpanded = settings?.AutoExpand ?? false;
             }
             finally
             {
                 _suppressSearch = false;
             }
 
-            // Drawer mode owns a separate side panel whose open/closed state is independent of the
-            // bottom bar; switching back to the bottom position simply hides the panel.
-            if (!IsDrawer) IsDrawerOpen = false;
             OnPropertyChanged(nameof(IsDrawer));
             OnPropertyChanged(nameof(DrawerVisible));
             OnPropertyChanged(nameof(DockWidth));
             OnPropertyChanged(nameof(DockHeight));
             OnPropertyChanged(nameof(ShowDock));
+            OnPropertyChanged(nameof(ShowBottomDock));
 
             IsVisible = _isVodPlaying || (settings?.Enabled == true && enabled.Count > 0);
             OnPropertyChanged(nameof(OnlyPrimary));
@@ -500,7 +467,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             {
                 _ = SearchNowAsync();
             }
-            else if (IsExpanded || IsDrawerOpen)
+            else if (IsExpanded)
             {
                 // No keyword: the expanded panel shows the primary site's latest releases.
                 _ = SearchNowAsync();
@@ -526,7 +493,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         {
             var settings = _settingsProvider();
             var keyword = (SearchText ?? string.Empty).Trim();
-            if (IsDrawer && keyword.Length > 0 && IsVisible) IsDrawerOpen = true;
+            if (IsDrawer && keyword.Length > 0 && IsVisible) IsExpanded = true;
             if (settings == null || !settings.Enabled || !IsVisible)
             {
                 Cards.Clear();
@@ -777,8 +744,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         /// </summary>
         void Expand()
         {
-            if (IsDrawer) IsDrawerOpen = true;
-            else IsExpanded = true;
+            IsExpanded = true;
             // First reveal with no keyword: fill the panel with the primary site's latest releases.
             if (!HasSearchText) _ = SearchNowAsync();
         }
@@ -787,7 +753,6 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         {
             IsExpanded = false;
             IsBrowsingWhilePlaying = false;
-            IsDrawerOpen = false;
         }
 
         /// <summary>While playing: opens or closes the browse/search area without interrupting playback.</summary>
@@ -850,7 +815,6 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             IsVisible = true;
             IsExpanded = false;
             IsBrowsingWhilePlaying = false;
-            IsDrawerOpen = false;
             IsVodPlaying = true;
         }
 

@@ -57,26 +57,41 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
-        public void Dock_DrawerMode_KeepsCompactBarAndOpensOnDemand()
+        public void Dock_DrawerMode_UsesToolbarResourceButtonAndReservesNoBottomBar()
         {
             var settings = Settings(new[] { Site("a", primary: true) });
             settings.DockPosition = VodDockPosition.Drawer;
             var vm = NewDock(settings);
 
             Assert.IsTrue(vm.IsDrawer);
-            Assert.IsFalse(vm.IsDrawerOpen, "the side panel starts closed; the strip opens it on demand");
+            Assert.IsTrue(vm.IsVisible);
+            Assert.IsFalse(vm.IsExpanded);
+            Assert.IsFalse(vm.ShowDock);
+            Assert.IsFalse(vm.ShowBottomDock);
             Assert.IsFalse(vm.DrawerVisible);
-            Assert.AreEqual(44d, vm.DockHeight, "in drawer mode the bottom bar stays compact");
+            Assert.AreEqual(0d, vm.DockHeight, "drawer mode has no compact bar below the player");
             Assert.AreEqual(380d, vm.DockWidth, "the standalone panel width is fixed");
 
-            vm.ExpandCommand.Execute(null);
-            Assert.IsTrue(vm.IsDrawerOpen, "the header Expand action reveals the side panel");
-            Assert.IsFalse(vm.IsExpanded, "drawer mode never stretches the bottom bar");
+            vm.ResourceCommand.Execute(null);
+            Assert.IsTrue(vm.IsExpanded, "the toolbar VOD resources button opens the drawer");
             Assert.IsTrue(vm.DrawerVisible);
+            Assert.IsTrue(vm.ShowDock);
+            Assert.IsFalse(vm.ShowBottomDock, "drawer mode never shows the bottom dock view");
+            Assert.AreEqual(0d, vm.DockHeight);
+
+            vm.ResourceCommand.Execute(null);
+            Assert.IsFalse(vm.IsExpanded);
+            Assert.IsFalse(vm.DrawerVisible);
+            Assert.IsFalse(vm.ShowDock);
+
+            vm.ExpandCommand.Execute(null);
+            Assert.IsTrue(vm.IsExpanded, "the header Expand action still works in the drawer");
+            Assert.IsTrue(vm.DrawerVisible);
+            Assert.AreEqual(0d, vm.DockHeight);
 
             vm.CollapseCommand.Execute(null);
-            Assert.IsFalse(vm.DrawerVisible);
             Assert.IsFalse(vm.IsExpanded);
+            Assert.IsFalse(vm.DrawerVisible);
 
             settings.DockPosition = VodDockPosition.Bottom;
             vm.OnSettingsChanged();
@@ -85,6 +100,7 @@ namespace LibmpvIptvClient.Tests
             Assert.IsTrue(double.IsNaN(vm.DockWidth));
             Assert.IsFalse(double.IsNaN(vm.DockHeight));
             Assert.AreEqual(0d, vm.DockHeight, "a closed bottom resource panel occupies no space");
+            Assert.IsFalse(vm.ShowBottomDock);
         }
 
         [TestMethod]
@@ -95,11 +111,43 @@ namespace LibmpvIptvClient.Tests
             var vm = NewDock(settings);
 
             vm.SearchText = "星际";
-            Assert.IsTrue(vm.IsDrawerOpen, "typing in the search box reveals the side panel");
+            Assert.IsTrue(vm.IsExpanded, "typing in the search box reveals the side panel");
+            Assert.IsTrue(vm.DrawerVisible);
 
             vm.SetNowPlaying(Item(Site("a", primary: true), "星际穿越", "2014"), 1, "巨量资源站");
-            Assert.IsFalse(vm.IsDrawerOpen, "playback collapses back to the strip");
-            Assert.AreEqual(40d, vm.DockHeight);
+            Assert.IsFalse(vm.IsExpanded, "starting playback collapses the resource area");
+            Assert.IsFalse(vm.DrawerVisible);
+            Assert.IsTrue(vm.IsVodPlaying);
+            Assert.AreEqual(0d, vm.DockHeight, "drawer mode keeps no bottom state bar while playing");
+
+            vm.ResourceCommand.Execute(null);
+            Assert.IsTrue(vm.DrawerVisible, "the toolbar button can reopen the drawer while playing");
+            Assert.IsFalse(vm.ShowBottomDock);
+            Assert.AreEqual(0d, vm.DockHeight);
+        }
+
+        [TestMethod]
+        public void Dock_DrawerMode_AutoExpandOpensDrawerAndPositionSwitchReusesExpandedState()
+        {
+            var settings = Settings(new[] { Site("a", primary: true) });
+            settings.DockPosition = VodDockPosition.Drawer;
+            settings.AutoExpand = true;
+            var vm = NewDock(settings);
+
+            Assert.IsTrue(vm.IsExpanded);
+            Assert.IsTrue(vm.DrawerVisible);
+            Assert.IsTrue(vm.ShowDock);
+            Assert.IsFalse(vm.ShowBottomDock);
+            Assert.AreEqual(0d, vm.DockHeight);
+
+            settings.DockPosition = VodDockPosition.Bottom;
+            vm.OnSettingsChanged();
+
+            Assert.IsFalse(vm.IsDrawer);
+            Assert.IsFalse(vm.DrawerVisible);
+            Assert.IsTrue(vm.ShowBottomDock);
+            Assert.IsTrue(vm.ShowDock);
+            Assert.AreEqual(348d, vm.DockHeight, "auto-expand opens the resource area at the newly selected position");
         }
 
         [TestMethod]
@@ -280,16 +328,19 @@ namespace LibmpvIptvClient.Tests
 
             Assert.IsTrue(vm.IsVisible);
             Assert.IsFalse(vm.ShowDock);
+            Assert.IsFalse(vm.ShowBottomDock);
             Assert.AreEqual(0d, vm.DockHeight, "closed resource panel takes no space below the progress bar");
 
             vm.ResourceCommand.Execute(null);
             Assert.IsTrue(vm.IsExpanded);
             Assert.IsTrue(vm.ShowDock);
+            Assert.IsTrue(vm.ShowBottomDock);
             Assert.AreEqual(348d, vm.DockHeight);
 
             vm.ResourceCommand.Execute(null);
             Assert.IsFalse(vm.IsExpanded);
             Assert.IsFalse(vm.ShowDock);
+            Assert.IsFalse(vm.ShowBottomDock);
             Assert.AreEqual(0d, vm.DockHeight);
         }
 

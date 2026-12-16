@@ -56,7 +56,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 // matter which path flipped the flag (toolbar button, app menu, shortcut).
                 if (!collapsed && _shell.VodDock.DrawerVisible)
                 {
-                    try { _shell.VodDock.IsDrawerOpen = false; } catch { }
+                    try { _shell.VodDock.IsExpanded = false; } catch { }
                 }
                 try { _overlayManager.OverlayWpf?.SetDrawerVisible(!collapsed); } catch { }
                 try { _window.CbDrawer.IsChecked = !collapsed; } catch { }

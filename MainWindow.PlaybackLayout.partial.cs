@@ -168,8 +168,8 @@ namespace LibmpvIptvClient
                 if (WindowState != WindowState.Normal) return;
                 if (_shell.WindowStateActions.IsFullscreen || _shell.IsMinimalMode) return;
 
-                // Drawer mode keeps its compact status bar inside VodDockHost as well, so every
-                // visible dock height must be added outside the window to keep the video height fixed.
+                // Only the bottom dock lives inside VodDockHost; drawer mode keeps it empty, so any
+                // visible dock height is added outside the window to keep the video height fixed.
                 var extra = Math.Max(0, VodDockHost.ActualHeight);
                 if (!force && Math.Abs(extra - _vodDockExtraHeight) < 0.5) return;
                 _vodDockExtraHeight = extra;
