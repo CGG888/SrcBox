@@ -87,5 +87,57 @@ namespace LibmpvIptvClient.Services.Vod
             }
             return string.Empty;
         }
+
+        /// <summary>Parses the <c>&lt;class&gt;&lt;ty id="1"&gt;电影&lt;/ty&gt;</c> category block.</summary>
+        public static IReadOnlyList<VodSiteCategory> ParseCategories(string payload, VodSite site)
+        {
+            var result = new List<VodSiteCategory>();
+            if (string.IsNullOrWhiteSpace(payload)) return result;
+            XDocument document;
+            try
+            {
+                document = XDocument.Parse(payload, LoadOptions.None);
+            }
+            catch (Exception)
+            {
+                return result;
+            }
+            var root = document.Root;
+            if (root == null) return result;
+
+            var containers = root.Descendants()
+                .Where(e => NameIs(e, "class") || NameIs(e, "classes"))
+                .ToList();
+            var nodes = containers.Count > 0
+                ? containers.SelectMany(c => c.Elements()).ToList()
+                : root.Descendants().Where(e => NameIs(e, "ty") || NameIs(e, "type")).ToList();
+
+            var order = 0;
+            foreach (var node in nodes)
+            {
+                if (NameIs(node, "video") || NameIs(node, "vod") || NameIs(node, "item")) continue;
+                var id = Attribute(node, "id") ?? Value(node, "id");
+                var name = VodText.Clean(Value(node, "name"));
+                if (name.Length == 0) name = VodText.Clean(node.Value);
+                if (string.IsNullOrWhiteSpace(id) || name.Length == 0) continue;
+                result.Add(new VodSiteCategory
+                {
+                    SiteId = site.Id,
+                    SiteName = site.Name,
+                    Id = id!,
+                    Name = name,
+                    ParentId = Attribute(node, "pid") ?? Attribute(node, "type_pid") ?? string.Empty,
+                    Order = order++
+                });
+            }
+            return result;
+        }
+
+        static string? Attribute(XElement element, string name)
+        {
+            var attribute = element.Attributes().FirstOrDefault(a =>
+                string.Equals(a.Name.LocalName, name, StringComparison.OrdinalIgnoreCase));
+            return attribute?.Value;
+        }
     }
 }

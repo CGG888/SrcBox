@@ -83,6 +83,16 @@
       <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
+    <Style x:Key="VodFieldText" TargetType="TextBox">
+      <Setter Property="Width" Value="360"/>
+      <Setter Property="Height" Value="26"/>
+      <Setter Property="HorizontalAlignment" Value="Left"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Background" Value="#FFFFFF"/>
+      <Setter Property="Foreground" Value="#111111"/>
+      <Setter Property="BorderBrush" Value="#D9D9D9"/>
+    </Style>
   </UserControl.Resources>
 
   <StackPanel>
@@ -240,11 +250,60 @@
       </StackPanel>
 
       <TextBlock Grid.Row="6" Text="{DynamicResource Vod_Settings_Sort}" Style="{StaticResource VodLabel}"/>
-      <ComboBox Grid.Row="5" Grid.Column="1" Style="{StaticResource VodFieldCombo}"
+      <ComboBox Grid.Row="6" Grid.Column="1" Style="{StaticResource VodFieldCombo}"
                 SelectedIndex="{Binding SortIndex, Mode=TwoWay}">
         <ComboBoxItem Content="{DynamicResource Vod_Settings_SortLatest}"/>
         <ComboBoxItem Content="{DynamicResource Vod_Settings_SortRelevance}"/>
       </ComboBox>
+    </Grid>
+
+    <!-- Douban metadata / image proxy -->
+    <TextBlock Text="{DynamicResource Vod_Settings_Douban}" Style="{StaticResource VodSectionTitle}" Margin="0,20,0,8"/>
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="180"/>
+        <ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="36"/>
+        <RowDefinition Height="36"/>
+        <RowDefinition Height="36"/>
+        <RowDefinition Height="36"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+
+      <TextBlock Grid.Row="0" Text="{DynamicResource Vod_Settings_DoubanDataProxy}" Style="{StaticResource VodLabel}"/>
+      <ComboBox Grid.Row="0" Grid.Column="1" Style="{StaticResource VodFieldCombo}"
+                SelectedIndex="{Binding DoubanDataProxyIndex, Mode=TwoWay}">
+        <ComboBoxItem Content="{DynamicResource Vod_Settings_DoubanProxyDirect}"/>
+        <ComboBoxItem Content="{DynamicResource Vod_Settings_DoubanProxyZwei}"/>
+        <ComboBoxItem Content="{DynamicResource Vod_Settings_DoubanProxyTencent}"/>
+        <ComboBoxItem Content="{DynamicResource Vod_Settings_DoubanProxyAli}"/>
+        <ComboBoxItem Content="{DynamicResource Vod_Settings_DoubanProxyCustom}"/>
+      </ComboBox>
+
+      <TextBlock Grid.Row="1" Text="{DynamicResource Vod_Settings_DoubanDataProxyUrl}" Style="{StaticResource VodLabel}"/>
+      <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource VodFieldText}"
+               Text="{Binding DoubanDataProxyUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+               ToolTip="{DynamicResource Vod_Settings_DoubanProxyUrlHint}"/>
+
+      <TextBlock Grid.Row="2" Text="{DynamicResource Vod_Settings_DoubanImageProxy}" Style="{StaticResource VodLabel}"/>
+      <ComboBox Grid.Row="2" Grid.Column="1" Style="{StaticResource VodFieldCombo}"
+                SelectedIndex="{Binding DoubanImageProxyIndex, Mode=TwoWay}">
+        <ComboBoxItem Content="{DynamicResource Vod_Settings_DoubanProxyDirect}"/>
+        <ComboBoxItem Content="{DynamicResource Vod_Settings_DoubanImageProxyImg3}"/>
+        <ComboBoxItem Content="{DynamicResource Vod_Settings_DoubanProxyTencent}"/>
+        <ComboBoxItem Content="{DynamicResource Vod_Settings_DoubanProxyAli}"/>
+        <ComboBoxItem Content="{DynamicResource Vod_Settings_DoubanProxyCustom}"/>
+      </ComboBox>
+
+      <TextBlock Grid.Row="3" Text="{DynamicResource Vod_Settings_DoubanImageProxyUrl}" Style="{StaticResource VodLabel}"/>
+      <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource VodFieldText}"
+               Text="{Binding DoubanImageProxyUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+               ToolTip="{DynamicResource Vod_Settings_DoubanProxyUrlHint}"/>
+
+      <TextBlock Grid.Row="4" Grid.ColumnSpan="2" Text="{DynamicResource Vod_Settings_DoubanHint}"
+                 Style="{StaticResource VodHint}" Margin="0,4,0,0"/>
     </Grid>
 
     <!-- Playback -->

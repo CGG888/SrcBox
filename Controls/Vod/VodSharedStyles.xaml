@@ -164,7 +164,7 @@
         <Button Style="{StaticResource VodRowButton}"
                 Command="{Binding DataContext.OpenCardCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                 CommandParameter="{Binding}"
-                ToolTip="{Binding Title}">
+                ToolTip="{Binding ToolTipText}">
             <Grid Height="68">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -178,6 +178,21 @@
                         <TextBlock Text="{Binding PosterInitial}" FontSize="20" Opacity="0.35"
                                    Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         <Image Source="{Binding PosterImage}" Stretch="UniformToFill"/>
+                        <Border Background="#CC000000" CornerRadius="2" Padding="3,0"
+                                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="2">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasRating}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock Text="{Binding RatingText}" FontSize="8.5" FontWeight="SemiBold"
+                                       Foreground="#FFD166"/>
+                        </Border>
                     </Grid>
                 </Border>
 

@@ -1,0 +1,453 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings;
+using LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod;
+using LibmpvIptvClient.Services.Vod;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace LibmpvIptvClient.Tests
+{
+    /// <summary>
+    /// Offline coverage for the Douban proxy presets/parsing, the aggregated category pages and the
+    /// per-series category/search interaction in the dock view model.
+    /// </summary>
+    [TestClass]
+    public class VodDoubanCategoryTests
+    {
+        [TestMethod]
+        public void DataProxy_DirectAndBuiltInsRewriteOrWrapAsConfigured()
+        {
+            const string suggest = "https://movie.douban.com/j/subject_suggest?q=abc";
+            Assert.AreEqual(suggest, DoubanProxyResolver.ResolveDataUrl(suggest, new VodSettings()));
+            Assert.AreEqual(
+                DoubanProxyResolver.CorsProxyZweiPrefix + Uri.EscapeDataString(suggest),
+                DoubanProxyResolver.ResolveDataUrl(suggest, new VodSettings { DoubanDataProxy = DoubanDataProxy.CorsProxyZwei }));
+
+            const string detail = "https://m.douban.com/rexxar/api/v2/subject/1";
+            Assert.AreEqual(
+                "https://m.douban.cmliussss.net/rexxar/api/v2/subject/1",
+                DoubanProxyResolver.ResolveDataUrl(detail, new VodSettings { DoubanDataProxy = DoubanDataProxy.CmliusssTencent }));
+            Assert.AreEqual(
+                "https://movie.douban.cmliussss.com/j/subject_suggest?q=abc",
+                DoubanProxyResolver.ResolveDataUrl(suggest, new VodSettings { DoubanDataProxy = DoubanDataProxy.CmliusssAli }));
+
+            var custom = new VodSettings
+            {
+                DoubanDataProxy = DoubanDataProxy.Custom,
+                DoubanDataProxyUrl = "https://proxy.example/fetch?url={url}"
+            };
+            Assert.AreEqual(
+                "https://proxy.example/fetch?url=" + Uri.EscapeDataString(suggest),
+                DoubanProxyResolver.ResolveDataUrl(suggest, custom));
+            custom.DoubanDataProxyUrl = "https://proxy.example/raw?u=";
+            Assert.AreEqual(
+                "https://proxy.example/raw?u=" + Uri.EscapeDataString(suggest),
+                DoubanProxyResolver.ResolveDataUrl(suggest, custom));
+        }
+
+        [TestMethod]
+        public void ImageProxy_OnlyRewritesDoubanImageHosts()
+        {
+            const string image = "https://img2.doubanio.com/view/photo/a.jpg";
+            Assert.AreEqual(image, DoubanProxyResolver.ResolveImageUrl(image, new VodSettings()));
+            Assert.AreEqual("https://img3.doubanio.com/view/photo/a.jpg",
+                DoubanProxyResolver.ResolveImageUrl(image, new VodSettings { DoubanImageProxy = DoubanImageProxy.Img3 }));
+            Assert.AreEqual("https://img.doubanio.cmliussss.net/view/photo/a.jpg",
+                DoubanProxyResolver.ResolveImageUrl(image, new VodSettings { DoubanImageProxy = DoubanImageProxy.CmliusssTencent }));
+            Assert.AreEqual("https://img.doubanio.cmliussss.com/view/photo/a.jpg",
+                DoubanProxyResolver.ResolveImageUrl(image, new VodSettings { DoubanImageProxy = DoubanImageProxy.CmliusssAli }));
+            Assert.AreEqual("https://img3.doubanio.com/view/photo/a.jpg",
+                DoubanProxyResolver.ResolveImageUrl("//img2.doubanio.com/view/photo/a.jpg", new VodSettings { DoubanImageProxy = DoubanImageProxy.Img3 }));
+
+            var custom = new VodSettings
+            {
+                DoubanImageProxy = DoubanImageProxy.Custom,
+                DoubanImageProxyUrl = "https://imgproxy.example/?u={url}"
+            };
+            Assert.AreEqual("https://imgproxy.example/?u=" + Uri.EscapeDataString(image),
+                DoubanProxyResolver.ResolveImageUrl(image, custom));
+            Assert.AreEqual("https://cdn.source.example/a.jpg",
+                DoubanProxyResolver.ResolveImageUrl("https://cdn.source.example/a.jpg", custom),
+                "source-site posters must not be routed through the Douban image proxy");
+        }
+
+        [TestMethod]
+        public void ProxyCustomUrl_ValidationAcceptsHttpTemplatesOnly()
+        {
+            Assert.IsFalse(DoubanProxyResolver.IsValidCustomProxyUrl(""));
+            Assert.IsFalse(DoubanProxyResolver.IsValidCustomProxyUrl("not-a-url"));
+            Assert.IsFalse(DoubanProxyResolver.IsValidCustomProxyUrl("ftp://proxy.example/x"));
+            Assert.IsTrue(DoubanProxyResolver.IsValidCustomProxyUrl("https://proxy.example/?url={url}"));
+            Assert.IsTrue(DoubanProxyResolver.IsValidCustomProxyUrl("http://proxy.example/"));
+        }
+
+        [TestMethod]
+        public void VodSettings_RoundTripsDoubanProxyFieldsAndNormalizes()
+        {
+            var source = new VodSettings
+            {
+                DoubanDataProxy = DoubanDataProxy.CmliusssTencent,
+                DoubanDataProxyUrl = "  https://data.example/  ",
+                DoubanImageProxy = DoubanImageProxy.CmliusssAli,
+                DoubanImageProxyUrl = "  https://img.example/  "
+            };
+            var copy = JsonSerializer.Deserialize<VodSettings>(JsonSerializer.Serialize(source))!;
+            Assert.AreEqual(DoubanDataProxy.CmliusssTencent, copy.DoubanDataProxy);
+            Assert.AreEqual(DoubanImageProxy.CmliusssAli, copy.DoubanImageProxy);
+            Assert.AreEqual("https://data.example/", copy.Clone().DoubanDataProxyUrl.Trim());
+
+            copy.DoubanDataProxy = (DoubanDataProxy)99;
+            copy.DoubanImageProxy = (DoubanImageProxy)99;
+            copy.Normalize();
+            Assert.AreEqual(DoubanDataProxy.Direct, copy.DoubanDataProxy);
+            Assert.AreEqual(DoubanImageProxy.Direct, copy.DoubanImageProxy);
+        }
+
+        [TestMethod]
+        public void SettingsVodViewModel_ValidatesAndRoundTripsCustomProxyUrls()
+        {
+            var settings = new VodSettings
+            {
+                DoubanDataProxy = DoubanDataProxy.Custom,
+                DoubanDataProxyUrl = " https://data.example/?url={url} ",
+                DoubanImageProxy = DoubanImageProxy.Custom,
+                DoubanImageProxyUrl = " https://img.example/ "
+            };
+            var vm = new SettingsVodViewModel();
+            vm.LoadFrom(settings);
+            Assert.AreEqual((int)DoubanDataProxy.Custom, vm.DoubanDataProxyIndex);
+            Assert.IsNull(vm.Validate());
+            var saved = vm.BuildSaveConfig();
+            Assert.AreEqual(DoubanDataProxy.Custom, saved.DoubanDataProxy);
+            Assert.AreEqual("https://data.example/?url={url}", saved.DoubanDataProxyUrl);
+            Assert.AreEqual(DoubanImageProxy.Custom, saved.DoubanImageProxy);
+            Assert.AreEqual("https://img.example/", saved.DoubanImageProxyUrl);
+
+            vm.DoubanDataProxyUrl = "bad";
+            Assert.IsNotNull(vm.Validate());
+            vm.DoubanDataProxyUrl = "https://ok.example/";
+            Assert.IsNull(vm.Validate());
+            vm.DoubanImageProxyUrl = "ftp://bad.example/";
+            Assert.IsNotNull(vm.Validate());
+        }
+
+        [TestMethod]
+        public void DoubanClient_ParsesSuggestionAndPicksClosestYear()
+        {
+            const string json = @"[
+              {""id"":""1"",""title"":""漫长的季节"",""year"":""2023"",""type"":""tv"",""img"":""https://img.example/a.jpg""},
+              {""id"":""2"",""title"":""漫长的季节"",""year"":""2024"",""type"":""tv"",""img"":""https://img.example/b.jpg""},
+              {""id"":"""",""title"":""无效""}
+            ]";
+            var items = DoubanClient.ParseSuggestJson(json);
+            Assert.AreEqual(2, items.Count);
+            Assert.AreEqual("1", items[0].Id);
+            Assert.AreEqual("tv", items[0].Type);
+
+            var withYear = DoubanClient.PickBestSubject(items, "漫长的季节", "2024");
+            Assert.AreEqual("2", withYear!.Id, "matching year must break the tie between prefix matches");
+            var exact = DoubanClient.PickBestSubject(items, "漫长的季节", "2023");
+            Assert.AreEqual("1", exact!.Id);
+            Assert.IsNull(DoubanClient.PickBestSubject(items, "完全无关", "2023"));
+        }
+
+        [TestMethod]
+        public void DoubanClient_MergesDetailFieldsAndFallsBackToSuggestion()
+        {
+            const string suggestJson = @"[{""id"":""42"",""title"":""漫长的季节"",""year"":""2023"",""type"":""tv"",""img"":""https://img.example/suggest.jpg""}]";
+            var suggest = DoubanClient.PickBestSubject(DoubanClient.ParseSuggestJson(suggestJson), "漫长的季节", "2023")!;
+            const string detail = @"{
+              ""title"":""漫长的季节"",
+              ""year"":""2023"",
+              ""pic"":"""",
+              ""cover_url"":""https://img.example/detail.jpg"",
+              ""rating"":{""average"":9.4},
+              ""genres"":[""剧情"",""悬疑""],
+              ""countries"":[""中国大陆""],
+              ""directors"":[{""name"":""辛爽""}],
+              ""actors"":[{""name"":""范伟""},{""name"":""秦昊""}],
+              ""intro"":""<p>东北小城的故事。</p>""
+            }";
+            var merged = DoubanClient.MergeDetailJson(suggest, detail);
+            Assert.AreEqual("9.4", merged.Rating);
+            Assert.AreEqual("剧情 / 悬疑", merged.Genres);
+            Assert.AreEqual("中国大陆", merged.Area);
+            Assert.AreEqual("辛爽", merged.Directors);
+            Assert.AreEqual("范伟 / 秦昊", merged.Actors);
+            Assert.AreEqual("东北小城的故事。", merged.Summary);
+            Assert.AreEqual("https://img.example/detail.jpg", merged.Poster);
+            Assert.AreEqual("tv", merged.Type);
+        }
+
+        [TestMethod]
+        public void CategoryCatalog_ClassifiesNamesAndParentFallback()
+        {
+            Assert.AreEqual("movie", VodCategoryCatalog.Classify("电影"));
+            Assert.AreEqual("movie", VodCategoryCatalog.Classify("剧情片"));
+            Assert.AreEqual("movie", VodCategoryCatalog.Classify("喜剧片"));
+            Assert.AreEqual("tv", VodCategoryCatalog.Classify("电视剧"));
+            Assert.AreEqual("tv", VodCategoryCatalog.Classify("连续剧"));
+            Assert.AreEqual("anime", VodCategoryCatalog.Classify("动漫"));
+            Assert.AreEqual("documentary", VodCategoryCatalog.Classify("纪录片"));
+            Assert.AreEqual("variety", VodCategoryCatalog.Classify("综艺"));
+            Assert.AreEqual("short", VodCategoryCatalog.Classify("短剧"));
+            Assert.AreEqual(string.Empty, VodCategoryCatalog.Classify("未分类"));
+        }
+
+        [TestMethod]
+        public void CategoryParsers_ReadJsonAndXmlClassLists()
+        {
+            var jsonSite = Site("j", "https://j.example/class");
+            var json = AppleCmsJsonParser.ParseCategories(
+                @"{""class"":[{""type_id"":1,""type_name"":""电影""},{""type_id"":2,""type_name"":""动作片"",""type_pid"":1}]}",
+                jsonSite);
+            Assert.AreEqual(2, json.Count);
+            Assert.AreEqual("1", json[0].Id);
+            Assert.AreEqual("1", json[1].ParentId);
+            Assert.AreEqual("j", json[1].SiteId);
+
+            var xmlSite = Site("x", "https://x.example/class");
+            var xml = AppleCmsXmlParser.ParseCategories(
+                @"<rss><class><ty id=""1"">电影</ty><ty id=""2"" pid=""1"">动作片</ty></class></rss>",
+                xmlSite);
+            Assert.AreEqual(2, xml.Count);
+            Assert.AreEqual("电影", xml[0].Name);
+            Assert.AreEqual("1", xml[1].ParentId);
+        }
+
+        [TestMethod]
+        public async Task Aggregator_LoadsCategoryPagesMapsCanonicalAndHonorsOnlyPrimary()
+        {
+            var a = Site("a", "https://a.example/cat", primary: true);
+            var b = Site("b", "https://b.example/cat");
+            var settings = Settings(a, b);
+            var provider = new CategoryProvider
+            {
+                Categories = site => site.Id == "a"
+                    ? new[]
+                    {
+                        new VodSiteCategory { SiteId = site.Id, SiteName = site.Name, Id = "1a", Name = "电影", Order = 0 },
+                        new VodSiteCategory { SiteId = site.Id, SiteName = site.Name, Id = "2a", Name = "连续剧", Order = 1 }
+                    }
+                    : new[]
+                    {
+                        new VodSiteCategory { SiteId = site.Id, SiteName = site.Name, Id = "1b", Name = "影迷", ParentId = "root", Order = 1 },
+                        new VodSiteCategory { SiteId = site.Id, SiteName = site.Name, Id = "root", Name = "电影", Order = 0 }
+                    },
+                Items = (site, categoryId, page) => new[] { Item(site, categoryId + "-" + page, "三体", "2023", site.Order) }
+            };
+            var aggregator = new VodAggregator(_ => provider);
+
+            var first = await aggregator.LoadCategoryAsync(settings, "movie", 1, CancellationToken.None);
+            Assert.AreEqual(1, first.Items.Count);
+            Assert.AreEqual(2, first.Items[0].SourceCount);
+            Assert.AreEqual(2, first.Statuses.Count);
+            Assert.IsTrue(first.Statuses.All(s => s.Ok));
+            Assert.IsTrue(first.HasMore);
+            Assert.IsTrue(provider.CategoryCalls.Any(c => c.SiteId == "a" && c.CategoryId == "1a" && c.Page == 1));
+            Assert.IsTrue(provider.CategoryCalls.Any(c => c.SiteId == "b" && c.CategoryId == "root" && c.Page == 1));
+            Assert.AreEqual(1, provider.CategoryListCalls.Count(s => s == "a"));
+
+            var secondPage = await aggregator.LoadCategoryAsync(settings, "movie", 2, CancellationToken.None);
+            Assert.IsTrue(secondPage.HasMore);
+            Assert.AreEqual(1, provider.CategoryListCalls.Count(s => s == "b"),
+                "site category lists must be cached across pages");
+
+            settings.OnlyPrimary = true;
+            var primaryOnly = await aggregator.LoadCategoryAsync(settings, "movie", 1, CancellationToken.None);
+            Assert.AreEqual(1, primaryOnly.Statuses.Count);
+            Assert.AreEqual("a", primaryOnly.Statuses[0].SiteId);
+            Assert.AreEqual(1, primaryOnly.Items[0].SourceCount);
+
+            var atLastPage = await aggregator.LoadCategoryAsync(settings, "movie", 20, CancellationToken.None);
+            Assert.IsFalse(atLastPage.HasMore, "page 20 is the hard page cap");
+        }
+
+        [TestMethod]
+        public async Task Aggregator_CategoryKeepsWorkingWhenOneSiteFails()
+        {
+            var ok = Site("ok", "https://ok.example/cat", primary: true);
+            var bad = Site("bad", "https://bad.example/cat");
+            var settings = Settings(ok, bad);
+            var provider = new CategoryProvider
+            {
+                Categories = site => new[]
+                {
+                    new VodSiteCategory { SiteId = site.Id, SiteName = site.Name, Id = "1", Name = "电视剧", Order = 0 }
+                },
+                Items = (site, categoryId, page) =>
+                {
+                    if (site.Id == "bad")
+                        throw new System.Net.Http.HttpRequestException("denied", null, System.Net.HttpStatusCode.Forbidden);
+                    return new[] { Item(site, "1", "狂飙", "2023", 0) };
+                }
+            };
+            var result = await new VodAggregator(_ => provider).LoadCategoryAsync(settings, "tv", 1, CancellationToken.None);
+            Assert.AreEqual(1, result.Items.Count);
+            Assert.IsTrue(result.Statuses.Single(s => s.SiteId == "ok").Ok);
+            var failed = result.Statuses.Single(s => s.SiteId == "bad");
+            Assert.IsFalse(failed.Ok);
+            StringAssert.Contains(failed.Message, "http 403");
+        }
+
+        [TestMethod]
+        public async Task Dock_CategoryReopenWithStaleSearchTextLoadsCategoryAgain()
+        {
+            var site = Site("a", "https://a.example/cat", primary: true);
+            var settings = Settings(site);
+            var provider = new CategoryProvider
+            {
+                Categories = _ => new[] { new VodSiteCategory { SiteId = site.Id, SiteName = site.Name, Id = "1", Name = "电影", Order = 0 } },
+                Items = (s, categoryId, page) => new[] { Item(s, categoryId, "分类片", "2023", 0) }
+            };
+            // Keep the debounce long so the pending text search cannot race the category switch.
+            var vm = new VodDockViewModel(() => settings, new VodAggregator(_ => provider), TimeSpan.FromSeconds(5), new NullDouban());
+
+            vm.OpenDrawerCommand.Execute(null);
+            vm.SearchText = "旧关键词";
+            vm.ShowCategoryCommand.Execute(null);
+            await WaitUntilAsync(() => vm.IsCategoryView && provider.CategoryCalls.Count >= 1 && vm.Cards.Count == 1 && !vm.IsSearching);
+            Assert.IsTrue(vm.IsCategoryView);
+            Assert.AreEqual(0, provider.SearchCalls, "category pages must use LoadCategoryAsync, not SearchAsync");
+
+            var before = provider.CategoryCalls.Count;
+            vm.ResourceCommand.Execute(null);
+            Assert.IsFalse(vm.IsExpanded);
+            vm.ResourceCommand.Execute(null);
+            Assert.IsTrue(vm.IsExpanded);
+            await WaitUntilAsync(() => provider.CategoryCalls.Count > before && vm.Cards.Count == 1 && !vm.IsSearching);
+
+            Assert.IsTrue(vm.IsCategoryView);
+            Assert.AreEqual("分类片", vm.Cards[0].Title);
+            Assert.AreEqual(0, provider.SearchCalls, "reopening in category view must not fall back to text search");
+        }
+
+        [TestMethod]
+        public async Task Dock_AppliesDoubanMetaButKeepsSourceYearAndRemarks()
+        {
+            var site = Site("a", "https://a.example/cat", primary: true);
+            var settings = Settings(site);
+            var provider = new CategoryProvider
+            {
+                SearchItems = (s, keyword) => new[]
+                {
+                    new VodItem
+                    {
+                        SiteId = s.Id, SiteName = s.Name, SiteOrder = 0, IsPrimarySite = true, Format = VodSiteFormat.Json,
+                        VodId = "1", Title = "漫长的季节", Year = "2013", TypeName = "国产剧", Remarks = "全12集",
+                        DetailApiUrl = "https://a.example/cat?ac=detail&ids=1"
+                    }
+                }
+            };
+            var douban = new FixedDouban(new DoubanSubject
+            {
+                Id = "42", Title = "漫长的季节", Year = "2024", Rating = "9.4",
+                Genres = "剧情 / 悬疑", Area = "中国大陆", Directors = "辛爽", Summary = "东北小城的故事。"
+            });
+            var vm = new VodDockViewModel(() => settings, new VodAggregator(_ => provider), TimeSpan.FromMilliseconds(1), douban);
+            vm.SearchText = "漫长的季节";
+            await vm.SearchNowAsync();
+            await WaitUntilAsync(() => !string.IsNullOrEmpty(vm.Cards[0].RatingText));
+
+            var card = vm.Cards[0];
+            Assert.AreEqual("9.4", card.RatingText);
+            Assert.IsTrue(card.HasRating);
+            StringAssert.Contains(card.MetaLine, "剧情 / 悬疑");
+            StringAssert.Contains(card.MetaLine, "2013");
+            Assert.IsFalse(card.MetaLine.Contains("2024"), "the source site year must win over Douban");
+            StringAssert.Contains(card.MetaLine, "全12集");
+            StringAssert.Contains(card.ToolTipText, "豆瓣 9.4");
+            StringAssert.Contains(card.ToolTipText, "辛爽");
+            StringAssert.Contains(card.ToolTipText, "东北小城的故事。");
+        }
+
+        static VodSettings Settings(params VodSite[] sites)
+        {
+            var settings = new VodSettings { Enabled = true };
+            foreach (var site in sites) settings.Sites.Add(site);
+            settings.Normalize();
+            return settings;
+        }
+
+        static VodSite Site(string id, string api, bool primary = false) => new()
+        {
+            Id = id,
+            Name = id.ToUpperInvariant(),
+            Api = api,
+            Format = VodSiteFormat.Json,
+            Enabled = true,
+            Primary = primary
+        };
+
+        static VodItem Item(VodSite site, string vodId, string title, string year, int order) => new()
+        {
+            SiteId = site.Id,
+            SiteName = site.Name,
+            SiteOrder = order,
+            IsPrimarySite = site.Primary,
+            Format = site.Format,
+            VodId = vodId,
+            Title = title,
+            Year = year,
+            UpdateTicks = DateTime.UtcNow.Ticks,
+            DetailApiUrl = site.Api + "?ac=detail&ids=" + vodId
+        };
+
+        static async Task WaitUntilAsync(Func<bool> condition)
+        {
+            for (var i = 0; i < 300; i++)
+            {
+                if (condition()) return;
+                await Task.Delay(10);
+            }
+            Assert.Fail("condition was not reached in time");
+        }
+
+        sealed class NullDouban : IDoubanClient
+        {
+            public Task<DoubanSubject?> LookupAsync(VodSettings settings, string title, string year, int timeoutSeconds, CancellationToken cancellationToken)
+                => Task.FromResult<DoubanSubject?>(null);
+        }
+
+        sealed class FixedDouban : IDoubanClient
+        {
+            readonly DoubanSubject _subject;
+            public FixedDouban(DoubanSubject subject) => _subject = subject;
+            public Task<DoubanSubject?> LookupAsync(VodSettings settings, string title, string year, int timeoutSeconds, CancellationToken cancellationToken)
+                => Task.FromResult<DoubanSubject?>(_subject);
+        }
+
+        sealed class CategoryProvider : IVodProvider
+        {
+            public Func<VodSite, IReadOnlyList<VodSiteCategory>> Categories { get; set; } = _ => Array.Empty<VodSiteCategory>();
+            public Func<VodSite, string, int, IReadOnlyList<VodItem>> Items { get; set; } = (_, _, _) => Array.Empty<VodItem>();
+            public Func<VodSite, string, IReadOnlyList<VodItem>>? SearchItems { get; set; }
+            public List<string> CategoryListCalls { get; } = new();
+            public List<(string SiteId, string CategoryId, int Page)> CategoryCalls { get; } = new();
+            public int SearchCalls { get; private set; }
+            public VodSiteFormat Format => VodSiteFormat.Json;
+
+            public Task<IReadOnlyList<VodSiteCategory>> LoadCategoriesAsync(VodSite site, int timeoutSeconds, CancellationToken cancellationToken)
+            {
+                lock (CategoryListCalls) CategoryListCalls.Add(site.Id);
+                return Task.FromResult(Categories(site));
+            }
+
+            public Task<IReadOnlyList<VodItem>> LoadCategoryAsync(VodSite site, string categoryId, int page, int timeoutSeconds, CancellationToken cancellationToken)
+            {
+                lock (CategoryCalls) CategoryCalls.Add((site.Id, categoryId, page));
+                return Task.FromResult(Items(site, categoryId, page));
+            }
+
+            public Task<IReadOnlyList<VodItem>> SearchAsync(VodSite site, string keyword, int page, int timeoutSeconds, CancellationToken cancellationToken)
+            {
+                SearchCalls++;
+                return Task.FromResult(SearchItems?.Invoke(site, keyword) ?? Array.Empty<VodItem>());
+            }
+        }
+    }
+}
