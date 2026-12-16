@@ -20,7 +20,15 @@ namespace LibmpvIptvClient.Services.Vod
     {
         public IReadOnlyList<VodItem> Items { get; init; } = Array.Empty<VodItem>();
         public IReadOnlyList<VodSearchStatus> Statuses { get; init; } = Array.Empty<VodSearchStatus>();
+        public IReadOnlyList<VodCategorySubOption> SubCategories { get; init; } = Array.Empty<VodCategorySubOption>();
         public bool HasMore { get; init; }
+    }
+
+    /// <summary>Second-level filter derived from the source sites' category lists for one canonical bucket.</summary>
+    public sealed class VodCategorySubOption
+    {
+        public string Key { get; init; } = string.Empty;
+        public string Name { get; init; } = string.Empty;
     }
 
     /// <summary>
@@ -29,6 +37,9 @@ namespace LibmpvIptvClient.Services.Vod
     /// </summary>
     public static class VodCategoryCatalog
     {
+        /// <summary>Special category key that opens the Douban Top 250 list instead of site categories.</summary>
+        public const string DoubanTop250Key = "douban_top250";
+
         public sealed class Canonical
         {
             public string Key { get; init; } = string.Empty;
@@ -53,7 +64,8 @@ namespace LibmpvIptvClient.Services.Vod
             if (text.Contains("短剧", StringComparison.Ordinal)) return "short";
             if (text.Contains("动漫", StringComparison.Ordinal) || text.Contains("动画", StringComparison.Ordinal)
                 || text.Contains("番剧", StringComparison.Ordinal)) return "anime";
-            if (text.Contains("纪录", StringComparison.Ordinal)) return "documentary";
+            if (text.Contains("纪录", StringComparison.Ordinal) || text.Contains("记录", StringComparison.Ordinal))
+                return "documentary";
             if (text.Contains("综艺", StringComparison.Ordinal) || text.Contains("真人秀", StringComparison.Ordinal))
                 return "variety";
             if (text.Contains("电影", StringComparison.Ordinal) || text.EndsWith("片", StringComparison.Ordinal))
@@ -61,5 +73,47 @@ namespace LibmpvIptvClient.Services.Vod
             if (text.Contains("剧", StringComparison.Ordinal)) return "tv";
             return string.Empty;
         }
+
+        static readonly HashSet<string> RootNames = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "电影", "影片", "电视剧", "连续剧", "剧集", "电视连续剧", "综艺", "综艺节目",
+            "动漫", "动画", "纪录片", "记录片", "短剧"
+        };
+
+        /// <summary>
+        /// True for top-level bucket names (movie/tv/...) and the "all" pseudo option. These names
+        /// must not become second-level filter chips.
+        /// </summary>
+        public static bool IsRootName(string? name)
+        {
+            var text = CleanName(name);
+            if (text.Length == 0) return true;
+            return RootNames.Contains(text) || text == "全部" || text == "所有";
+        }
+
+        /// <summary>
+        /// Maps a source category name to a stable second-level key by stripping the trailing
+        /// 片/剧 suffix, so "动作片" on one site and "动作" on another share one chip.
+        /// </summary>
+        public static string SecondaryKey(string? name)
+        {
+            var text = CleanName(name);
+            if (text.Length == 0 || IsRootName(text)) return string.Empty;
+            if (text.Length > 1 && text.EndsWith("片", StringComparison.Ordinal))
+                text = text.Substring(0, text.Length - 1);
+            else if (text.Length > 1 && text.EndsWith("剧", StringComparison.Ordinal))
+                text = text.Substring(0, text.Length - 1);
+
+            switch (text)
+            {
+                case "记录": return "纪录";
+                case "大陆": return "国产";
+                case "香港":
+                case "台湾": return "港台";
+                default: return text;
+            }
+        }
+
+        static string CleanName(string? name) => (name ?? string.Empty).Trim().Replace(" ", string.Empty);
     }
 }

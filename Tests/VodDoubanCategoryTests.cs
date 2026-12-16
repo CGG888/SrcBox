@@ -184,6 +184,48 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void DoubanClient_ParsesRexxarSearchPayloadWithRating()
+        {
+            const string json = @"{""subjects"":{""items"":[{""target"":{""id"":""35588177"",""title"":""漫长的季节"",""year"":""2023"",""cover_url"":""https://img.example/p.jpg"",""rating"":{""value"":9.4,""count"":1211412},""card_subtitle"":""中国大陆 / 剧情 家庭 犯罪 / 辛爽 / 范伟 秦昊""}}]}}";
+            var items = DoubanClient.ParseSearchJson(json);
+            Assert.AreEqual(1, items.Count);
+            Assert.AreEqual("35588177", items[0].Id);
+            Assert.AreEqual("漫长的季节", items[0].Title);
+            Assert.AreEqual("2023", items[0].Year);
+            Assert.AreEqual("9.4", items[0].Rating);
+            Assert.AreEqual("剧情 家庭 犯罪", items[0].Genres);
+            Assert.AreEqual("https://img.example/p.jpg", items[0].Poster);
+        }
+
+        [TestMethod]
+        public void DoubanClient_ParsesTop250Payload()
+        {
+            const string json = @"{""total"":250,""subject_collection_items"":[{""id"":""1292052"",""title"":""肖申克的救赎"",""rank"":1,""cover_url"":""https://img.example/s.jpg"",""rating"":{""value"":9.7,""count"":3000000},""card_subtitle"":""1994 / 美国 / 剧情 犯罪 / 弗兰克·德拉邦特 / 蒂姆·罗宾斯 摩根·弗里曼""}]}";
+            var items = DoubanClient.ParseTop250Json(json);
+            Assert.AreEqual(1, items.Count);
+            Assert.AreEqual("1292052", items[0].Id);
+            Assert.AreEqual("肖申克的救赎", items[0].Title);
+            Assert.AreEqual("9.7", items[0].Rating);
+            Assert.AreEqual(1, items[0].Rank);
+            Assert.AreEqual("1994", items[0].Year);
+            Assert.AreEqual("剧情 犯罪", items[0].Genres);
+            Assert.AreEqual("https://img.example/s.jpg", items[0].Poster);
+        }
+
+        [TestMethod]
+        public void CategoryCatalog_NormalizesSecondaryKeysAndDocumentary()
+        {
+            Assert.AreEqual("动作", VodCategoryCatalog.SecondaryKey("动作片"));
+            Assert.AreEqual("科幻", VodCategoryCatalog.SecondaryKey("科幻片"));
+            Assert.AreEqual("纪录", VodCategoryCatalog.SecondaryKey("记录"));
+            Assert.AreEqual("国产", VodCategoryCatalog.SecondaryKey("大陆剧"));
+            Assert.AreEqual("港台", VodCategoryCatalog.SecondaryKey("香港剧"));
+            Assert.AreEqual("动作", VodCategoryCatalog.SecondaryKey("动作"));
+            Assert.AreEqual(string.Empty, VodCategoryCatalog.SecondaryKey("电影"));
+            Assert.AreEqual("documentary", VodCategoryCatalog.Classify("记录片"));
+        }
+
+        [TestMethod]
         public void CategoryCatalog_ClassifiesNamesAndParentFallback()
         {
             Assert.AreEqual("movie", VodCategoryCatalog.Classify("电影"));
@@ -292,6 +334,78 @@ namespace LibmpvIptvClient.Tests
             var failed = result.Statuses.Single(s => s.SiteId == "bad");
             Assert.IsFalse(failed.Ok);
             StringAssert.Contains(failed.Message, "http 403");
+        }
+
+        [TestMethod]
+        public async Task Aggregator_SecondaryCategoryCollectsChipsAndFiltersByGenre()
+        {
+            var a = Site("a", "https://a.example/cat", primary: true);
+            var b = Site("b", "https://b.example/cat");
+            var settings = Settings(a, b);
+            var provider = new CategoryProvider
+            {
+                Categories = site => site.Id == "a"
+                    ? new[]
+                    {
+                        new VodSiteCategory { SiteId = site.Id, SiteName = site.Name, Id = "1", Name = "电影", Order = 0 },
+                        new VodSiteCategory { SiteId = site.Id, SiteName = site.Name, Id = "2", Name = "动作片", ParentId = "1", Order = 1 },
+                        new VodSiteCategory { SiteId = site.Id, SiteName = site.Name, Id = "3", Name = "喜剧片", ParentId = "1", Order = 2 }
+                    }
+                    : new[]
+                    {
+                        new VodSiteCategory { SiteId = site.Id, SiteName = site.Name, Id = "4", Name = "动作片", Order = 0 },
+                        new VodSiteCategory { SiteId = site.Id, SiteName = site.Name, Id = "5", Name = "剧情片", Order = 1 }
+                    },
+                Items = (site, categoryId, page) => new[]
+                {
+                    Item(site, categoryId + "-" + page, categoryId == "2" || categoryId == "4" ? "动作片" : "其他", "2023", site.Order)
+                }
+            };
+            var aggregator = new VodAggregator(_ => provider);
+
+            var all = await aggregator.LoadCategoryAsync(settings, "movie", 1, CancellationToken.None);
+            Assert.IsFalse(all.SubCategories.Any(s => s.Key == "电影"), "root names must not become secondary chips");
+            Assert.IsTrue(all.SubCategories.Any(s => s.Key == "动作"));
+            Assert.IsTrue(all.SubCategories.Any(s => s.Key == "喜剧"));
+            Assert.IsTrue(all.SubCategories.Any(s => s.Key == "剧情"));
+
+            provider.CategoryCalls.Clear();
+            var action = await aggregator.LoadCategoryAsync(settings, "movie", 1, CancellationToken.None, "动作");
+            Assert.AreEqual(1, action.Items.Count);
+            Assert.AreEqual(2, action.Items[0].SourceCount);
+            Assert.IsTrue(action.Items.All(i => i.Title == "动作片"));
+            Assert.IsTrue(provider.CategoryCalls.All(c => c.CategoryId == "2" || c.CategoryId == "4"),
+                "the secondary chip must map each site to its genre category");
+        }
+
+        [TestMethod]
+        public async Task Dock_Top250CategoryLoadsDoubanCardsWithRatings()
+        {
+            var site = Site("a", "https://a.example/cat", primary: true);
+            var settings = Settings(site);
+            var provider = new CategoryProvider
+            {
+                Categories = _ => new[] { new VodSiteCategory { SiteId = site.Id, SiteName = site.Name, Id = "1", Name = "电影", Order = 0 } },
+                Items = (s, categoryId, page) => Array.Empty<VodItem>()
+            };
+            var douban = new FixedDouban(
+                new DoubanSubject { Id = "1", Title = "无关", Rating = "8.0" },
+                new[]
+                {
+                    new DoubanSubject { Id = "1292052", Title = "肖申克的救赎", Year = "1994", Rating = "9.7", Rank = 1, Genres = "剧情 犯罪" },
+                    new DoubanSubject { Id = "1291546", Title = "霸王别姬", Year = "1993", Rating = "9.6", Rank = 2, Genres = "剧情 爱情" }
+                });
+            var vm = new VodDockViewModel(() => settings, new VodAggregator(_ => provider), TimeSpan.FromMilliseconds(1), douban);
+            vm.OpenDrawerCommand.Execute(null);
+            vm.ShowCategoryCommand.Execute(null);
+            vm.SelectCategoryCommand.Execute(VodCategoryCatalog.DoubanTop250Key);
+            await WaitUntilAsync(() => vm.IsCategoryView && vm.Cards.Count == 2 && !vm.IsSearching);
+
+            Assert.AreEqual("9.7", vm.Cards[0].RatingText);
+            Assert.IsTrue(vm.Cards[0].HasRating);
+            Assert.AreEqual("TOP250", vm.Cards[0].SourceCountText);
+            StringAssert.Contains(vm.Cards[0].MetaLine, "1994");
+            Assert.IsFalse(vm.HasSecondaryOptions);
         }
 
         [TestMethod]
@@ -411,14 +525,24 @@ namespace LibmpvIptvClient.Tests
         {
             public Task<DoubanSubject?> LookupAsync(VodSettings settings, string title, string year, int timeoutSeconds, CancellationToken cancellationToken)
                 => Task.FromResult<DoubanSubject?>(null);
+            public Task<IReadOnlyList<DoubanSubject>> LoadTop250Async(VodSettings settings, int start, int count, int timeoutSeconds, CancellationToken cancellationToken)
+                => Task.FromResult<IReadOnlyList<DoubanSubject>>(Array.Empty<DoubanSubject>());
         }
 
         sealed class FixedDouban : IDoubanClient
         {
             readonly DoubanSubject _subject;
-            public FixedDouban(DoubanSubject subject) => _subject = subject;
+            readonly IReadOnlyList<DoubanSubject> _top250;
+            public FixedDouban(DoubanSubject subject, IReadOnlyList<DoubanSubject>? top250 = null)
+            {
+                _subject = subject;
+                _top250 = top250 ?? Array.Empty<DoubanSubject>();
+            }
             public Task<DoubanSubject?> LookupAsync(VodSettings settings, string title, string year, int timeoutSeconds, CancellationToken cancellationToken)
                 => Task.FromResult<DoubanSubject?>(_subject);
+            public Task<IReadOnlyList<DoubanSubject>> LoadTop250Async(VodSettings settings, int start, int count, int timeoutSeconds, CancellationToken cancellationToken)
+                => Task.FromResult<IReadOnlyList<DoubanSubject>>(
+                    _top250.Skip(Math.Max(0, start)).Take(Math.Max(0, count)).ToList());
         }
 
         sealed class CategoryProvider : IVodProvider

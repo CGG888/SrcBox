@@ -945,6 +945,9 @@
     <sys:String x:Key="Vod_Dock_TabHistory">观看历史</sys:String>
     <sys:String x:Key="Vod_Dock_TabCategory">分类</sys:String>
     <sys:String x:Key="Vod_Dock_CategoryLoading">正在载入分类…</sys:String>
+    <sys:String x:Key="Vod_Dock_Top250Loading">正在载入豆瓣 TOP250…</sys:String>
+    <sys:String x:Key="Vod_Dock_Top250Results">豆瓣 TOP250 · 已加载 {0} 部</sys:String>
+    <sys:String x:Key="Vod_Dock_FindingSource">正在查找播放源…</sys:String>
     <sys:String x:Key="Vod_Dock_CategoryResults">{0} 条结果 · {1} 个采集站</sys:String>
     <sys:String x:Key="Vod_Dock_LoadMore">加载更多</sys:String>
     <sys:String x:Key="Vod_Cat_Movie">电影</sys:String>
@@ -953,6 +956,8 @@
     <sys:String x:Key="Vod_Cat_Anime">动漫</sys:String>
     <sys:String x:Key="Vod_Cat_Documentary">纪录片</sys:String>
     <sys:String x:Key="Vod_Cat_Short">短剧</sys:String>
+    <sys:String x:Key="Vod_Cat_All">全部</sys:String>
+    <sys:String x:Key="Vod_Cat_DoubanTop250">豆瓣 TOP250</sys:String>
     <sys:String x:Key="Vod_History_Empty">还没有观看记录</sys:String>
     <sys:String x:Key="Vod_History_EmptyHint">播放任意剧集后，会自动记录看到第几集、第几分钟</sys:String>
     <sys:String x:Key="Vod_History_Count">{0} 条观看记录</sys:String>

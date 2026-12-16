@@ -946,6 +946,9 @@
     <sys:String x:Key="Vod_Dock_TabHistory">History</sys:String>
     <sys:String x:Key="Vod_Dock_TabCategory">Categories</sys:String>
     <sys:String x:Key="Vod_Dock_CategoryLoading">Loading category…</sys:String>
+    <sys:String x:Key="Vod_Dock_Top250Loading">Loading Douban Top 250…</sys:String>
+    <sys:String x:Key="Vod_Dock_Top250Results">Douban Top 250 · {0} loaded</sys:String>
+    <sys:String x:Key="Vod_Dock_FindingSource">Finding a playable source…</sys:String>
     <sys:String x:Key="Vod_Dock_CategoryResults">{0} results · {1} sites</sys:String>
     <sys:String x:Key="Vod_Dock_LoadMore">Load more</sys:String>
     <sys:String x:Key="Vod_Cat_Movie">Movies</sys:String>
@@ -954,6 +957,8 @@
     <sys:String x:Key="Vod_Cat_Anime">Anime</sys:String>
     <sys:String x:Key="Vod_Cat_Documentary">Documentaries</sys:String>
     <sys:String x:Key="Vod_Cat_Short">Short Dramas</sys:String>
+    <sys:String x:Key="Vod_Cat_All">All</sys:String>
+    <sys:String x:Key="Vod_Cat_DoubanTop250">Douban Top 250</sys:String>
     <sys:String x:Key="Vod_History_Empty">No watch history yet</sys:String>
     <sys:String x:Key="Vod_History_EmptyHint">Playing any episode records the episode and minute automatically</sys:String>
     <sys:String x:Key="Vod_History_Count">{0} history entries</sys:String>
