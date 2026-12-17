@@ -178,7 +178,7 @@ function drawerVod() {
       <div class="input focus">${I('search', 13)}<span class="val">星际</span><span class="caret"></span><span class="clear">${I('close', 11)}</span></div>
     </div>
     <div class="drawer-tools" style="padding-top:0">
-      <span class="chip primary">${I('star', 10)} 主源 · 巨量资源站 ${I('chevdown', 10)}</span>
+      <span class="chip primary">${I('star', 10)} 主源 · 示例源A ${I('chevdown', 10)}</span>
       <span class="chip">全部源 <span class="cnt">3</span></span>
     </div>
     <div class="chan-count">共 7 条结果 · 3 个采集站</div>
@@ -205,7 +205,7 @@ function videoVod() {
     <div class="now-overlay"><span class="tag" style="background:#1d4d6b">点播</span>三体 · 第 05 集<span style="color:#9fb0bd">· 共 30 集</span></div>
     <div class="stage-label"><b>点播画面</b>示意占位 · 内置 mpv 直连智能 M3U8</div>
     <div class="vod-overlay">
-      <span class="pill">巨量资源站 · 智能线路</span>
+      <span class="pill">示例源A · 智能线路</span>
       <span class="pill">1080P · H.264</span>
       <span class="pill">无缓存</span>
     </div>
@@ -217,7 +217,7 @@ function dockCollapsed() {
   <div class="dock collapsed">
     <div class="dock-name">${I('film', 15)}点播资源</div>
     <div class="input" style="width:318px">${I('search', 13)}<span>搜索电影、剧集、综艺…</span></div>
-    <span class="chip primary">${I('star', 10)} 主源 · 巨量资源站 ${I('chevdown', 10)}</span>
+    <span class="chip primary">${I('star', 10)} 主源 · 示例源A ${I('chevdown', 10)}</span>
     <div class="grow"></div>
     <span class="dock-sub">3 个采集站</span>
     <span class="btn ghost small">${I('chevup', 12)} 展开</span>
@@ -248,7 +248,7 @@ function dockExpanded() {
     <div class="dock-bar">
       <div class="dock-name">${I('film', 15)}点播资源</div>
       <div class="input focus" style="width:320px">${I('search', 13)}<span class="val">星际</span><span class="caret"></span><span class="clear">${I('close', 11)}</span></div>
-      <span class="chip primary">${I('star', 10)} 主源 · 巨量资源站 ${I('chevdown', 10)}</span>
+      <span class="chip primary">${I('star', 10)} 主源 · 示例源A ${I('chevdown', 10)}</span>
       <span class="chip"><span class="sw sm"></span>仅显示主源</span>
       <div class="grow"></div>
       <span class="btn ghost small">${I('chevdown', 12)} 收起</span>
@@ -256,8 +256,8 @@ function dockExpanded() {
     <div class="dock-body">
       <div class="dock-filters">
         <span class="chip active">全部源 <span class="cnt">3</span></span>
-        <span class="chip primary">${I('star', 9)} 巨量资源站</span>
-        <span class="chip">星河影库</span>
+        <span class="chip primary">${I('star', 9)} 示例源A</span>
+        <span class="chip">示例源B</span>
         <span class="chip">枫叶影视</span>
         <div class="right">
           <span class="res-count">共 7 条结果</span>
@@ -279,7 +279,7 @@ function dockPlaying() {
   <div class="dock playing">
     <div class="play-strip">
       <span class="tag">点播</span>
-      <div class="now">正在播放 <b>三体</b> · 第 05 集<span class="hint">巨量资源站 · 智能线路 · 下一集已预取</span></div>
+      <div class="now">正在播放 <b>三体</b> · 第 05 集<span class="hint">示例源A · 智能线路 · 下一集已预取</span></div>
       <div class="grow"></div>
       <span class="btn ghost small">${I('list', 12)} 选集</span>
       <span class="btn ghost small">${I('next', 11)} 下一集</span>
@@ -404,7 +404,7 @@ function sceneDetail() {
             <b>类型</b><span>科幻 · 悬疑</span>
             <b>地区</b><span>中国大陆</span>
             <b>更新</b><span>全 30 集</span>
-            <b>来源</b><span style="color:#b9e9c9">巨量资源站（主源）</span>
+            <b>来源</b><span style="color:#b9e9c9">示例源A（主源）</span>
           </div>
         </div>
         <div class="detail-main">
@@ -415,8 +415,8 @@ function sceneDetail() {
           <div class="sect">
             <div class="sect-h"><span>播放来源</span><span class="line"></span><span style="color:#7d7d7d;font-size:10px">同一条目自动聚合多个采集站，主源优先</span></div>
             <div class="src-tabs">
-              <div class="src-tab active"><span class="star">${I('star', 10)}</span>巨量资源站 · 主源<span style="color:#7a93a8;font-size:10px">30 集</span></div>
-              <div class="src-tab">星河影库<span style="color:#7a93a8;font-size:10px">30 集</span></div>
+              <div class="src-tab active"><span class="star">${I('star', 10)}</span>示例源A · 主源<span style="color:#7a93a8;font-size:10px">30 集</span></div>
+              <div class="src-tab">示例源B<span style="color:#7a93a8;font-size:10px">30 集</span></div>
               <div class="src-tab">枫叶影视<span style="color:#7a93a8;font-size:10px">24 集</span></div>
             </div>
             <div class="lines">
@@ -433,7 +433,7 @@ function sceneDetail() {
 
           <div class="detail-actions">
             <span class="btn primary">${I('play', 13)} 播放第 05 集</span>
-            <span class="btn">${I('ext', 12)} 在巨量播放器打开</span>
+            <span class="btn">${I('ext', 12)} 在源站播放器打开</span>
             <span class="btn ghost">${I('folder', 12)} 加入收藏</span>
             <span class="grow"></span>
             <span class="btn ghost small">${I('clock', 12)} 刷新来源</span>
@@ -478,8 +478,8 @@ function sceneSettings() {
             <div class="set-sect-head"><span>采集站</span><span class="line"></span><span class="hint">上移 / 下移 = 搜索与播放优先级</span></div>
             <div class="site-table">
               <div class="st-row head"><div>启用</div><div>名称</div><div>接口地址</div><div>协议</div><div>主源</div><div style="text-align:right">操作</div></div>
-              ${siteRow(true, '巨量资源站', 'https://api.juliang.live/api/provide/vod', 'JSON', true)}
-              ${siteRow(true, '星河影库', 'https://api.example-vod.com/api.php/provide/vod', 'XML', false)}
+              ${siteRow(true, '示例源A', 'https://vod-a.example/api.php/provide/vod', 'JSON', true)}
+              ${siteRow(true, '示例源B', 'https://vod-b.example/api.php/provide/vod', 'XML', false)}
               ${siteRow(true, '枫叶影视', 'https://rss.example-film.cn/feed/vod', 'RSS', false)}            </div>
             <div style="display:flex;align-items:center;gap:8px;margin-top:8px">
               <span class="btn small">${I('plus', 12)} 添加采集站</span>
