@@ -62,16 +62,17 @@ public sealed class SettingsVodViewModel : ViewModelBase
     private int _pageSizeIndex = 1;
     private bool _autoExpand;
     private bool _onlyPrimary;
-    private bool _showPrimaryWhenEmpty = true;
+    private bool _showPrimaryWhenEmpty;
     private int _sortIndex;
-    private int _playModeIndex;
+    private int _playModeIndex = (int)VodPlayMode.PlayerPage;
     private bool _fallbackEnabled = true;
-    private bool _autoNextEpisode = true;
+    private bool _autoNextEpisode;
     private int _timeoutIndex = 1;
     private int _doubanDataProxyIndex;
     private string _doubanDataProxyUrl = "";
     private int _doubanImageProxyIndex;
     private string _doubanImageProxyUrl = "";
+    private bool _legalConsentAccepted;
     private string _statusText = "";
     private bool _isTesting;
 
@@ -105,6 +106,7 @@ public sealed class SettingsVodViewModel : ViewModelBase
     public string DoubanDataProxyUrl { get => _doubanDataProxyUrl; set => SetProperty(ref _doubanDataProxyUrl, value ?? ""); }
     public int DoubanImageProxyIndex { get => _doubanImageProxyIndex; set => SetProperty(ref _doubanImageProxyIndex, value); }
     public string DoubanImageProxyUrl { get => _doubanImageProxyUrl; set => SetProperty(ref _doubanImageProxyUrl, value ?? ""); }
+    public bool LegalConsentAccepted { get => _legalConsentAccepted; set => SetProperty(ref _legalConsentAccepted, value); }
     public string StatusText { get => _statusText; set => SetProperty(ref _statusText, value); }
     public bool IsTesting { get => _isTesting; set => SetProperty(ref _isTesting, value); }
 
@@ -128,10 +130,12 @@ public sealed class SettingsVodViewModel : ViewModelBase
         FallbackEnabled = source.FallbackEnabled;
         AutoNextEpisode = source.AutoNextEpisode;
         TimeoutIndex = Math.Max(0, Array.IndexOf(TimeoutOptions, source.TimeoutSeconds));
-        DoubanDataProxyIndex = (int)source.DoubanDataProxy;
+        // Only Direct (0) and Custom (1) are offered in the UI.
+        DoubanDataProxyIndex = source.DoubanDataProxy == DoubanDataProxy.Custom ? 1 : 0;
         DoubanDataProxyUrl = source.DoubanDataProxyUrl;
-        DoubanImageProxyIndex = (int)source.DoubanImageProxy;
+        DoubanImageProxyIndex = source.DoubanImageProxy == DoubanImageProxy.Custom ? 1 : 0;
         DoubanImageProxyUrl = source.DoubanImageProxyUrl;
+        LegalConsentAccepted = source.HasLegalConsent;
         StatusText = "";
     }
 
@@ -149,10 +153,11 @@ public sealed class SettingsVodViewModel : ViewModelBase
             DefaultPlayMode = (VodPlayMode)Math.Clamp(PlayModeIndex, 0, 1),
             FallbackEnabled = FallbackEnabled,
             AutoNextEpisode = AutoNextEpisode,
+            LegalConsentVersion = LegalConsentAccepted ? VodSettings.CurrentLegalConsentVersion : 0,
             TimeoutSeconds = TimeoutOptions[Math.Clamp(TimeoutIndex, 0, TimeoutOptions.Length - 1)],
-            DoubanDataProxy = (DoubanDataProxy)Math.Clamp(DoubanDataProxyIndex, 0, (int)DoubanDataProxy.Custom),
+            DoubanDataProxy = Math.Clamp(DoubanDataProxyIndex, 0, 1) == 1 ? DoubanDataProxy.Custom : DoubanDataProxy.Direct,
             DoubanDataProxyUrl = (DoubanDataProxyUrl ?? "").Trim(),
-            DoubanImageProxy = (DoubanImageProxy)Math.Clamp(DoubanImageProxyIndex, 0, (int)DoubanImageProxy.Custom),
+            DoubanImageProxy = Math.Clamp(DoubanImageProxyIndex, 0, 1) == 1 ? DoubanImageProxy.Custom : DoubanImageProxy.Direct,
             DoubanImageProxyUrl = (DoubanImageProxyUrl ?? "").Trim()
         };
 
@@ -202,6 +207,8 @@ public sealed class SettingsVodViewModel : ViewModelBase
     /// <summary>Returns a user-facing problem description, or null when the draft can be saved.</summary>
     public string? Validate()
     {
+        if (Enabled && !LegalConsentAccepted)
+            return Localizer.S("Vod_Settings_ErrConsent", "启用点播前请先阅读并同意风险须知");
         foreach (var row in Sites.Where(r => r.Enabled))
         {
             if (string.IsNullOrWhiteSpace(row.Name)) return Localizer.S("Vod_Settings_ErrName", "请填写采集站名称");
@@ -209,10 +216,10 @@ public sealed class SettingsVodViewModel : ViewModelBase
                 (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
                 return Localizer.S("Vod_Settings_ErrApi", "接口地址必须是 http/https 链接");
         }
-        if ((DoubanDataProxy)Math.Clamp(DoubanDataProxyIndex, 0, (int)DoubanDataProxy.Custom) == DoubanDataProxy.Custom
+        if (Math.Clamp(DoubanDataProxyIndex, 0, 1) == 1
             && !DoubanProxyResolver.IsValidCustomProxyUrl(DoubanDataProxyUrl))
             return Localizer.S("Vod_Settings_ErrDoubanDataProxy", "自定义豆瓣资料代理地址必须是 http/https 链接");
-        if ((DoubanImageProxy)Math.Clamp(DoubanImageProxyIndex, 0, (int)DoubanImageProxy.Custom) == DoubanImageProxy.Custom
+        if (Math.Clamp(DoubanImageProxyIndex, 0, 1) == 1
             && !DoubanProxyResolver.IsValidCustomProxyUrl(DoubanImageProxyUrl))
             return Localizer.S("Vod_Settings_ErrDoubanImageProxy", "自定义豆瓣图片代理地址必须是 http/https 链接");
         return null;

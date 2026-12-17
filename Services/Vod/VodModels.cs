@@ -34,7 +34,11 @@ public enum VodPlayMode
     PlayerPage = 1
 }
 
-/// <summary>Douban metadata proxy selection. Persisted by numeric value: never renumber.</summary>
+/// <summary>
+/// Douban metadata proxy selection. Persisted by numeric value: never renumber.
+/// Legacy public proxy presets stay defined so old files still deserialize, but Normalize()
+/// routes them back to Direct.
+/// </summary>
 public enum DoubanDataProxy
 {
     Direct = 0,
@@ -89,6 +93,7 @@ public sealed class VodSettings
     public const int MaxPageSize = 60;
     public const int MinSkipSeconds = 0;
     public const int MaxSkipSeconds = 600;
+    public const int CurrentLegalConsentVersion = 1;
 
     /// <summary>Master switch. Off by default: upgrading users see no UI change at all.</summary>
     public bool Enabled { get; set; }
@@ -98,18 +103,22 @@ public sealed class VodSettings
     public int PageSize { get; set; } = 20;
     public bool AutoExpand { get; set; }
     public VodSortMode Sort { get; set; } = VodSortMode.Latest;
-    public VodPlayMode DefaultPlayMode { get; set; } = VodPlayMode.SmartM3u8;
+    /// <summary>Open the site's own player page in the system browser by default; built-in playback is opt-in.</summary>
+    public VodPlayMode DefaultPlayMode { get; set; } = VodPlayMode.PlayerPage;
     public bool FallbackEnabled { get; set; } = true;
     public int TimeoutSeconds { get; set; } = 8;
 
     /// <summary>
     /// When the search box is empty (or cleared), show the primary site's latest releases instead of
-    /// leaving the result area empty. On by default because a blank panel looks broken.
+    /// leaving the result area empty. Off by default; users opt in explicitly.
     /// </summary>
-    public bool ShowPrimaryWhenEmpty { get; set; } = true;
+    public bool ShowPrimaryWhenEmpty { get; set; }
 
-    /// <summary>Keep the queue going: when one episode ends, load the next one automatically.</summary>
-    public bool AutoNextEpisode { get; set; } = true;
+    /// <summary>Keep the queue going: when one episode ends, load the next one automatically. Off by default.</summary>
+    public bool AutoNextEpisode { get; set; }
+
+    /// <summary>Version of the legal/risk notice the user accepted. 0 means not accepted.</summary>
+    public int LegalConsentVersion { get; set; }
 
     /// <summary>Seconds skipped at the start of every episode; 0 disables the skip.</summary>
     public int SkipIntroSeconds { get; set; }
@@ -134,6 +143,9 @@ public sealed class VodSettings
     [JsonIgnore]
     public bool HasEnabledSites => Sites.Any(s => s.Enabled);
 
+    [JsonIgnore]
+    public bool HasLegalConsent => LegalConsentVersion >= CurrentLegalConsentVersion;
+
     public IReadOnlyList<VodSite> GetEnabledSites() =>
         Sites.Where(s => s.Enabled).OrderBy(s => s.Order).ToList();
 
@@ -151,6 +163,7 @@ public sealed class VodSettings
         TimeoutSeconds = TimeoutSeconds,
         ShowPrimaryWhenEmpty = ShowPrimaryWhenEmpty,
         AutoNextEpisode = AutoNextEpisode,
+        LegalConsentVersion = LegalConsentVersion,
         SkipIntroSeconds = SkipIntroSeconds,
         SkipOutroSeconds = SkipOutroSeconds,
         DoubanDataProxy = DoubanDataProxy,
@@ -167,8 +180,14 @@ public sealed class VodSettings
         TimeoutSeconds = Math.Clamp(TimeoutSeconds, MinTimeoutSeconds, MaxTimeoutSeconds);
         SkipIntroSeconds = Math.Clamp(SkipIntroSeconds, MinSkipSeconds, MaxSkipSeconds);
         SkipOutroSeconds = Math.Clamp(SkipOutroSeconds, MinSkipSeconds, MaxSkipSeconds);
+        LegalConsentVersion = Math.Clamp(LegalConsentVersion, 0, CurrentLegalConsentVersion);
         if (!Enum.IsDefined(typeof(DoubanDataProxy), DoubanDataProxy)) DoubanDataProxy = DoubanDataProxy.Direct;
         if (!Enum.IsDefined(typeof(DoubanImageProxy), DoubanImageProxy)) DoubanImageProxy = DoubanImageProxy.Direct;
+        // Built-in public proxy presets were removed for privacy/compliance: always route them Direct.
+        if (DoubanDataProxy != DoubanDataProxy.Direct && DoubanDataProxy != DoubanDataProxy.Custom)
+            DoubanDataProxy = DoubanDataProxy.Direct;
+        if (DoubanImageProxy != DoubanImageProxy.Direct && DoubanImageProxy != DoubanImageProxy.Custom)
+            DoubanImageProxy = DoubanImageProxy.Direct;
         DoubanDataProxyUrl = (DoubanDataProxyUrl ?? "").Trim();
         DoubanImageProxyUrl = (DoubanImageProxyUrl ?? "").Trim();
         Sites ??= new List<VodSite>();

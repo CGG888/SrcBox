@@ -65,6 +65,55 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void VodSettings_DefaultsAreSafeAndConsentIsExplicit()
+        {
+            var defaults = new VodSettings();
+            Assert.AreEqual(VodPlayMode.PlayerPage, defaults.DefaultPlayMode);
+            Assert.IsFalse(defaults.ShowPrimaryWhenEmpty);
+            Assert.IsFalse(defaults.AutoNextEpisode);
+            Assert.AreEqual(0, defaults.LegalConsentVersion);
+            Assert.IsFalse(defaults.HasLegalConsent);
+            Assert.AreEqual(DoubanDataProxy.Direct, defaults.DoubanDataProxy);
+            Assert.AreEqual(DoubanImageProxy.Direct, defaults.DoubanImageProxy);
+
+            defaults.LegalConsentVersion = VodSettings.CurrentLegalConsentVersion;
+            Assert.IsTrue(defaults.HasLegalConsent);
+        }
+
+        [TestMethod]
+        public void SettingsVodViewModel_RequiresConsentAndRemapsLegacyProxyValues()
+        {
+            var settings = new VodSettings
+            {
+                Enabled = true,
+                DoubanDataProxy = DoubanDataProxy.CmliusssTencent,
+                DoubanImageProxy = DoubanImageProxy.Img3
+            };
+            settings.Sites.Add(new VodSite
+            {
+                Id = "a", Name = "Site", Api = "https://a.example/api.php/provide/vod", Primary = true
+            });
+
+            var viewModel = new SettingsVodViewModel();
+            viewModel.LoadFrom(settings);
+
+            Assert.AreEqual(0, viewModel.DoubanDataProxyIndex, "legacy public presets map to Direct");
+            Assert.AreEqual(0, viewModel.DoubanImageProxyIndex);
+            Assert.IsFalse(viewModel.LegalConsentAccepted);
+            Assert.IsNotNull(viewModel.Validate(), "an enabled VOD setup requires explicit consent");
+
+            viewModel.LegalConsentAccepted = true;
+            Assert.IsNull(viewModel.Validate());
+
+            var saved = viewModel.BuildSaveConfig();
+            Assert.IsTrue(saved.HasLegalConsent);
+            Assert.AreEqual(VodSettings.CurrentLegalConsentVersion, saved.LegalConsentVersion);
+            Assert.AreEqual(DoubanDataProxy.Direct, saved.DoubanDataProxy);
+            Assert.AreEqual(DoubanImageProxy.Direct, saved.DoubanImageProxy);
+            Assert.AreEqual(VodPlayMode.PlayerPage, saved.DefaultPlayMode);
+        }
+
+        [TestMethod]
         public void Normalize_RepairsIdsSinglePrimaryAndClampsValues()
         {
             var settings = new VodSettings

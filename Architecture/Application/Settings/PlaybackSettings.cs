@@ -369,7 +369,7 @@ namespace LibmpvIptvClient
 
         /// <summary>Schema version written with every save. Bump it when a built-in default changes
         /// so an old file can be migrated exactly once (see MigrateChangedDefaults).</summary>
-        public const int CurrentSchemaVersion = 1;
+        public const int CurrentSchemaVersion = 2;
 
         /// <summary>Schema version the loaded file was written with. 0 = the file predates tracking.</summary>
         public int SettingsSchemaVersion { get; set; }
@@ -492,8 +492,21 @@ namespace LibmpvIptvClient
 
                 // v0 -> v1: the initial volume used to be 50, which the cubic mpv volume curve turned into
                 // roughly -18 dB. 100 is unity gain, so files still sitting on the old default move to it.
-                if (TryGetDouble(root, "Volume", out var savedVolume) && Math.Abs(savedVolume - 50) < 0.001)
+                if (settings.SettingsSchemaVersion < 1
+                    && TryGetDouble(root, "Volume", out var savedVolume) && Math.Abs(savedVolume - 50) < 0.001)
                     settings.Volume = 100;
+
+                // v1 -> v2: tighten the VOD defaults and drop legacy public proxy presets. The user has
+                // to enable external playback or built-in playback explicitly again after this change.
+                if (settings.SettingsSchemaVersion < 2)
+                {
+                    settings.Vod ??= new VodSettings();
+                    settings.Vod.LegalConsentVersion = 0;
+                    settings.Vod.DefaultPlayMode = VodPlayMode.PlayerPage;
+                    settings.Vod.AutoNextEpisode = false;
+                    settings.Vod.ShowPrimaryWhenEmpty = false;
+                    settings.Vod.Normalize();
+                }
 
                 settings.SettingsSchemaVersion = CurrentSchemaVersion;
             }

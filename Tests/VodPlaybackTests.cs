@@ -255,6 +255,53 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public async Task Coordinator_DefaultPlayerPageOpensSitePageWithoutExtracting()
+        {
+            var settings = Settings(Site("a", primary: true));
+            settings.DefaultPlayMode = VodPlayMode.PlayerPage;
+            var aggregator = new VodAggregator(_ => new FakeProvider());
+            string? opened = null;
+            var extractorCalls = 0;
+            var coordinator = new VodPlaybackCoordinator(aggregator, new VodResumeStore(NewResumePath()),
+                () => settings, url => { opened = url; return true; },
+                (_, __, ___) => { extractorCalls++; return Task.FromResult("https://cdn/extracted.m3u8"); });
+
+            var detail = new VodItem
+            {
+                SiteId = "a", SiteName = "A", VodId = "v4", Title = "San Ti",
+                PlayUrl = "Ep1$https://site/play/4"
+            };
+            var result = await coordinator.PlayAsync(new VodPlaybackRequest(detail, Ref("a", primary: true), 0, 0, false));
+
+            Assert.AreEqual(VodPlayOutcome.BrowserOpened, result.Outcome);
+            Assert.AreEqual("https://site/play/4", opened);
+            Assert.IsNull(result.MediaUrl);
+            Assert.AreEqual(0, extractorCalls, "default PlayerPage must not inspect or resolve media URLs");
+        }
+
+        [TestMethod]
+        public async Task Coordinator_RejectsPlaybackWithoutConsent()
+        {
+            var settings = Settings(Site("a", primary: true));
+            settings.LegalConsentVersion = 0;
+            var aggregator = new VodAggregator(_ => new FakeProvider());
+            var opened = false;
+            var coordinator = new VodPlaybackCoordinator(aggregator, new VodResumeStore(NewResumePath()),
+                () => settings, _ => { opened = true; return true; },
+                (_, __, ___) => Task.FromResult("https://cdn/extracted.m3u8"));
+
+            var detail = new VodItem
+            {
+                SiteId = "a", SiteName = "A", VodId = "v5", Title = "San Ti",
+                PlayUrl = "Ep1$https://site/play/5"
+            };
+            var result = await coordinator.PlayAsync(new VodPlaybackRequest(detail, Ref("a", primary: true), 0, 0, false));
+
+            Assert.AreEqual(VodPlayOutcome.Failed, result.Outcome);
+            Assert.IsFalse(opened);
+        }
+
+        [TestMethod]
         public async Task Coordinator_FallsBackToNextSiteWhenPreferredSiteLacksPlayUrl()
         {
             var settings = Settings(Site("a", primary: true), Site("b", primary: false));
@@ -351,6 +398,8 @@ namespace LibmpvIptvClient.Tests
         static VodSettings Settings(params VodSite[] sites) => new VodSettings
         {
             Enabled = true,
+            LegalConsentVersion = VodSettings.CurrentLegalConsentVersion,
+            DefaultPlayMode = VodPlayMode.SmartM3u8,
             PageSize = 20,
             TimeoutSeconds = 3,
             FallbackEnabled = true,

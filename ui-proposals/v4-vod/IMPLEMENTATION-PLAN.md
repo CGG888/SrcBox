@@ -193,7 +193,7 @@
   "FallbackEnabled": true,
   "TimeoutSeconds": 8,
   "Sites": [
-    { "Id": "s1", "Name": "巨量资源站", "Api": "https://api.juliang.live/api/provide/vod",
+{ "Id": "s1", "Name": "我的采集站", "Api": "(你自行填写的 AppleCMS 接口地址)",
       "Format": "Json", "Enabled": true, "Primary": true, "Order": 0 }
   ]
 }

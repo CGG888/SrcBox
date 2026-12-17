@@ -16,7 +16,7 @@
 | 需求 | 落地方式 |
 |---|---|
 | 支持采集协议 AppleCMS · JSON / XML / RSS | 站点适配层 4 个实现：`IptvJson`、`AppleCmsXml`、`AppleCmsRss`、`SmartM3u8`（多线路兼容） |
-| 智能 M3U8 · Juliang 播放器 | 详情窗线路 tab 区分「智能线路（内置 mpv 直连 m3u8）」与「播放器页（浏览器打开）」 |
+| 智能 M3U8 · 站点播放器 | 详情窗线路 tab 区分「智能线路（内置 mpv 直连 m3u8）」与「播放器页（浏览器打开）」 |
 | 播放器下方显示资源、可搜索、可设主源 | 资源坞（方案 A）：搜索框 + 主源 chip + 源筛选 + 卡片带 |
 | 不影响现有逻辑 | 新增 UI 行 + 独立窗口 + 独立服务；不重写 `MainShellViewModel` 的播放/EPG 流程 |
 | 设置里加点播设置 | 设置窗口新增第 9 个分类「点播资源」：站点表、显示、播放三节 |
@@ -68,9 +68,9 @@
 ```jsonc
 // VodSite
 {
-  "id": "juliang-main",
-  "name": "巨量资源站",
-  "api": "https://api.juliang.live/api/provide/vod",
+  "id": "site-main",
+  "name": "我的采集站",
+  "api": "(你自行填写的 AppleCMS 接口地址)",
   "format": "json",            // json | xml | rss
   "enabled": true,
   "primary": true,
@@ -85,13 +85,13 @@
   "key": "三体|2023",          // 归一化合并键
   "title": "三体", "year": 2023, "type": "剧集", "poster": "https://…",
   "sources": [
-    { "siteId": "juliang-main", "vodId": "12887", "episodes": 30, "primary": true,
+    { "siteId": "site-main", "vodId": "12887", "episodes": 30, "primary": true,
       "lines": [{ "name": "智能线路", "kind": "m3u8" }] }
   ]
 }
 
 // VodPlayTarget（播放器只吃这个）
-{ "siteId": "juliang-main", "vodId": "12887", "line": "智能线路", "episode": 5, "url": "https://…/index.m3u8" }
+{ "siteId": "site-main", "vodId": "12887", "line": "智能线路", "episode": 5, "url": "https://…/index.m3u8" }
 ```
 
 ## 7. 服务与 UI 分层
@@ -111,11 +111,11 @@
 
 **关键：`MainShellViewModel` 不改播放主流程**；坞只暴露 `PlayRequested(VodPlayTarget)` 事件，由 `MainWindow` 转给现有 `PlayUrl(string)`/`MpvPlayer.LoadFile`（与频道点击同一条链路）。返回直播复用现有 stop + `LoadChannels` 当前频道逻辑。
 
-## 8. Juliang / AppleCMS 适配要点
+## 8. AppleCMS 适配要点
 
-- **接入**：`api/provide/vod` 支持 `ac=list`（列表/搜索，返回 `vod_id/vod_name/vod_pic/vod_remarks`）与 `ac=detail&ids=`（详情/剧集）；`?wd=` 关键字；`pg=` 分页；`t=` 分类。以站点实际返回为准，字段做"缺省容忍"。
+- **接入**：支持 `ac=list`（列表/搜索，返回 `vod_id/vod_name/vod_pic/vod_remarks`）与 `ac=detail&ids=`（详情/剧集）；`?wd=` 关键字；`pg=` 分页；`t=` 分类。以站点实际返回为准，字段做"缺省容忍"。
 - **格式**：同一 URL 可能返回 JSON 或 XML（取决于站点），加 `&at=json`/`&at=xml` 强制；RSS 站用 `<item>` + `<enclosure>`。
-- **智能 M3U8**：juliang 类站点在播放器页动态生成带防盗链的 m3u8（`_play?<vodId>-<sid>-<nid>.html`）。存在两种模式：
+- **智能 M3U8**：部分站点在播放器页动态生成带防盗链的 m3u8（`_play?<vodId>-<sid>-<nid>.html`）。存在两种模式：
   1. **直连**：详情接口能直接给出 `https://…/index.m3u8` → `mpv.LoadFile(url)` 即可；
   2. **播放器页**：只给网页 → 默认 `Process.Start(浏览器)`，避免逆向、避免内置站点逻辑（合规 + 维护成本低）。
 - **失败回退**：线路/站点失败 → 下一个源；连续 3 个失败提示"该资源暂不可用"；不重试到死循环。
