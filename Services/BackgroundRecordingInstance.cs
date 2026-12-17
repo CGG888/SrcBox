@@ -75,6 +75,15 @@ namespace LibmpvIptvClient.Services
         {
             if (Status == ScheduledRecordingStatus.Recording)
                 return;
+            // Fail closed: background recording has no owner context and must never send a plain
+            // HTTP GET to a protected rtp2httpd gateway origin.
+            if (GatewayPlaybackPolicy.IsProtectedOriginUrl(_url))
+            {
+                Status = ScheduledRecordingStatus.Failed;
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[BackRecord] recording blocked for protected gateway channel id={_id}");
+                Failed?.Invoke(this, "Protected gateway sources are not supported for background recording");
+                return;
+            }
 
             Status = ScheduledRecordingStatus.Recording;
             StartTime = DateTime.Now;

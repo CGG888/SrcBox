@@ -56,9 +56,16 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             HistoryItem hi,
             List<Channel> channels,
             Action<Channel> playChannelAction,
-            Action<string, string> playUrlAction)
+            Action<string, string> playUrlAction,
+            Action<HistoryItem, string, string>? playHistoryUrlAction = null)
         {
             if (hi == null) return;
+
+            void ReplayUrl(string url, string playTypeLabel)
+            {
+                if (playHistoryUrlAction != null) playHistoryUrlAction(hi, url, playTypeLabel);
+                else playUrlAction(url, playTypeLabel);
+            }
 
             // 1. Check if it's a non-live type (Catchup/Timeshift/Playback) -> Prefer URL
             string liveLabel = LibmpvIptvClient.Helpers.ResxLocalizer.Get("EPG_Status_Live", "直播");
@@ -67,7 +74,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
             if (!isLive && !string.IsNullOrWhiteSpace(hi.SourceUrl))
             {
-                playUrlAction(hi.SourceUrl, hi.PlayTypeLabel);
+                ReplayUrl(hi.SourceUrl, hi.PlayTypeLabel);
                 return;
             }
 
@@ -84,7 +91,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             // 3. Fallback: Play URL directly if channel not found
             if (!string.IsNullOrWhiteSpace(hi.SourceUrl))
             {
-                playUrlAction(hi.SourceUrl, "live");
+                ReplayUrl(hi.SourceUrl, "live");
             }
         }
 

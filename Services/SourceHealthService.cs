@@ -127,6 +127,12 @@ namespace LibmpvIptvClient.Services
         public void ProbeChannelSourcesAsync(Channel channel)
         {
             if (channel == null) return;
+            // Protected gateway sources are not probed with unauthenticated HTTP HEAD requests.
+            if (GatewayPlaybackPolicy.IsProtectedChannel(channel))
+            {
+                Logger.Debug($"[Source] Auto health probe skipped for protected gateway channel: {channel.Name}");
+                return;
+            }
             if (!AutoScanEnabled) return;
 
             var id = GetChannelKey(channel);
@@ -152,6 +158,11 @@ namespace LibmpvIptvClient.Services
         public void StartImmediateRecheck(Channel channel)
         {
             if (channel?.Sources == null) return;
+            if (GatewayPlaybackPolicy.IsProtectedChannel(channel))
+            {
+                Logger.Debug($"[Source] Manual health probe skipped for protected gateway channel: {channel.Name}");
+                return;
+            }
             WireChannel(channel);
             _ = ProbeChannelCoreAsync(channel, delayBeforeProbe: false);
         }
@@ -184,6 +195,9 @@ namespace LibmpvIptvClient.Services
             var httpUrls = urls
                 .Select(u => SanitizeUrl(u.Trim()))
                 .Where(u => !string.IsNullOrWhiteSpace(u) && u.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                // A probe is an unauthenticated HEAD. Protected gateway origins must not be touched
+                // (neither from a channel source nor from a manually passed Source instance).
+                .Where(u => !GatewayPlaybackPolicy.IsProtectedOriginUrl(u!))
                 .Cast<string>()
                 .ToList();
 
@@ -321,6 +335,7 @@ namespace LibmpvIptvClient.Services
         {
             try
             {
+                if (GatewayPlaybackPolicy.IsProtectedChannel(channel)) return;
                 if (delayBeforeProbe)
                 {
                     // Give an in-progress mpv stream start a head start (ONU/modem line budget).

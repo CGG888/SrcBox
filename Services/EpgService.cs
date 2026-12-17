@@ -52,6 +52,11 @@ namespace LibmpvIptvClient.Services
                 .Select(u => u.Trim())
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList() ?? new List<string>();
+            // EPG downloads are plain unauthenticated HTTP requests without an owner context.
+            // Skip any guide URL on a protected gateway origin (fail closed, no request/cache read).
+            var skippedProtected = list.RemoveAll(u => GatewayPlaybackPolicy.IsProtectedOriginUrl(u));
+            if (skippedProtected > 0)
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[EPG] Skipped {skippedProtected} protected gateway guide URL(s)");
             if (list.Count == 0) return;
 
             // Clear cache on reload
@@ -142,6 +147,8 @@ namespace LibmpvIptvClient.Services
         /// <summary>Downloads an EPG url, reusing the 12 hour temp-file cache.</summary>
         private async Task<byte[]?> DownloadEpgDataAsync(string url)
         {
+            // Defense in depth: never download or reuse the temp cache for a protected gateway URL.
+            if (GatewayPlaybackPolicy.IsProtectedOriginUrl(url)) return null;
             // 使用 URL 的 Hash 作为缓存文件名的一部分
             var hash = Convert.ToHexString(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes(url)));
             var cachePath = Path.Combine(Path.GetTempPath(), $"iptv_epg_{hash}.dat");

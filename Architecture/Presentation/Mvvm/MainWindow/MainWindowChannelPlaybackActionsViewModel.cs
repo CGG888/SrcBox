@@ -115,6 +115,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             {
                 _shell.IsPaused = false;
                 var url = _shell.SourceLoader.SanitizeUrl(src.Url);
+                // Fail closed before touching playback state: a protected gateway source is only
+                // playable with its owner's usable credential for the bound origin.
+                var preflight = GatewayPlaybackPolicy.ResolveForChannel(ch, ApplyExtraPlaybackQuery(url));
+                if (preflight.IsBlocked)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Live] Playback blocked: protected gateway credential unavailable for {ch.Name}");
+                    return;
+                }
 
                 try
                 {
@@ -125,7 +133,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                             if (!string.IsNullOrWhiteSpace(s?.Url)) neighbors.Add(s.Url);
                     }
                     DnsPrefetcher.PrefetchForUrls(neighbors);
-                    ConnectionPreheater.PreheatForUrls(neighbors);
+                    // Unauthenticated HTTP HEAD must never touch a protected gateway origin.
+                    if (!GatewayPlaybackPolicy.IsProtectedChannel(ch))
+                        ConnectionPreheater.PreheatForUrls(neighbors);
                 }
                 catch { }
 
@@ -166,16 +176,22 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 var isMulticastWithFcc = AppSettings.Current.FccPrefetchCount > 0 && _shell.SourceLoader.IsMulticast(url);
                 if (viaZap)
                 {
+                    var resolved = GatewayPlaybackPolicy.ResolveForChannel(ch, url);
+                    if (resolved.IsBlocked) { AbortBlockedPlayback(ch); return; }
+                    var playbackUrl = resolved.Url;
                     // Fast zap: if the target is exactly the neighbor mpv already prefetched,
                     // switch through the playlist (near-instant, no network wait).
-                    bool zapHit = _shell.PlayerEngine.SwitchToPrefetchedNext(url);
+                    bool zapHit = _shell.PlayerEngine.SwitchToPrefetchedNext(playbackUrl);
                     if (!zapHit)
                     {
                         if (isMulticastWithFcc)
-                            _shell.PlayerEngine.LoadWithPrefetch(url, BuildFccNeighborUrls(ch));
+                            _shell.PlayerEngine.LoadWithPrefetch(playbackUrl, BuildFccNeighborUrls(ch));
                         else
-                            url = ApplyExtraPlaybackQuery(url);
-            _shell.PlayerEngine.Play(url);
+                        {
+                            resolved = GatewayPlaybackPolicy.ResolveForChannel(ch, ApplyExtraPlaybackQuery(url));
+                            if (resolved.IsBlocked) { AbortBlockedPlayback(ch); return; }
+                            _shell.PlayerEngine.Play(resolved.Url);
+                        }
                     }
                     else
                     {
@@ -183,7 +199,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                         // Arm a one-shot verification: playlist-next could silently fail, and
                         // we do not want to wait for the 5s source timeout in that case.
                         _zapVerifyChannel = ch;
-                        _zapVerifyUrl = url;
+                        _zapVerifyUrl = playbackUrl;
                         _zapVerifyPosBefore = _shell.PlayerEngine.GetPropertyLong("playlist-pos");
                         _zapVerifyActive = true;
                         _zapVerifyTimer.Stop();
@@ -194,12 +210,15 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 }
                 else if (isMulticastWithFcc)
                 {
-                    _shell.PlayerEngine.LoadWithPrefetch(url, BuildFccNeighborUrls(ch));
+                    var resolved = GatewayPlaybackPolicy.ResolveForChannel(ch, url);
+                    if (resolved.IsBlocked) { AbortBlockedPlayback(ch); return; }
+                    _shell.PlayerEngine.LoadWithPrefetch(resolved.Url, BuildFccNeighborUrls(ch));
                 }
                 else
                 {
-                    url = ApplyExtraPlaybackQuery(url);
-            _shell.PlayerEngine.Play(url);
+                    var resolved = GatewayPlaybackPolicy.ResolveForChannel(ch, ApplyExtraPlaybackQuery(url));
+                    if (resolved.IsBlocked) { AbortBlockedPlayback(ch); return; }
+                    _shell.PlayerEngine.Play(resolved.Url);
                 }
 
                 // Channel-scoped health probe (NO full-list scan): only the playing channel's
@@ -357,6 +376,20 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             try { return new Uri(url).Host; } catch { return url.Length > 30 ? url.Substring(0, 30) + "..." : url; }
         }
 
+        /// <summary>Stops the live playback timers after a protected source was blocked.</summary>
+        private void AbortBlockedPlayback(Channel? ch)
+        {
+            _sourceTimeoutTimer.Stop();
+            _zapVerifyTimer.Stop();
+            _zapVerifyActive = false;
+            _zapVerifyUrl = null;
+            _zapVerifyChannel = null;
+            _pendingAnchorUrl = null;
+            _anchorReleaseTimer.Stop();
+            _queuedZap = null;
+            LibmpvIptvClient.Diagnostics.Logger.Warn($"[Live] Playback blocked: protected gateway credential unavailable for {ch?.Name}");
+        }
+
         public void CheckPlaybackStarted(double timePos)
         {
             if (timePos <= 0) return;
@@ -456,7 +489,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
                 if (!switched)
                 {
-                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Live] Fast zap verify failed (path={path ?? "null"}), direct load fallback: {url}");
+                    LibmpvIptvClient.Diagnostics.Logger.Warn("[Live] Fast zap verify failed, direct load fallback");
                     if (AppSettings.Current.FccPrefetchCount > 0 && _shell.SourceLoader.IsMulticast(url))
                         engine.LoadWithPrefetch(url, BuildFccNeighborUrls(ch));
                     else
@@ -526,7 +559,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 var lo = u.ToLowerInvariant();
                 if (!(lo.StartsWith("http") || lo.StartsWith("udp://") || lo.StartsWith("rtp://") || lo.StartsWith("rtsp://")))
                     return null;
-                return u;
+                var resolved = GatewayPlaybackPolicy.ResolveForChannel(next, u);
+                return resolved.IsBlocked || string.IsNullOrWhiteSpace(resolved.Url) ? null : resolved.Url;
             }
             catch { return null; }
         }
@@ -557,7 +591,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                         if (next?.Tag is Source nextSrc && !string.IsNullOrWhiteSpace(nextSrc.Url))
                         {
                             var u = _shell.SourceLoader.SanitizeUrl(nextSrc.Url);
-                            if (!string.IsNullOrWhiteSpace(u)) list.Add(u!);
+                            if (string.IsNullOrWhiteSpace(u)) continue;
+                            var resolved = GatewayPlaybackPolicy.ResolveForChannel(next, u);
+                            // Never prefetch a protected neighbor unsigned.
+                            if (!resolved.IsBlocked && !string.IsNullOrWhiteSpace(resolved.Url)) list.Add(resolved.Url);
                         }
                     }
                 }
@@ -586,8 +623,16 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
                 LibmpvIptvClient.Diagnostics.Logger.Info($"[Replay] 开始回看: {prog.Title} ({prog.Start:HH:mm}-{prog.End:HH:mm}), URL: {url}");
                 url = ApplyExtraPlaybackQuery(url);
-                ProbeArchiveUrl(url);
-            _shell.PlayerEngine.Play(url);
+                var resolved = GatewayPlaybackPolicy.ResolveForChannel(ch, url);
+                if (resolved.IsBlocked)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Replay] Playback blocked: protected gateway credential unavailable for {ch?.Name}");
+                    return;
+                }
+                var playbackUrl = resolved.Url;
+                RememberArchiveOwner(ch, url);
+                ProbeArchiveUrl(playbackUrl);
+                _shell.PlayerEngine.Play(playbackUrl);
                 _shell.CurrentUrl = url;
                 RequestVideoShow?.Invoke();
                 
@@ -616,13 +661,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 
                 try
                 {
-                    var key = _shell.CurrentChannel != null ? UserDataStore.ComputeKey(_shell.CurrentChannel, url) : (prog.Title + "|" + url);
+                    var key = ch != null ? UserDataStore.ComputeKey(ch, url) : (prog.Title + "|" + url);
                     _shell.UserDataStore.AddOrUpdateHistory(new HistoryItem
                     {
                         Key = key,
-                        Name = _shell.CurrentChannel?.Name ?? prog.Title,
-                        Logo = _shell.CurrentChannel?.Logo ?? "",
-                        Group = _shell.CurrentChannel?.Group ?? "",
+                        Name = ch?.Name ?? prog.Title,
+                        Logo = ch?.Logo ?? "",
+                        Group = ch?.Group ?? "",
                         SourceUrl = url,
                         PlayType = "catchup"
                     });
@@ -637,13 +682,35 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         }
 
         public void PlayUrlGeneric(string url, string playTypeLabel)
+            => PlayUrlGeneric(url, playTypeLabel, historyKey: null, historyName: null);
+
+        /// <summary>
+        /// Plays a URL taken from history. The credential is issued for the channel that owns the
+        /// URL (resolved from the persisted history key/name or from the channel list), never for
+        /// whichever channel happens to be current. Protected URLs without a resolvable owner are
+        /// rejected by <see cref="GatewayPlaybackPolicy.ResolveForChannel"/>.
+        /// </summary>
+        public void PlayUrlGeneric(string url, string playTypeLabel, string? historyKey, string? historyName)
         {
-            if (_shell.PlayerEngine == null) return;
-            
-            _shell.PlayerEngine.SetVodMode(false);
+            if (_shell.PlayerEngine == null || string.IsNullOrWhiteSpace(url)) return;
+
             url = ApplyExtraPlaybackQuery(url);
-            _shell.PlayerEngine.Play(url);
+            var owner = ResolveHistoryOwnerChannel(url, historyKey, historyName);
+            if (GatewayPlaybackPolicy.IsProtectedChannel(owner) && !ChannelCanOwnProtectedHistoryUrl(owner!, url))
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Replay] Playback blocked: history URL is not owned by its protected gateway channel ({playTypeLabel})");
+                return;
+            }
+            var resolved = GatewayPlaybackPolicy.ResolveForChannel(owner, url);
+            if (resolved.IsBlocked)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Replay] Playback blocked: protected gateway credential unavailable for history replay ({playTypeLabel})");
+                return;
+            }
+            _shell.PlayerEngine.SetVodMode(false);
+            _shell.PlayerEngine.Play(resolved.Url);
             _shell.CurrentUrl = url;
+            RememberArchiveOwner(owner, url);
 
             bool isReplay = playTypeLabel == "回放" || playTypeLabel == LibmpvIptvClient.Helpers.ResxLocalizer.Get("EPG_Status_Playback", "回放") || playTypeLabel == "catchup";
             bool isTimeshift = playTypeLabel == "时移" || playTypeLabel == LibmpvIptvClient.Helpers.ResxLocalizer.Get("EPG_Status_Timeshift", "时移") || playTypeLabel == "timeshift";
@@ -688,6 +755,110 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             if (isTimeshift) { _shell.IsTimeshiftActive = true; }
 
             _shell.IsPaused = false;
+        }
+
+        private static bool ChannelOwnsUrl(Channel channel, string sanitizedUrl)
+        {
+            static bool Same(string? a, string? b)
+                => !string.IsNullOrWhiteSpace(a) && !string.IsNullOrWhiteSpace(b)
+                   && string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
+
+            if (Same(channel.Tag is Source tagSource ? tagSource.Url : null, sanitizedUrl)) return true;
+            if (channel.Sources == null) return false;
+            foreach (var s in channel.Sources)
+            {
+                if (s != null && Same(s.Url, sanitizedUrl)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// A protected history URL must be the channel's live resource or a path produced by its
+        /// configured archive format. A key/name match alone never authorizes a gateway token.
+        /// </summary>
+        internal static bool ChannelCanOwnProtectedHistoryUrl(Channel channel, string url)
+        {
+            if (ChannelOwnsUrl(channel, url)) return true;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var target)) return false;
+            foreach (var sourceUrl in channel.Sources.Select(s => s.Url)
+                         .Append(channel.Tag is Source tag ? tag.Url : null))
+            {
+                if (Uri.TryCreate(sourceUrl, UriKind.Absolute, out var live) && SameHttpResource(live, target))
+                    return true;
+            }
+            var replay = AppSettings.Current.Replay;
+            var timeshift = AppSettings.Current.Timeshift;
+            var template = ArchiveUrlBuilder.ResolveArchiveUrl(
+                channel,
+                replay.Enabled ? replay.UrlFormat : null,
+                timeshift.Enabled ? timeshift.UrlFormat : null,
+                AppSettings.Current.HttpHeaders?.Rtp2httpdTimezoneEnabled == true);
+            if (string.IsNullOrWhiteSpace(template)) return false;
+            // Time placeholders only affect query values in supported formats. Replace them before
+            // parsing so braces cannot make an otherwise safe template URI fail Uri.TryCreate.
+            var skeleton = System.Text.RegularExpressions.Regex.Replace(template!, "\\{[^{}]+\\}", "x");
+            return Uri.TryCreate(skeleton, UriKind.Absolute, out var archive) && SameHttpResource(archive, target);
+        }
+
+        private static bool SameHttpResource(Uri expected, Uri actual)
+            => (expected.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+                || expected.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+               && (actual.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+                   || actual.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+               && expected.Scheme.Equals(actual.Scheme, StringComparison.OrdinalIgnoreCase)
+               && string.Equals(expected.Host, actual.Host, StringComparison.OrdinalIgnoreCase)
+               && expected.Port == actual.Port
+               && string.Equals(expected.AbsolutePath, actual.AbsolutePath, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Finds the channel a history URL belongs to. Returns null when it cannot be determined
+        /// unambiguously; ordinary URLs still play in that case, protected URLs fail closed.
+        /// </summary>
+        private Channel? ResolveHistoryOwnerChannel(string sanitizedUrl, string? historyKey, string? historyName)
+        {
+            var channels = _shell.Channels;
+            if (channels == null || channels.Count == 0) return null;
+            var candidates = channels.Where(c => c != null).ToList();
+            var name = (historyName ?? "").Trim();
+            var hasName = name.Length > 0;
+
+            if (!string.IsNullOrWhiteSpace(historyKey))
+            {
+                var key = historyKey.Trim();
+                var byKey = candidates.Where(c => string.Equals(UserDataStore.ComputeChannelKey(c), key, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (byKey.Count == 1) return byKey[0];
+                if (byKey.Count > 1)
+                {
+                    // Duplicate stable ids (e.g. same tvg-id from several lists): narrow by name
+                    // and then by URL ownership; only a unique remaining candidate is accepted.
+                    var narrowed = hasName ? byKey.Where(c => string.Equals((c.Name ?? "").Trim(), name, StringComparison.OrdinalIgnoreCase)).ToList() : byKey;
+                    if (narrowed.Count == 1) return narrowed[0];
+                    var byUrlKey = narrowed.Where(c => ChannelOwnsUrl(c, sanitizedUrl)).ToList();
+                    if (byUrlKey.Count == 1) return byUrlKey[0];
+                    return null;
+                }
+            }
+
+            if (hasName)
+            {
+                var named = candidates.Where(c => string.Equals((c.Name ?? "").Trim(), name, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (named.Count == 1) return named[0];
+                if (named.Count > 1)
+                {
+                    var byUrlName = named.Where(c => ChannelOwnsUrl(c, sanitizedUrl)).ToList();
+                    if (byUrlName.Count == 1) return byUrlName[0];
+                    if (byUrlName.Count > 1 && byUrlName.Select(c => c.OwnerSourceId ?? "").Distinct(StringComparer.Ordinal).Count() == 1)
+                        return byUrlName[0];
+                    return null;
+                }
+            }
+
+            // No usable history metadata: fall back to the channel that lists this exact URL.
+            var owners = candidates.Where(c => ChannelOwnsUrl(c, sanitizedUrl)).ToList();
+            if (owners.Count == 1) return owners[0];
+            if (owners.Count > 1 && owners.Select(c => c.OwnerSourceId ?? "").Distinct(StringComparer.Ordinal).Count() == 1)
+                return owners[0];
+            return null;
         }
 
         /// <summary>
@@ -779,9 +950,17 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 
                 LibmpvIptvClient.Diagnostics.Logger.Info($"[Replay] Start Replay - Channel: {ch.Name}, Time: {start:yyyy-MM-dd HH:mm:ss}, URL: {url}");
                 url = ApplyExtraPlaybackQuery(url);
-                ProbeArchiveUrl(url);
+                var resolved = GatewayPlaybackPolicy.ResolveForChannel(ch, url);
+                if (resolved.IsBlocked)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Replay] Playback blocked: protected gateway credential unavailable for {ch.Name}");
+                    return;
+                }
+                var playbackUrl = resolved.Url;
+                RememberArchiveOwner(ch, url);
+                ProbeArchiveUrl(playbackUrl);
             _shell.PlayerEngine.SetVodMode(false);
-            _shell.PlayerEngine.Play(url);
+            _shell.PlayerEngine.Play(playbackUrl);
                 _shell.CurrentUrl = url;
                 LibmpvIptvClient.Diagnostics.Logger.Info($"[Replay] After Play - CurrentPlayingProgram={_shell.CurrentPlayingProgram?.Title ?? "null"}");
                 _shell.CurrentPlayingProgram = targetProgram ?? previousProgram;
@@ -905,6 +1084,46 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 LibmpvIptvClient.Diagnostics.Logger.Info($"[Replay] RTSP 探测: {verdict}");
             }
             catch { }
+        }
+
+        private Channel? _lastArchiveOwner;
+        private string? _lastArchiveUrl;
+
+        private void RememberArchiveOwner(Channel? owner, string rawUrl)
+        {
+            _lastArchiveOwner = owner;
+            _lastArchiveUrl = rawUrl;
+        }
+
+        /// <summary>
+        /// Re-issues the URL for an archive first-frame retry. The credential is re-minted for the
+        /// channel that originally opened the archive (history replay may differ from CurrentChannel);
+        /// a protected archive whose owner/credential cannot be resolved is not retried.
+        /// </summary>
+        public bool RetryArchivePlayback()
+        {
+            if (_shell.PlayerEngine == null) return false;
+            var raw = _shell.CurrentUrl;
+            if (string.IsNullOrWhiteSpace(raw)) return false;
+            if (!TryResolveArchiveResumeUrl(raw, out var signedUrl)) return false;
+            _shell.PlayerEngine.Play(signedUrl);
+            return true;
+        }
+
+        /// <summary>Re-issues an archive URL for a rebuilt player or a first-frame retry.</summary>
+        public bool TryResolveArchiveResumeUrl(string raw, out string signedUrl)
+        {
+            signedUrl = "";
+            if (string.IsNullOrWhiteSpace(raw)) return false;
+            var owner = string.Equals(_lastArchiveUrl, raw, StringComparison.Ordinal) ? _lastArchiveOwner : _shell.CurrentChannel;
+            var resolved = GatewayPlaybackPolicy.ResolveForChannel(owner, raw);
+            if (resolved.IsBlocked)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn("[Replay] Archive retry blocked: protected gateway credential unavailable");
+                return false;
+            }
+            signedUrl = resolved.Url;
+            return true;
         }
 
         /// <summary>

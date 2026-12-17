@@ -92,6 +92,10 @@ namespace LibmpvIptvClient.Services
         {
             if (string.IsNullOrWhiteSpace(streamUrl))
                 return Task.FromResult<BitmapImage?>(null);
+            // Snapshots are unauthenticated HTTP GETs. A protected gateway origin needs its
+            // credential, so hover/preload previews are disabled (fail closed) for those URLs.
+            if (GatewayPlaybackPolicy.IsProtectedOriginUrl(streamUrl))
+                return Task.FromResult<BitmapImage?>(null);
 
             // Check LRU cache first
             if (_cache.TryGetValue(streamUrl, out var cached) && !cached.IsExpired)
@@ -104,6 +108,8 @@ namespace LibmpvIptvClient.Services
 
         private async Task<BitmapImage?> FetchSnapshotAsync(string streamUrl)
         {
+            if (GatewayPlaybackPolicy.IsProtectedOriginUrl(streamUrl))
+                return null;
             try
             {
                 await AcquireSlotAsync().ConfigureAwait(false);
@@ -244,6 +250,7 @@ namespace LibmpvIptvClient.Services
             foreach (var url in streamUrls.Take(20))
             {
                 if (string.IsNullOrWhiteSpace(url)) continue;
+                if (GatewayPlaybackPolicy.IsProtectedOriginUrl(url)) continue;
                 if (_cache.ContainsKey(url)) continue;
                 if (_pendingRequests.ContainsKey(url)) continue;
 

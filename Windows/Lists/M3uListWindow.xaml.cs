@@ -43,13 +43,15 @@ namespace LibmpvIptvClient
                     {
                         if (dlg.IsDeleteRequested)
                         {
-                            AppSettings.Current.SavedSources.RemoveAll(x => x.Name == src.Name && x.Url == src.Url);
+                            AppSettings.Current.SavedSources.Remove(src);
                         }
                         else
                         {
+                            var urlChanged = !string.Equals(src.Url, dlg.SourceUrl, StringComparison.Ordinal);
                             src.Name = dlg.SourceName;
                             src.Url = dlg.SourceUrl;
                             src.EpgUrl = dlg.SourceEpgUrl;
+                            if (urlChanged) src.Gateway = null;
                         }
                         AppSettings.Current.Save();
                         LoadData();
@@ -72,7 +74,7 @@ namespace LibmpvIptvClient
                     foreach (var it in checkedItems)
                     {
                         _items.Remove(it);
-                        AppSettings.Current.SavedSources.RemoveAll(x => x.Name == it.Name && x.Url == it.Url);
+                        AppSettings.Current.SavedSources.Remove(it);
                     }
                     AppSettings.Current.Save();
                 }

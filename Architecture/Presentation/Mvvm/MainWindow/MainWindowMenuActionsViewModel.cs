@@ -30,6 +30,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             _shell = shell;
         }
 
+        /// <summary>Refreshes the existing saved-source picker after a source is added or rolled back.</summary>
+        public void NotifySourcesChanged() => RequestRefreshM3uList?.Invoke();
+
         public void OpenFile()
         {
             var file = _shell.DialogActions.PromptOpenFile();
@@ -239,7 +242,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 {
                     if (AppSettings.Current.SavedSources != null)
                     {
-                        var target = AppSettings.Current.SavedSources.FirstOrDefault(s => s.Name == source.Name && s.Url == source.Url);
+                        var target = AppSettings.Current.SavedSources.FirstOrDefault(s => ReferenceEquals(s, source));
                         if (target != null)
                         {
                             AppSettings.Current.SavedSources.Remove(target);
@@ -249,9 +252,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 }
                 else
                 {
+                    var urlChanged = !string.Equals(source.Url, result.Url, StringComparison.Ordinal);
                     source.Name = result.Name;
                     source.Url = result.Url;
                     source.EpgUrl = result.EpgUrl;
+                    // A gateway credential belongs to the exact verified URL. Never let an edited
+                    // source inherit that binding or its sealed token.
+                    if (urlChanged) source.Gateway = null;
                     AppSettings.Current.Save();
                 }
             }
@@ -383,13 +390,21 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         private void SwitchSource(Source newSrc)
         {
             if (_shell.CurrentChannel == null || newSrc == null) return;
+            var u = _shell.SourceLoader.SanitizeUrl(newSrc.Url);
+            // Re-issue the credential for the owning channel every time a source variant is
+            // selected; a protected gateway origin must never be played raw or with a stale token.
+            var resolved = GatewayPlaybackPolicy.ResolveForChannel(_shell.CurrentChannel, u);
+            if (resolved.IsBlocked)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Source] Switch blocked: protected gateway credential unavailable for {_shell.CurrentChannel.Name}");
+                return;
+            }
             _shell.CurrentChannel.Tag = newSrc;
             // User picked this variant on purpose: remember it for the next playback / session.
             _shell.RememberChannelSource(_shell.CurrentChannel, newSrc);
-            var u = _shell.SourceLoader.SanitizeUrl(newSrc.Url);
             LibmpvIptvClient.Diagnostics.Logger.Info("切换到 " + u);
             _shell.CurrentUrl = u;
-            _shell.PlayerEngine?.Play(u);
+            _shell.PlayerEngine?.Play(resolved.Url);
         }
 
         public void SwitchSourceViaRemote()

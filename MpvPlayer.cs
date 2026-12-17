@@ -14,6 +14,7 @@ namespace LibmpvIptvClient
         PlaybackSettings _settings = AppSettings.Current;
         private bool _recordingMode = false;
         private bool _vodMode = false;
+        private bool _mpvDebugLogFileActive;
 
         /// <summary>Labels this instance's debug log; a playback log can then be told apart from a test/probe one.</summary>
         private readonly string _logTag;
@@ -68,6 +69,7 @@ namespace LibmpvIptvClient
                     Logger.Warn($"[mpv] 无法启用 mpv 日志文件 (rc={rc})");
                     return;
                 }
+                _mpvDebugLogFileActive = true;
 
                 // Verbose everywhere except the video/filter/audio plumbing, whose SPIR-V and filter-graph
                 // dumps are megabytes of noise and hide the RTSP/FFmpeg lines this log exists for.
@@ -474,8 +476,36 @@ namespace LibmpvIptvClient
             if (double.TryParse(s, NumberStyles.Any, CultureInfo.InvariantCulture, out var v)) return v;
             return null;
         }
+
+        /// <summary>
+        /// mpv's own log-file bypasses the managed logger. Before a credentialed URL reaches mpv,
+        /// stop that raw sink for this instance so request query strings cannot be persisted there.
+        /// </summary>
+        bool DisableRawDebugLogForCredentialedUrl(string? url)
+        {
+            if (!_mpvDebugLogFileActive || string.IsNullOrEmpty(url)) return true;
+            if (!url.Contains("r2h-token=", StringComparison.OrdinalIgnoreCase) &&
+                !url.Contains("admin_token=", StringComparison.OrdinalIgnoreCase)) return true;
+            try
+            {
+                // "no" is a relative file name to mpv, not a disable switch. Only empty clears log-file.
+                var rc = mpv_set_option_string(_handle, "log-file", "");
+                if (rc < 0 || !string.IsNullOrEmpty(GetString("log-file")))
+                    throw new InvalidOperationException("mpv did not clear log-file");
+                _mpvDebugLogFileActive = false;
+                Logger.Info("[mpv] 凭据播放 URL 已改用脱敏日志，mpv 原始调试日志已关闭");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn("[mpv] 无法关闭原始调试日志，已阻止凭据播放: " + ex.GetType().Name);
+                return false;
+            }
+        }
+
         public void LoadFile(string url)
         {
+            if (!DisableRawDebugLogForCredentialedUrl(url)) return;
             SetupProtocolOptions(url);
             if (_vodMode) ApplyVodProfile();
             else RestoreLiveProfile();
@@ -496,6 +526,7 @@ namespace LibmpvIptvClient
 
         public void LoadWithPrefetch(string url, string? nextUrl)
         {
+            if (!DisableRawDebugLogForCredentialedUrl(url) || !DisableRawDebugLogForCredentialedUrl(nextUrl)) return;
             SetFlag("prefetch-playlist", true);
             var clear = new string[] { "playlist-clear", null! };
             mpv_command(_handle, clear);
@@ -512,16 +543,18 @@ namespace LibmpvIptvClient
         }
         public void LoadWithPrefetch(string url, System.Collections.Generic.IEnumerable<string> nextUrls)
         {
+            var entries = nextUrls.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()).ToList();
+            if (!DisableRawDebugLogForCredentialedUrl(url) ||
+                entries.Any(n => !DisableRawDebugLogForCredentialedUrl(n))) return;
             SetFlag("prefetch-playlist", true);
             var clear = new string[] { "playlist-clear", null! };
             mpv_command(_handle, clear);
             SetupProtocolOptions(url);
             Command("loadfile", ToMpvUrlWithAuth(url), "replace");
             string? firstNext = null;
-            foreach (var n in nextUrls)
+            foreach (var n in entries)
             {
-                if (string.IsNullOrWhiteSpace(n)) continue;
-                if (firstNext == null) firstNext = n.Trim();
+                if (firstNext == null) firstNext = n;
                 SetupProtocolOptions(n);
                 Command("loadfile", ToMpvUrlWithAuth(n), "append-play");
             }
@@ -545,7 +578,7 @@ namespace LibmpvIptvClient
                 _prefetchedNextUrl = null;
                 var args = new string[] { "playlist-next", null! };
                 mpv_command(_handle, args);
-                Logger.Log("mpv playlist-next (fast zap): " + url);
+                Logger.Log("mpv playlist-next (fast zap): " + LogRedactor.Redact(url));
                 return true;
             }
             catch (Exception ex)
@@ -565,6 +598,7 @@ namespace LibmpvIptvClient
             try
             {
                 var hasNext = !string.IsNullOrWhiteSpace(nextUrl);
+                if (hasNext && !DisableRawDebugLogForCredentialedUrl(nextUrl)) return;
                 SetFlag("prefetch-playlist", hasNext);
                 var clear = new string[] { "playlist-clear", null! };
                 mpv_command(_handle, clear); // keeps the currently playing entry
@@ -574,7 +608,7 @@ namespace LibmpvIptvClient
                     Command("loadfile", ToMpvUrlWithAuth(nextUrl!), "append-play");
                 }
                 _prefetchedNextUrl = hasNext ? nextUrl!.Trim() : null;
-                Logger.Log(hasNext ? "mpv prefetch anchored: " + nextUrl : "mpv prefetch cleared");
+                Logger.Log(hasNext ? "mpv prefetch anchored: " + LogRedactor.Redact(nextUrl) : "mpv prefetch cleared");
             }
             catch (Exception ex)
             {

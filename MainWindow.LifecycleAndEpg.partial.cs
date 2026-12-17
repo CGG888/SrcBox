@@ -1020,6 +1020,14 @@ namespace LibmpvIptvClient
                 }
                 else if (e.Action == "record_back")
                 {
+                    // Independent background recording does a plain HTTP GET without an owner
+                    // credential. Protected gateway channels must not bypass authentication.
+                    if (GatewayPlaybackPolicy.IsProtectedChannel(channel))
+                    {
+                        try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[ScheduledRecord] back recording disabled for protected gateway channel: {channel.Name}"); } catch { }
+                        try { Services.ToastService.ShowSimple(Services.ToastKind.RecordStop, channel.Name, "受保护的 rtp2httpd 网关源不支持后台录制"); } catch { }
+                        return;
+                    }
                     if (!ScheduledRecordingManager.Instance.CanStartBackRecording())
                     {
                         try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[ScheduledRecord] back recording limit reached"); } catch { }

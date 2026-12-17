@@ -9,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Forms;
 using System.Windows.Forms.Integration;
 using LibmpvIptvClient.Models;
+using LibmpvIptvClient.Services;
 using WF = System.Windows.Forms;
 using System.Runtime.InteropServices;
 
@@ -197,8 +198,8 @@ namespace LibmpvIptvClient.Controls
 
             _channels[screenIndex] = channel;
             _sourceIndexes[screenIndex] = sourceIndex;
-            var url = channel.Sources[sourceIndex].Url;
-            if (!string.IsNullOrEmpty(url))
+            var url = ResolveProtectedPlaybackUrl(channel, channel.Sources[sourceIndex].Url);
+            if (url != null)
             {
                 _players[screenIndex]?.LoadFile(url);
             }
@@ -207,6 +208,13 @@ namespace LibmpvIptvClient.Controls
             {
                 _numberLabels[screenIndex].Visible = false;
             }
+        }
+
+        /// <summary>Signs gateway URLs at the moment of each load, including every reconnect.</summary>
+        private static string? ResolveProtectedPlaybackUrl(Channel channel, string? rawUrl)
+        {
+            var resolved = GatewayPlaybackPolicy.ResolveForChannel(channel, rawUrl);
+            return resolved.IsBlocked || string.IsNullOrEmpty(resolved.Url) ? null : resolved.Url;
         }
 
         private void SetupGrid()
@@ -521,8 +529,8 @@ namespace LibmpvIptvClient.Controls
 
             _channels[screenIndex] = channel;
             _sourceIndexes[screenIndex] = 0;
-            var url = channel.Sources.Count > 0 ? channel.Sources[0].Url : "";
-            if (!string.IsNullOrEmpty(url))
+            var url = channel.Sources.Count > 0 ? ResolveProtectedPlaybackUrl(channel, channel.Sources[0].Url) : null;
+            if (url != null)
             {
                 _players[screenIndex]?.LoadFile(url);
             }
@@ -623,10 +631,10 @@ namespace LibmpvIptvClient.Controls
             if (sourceIndex < 0 || sourceIndex >= channel.Sources.Count) return;
 
             _sourceIndexes[screenIndex] = sourceIndex;
-            var source = channel.Sources[sourceIndex];
-            if (!string.IsNullOrEmpty(source.Url))
+            var url = ResolveProtectedPlaybackUrl(channel, channel.Sources[sourceIndex].Url);
+            if (url != null)
             {
-                _players[screenIndex]?.LoadFile(source.Url);
+                _players[screenIndex]?.LoadFile(url);
             }
         }
 

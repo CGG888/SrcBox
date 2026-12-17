@@ -321,9 +321,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             catch { }
             try
             {
-                if (_window.PlayerInterop != null && mpvWillChange && !string.IsNullOrWhiteSpace(resumeUrl) && (wasTimeshift || wasReplay))
+                if (_window.PlayerInterop != null && mpvWillChange && !string.IsNullOrWhiteSpace(resumeUrl) && (wasTimeshift || wasReplay)
+                    && _shell.ChannelPlaybackActions.TryResolveArchiveResumeUrl(resumeUrl!, out var signedResumeUrl))
                 {
-                    _window.PlayerInterop.LoadFile(resumeUrl);
+                    _window.PlayerInterop.LoadFile(signedResumeUrl);
                     var dt = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
                     dt.Tick += (s2, e2) =>
                     {

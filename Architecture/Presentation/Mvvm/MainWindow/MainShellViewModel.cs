@@ -987,9 +987,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
         public LibmpvIptvClient.Services.M3UParser? M3UParser { get; private set; }
         public LibmpvIptvClient.Services.ChannelService? ChannelService { get; private set; }
+        /// <summary>True only when the most recent standard channel load produced channels and updated the UI.</summary>
+        public bool LastChannelLoadSucceeded { get; private set; }
 
         public async System.Threading.Tasks.Task LoadChannels(string url)
         {
+            LastChannelLoadSucceeded = false;
             CurrentSourceUrl = url;
             if (ChannelService == null) return;
 
@@ -1023,6 +1026,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     LoadHistory();
                     RestoreRememberedChannel(loadedChannels);
                 });
+                LastChannelLoadSucceeded = true;
 
                 // No full-list health scan here: sources are probed only when their channel
                 // starts playing (SourceHealthService.ProbeChannelSourcesAsync), keeping

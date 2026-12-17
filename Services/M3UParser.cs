@@ -52,17 +52,29 @@ namespace LibmpvIptvClient.Services
                 throw; // Rethrow to let caller handle
             }
         }
+        /// <summary>Decodes an already bounded response using the playlist's normal gzip/charset rules.</summary>
+        internal static async Task<string> DecodePlaylistAsync(byte[] data, int maxDecompressedBytes = int.MaxValue)
+        {
+            if (IsGzip(data))
+            {
+                using var ms = new MemoryStream(data);
+                using var gz = new GZipStream(ms, CompressionMode.Decompress);
+                return await ReadBoundedTextAsync(gz, maxDecompressedBytes);
+            }
+            return DetectAndDecodeText(data);
+        }
+
         /// <summary>Reads text from a stream while refusing to buffer more than the download limit.</summary>
-        static async Task<string> ReadBoundedTextAsync(Stream stream)
+        static async Task<string> ReadBoundedTextAsync(Stream stream, long maxBytes = HttpClientExtensions.MaxDownloadBytes)
         {
             using var buffer = new MemoryStream();
             var chunk = new byte[81920];
             int read;
             while ((read = await stream.ReadAsync(chunk)) > 0)
             {
-                if (buffer.Length + read > HttpClientExtensions.MaxDownloadBytes)
+                if (buffer.Length + read > maxBytes)
                 {
-                    throw new InvalidOperationException($"解压后的播放列表超过上限 {HttpClientExtensions.MaxDownloadBytes} 字节");
+                    throw new InvalidOperationException($"解压后的播放列表超过上限 {maxBytes} 字节");
                 }
                 buffer.Write(chunk, 0, read);
             }
