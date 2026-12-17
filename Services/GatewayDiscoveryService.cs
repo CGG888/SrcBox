@@ -25,12 +25,14 @@ namespace LibmpvIptvClient.Services
         public const int PriorityConnectTimeoutMs = 1000;
 
         /// <summary>
-        /// Frequently used alternate HTTP ports for the built-in gateways. Arbitrary ports cannot
-        /// be inferred without a service advertisement, so explicit manual host:port stays available.
+        /// Frequently used alternate HTTP ports for the built-in gateways. Include 8089 because
+        /// OmniIPTV deployments may be assigned a custom port next to the usual 8080 range.
+        /// Arbitrary ports cannot be inferred without a service advertisement, so explicit manual
+        /// host:port stays available.
         /// </summary>
         public static IReadOnlyList<int> AlternatePorts { get; } = Array.AsReadOnly(new[]
         {
-            8081, 8088, 8090, 8000, 80, 8008, 8082, 8091, 8181, 8888, 9000, 9090, 3000, 5000, 10000, 18080
+            8089, 8081, 8088, 8090, 8000, 80, 8008, 8082, 8091, 8181, 8888, 9000, 9090, 3000, 5000, 10000, 18080
         });
 
         private static readonly int[] DefaultPorts = { 5140, 8080 };
