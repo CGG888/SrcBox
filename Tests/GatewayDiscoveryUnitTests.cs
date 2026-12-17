@@ -1220,5 +1220,36 @@ namespace LibmpvIptvClient.Tests
             await Assert.ThrowsExceptionAsync<TaskCanceledException>(() => scan);
             Assert.AreEqual(0, probeCalls);
         }
+
+        [TestMethod]
+        public async Task ScanForTestAsync_OmniOnCustomPort8089IsDiscoveredOnPriorityGateway()
+        {
+            var delivered = new ConcurrentQueue<GatewayProbe>();
+            using var service = new GatewayDiscoveryService();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+
+            await service.ScanForTestAsync(
+                new[] { CreateRange() },
+                probe =>
+                {
+                    delivered.Enqueue(probe);
+                    return Task.CompletedTask;
+                },
+                (host, port, _, _) => Task.FromResult(host == "10.0.0.1" && port == 8089),
+                (type, uri, _, _) => Task.FromResult(new GatewayProbe
+                {
+                    Type = type,
+                    Host = uri.Host,
+                    Port = uri.Port,
+                    PlaylistUri = uri
+                }),
+                timeout.Token,
+                maxConcurrency: 8);
+
+            Assert.IsTrue(GatewayDiscoveryService.AlternatePorts.Contains(8089));
+            Assert.AreEqual(2, delivered.Count);
+            Assert.AreEqual(1, delivered.Count(probe => probe.Type == GatewayType.OmniIptvEngine && probe.Port == 8089));
+            Assert.IsTrue(delivered.All(probe => probe.Host == "10.0.0.1" && probe.Port == 8089));
+        }
     }
 }
