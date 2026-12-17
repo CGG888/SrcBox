@@ -31,7 +31,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                         hi,
                         _shell.Channels,
                         ch => _shell.ChannelPlaybackActions.PlayChannel(ch, _window.ListEpg.ItemsSource as IEnumerable<EpgProgram>),
-                        (url, playTypeLabel) => _shell.ChannelPlaybackActions.PlayUrlGeneric(url, playTypeLabel));
+                        (url, playTypeLabel) => _shell.ChannelPlaybackActions.PlayUrlGeneric(url, playTypeLabel),
+                        // Pass the persisted history identity so the gateway credential is issued for
+                        // the channel that owns the entry, not for whichever channel is current.
+                        (item, url, playTypeLabel) => _shell.ChannelPlaybackActions.PlayUrlGeneric(url, playTypeLabel, item.Key, item.Name));
                 }
             }
             catch { }

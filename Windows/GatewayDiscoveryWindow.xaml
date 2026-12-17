@@ -1,0 +1,424 @@
+<Window x:Class="LibmpvIptvClient.GatewayDiscoveryWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="{DynamicResource Gateway_Title}"
+        Width="860" Height="720" MinWidth="720" MinHeight="580"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResize"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        Icon="pack://application:,,,/srcbox.ico"
+        Loaded="Window_Loaded" Closing="Window_Closing" Closed="Window_Closed" PreviewKeyDown="Window_PreviewKeyDown">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="76" GlassFrameThickness="0" CornerRadius="14" ResizeBorderThickness="6" UseAeroCaptionButtons="False"/>
+    </shell:WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+        <SolidColorBrush x:Key="GatewayPrimaryForeground" Color="#052012"/>
+
+        <Style x:Key="PillActionButton" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="Foreground" Value="{StaticResource GatewayPrimaryForeground}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="False"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Opacity" Value="0.88"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="bd" Property="Opacity" Value="0.72"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="bd" Property="Opacity" Value="0.35"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SecondaryActionButton" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource SecondaryButtonBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryButtonForegroundBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="12,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="False"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Opacity" Value="0.82"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="bd" Property="Opacity" Value="0.65"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="bd" Property="Opacity" Value="0.38"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="GhostActionButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="False"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource ButtonHoverBackgroundBrush}"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource ButtonPressedBackgroundBrush}"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.38"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="WindowCloseButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Width" Value="32"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="8">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource ButtonHoverBackgroundBrush}"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource ButtonPressedBackgroundBrush}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PillRadio" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="bd" Background="{DynamicResource ChipButtonBackgroundBrush}" BorderBrush="{DynamicResource ChipButtonBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/></Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+                                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="GatewayInput" TargetType="TextBox">
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource InputTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource InputTextBrush}"/>
+            <Setter Property="SelectionBrush" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="7">
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="bd" Property="Opacity" Value="0.45"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="GatewayPassword" TargetType="PasswordBox">
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource InputTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource InputTextBrush}"/>
+            <Setter Property="SelectionBrush" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="PasswordBox">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="7">
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="bd" Property="Opacity" Value="0.45"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="GatewayScrollBar" TargetType="ScrollBar">
+            <Setter Property="Width" Value="10"/>
+            <Setter Property="MinWidth" Value="10"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                            <Track.Thumb>
+                                <Thumb>
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Border Background="{DynamicResource BorderBrushCommon}" CornerRadius="3" Margin="3,2" Opacity="0.7"/>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                        </Track>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border Margin="14" Background="{DynamicResource AppBackgroundBrush}" CornerRadius="14" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="26" ShadowDepth="5" Opacity="0.25" Color="#000000"/>
+        </Border.Effect>
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="76"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="64"/>
+            </Grid.RowDefinitions>
+
+            <!-- Title: product mark, one clear promise, and the only global dismiss control. -->
+            <Grid Grid.Row="0" Margin="24,0,18,0" Background="Transparent">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Border Width="40" Height="40" CornerRadius="12" Background="{DynamicResource AccentSubtleBrush}" VerticalAlignment="Center">
+                    <Viewbox Width="23" Height="23">
+                        <Grid Width="24" Height="24">
+                            <Ellipse Width="21" Height="21" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.6" Opacity="0.55"/>
+                            <Ellipse Width="12" Height="12" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.6" Opacity="0.8"/>
+                            <Path Data="M12,12 L19.5,4.5" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            <Ellipse Width="3.5" Height="3.5" Fill="{DynamicResource AccentBrush}"/>
+                        </Grid>
+                    </Viewbox>
+                </Border>
+                <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="{DynamicResource Gateway_Title}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{DynamicResource Gateway_Subtitle}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <Button Grid.Column="2" Style="{StaticResource WindowCloseButton}" Click="BtnClose_Click" ToolTip="{DynamicResource Gateway_CloseTooltip}">
+                    <Path Data="M7,7 L17,17 M17,7 L7,17" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="24" Height="24"/>
+                </Button>
+            </Grid>
+
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,4,0">
+                <Grid Margin="24,0,20,12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Quiet connection panel: range and optional shared rtp2httpd key. -->
+                    <Border Grid.Row="0" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="12" Padding="18,16">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{DynamicResource Gateway_ScanRange}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <RadioButton x:Name="RbAuto" GroupName="GatewayScanMode" IsChecked="True" Content="{DynamicResource Gateway_Mode_Auto}" Style="{StaticResource PillRadio}" Checked="RbAuto_Checked"/>
+                                    <RadioButton x:Name="RbManual" GroupName="GatewayScanMode" Content="{DynamicResource Gateway_Mode_Manual}" Style="{StaticResource PillRadio}" Checked="RbManual_Checked"/>
+                                </StackPanel>
+                            </Grid>
+                            <Grid Margin="0,11,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="TxtScanRangeHint" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                <StackPanel x:Name="ManualProbePanel" Grid.Column="1" Orientation="Horizontal" Visibility="Collapsed">
+                                    <Grid Width="212" Margin="8,0,0,0">
+                                        <TextBox x:Name="TxtManualHost" Style="{StaticResource GatewayInput}" KeyDown="TxtManualHost_KeyDown" TextChanged="TxtManualHost_TextChanged"/>
+                                        <TextBlock x:Name="TxtManualPlaceholder" Text="{DynamicResource Gateway_Manual_Placeholder}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                                    </Grid>
+                                    <Button x:Name="BtnManualProbe" Content="{DynamicResource Gateway_Probe}" Style="{StaticResource SecondaryActionButton}" Height="36" MinWidth="62" Margin="8,0,0,0" Click="BtnManualProbe_Click" ToolTip="{DynamicResource Gateway_ProbeTooltip}"/>
+                                </StackPanel>
+                            </Grid>
+
+                        </StackPanel>
+                    </Border>
+
+                    <!-- One status strip: pulse while scanning, count while interacting. -->
+                    <Grid Grid.Row="1" Margin="4,15,4,0" MinHeight="22">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Ellipse x:Name="ScanPulse" Width="8" Height="8" Fill="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,9,0"/>
+                        <TextBlock x:Name="TxtScanState" Grid.Column="1" Text="{DynamicResource Gateway_Scanning}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TxtScanSummary" Grid.Column="2" Text="" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis"/>
+                        <Button x:Name="BtnStopScan" Grid.Column="3" Content="{DynamicResource Gateway_StopScan}" Style="{StaticResource GhostActionButton}" Height="26" Padding="9,0" Click="BtnStopScan_Click" Visibility="Collapsed"/>
+                    </Grid>
+
+                    <Border x:Name="ManualErrorPanel" Grid.Row="2" Visibility="Collapsed" Background="{DynamicResource AccentSubtleBrush}" CornerRadius="8" Margin="0,10,0,0" Padding="12,9">
+                        <TextBlock x:Name="TxtManualError" FontSize="12" Foreground="{DynamicResource StatusLiveBrush}" TextWrapping="Wrap"/>
+                    </Border>
+
+                    <Grid Grid.Row="3" Margin="0,19,4,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{DynamicResource Gateway_Results}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock x:Name="TxtResultsCount" Grid.Column="1" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                    </Grid>
+
+                    <!-- Empty, fully muted; never competes with scan progress above it. -->
+                    <StackPanel x:Name="EmptyState" Grid.Row="4" Visibility="Collapsed" HorizontalAlignment="Center" Margin="0,22,0,26" MaxWidth="420">
+                        <Border Width="58" Height="58" CornerRadius="18" Background="{DynamicResource AccentSubtleBrush}" HorizontalAlignment="Center">
+                            <Viewbox Width="27" Height="27">
+                                <Grid Width="24" Height="24">
+                                    <Ellipse Width="19" Height="19" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.6" Opacity="0.5"/>
+                                    <Ellipse Width="10" Height="10" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.6" Opacity="0.75"/>
+                                    <Path Data="M12,12 L18.5,5.5" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                    <Ellipse Width="3" Height="3" Fill="{DynamicResource AccentBrush}"/>
+                                </Grid>
+                            </Viewbox>
+                        </Border>
+                        <TextBlock Text="{DynamicResource Gateway_Empty_Title}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" Margin="0,14,0,0"/>
+                        <TextBlock Text="{DynamicResource Gateway_Empty_Desc}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" TextAlignment="Center" LineHeight="19" Margin="0,6,0,0"/>
+                        <Button Content="{DynamicResource Gateway_Empty_Action}" Style="{StaticResource GhostActionButton}" Height="32" HorizontalAlignment="Center" Margin="0,10,0,0" Click="BtnManualShortcut_Click"/>
+                    </StackPanel>
+
+                    <ItemsControl x:Name="ResultsList" Grid.Row="5" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border x:Name="Card" Margin="0,0,0,10" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="12" Padding="16,15" Opacity="0" Loaded="Card_Loaded">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border Width="38" Height="38" CornerRadius="11" Background="{Binding StatusBackground}" VerticalAlignment="Top">
+                                            <TextBlock Text="{Binding StatusGlyph}" Foreground="{Binding StatusForeground}" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding TypeDisplay}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                                                <Border Background="{Binding StatusBackground}" CornerRadius="9" Padding="8,2" Margin="9,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusForeground}" FontSize="11" FontWeight="SemiBold"/>
+                                                </Border>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding HostPort}" FontFamily="Consolas" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0"/>
+                                            <TextBlock Text="{Binding InfoLine}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+
+                                            <Grid Visibility="{Binding RequiresRtpCredential, Converter={StaticResource BoolToVis}}" Margin="0,11,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="r2h-token" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                <PasswordBox Grid.Column="1" Width="214" Height="32" Style="{StaticResource GatewayPassword}" Tag="{Binding}" ToolTip="{DynamicResource Gateway_ItemKeyTooltip}" IsEnabled="{Binding CanEditToken}" PasswordChanged="ItemToken_PasswordChanged" Loaded="ItemTokenBox_Loaded" Unloaded="ItemTokenBox_Unloaded"/>
+                                                <Button Grid.Column="2" Content="{DynamicResource Gateway_Retry}" Style="{StaticResource SecondaryActionButton}" Height="32" MinWidth="52" Padding="10,0" Margin="8,0,0,0" Click="BtnRetryItem_Click" Tag="{Binding}" IsEnabled="{Binding CanRetry}"/>
+                                            </Grid>
+                                            <Button Content="{DynamicResource Gateway_Retry}" Style="{StaticResource SecondaryActionButton}" Height="32" MinWidth="60" Padding="11,0" HorizontalAlignment="Left" Margin="0,11,0,0" Click="BtnRetryItem_Click" Tag="{Binding}" IsEnabled="{Binding CanRetry}" Visibility="{Binding ShowStandaloneRetry, Converter={StaticResource BoolToVis}}"/>
+
+                                            <StackPanel Visibility="{Binding ShowNameEditor, Converter={StaticResource BoolToVis}}" Margin="0,11,0,0" Orientation="Horizontal">
+                                                <TextBlock Text="{DynamicResource Gateway_SourceName}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                <TextBox Text="{Binding EditableName, UpdateSourceTrigger=PropertyChanged}" Width="300" Height="32" Style="{StaticResource GatewayInput}" MaxLength="120" HorizontalAlignment="Left"/>
+                                            </StackPanel>
+
+                                            <TextBlock Text="{Binding NoteText}" Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="17" Margin="0,10,0,0"/>
+                                            <TextBlock Text="{Binding ErrorMessage}" Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}" FontSize="11" Foreground="{DynamicResource StatusLiveBrush}" TextWrapping="Wrap" LineHeight="17" Margin="0,8,0,0"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Margin="16,0,0,0">
+                                            <Button Content="{Binding ImportButtonText}" IsEnabled="{Binding CanImport}" ToolTip="{Binding ImportTooltip}" ToolTipService.ShowOnDisabled="True" Click="BtnImportItem_Click" Tag="{Binding}" Style="{StaticResource PillActionButton}" Width="78" Height="36"/>
+                                            <Button Content="{DynamicResource Gateway_Ignore}" Visibility="{Binding CanIgnore, Converter={StaticResource BoolToVis}}" Click="BtnIgnoreItem_Click" Tag="{Binding}" Style="{StaticResource GhostActionButton}" Height="30" Margin="0,7,0,0"/>
+                                            <Button Content="{DynamicResource Gateway_OpenChannels}" Visibility="{Binding IsImported, Converter={StaticResource BoolToVis}}" Click="BtnOpenChannels_Click" Style="{StaticResource GhostActionButton}" Height="30" Margin="0,7,0,0"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+            </ScrollViewer>
+
+            <Border Grid.Row="2" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0">
+                <Grid Margin="24,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Button Grid.Column="0" Content="{DynamicResource Gateway_Footer_Manual}" Style="{StaticResource GhostActionButton}" Height="34" Padding="10,0" Click="BtnManualShortcut_Click"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                        <Path Data="M6,11 V7 A5,5 0 0 1 16,7 V11 M5,11 H17 V19 H5 Z" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.3" StrokeLineJoin="Round" Width="22" Height="24" Stretch="Uniform" Margin="0,0,6,0"/>
+                        <TextBlock Text="{DynamicResource Gateway_Footer_Privacy}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                    <Button x:Name="BtnRescan" Grid.Column="3" Content="{DynamicResource Gateway_Footer_Rescan}" Style="{StaticResource SecondaryActionButton}" Height="34" Margin="0,0,8,0" Click="BtnRescan_Click"/>
+                    <Button Grid.Column="4" Content="{DynamicResource Gateway_Footer_Close}" Style="{StaticResource SecondaryActionButton}" Height="34" MinWidth="72" Click="BtnClose_Click"/>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

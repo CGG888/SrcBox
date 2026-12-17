@@ -64,7 +64,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                             // server regularly stays silent for the first session or two and then plays.
                             _archiveAttempts++;
                             Logger.Warn($"[Playback] 归档起播 {waited:0.#}s 未见画面，第 {_archiveAttempts}/{PlaybackStartRetryPolicy.MaxArchiveAttempts} 次请求 URL={url}");
-                            try { _shell.PlayerEngine?.Play(url); } catch { }
+                            // Re-issue the credential for the owner instead of replaying the raw URL.
+                            try { _shell.ChannelPlaybackActions.RetryArchivePlayback(); } catch { }
                             _window.PlayStartTimeForManager = DateTime.Now;
                         }
                         else if (waited > limit)

@@ -191,9 +191,10 @@ namespace LibmpvIptvClient.Diagnostics
                 _ => "INFO"
             };
 
-            var displayMsg = GetDisplayMessage(message);
+            var redacted = LogRedactor.Redact(message);
+            var displayMsg = GetDisplayMessage(redacted);
             var displayFormat = $"[{DateTime.Now:HH:mm:ss}] [{prefix}] {displayMsg}";
-            var fileFormat = $"[{DateTime.Now:HH:mm:ss.fff}][{prefix}][{fileName}.{caller}] {LogRedactor.Redact(message)}";
+            var fileFormat = $"[{DateTime.Now:HH:mm:ss.fff}][{prefix}][{fileName}.{caller}] {redacted}";
 
             OnMessage?.Invoke(displayFormat);
             OnMessageLeveled?.Invoke(level, fileFormat);

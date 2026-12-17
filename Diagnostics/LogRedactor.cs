@@ -10,7 +10,9 @@ namespace LibmpvIptvClient.Diagnostics
         private static readonly Regex UrlRegex = new Regex(@"(https?|ftp|rtmp|rtsp|udp|mms)://[^\s""<>]+", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         
         // Regex for sensitive query parameters
-        private static readonly Regex QueryParamRegex = new Regex(@"([?&])(token|key|pass|password|auth|sig|sign|access_token|secret)=([^&\s]+)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex QueryParamRegex = new Regex(
+            @"([?&])(r2h(?:-|%2[dD]|[_-])?token|admin_token|admin%5[fF]token|token|key|pass|password|auth|sig|sign|access_token|secret)=([^&\s]+)",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase);
         
         // Regex for IPv4 addresses (standalone)
         private static readonly Regex IpRegex = new Regex(@"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b", RegexOptions.Compiled);
@@ -18,8 +20,12 @@ namespace LibmpvIptvClient.Diagnostics
         // key: value / key=value / "key": "value" forms outside urls (the query rule only covers urls).
         // Without this a line like "Authentication failed with password: hunter2" was written as is.
         private static readonly Regex SecretValueRegex = new Regex(
-            @"(?i)\b(password|passwd|pwd|secret|token|apikey|api_key|access_token)""?\s*[:=]\s*""?([^\s"";,}]+)""?",
+            @"(?i)\b(password|passwd|pwd|secret|token|r2h[_-]?token|admin[_-]?token|apikey|api_key|access_token)""?\s*[:=]\s*""?([^\s"";,}]+)""?",
             RegexOptions.Compiled);
+
+        // User-Agent credential carrier supported by rtp2httpd.
+        private static readonly Regex UserAgentTokenRegex = new Regex(
+            @"(?i)\bR2HTOKEN/[^\s"";,]+", RegexOptions.Compiled);
 
         public static string Redact(string input)
         {
@@ -102,6 +108,7 @@ namespace LibmpvIptvClient.Diagnostics
 
                 // 3. Redact key/value style secrets that are not part of a url
                 processed = SecretValueRegex.Replace(processed, m => m.Groups[1].Value + "=***");
+                processed = UserAgentTokenRegex.Replace(processed, "R2HTOKEN/***");
 
                 return processed;
             }

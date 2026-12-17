@@ -13,6 +13,11 @@ namespace LibmpvIptvClient.Services
         readonly M3UParser _m3u;
         readonly TxtParser _txt;
         readonly IptvCheckerClient _checker;
+        readonly GatewayPlaylistClient _gatewayPlaylist = new GatewayPlaylistClient();
+
+        /// <summary>Structured failure of the latest gateway-source load; None for ordinary sources.</summary>
+        public GatewayPlaylistFailure LastGatewayFailure { get; private set; } = GatewayPlaylistFailure.None;
+        public bool LastLoadUsedGatewayPipeline { get; private set; }
         public ChannelService(M3UParser m3u, IptvCheckerClient checker)
         {
             _m3u = m3u;
@@ -21,7 +26,10 @@ namespace LibmpvIptvClient.Services
         }
         public async Task<(List<Channel> channels, string? tvgUrl)> LoadChannelsAsync(string? m3uUrl, bool m3uPriority)
         {
+            LastGatewayFailure = GatewayPlaylistFailure.None;
+            LastLoadUsedGatewayPipeline = false;
             var fromM3u = new List<Channel>();
+            var gatewayFailed = false;
             if (!string.IsNullOrWhiteSpace(m3uUrl))
             {
                 try
@@ -30,8 +38,19 @@ namespace LibmpvIptvClient.Services
                     {
                         bool cacheEnabled = AppSettings.Current?.EnableM3uCache ?? true;
                         bool isTxt = IsTxtUrl(m3uUrl);
-
-                        if (cacheEnabled)
+                        var gatewaySource = AppSettings.Current?.SavedSources?
+                            .FirstOrDefault(s => s.Gateway != null && string.Equals(s.Url, m3uUrl, StringComparison.OrdinalIgnoreCase));
+                        if (gatewaySource?.Gateway != null)
+                        {
+                            LastLoadUsedGatewayPipeline = true;
+                            var gatewayResult = await LoadGatewayPlaylistAsync(gatewaySource, u, cacheEnabled).ConfigureAwait(false);
+                            fromM3u = gatewayResult.channels;
+                            foreach (var gatewayChannel in fromM3u) gatewayChannel.OwnerSourceId = gatewaySource.Id;
+                            _m3u.TvgUrl = gatewayResult.tvgUrl;
+                            LastGatewayFailure = gatewayResult.failure;
+                            gatewayFailed = gatewayResult.failure != GatewayPlaylistFailure.None;
+                        }
+                        else if (cacheEnabled)
                         {
                             var (cached, fromCache, cachedTvgUrl) = await M3UCacheService.Instance.LoadFromCacheAsync(m3uUrl).ConfigureAwait(false);
                             if (cached != null && cached.Count > 0)
@@ -98,10 +117,23 @@ namespace LibmpvIptvClient.Services
                 }
                 catch (Exception ex)
                 {
+                    if (LastLoadUsedGatewayPipeline)
+                    {
+                        LastGatewayFailure = GatewayPlaylistFailure.InvalidPlaylist;
+                        gatewayFailed = true;
+                        _m3u.TvgUrl = "";
+                    }
                     LibmpvIptvClient.Diagnostics.Logger.Error("[ChannelService] M3U/TXT 加载失败: " + ex.Message);
                 }
             }
             LibmpvIptvClient.Diagnostics.Logger.Info("M3U频道数量 " + fromM3u.Count);
+            if (gatewayFailed)
+            {
+                // A broken credential/malformed protected playlist must not silently degrade to a
+                // checker-only channel list and must not be overwritten in the cache.
+                LibmpvIptvClient.Diagnostics.Logger.Warn("[ChannelService] Gateway M3U 加载失败: " + LastGatewayFailure);
+                return (new List<Channel>(), _m3u.TvgUrl);
+            }
             if (fromM3u.Count > 0)
             {
                 ApplyCustomLogoPattern(fromM3u);
@@ -142,6 +174,53 @@ namespace LibmpvIptvClient.Services
                 LibmpvIptvClient.Diagnostics.Logger.Error("[ChannelService] LogoCacheService 异步预热失败: " + ex.Message);
             }
             return (merged, _m3u.TvgUrl);
+        }
+
+        async Task<(List<Channel> channels, string tvgUrl, GatewayPlaylistFailure failure)> LoadGatewayPlaylistAsync(
+            M3uSource source, Uri canonicalUri, bool cacheEnabled)
+        {
+            var binding = source.Gateway!;
+            if (!GatewayUrlPolicy.TryGetHttpUri(source.Url, out var checkedUri) ||
+                !GatewayUrlPolicy.IsSameOrigin(checkedUri, binding.Origin))
+                return (new List<Channel>(), "", GatewayPlaylistFailure.InvalidPlaylist);
+
+            // A protected rtp2httpd source must revalidate its credential on every cold start.
+            // Serving a sanitized playlist from disk would keep a revoked/rotated token looking
+            // valid indefinitely, so protected rtp2httpd deliberately bypasses the playlist cache.
+            bool privateRtp = binding.Type == GatewayType.Rtp2Httpd &&
+                (binding.RequiresCredential || !string.IsNullOrEmpty(binding.ProtectedToken));
+            // A protected gateway's playlist must never be served from (or left on) disk, even when
+            // the playlist cache is disabled; remove stale entries regardless of cacheEnabled.
+            if (privateRtp) M3UCacheService.Instance.RemoveCache(source.Url);
+            bool canUseCache = cacheEnabled && !privateRtp;
+            if (canUseCache)
+            {
+                var (cached, _, cachedTvgUrl) = await M3UCacheService.Instance.LoadFromCacheAsync(source.Url).ConfigureAwait(false);
+                if (cached != null && cached.Count > 0)
+                {
+                    // Caches written by pre-hardening builds may still contain gateway query
+                    // credentials; re-sanitize defensively before exposing or resaving them.
+                    GatewayPlaylistNormalizer.SanitizeChannels(cached, checkedUri, binding.Type);
+                    var safeTvg = GatewayPlaylistNormalizer.NormalizeEpgUrl(cachedTvgUrl, checkedUri, binding.Type);
+                    // Overwrite pre-hardening cache entries instead of leaving raw credential
+                    // bearing URLs on disk after a successful defensive sanitize.
+                    await M3UCacheService.Instance.SaveToCacheAsync(
+                        source.Url, cached, null, null, safeTvg).ConfigureAwait(false);
+                    return (cached, safeTvg, GatewayPlaylistFailure.None);
+                }
+            }
+
+            var fetch = binding.Type == GatewayType.Rtp2Httpd
+                ? await _gatewayPlaylist.FetchAsync(binding, checkedUri, System.Threading.CancellationToken.None).ConfigureAwait(false)
+                : await _gatewayPlaylist.FetchOmniAsync(checkedUri, System.Threading.CancellationToken.None).ConfigureAwait(false);
+            if (!fetch.Success)
+                return (new List<Channel>(), "", fetch.Failure);
+            if (canUseCache && fetch.Channels.Count > 0)
+            {
+                await M3UCacheService.Instance.SaveToCacheAsync(
+                    source.Url, fetch.Channels, null, null, fetch.SafeTvgUrl).ConfigureAwait(false);
+            }
+            return (fetch.Channels, fetch.SafeTvgUrl, GatewayPlaylistFailure.None);
         }
         /// <summary>
         /// Fills missing channel logos from the configured "{name}" url template. Applied to every

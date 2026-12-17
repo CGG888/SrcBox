@@ -29,6 +29,8 @@ namespace LibmpvIptvClient
 
     public class M3uSource
     {
+        /// <summary>Stable identity used only for gateway-import reconciliation, never for playback lookup.</summary>
+        public string Id { get; set; } = Guid.NewGuid().ToString("N");
         public string Name { get; set; } = "";
         public string Url { get; set; } = "";
         /// <summary>EPG url used for this playlist only (issue #38). Empty means "use the global list".</summary>
@@ -37,6 +39,9 @@ namespace LibmpvIptvClient
         /// <summary>Per-playlist memory: key of the channel the user last watched in this playlist
         /// (see UserDataStore.ComputeKey). Switching back to the playlist resumes that channel.</summary>
         public string LastChannelKey { get; set; } = "";
+        /// <summary>Gateway provenance and optional current-user DPAPI credential. Never contains an accessor name.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public LibmpvIptvClient.Models.GatewayBinding? Gateway { get; set; }
     }
 
     public class EpgConfig
@@ -515,7 +520,12 @@ namespace LibmpvIptvClient
 
         public void Save() => SaveTo(DefaultPath);
 
-        internal void SaveTo(string path)
+        /// <summary>Saves and reports whether the settings file actually reached disk.</summary>
+        public bool TrySave() => TrySaveTo(DefaultPath);
+
+        internal void SaveTo(string path) => _ = TrySaveTo(path);
+
+        internal bool TrySaveTo(string path)
         {
             lock (_saveLock)
             {
@@ -542,12 +552,14 @@ namespace LibmpvIptvClient
 
                     try { File.Delete(tmp); } catch { }
                     LibmpvIptvClient.Diagnostics.Logger.Debug($"[Settings] 已保存 {Path.GetFileName(path)}");
+                    return true;
                 }
                 catch (Exception ex)
                 {
                     try { File.Delete(tmp); } catch { }
                     // A failed save used to be completely invisible.
                     LibmpvIptvClient.Diagnostics.Logger.Error($"[Settings] 保存 {Path.GetFileName(path)} 失败: {ex.Message}");
+                    return false;
                 }
             }
         }

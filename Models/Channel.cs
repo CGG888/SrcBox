@@ -21,6 +21,9 @@ namespace LibmpvIptvClient.Models
         public System.Collections.Generic.List<string> LogoAlternates { get; set; } = new();
         public string Catchup { get; set; } = "";
         public string CatchupSource { get; set; } = "";
+        /// <summary>Transient owner link for a discovered gateway source. Never part of M3U caches.</summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string? OwnerSourceId { get; set; }
         
         private bool _favorite;
         public bool Favorite
@@ -129,6 +132,7 @@ namespace LibmpvIptvClient.Models
             TvgName = "";
             Catchup = "";
             CatchupSource = "";
+            OwnerSourceId = null;
             _favorite = false;
             _playing = false;
             _currentProgramTitle = "";
