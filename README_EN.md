@@ -8,14 +8,14 @@
 
 [English](./README_EN.md) | [中文](./README.md)
 
-**SrcBox** is a high-performance, modern IPTV player for Windows. Built on **libmpv**, combined with **WPF** UI, supporting M3U playlists, EPG, timeshift, scheduled recording, multi-screen playback, web remote control, and more.
+**SrcBox** is a high-performance, modern IPTV player for Windows. Built on **libmpv** with a **WPF** UI, it supports M3U playlists, XMLTV EPG, timeshift and catchup, scheduled recording, multi-screen playback, web remote control, plus VOD resource aggregation, Douban metadata and category/ranking browsing.
 
 [⬇️ Download Latest](https://github.com/CGG888/SrcBox/releases) | [📖 Documentation](https://srcbox.top/en) | [🐛 Report Issues](https://github.com/CGG888/SrcBox/issues)
 
 ---
 
 > **Disclaimer**:
-> All videos, screenshots, and demos on this page are for **functional demonstration only** and are not actual playable or available media resources. **This project does not provide any m3u playlist files or channel data**, and is not responsible for third-party data sources. Please use legal playback sources and comply with local laws.
+> All videos, screenshots, and demos on this page are for **functional demonstration only** and are not actual playable or available media resources. **This project does not provide any m3u playlist files or channel data, and does not bundle or provide any VOD collection sites or video resources**, and is not responsible for third-party data sources. Please use legal playback sources and comply with local laws.
 
 ## Features
 
@@ -23,21 +23,30 @@
 |:---:|------|
 | ⚡ **FCC Fast Zapping** | Millisecond-level channel switching |
 | 📸 **Channel Preview** | Hover to preview channels, requires rtp2httpd |
-| 📺 **M3U + EPG** | Local/remote M3U playlists, full XMLTV support |
-| ⏪ **Timeshift & Catchup** | Real-time seeking in live streams |
-| 🎬 **Scheduled Recording** | Foreground/background modes, WebDAV sync |
-| 🖥️ **Multi-Screen** | 4/6/9 screen simultaneous viewing |
+| 📺 **M3U + EPG** | Local/remote M3U playlists, full XMLTV EPG with progressive per-source loading |
+| ⏪ **Timeshift & Catchup** | Real-time seeking in live streams; catchup links generated from templates |
+| 🎬 **Scheduled Recording** | Foreground/background recording with WebDAV cloud sync and restore |
+| 🖥️ **Multi-Screen** | 4/6/9-screen simultaneous viewing, quick switching with number keys |
 | 📱 **Web Remote** | Scan and control the player from your phone: standard remote pad + full interface |
 | 🔒 **HTTPS & PWA** | One port serves both http and https, built-in certificate, installable to the home screen |
+| 🎙️ **Voice Control (Optional)** | Microphone button on the remote page, on-device offline speech recognition and spoken feedback |
 | 🔧 **Hardware Decoding** | D3D11VA/DXVA2/NVDEC/Software auto-switch |
-| 📋 **Channel Management** | Groups, search, favorites, history |
+| 📋 **Channel Management** | Groups, search, favorites, history, pin and minimal mode |
+| 🎞️ **Subtitles & Audio Tracks** | Embedded subtitle switching and preferred audio/subtitle language settings |
+| 🔊 **Volume & Memory** | Volume normalization/boost limit; remembers the last channel per M3U source and the last source per channel |
+| 🪟 **Playback Info Overlay** | Title bar center and top-of-video overlay show type, title/channel, episode/programme and source; timed auto-hide, always show, or always hide |
+| 🎬 **VOD Resource Aggregation** | Aggregate AppleCMS collection sites (JSON / XML) for search, categories and watch history, with bottom panel / right drawer and load-more pagination |
+| 📚 **Douban Metadata & Proxies** | Ratings, genres, region, directors, cast and synopsis auto-enrichment; configurable Douban data/image proxies with automatic original-image fallback |
+| 🗂️ **Categories, Rankings & Top 250** | Primary categories: Movies / TV / Variety / Anime / Documentary / Shorts / Rankings; dynamic secondary filters; Rankings includes Douban Movie Top 250 |
+| 🕘 **VOD History & Speed** | Watch history poster cards with resume progress; VOD speed 0.5x–5.0x; per-series intro/outro skipping (speed disabled for live) |
+| 🌐 **Localized UI** | Simplified Chinese / Traditional Chinese / English / Русский |
 
 ## System Requirements & Shortcuts
 
 | System Requirements | |
 |:---:|------|
 | **OS** | Windows 10 / 11 (x64) |
-| **Runtime** | .NET 8.0 SDK |
+| **Runtime** | .NET 8 Desktop Runtime (bundled with the installer; .NET 8.0 SDK is required to build from source) |
 | **Dependency** | libmpv-2.dll (included in repo) |
 
 | Common Shortcuts | |
@@ -57,19 +66,34 @@ Once enabled, scan the QR code in Settings and the remote opens in your phone br
 - **HTTP + HTTPS on one port**: the same port serves both `http://` and `https://`; the built-in self-signed certificate can be downloaded from Settings or the remote page (install it as a CA certificate on Android, install the profile and enable full trust on iPhone)
 - **Install to the home screen (PWA)**: "Install app" on Android Chrome/Edge, or Share → "Add to Home Screen" on iOS Safari; it then runs full screen in its own window
 - **Tuning feedback**: when you switch channels from the phone, the player shows the same channel number you entered
+- **Voice control (optional)**: a microphone button appears on the remote page; after downloading an offline speech model, recognition runs locally on the PC, with optional spoken feedback and a local voice-assistant HTTP API
 
 See the [Web Remote documentation](https://srcbox.top/en/guide/web-remote) for the full steps.
 
-## Recent Updates (v1.1.15)
+## VOD Resources & Douban Metadata
 
-- 🖥️ **Fullscreen rework** - the main window goes fullscreen itself, overlays are owned by it; window geometry and caption buttons are restored on exit
-- 📱 **Phone remote without an app** - single-port HTTP + HTTPS, downloadable self-signed certificate, installable to the home screen (PWA)
-- 🎨 **Consistent fullscreen look** - light theme uses the dark top/bottom bars and panels in fullscreen; panels take 72% of the available height, vertically centred
-- ⚡ **Progressive EPG** - the programme list appears per source instead of waiting for every source to finish
-- 🧠 **Memory** - remembers the last channel per M3U source and the last source per channel (switchable in Settings)
-- 🔊 **Unity volume** - default volume is 1.0, and the max-volume setting can boost above 1.0
+After enabling VOD and adding your own AppleCMS collection sites (JSON / XML APIs) under Settings → VOD, you can browse VOD resources in the bottom panel or right drawer:
 
-[v1.1.15 release notes →](https://srcbox.top/releases/v1.1.15) | [View All Updates →](https://github.com/CGG888/SrcBox/releases)
+- **Two layouts**: bottom VOD panel and right drawer share the same "VOD Resources" toggle; entering VOD automatically collapses the programme guide and channel list
+- **Search & categories**: cross-site aggregated search with deduplication and load-more pagination; primary and secondary category filters dynamically merged from each site's actual categories
+- **Rankings**: the "Rankings" primary category exposes Douban Movie Top 250 (up to 250 titles, paginated; clicking a card searches enabled sites for a playable match)
+- **Douban metadata**: rating badge, genres, region, directors, cast and synopsis; falls back to the source site's description when Douban has none
+- **Proxy settings**: data and image proxies support Direct, CORS proxy, CMLiussss Tencent/Aliyun mirrors and Custom; failed image proxies automatically fall back to the original URL
+- **Watch history**: poster cards with progress, episode, update date and synopsis, resumable playback and local persistence
+- **Speed & skipping**: VOD supports 0.5x–5.0x speed; intro/outro skipping can be toggled, markers set/cleared from the speed menu and saved per series
+- **Disclaimer**: collection sites are configured by users; this project does not bundle, provide or recommend any site. Unavailable, rate-limited or changed sites will cause search/playback failures. RSS collection sites are not supported yet
+
+## Recent Updates (v1.1.24)
+
+- 🎬 **VOD layout rework** - the VOD resource panel now sits below the progress bar and resizes the window; the VOD Resources button moves next to Source Switch; bottom panel and right drawer share one interaction model, and VOD auto-collapses both side lists
+- 📚 **Douban ratings & metadata** - fixed missing ratings in search results and categories; added synopsis, genres, region, directors, cast and posters; new data/image proxy settings
+- 🗂️ **Categories & rankings** - primary categories are now Movies / TV / Variety / Anime / Documentary / Shorts / Rankings; added secondary category filters and Douban Movie Top 250
+- 🔁 **Load more pagination** - search and categories both support paginated load-more with loaded-item counts; scroll position resets when switching tabs, sites or categories
+- 🕘 **Watch history cards** - history now uses horizontal poster cards with full poster aspect, uniform card heights and bottom-aligned rows; right-drawer cards include synopses
+- 🎞️ **Playback info overlay** - title bar center and top-of-video overlay show playback type, title, episode/programme and source; overlay supports timed auto-hide, always show and always hide
+- ⏩ **Speed & intro/outro skipping** - VOD supports 0.5x–5.0x speed with per-series intro/outro markers; live mode keeps speed controls disabled
+
+[v1.1.24 release notes →](https://srcbox.top/releases/v1.1.24) | [View All Updates →](https://github.com/CGG888/SrcBox/releases)
 
 ## Architecture
 
@@ -78,7 +102,7 @@ See the [Web Remote documentation](https://srcbox.top/en/guide/web-remote) for t
 | **UI Layer** | WPF (ModernWpf) modern interaction |
 | **Architecture** | `Architecture/` (Application/Platform/Presentation) |
 | **Interop** | `MpvPlayer.cs` + `MpvPlayerEngineAdapter` wrapping libmpv |
-| **Services** | `M3UParser`, `EpgService`, `WebDAV`, etc. |
+| **Services** | `M3UParser`, `EpgService`, `VodAggregator`, `DoubanClient`, `WebRemote`, `WebDAV`, etc. |
 
 ## Quick Start
 
@@ -104,8 +128,9 @@ dotnet test .\Tests\LibmpvIptvClient.Tests.csproj
 
 ## Privacy & Security
 
-- All configs, playlists, and EPG caches are stored locally on your device
-- Network requests are only made when fetching M3U/EPG URLs or checking for updates
+- All configurations, playlists, EPG caches, VOD history and skip markers are stored locally on your device
+- Network requests are only made to access user-configured M3U/EPG sources, collection sites and Douban metadata (with optional proxies), check for updates, and serve Web Remote on the local network
+- The project does not upload user configurations or viewing data to project servers; WebDAV backups only go to storage you configure yourself
 
 ## Screenshots
 
@@ -130,7 +155,15 @@ This project is open source under the [MIT License](./LICENSE.txt). You are free
 
 ## Acknowledgments
 
+Thanks to the following open-source projects and tools (see [THIRD-PARTY-NOTICES.txt](./THIRD-PARTY-NOTICES.txt) for full third-party notices):
+
 - [libmpv](https://mpv.io/) - Powerful cross-platform media playback engine
 - [ModernWpf](https://github.com/AngelSoyoso/ModernWpf) - Modern WPF UI library
 - [VitePress](https://vitepress.dev/) - Static documentation site generator
-- [Downloader](https://github.com/avgp/ngx-downloader) - Segment download library
+- [Downloader](https://github.com/bezzad/Downloader) - Multi-threaded segmented downloader (used by the updater)
+- [SixLabors.ImageSharp](https://github.com/SixLabors/ImageSharp) - Pure-managed WebP poster codec
+- [QRCoder](https://github.com/codebude/QRCoder) - QR code generation (Web Remote)
+- [Microsoft.Xaml.Behaviors.Wpf](https://github.com/microsoft/XamlBehaviorsWpf) - XAML behaviors (channel preview popup)
+- [ManySpeech](https://github.com/manyeyes/ManySpeech) - Offline speech recognition (AliParaformer)
+- [Inno Setup](https://jrsoftware.org/isinfo.php) - Windows installer authoring
+- [rtp2httpd](https://github.com/stackia/rtp2httpd) - HTTP snapshot service required for channel preview (optional)
