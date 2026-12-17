@@ -276,9 +276,6 @@
       <ComboBox Grid.Row="0" Grid.Column="1" Style="{StaticResource VodFieldCombo}"
                 SelectedIndex="{Binding DoubanDataProxyIndex, Mode=TwoWay}">
         <ComboBoxItem Content="{DynamicResource Vod_Settings_DoubanProxyDirect}"/>
-        <ComboBoxItem Content="{DynamicResource Vod_Settings_DoubanProxyZwei}"/>
-        <ComboBoxItem Content="{DynamicResource Vod_Settings_DoubanProxyTencent}"/>
-        <ComboBoxItem Content="{DynamicResource Vod_Settings_DoubanProxyAli}"/>
         <ComboBoxItem Content="{DynamicResource Vod_Settings_DoubanProxyCustom}"/>
       </ComboBox>
 
@@ -291,9 +288,6 @@
       <ComboBox Grid.Row="2" Grid.Column="1" Style="{StaticResource VodFieldCombo}"
                 SelectedIndex="{Binding DoubanImageProxyIndex, Mode=TwoWay}">
         <ComboBoxItem Content="{DynamicResource Vod_Settings_DoubanProxyDirect}"/>
-        <ComboBoxItem Content="{DynamicResource Vod_Settings_DoubanImageProxyImg3}"/>
-        <ComboBoxItem Content="{DynamicResource Vod_Settings_DoubanProxyTencent}"/>
-        <ComboBoxItem Content="{DynamicResource Vod_Settings_DoubanProxyAli}"/>
         <ComboBoxItem Content="{DynamicResource Vod_Settings_DoubanProxyCustom}"/>
       </ComboBox>
 
@@ -353,11 +347,17 @@
 
       <TextBlock Grid.Row="4" Grid.ColumnSpan="2" Text="{DynamicResource Vod_Settings_SkipMovedHint}"
                  Style="{StaticResource VodHint}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+      <TextBlock Grid.Row="5" Grid.ColumnSpan="2" Text="{DynamicResource Vod_Settings_PlayModeHint}"
+                 Style="{StaticResource VodHint}" VerticalAlignment="Center" TextWrapping="Wrap"/>
     </Grid>
 
     <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}"
             BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,18,0,0">
-      <TextBlock Text="{DynamicResource Vod_Settings_Legal}" Style="{StaticResource VodHint}" FontSize="11"/>
+      <StackPanel>
+        <TextBlock Text="{DynamicResource Vod_Settings_Legal}" Style="{StaticResource VodHint}" FontSize="11" TextWrapping="Wrap"/>
+        <CheckBox IsChecked="{Binding LegalConsentAccepted, Mode=TwoWay}" Style="{StaticResource VodCheckBox}"
+                  Content="{DynamicResource Vod_Settings_ConsentCheck}" Margin="0,8,0,0" FontSize="11"/>
+      </StackPanel>
     </Border>
   </StackPanel>
 </UserControl>

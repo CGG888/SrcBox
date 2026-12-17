@@ -3,18 +3,11 @@ using System;
 namespace LibmpvIptvClient.Services.Vod
 {
     /// <summary>
-    /// Resolves Douban metadata and image URLs through the built-in public proxy presets or a
-    /// user-supplied proxy prefix/template. Pure functions so the routing can be unit tested offline.
+    /// Resolves Douban metadata and image URLs through a user-supplied proxy prefix/template.
+    /// Direct is the default and the only built-in route: no third-party public proxy is shipped.
     /// </summary>
     public static class DoubanProxyResolver
     {
-        public const string CorsProxyZweiPrefix = "https://ciao-cors.is-an.org/";
-        public const string CmliussssTencentSuffix = ".cmliussss.net";
-        public const string CmliussssAliSuffix = ".cmliussss.com";
-        public const string ImageCdnTencentHost = "img.doubanio.cmliussss.net";
-        public const string ImageCdnAliHost = "img.doubanio.cmliussss.com";
-        public const string Img3Host = "img3.doubanio.com";
-
         public static string ResolveDataUrl(string url, VodSettings? settings)
         {
             if (string.IsNullOrWhiteSpace(url)) return string.Empty;
@@ -22,14 +15,9 @@ namespace LibmpvIptvClient.Services.Vod
             if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)) return trimmed;
 
             var mode = settings?.DoubanDataProxy ?? DoubanDataProxy.Direct;
-            return mode switch
-            {
-                DoubanDataProxy.CorsProxyZwei => CorsProxyZweiPrefix + Uri.EscapeDataString(trimmed),
-                DoubanDataProxy.CmliusssTencent => RewriteHost(uri, CmliussssTencentSuffix),
-                DoubanDataProxy.CmliusssAli => RewriteHost(uri, CmliussssAliSuffix),
-                DoubanDataProxy.Custom => WrapCustom(trimmed, settings?.DoubanDataProxyUrl),
-                _ => trimmed
-            };
+            return mode == DoubanDataProxy.Custom
+                ? WrapCustom(trimmed, settings?.DoubanDataProxyUrl)
+                : trimmed;
         }
 
         public static string ResolveImageUrl(string url, VodSettings? settings)
@@ -43,14 +31,9 @@ namespace LibmpvIptvClient.Services.Vod
             if (!IsDoubanImageHost(uri.Host)) return trimmed;
 
             var mode = settings?.DoubanImageProxy ?? DoubanImageProxy.Direct;
-            return mode switch
-            {
-                DoubanImageProxy.Img3 => ReplaceHost(uri, Img3Host),
-                DoubanImageProxy.CmliusssTencent => ReplaceHost(uri, ImageCdnTencentHost),
-                DoubanImageProxy.CmliusssAli => ReplaceHost(uri, ImageCdnAliHost),
-                DoubanImageProxy.Custom => WrapCustom(trimmed, settings?.DoubanImageProxyUrl),
-                _ => trimmed
-            };
+            return mode == DoubanImageProxy.Custom
+                ? WrapCustom(trimmed, settings?.DoubanImageProxyUrl)
+                : trimmed;
         }
 
         public static bool IsValidCustomProxyUrl(string? value)
@@ -65,21 +48,6 @@ namespace LibmpvIptvClient.Services.Vod
         static bool IsDoubanImageHost(string host) =>
             host.EndsWith(".doubanio.com", StringComparison.OrdinalIgnoreCase)
             || host.Equals("doubanio.com", StringComparison.OrdinalIgnoreCase);
-
-        static string RewriteHost(Uri uri, string suffix)
-        {
-            if (!uri.Host.EndsWith("douban.com", StringComparison.OrdinalIgnoreCase)) return uri.ToString();
-            // e.g. movie.douban.com .cmliussss.net -> movie.douban.cmliussss.net
-            var stem = uri.Host.Substring(0, uri.Host.Length - "douban.com".Length) + "douban";
-            var builder = new UriBuilder(uri) { Host = stem + suffix };
-            return builder.Uri.ToString();
-        }
-
-        static string ReplaceHost(Uri uri, string host)
-        {
-            var builder = new UriBuilder(uri) { Host = host };
-            return builder.Uri.ToString();
-        }
 
         static string WrapCustom(string url, string? custom)
         {

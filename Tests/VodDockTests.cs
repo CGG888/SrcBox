@@ -37,6 +37,21 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void Dock_WithoutConsent_IsHiddenAndResourceCommandIsIgnored()
+        {
+            var settings = Settings(new[] { Site("a", primary: true) });
+            settings.LegalConsentVersion = 0;
+            var vm = NewDock(settings);
+
+            Assert.IsFalse(vm.IsVisible, "without consent the VOD UI must stay hidden");
+            Assert.IsTrue(vm.CanShowEntry, "the toolbar button must stay clickable so the host can show the consent notice");
+
+            vm.ResourceCommand.Execute(null);
+            Assert.IsFalse(vm.IsExpanded);
+            Assert.IsFalse(vm.ShowDock);
+        }
+
+        [TestMethod]
         public async Task Dock_Search_MergesSameTitleAcrossSites()
         {
             var a = Site("a", primary: true);
@@ -227,6 +242,7 @@ namespace LibmpvIptvClient.Tests
         public async Task Dock_EmptyKeyword_LoadsPrimarySiteLatest()
         {
             var settings = Settings(new[] { Site("a", primary: true) });
+            settings.ShowPrimaryWhenEmpty = true;
             var vm = NewDock(settings, new StubProvider((site, _) => new[] { Item(site, "x", "2000") }));
 
             vm.ExpandCommand.Execute(null);
@@ -486,6 +502,7 @@ namespace LibmpvIptvClient.Tests
             return new VodSettings
             {
                 Enabled = true,
+                LegalConsentVersion = VodSettings.CurrentLegalConsentVersion,
                 PrimarySiteId = list.FirstOrDefault(s => s.Primary)?.Id ?? string.Empty,
                 Sites = list
             };

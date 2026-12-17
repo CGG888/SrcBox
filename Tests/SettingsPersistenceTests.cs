@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using LibmpvIptvClient;
+using LibmpvIptvClient.Services.Vod;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace LibmpvIptvClient.Tests
@@ -238,6 +239,42 @@ namespace LibmpvIptvClient.Tests
                 var loaded = PlaybackSettings.LoadFrom(path);
 
                 Assert.AreEqual(50, loaded.Volume, 0.001, "当前 schema 下用户故意设的 50 必须保留");
+            }
+            finally { TryDeleteDir(dir); }
+        }
+
+        [TestMethod]
+        public void LoadFrom_MigratesVodDefaultsAndProxyPresetsFromSchemaV1()
+        {
+            var path = NewPath(out var dir);
+            try
+            {
+                File.WriteAllText(path, """
+                {
+                  "SettingsSchemaVersion": 1,
+                  "Vod": {
+                    "Enabled": true,
+                    "DefaultPlayMode": 0,
+                    "AutoNextEpisode": true,
+                    "ShowPrimaryWhenEmpty": true,
+                    "DoubanDataProxy": 2,
+                    "DoubanImageProxy": 1,
+                    "LegalConsentVersion": 1
+                  }
+                }
+                """);
+
+                var loaded = PlaybackSettings.LoadFrom(path);
+
+                Assert.AreEqual(PlaybackSettings.CurrentSchemaVersion, loaded.SettingsSchemaVersion);
+                Assert.IsNotNull(loaded.Vod);
+                Assert.IsTrue(loaded.Vod!.Enabled, "migration must not silently turn an existing setup off");
+                Assert.IsFalse(loaded.Vod.HasLegalConsent, "the new consent is explicit, never inherited");
+                Assert.AreEqual(VodPlayMode.PlayerPage, loaded.Vod.DefaultPlayMode);
+                Assert.IsFalse(loaded.Vod.AutoNextEpisode);
+                Assert.IsFalse(loaded.Vod.ShowPrimaryWhenEmpty);
+                Assert.AreEqual(DoubanDataProxy.Direct, loaded.Vod.DoubanDataProxy);
+                Assert.AreEqual(DoubanImageProxy.Direct, loaded.Vod.DoubanImageProxy);
             }
             finally { TryDeleteDir(dir); }
         }

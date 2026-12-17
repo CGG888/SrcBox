@@ -67,7 +67,7 @@ namespace LibmpvIptvClient.Services.Vod
 
             // A site that is disabled must not be played from a stale card: the dock hides itself and
             // the next search no longer returns that site, so fail fast instead of playing an old URL.
-            if (settings == null || !settings.HasEnabledSites)
+            if (settings == null || !settings.Enabled || !settings.HasEnabledSites || !settings.HasLegalConsent)
             {
                 return new VodPlaybackResult(VodPlayOutcome.Failed, request.Detail, request.Source,
                     request.LineIndex, request.EpisodeIndex, null, pageUrl, 0);
@@ -77,6 +77,19 @@ namespace LibmpvIptvClient.Services.Vod
             {
                 if (!string.IsNullOrWhiteSpace(pageUrl)) _openInBrowser(pageUrl);
                 return new VodPlaybackResult(VodPlayOutcome.BrowserOpened, request.Detail, request.Source,
+                    request.LineIndex, request.EpisodeIndex, null, pageUrl, 0);
+            }
+
+            // Safe default: hand the site's own player page to the system browser instead of resolving
+            // media URLs inside the app. Built-in playback only runs when the user selected it explicitly.
+            if (settings.DefaultPlayMode != VodPlayMode.SmartM3u8)
+            {
+                if (_openInBrowser(pageUrl))
+                {
+                    return new VodPlaybackResult(VodPlayOutcome.BrowserOpened, request.Detail, request.Source,
+                        request.LineIndex, request.EpisodeIndex, null, pageUrl, 0);
+                }
+                return new VodPlaybackResult(VodPlayOutcome.Failed, request.Detail, request.Source,
                     request.LineIndex, request.EpisodeIndex, null, pageUrl, 0);
             }
 
@@ -112,16 +125,13 @@ namespace LibmpvIptvClient.Services.Vod
                         playUrl, playUrl, tried);
                 }
 
-                if (settings == null || settings.DefaultPlayMode == VodPlayMode.SmartM3u8)
+                var timeout = Math.Clamp(settings.TimeoutSeconds, 3, 30);
+                var extracted = await _extractUrl(playUrl, timeout, cancellationToken)
+                    .ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(extracted))
                 {
-                    var timeout = Math.Clamp(settings?.TimeoutSeconds ?? 8, 3, 30);
-                    var extracted = await _extractUrl(playUrl, timeout, cancellationToken)
-                        .ConfigureAwait(false);
-                    if (!string.IsNullOrWhiteSpace(extracted))
-                    {
-                        return Finish(VodPlayOutcome.Extracted, request, candidate.Source, detail, lineIndex, episodeIndex,
-                            extracted, playUrl, tried);
-                    }
+                    return Finish(VodPlayOutcome.Extracted, request, candidate.Source, detail, lineIndex, episodeIndex,
+                        extracted, playUrl, tried);
                 }
 
                 // Player page without an extractable stream: open it in the browser instead of failing hard.

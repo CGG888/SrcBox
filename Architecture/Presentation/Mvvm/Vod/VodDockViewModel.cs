@@ -83,7 +83,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             {
                 if (card == null) return;
                 if (IsDoubanTop250Item(card.Item))
-                    _ = OpenTop250CardAsync(card);
+                    OpenTop250InSearch(card);
                 else
                     OpenDetailRequested?.Invoke(card);
             });
@@ -96,6 +96,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             ToggleDrawerCommand = new RelayCommand(() => IsExpanded = !IsExpanded);
             ResourceCommand = new RelayCommand(() =>
             {
+                var settings = _settingsProvider();
+                if (settings == null || !settings.HasLegalConsent) return;
                 IsExpanded = !IsExpanded;
                 if (IsExpanded && (IsCategoryView || !HasSearchText)) _ = LoadActiveViewAsync();
             });
@@ -510,6 +512,19 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         }
 
         /// <summary>
+        /// True when the toolbar entry can be clicked to open the VOD panel. A configured but not yet
+        /// consented setup still keeps the button clickable so the host can show the consent notice.
+        /// </summary>
+        public bool CanShowEntry
+        {
+            get
+            {
+                var settings = _settingsProvider();
+                return settings?.Enabled == true && settings.HasEnabledSites;
+            }
+        }
+
+        /// <summary>
         /// True when the VOD resource area (bottom dock or right drawer) should be shown. Both layouts
         /// are driven by the same expanded state and the same toolbar toggle.
         /// </summary>
@@ -702,8 +717,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             OnPropertyChanged(nameof(DockHeight));
             OnPropertyChanged(nameof(ShowDock));
             OnPropertyChanged(nameof(ShowBottomDock));
+            OnPropertyChanged(nameof(CanShowEntry));
 
-            IsVisible = _isVodPlaying || (settings?.Enabled == true && enabled.Count > 0);
+            IsVisible = settings?.HasLegalConsent == true
+                && (_isVodPlaying || (settings.Enabled && enabled.Count > 0));
             OnPropertyChanged(nameof(OnlyPrimary));
 
             if (!IsVisible)
@@ -758,7 +775,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         {
             var settings = _settingsProvider();
             var keyword = (SearchText ?? string.Empty).Trim();
-            if (settings == null || !settings.Enabled || !IsVisible)
+            if (settings == null || !settings.Enabled || !settings.HasLegalConsent || !IsVisible)
             {
                 Cards.Clear();
                 HasSearched = false;
@@ -996,7 +1013,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         async Task LoadCategoryAsync(int page, bool reset)
         {
             var settings = _settingsProvider();
-            if (settings == null || !settings.Enabled || !IsVisible)
+            if (settings == null || !settings.Enabled || !settings.HasLegalConsent || !IsVisible)
             {
                 if (reset)
                 {
@@ -1156,81 +1173,27 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         }
 
         /// <summary>
-        /// A Top 250 row only knows the Douban id; before opening the detail dialog, search the
-        /// configured collection sites for a playable copy. When nothing matches, fall back to the
-        /// search tab with the title prefilled so the user can choose another spelling/source.
+        /// A Top 250 row only knows the Douban id. Never open a playable copy automatically: prefill
+        /// the search tab with the title so the user can pick a collection site and card explicitly.
         /// </summary>
-        async Task OpenTop250CardAsync(VodDockCard card)
+        void OpenTop250InSearch(VodDockCard card)
         {
-            var settings = _settingsProvider();
-            if (settings == null || !settings.Enabled || !IsVisible)
-            {
-                OpenDetailRequested?.Invoke(card);
-                return;
-            }
-
-            CancellationToken token;
-            int generation;
             lock (_searchGate)
             {
                 CancelDebounce();
-                CancelRunningSearch();
-                _runningSearch = new CancellationTokenSource();
-                token = _runningSearch.Token;
-                generation = ++_searchGeneration;
-                IsSearching = true;
-                SetCategoryStatus(Localize("Vod_Dock_FindingSource", "正在查找播放源…"));
-                RaiseLoadMore();
+                _searchGeneration++;
             }
-
+            _suppressSearch = true;
             try
             {
-                var result = await _aggregator.SearchAsync(
-                    settings,
-                    card.Title,
-                    settings.OnlyPrimary,
-                    token,
-                    null,
-                    null).ConfigureAwait(true);
-                if (generation != _searchGeneration || !IsCategoryView || !IsTop250Category) return;
-
-                var wanted = VodText.Normalize(card.Title);
-                var best = result.Items.FirstOrDefault(i => string.Equals(VodText.Normalize(i.Title), wanted, StringComparison.Ordinal))
-                    ?? result.Items.FirstOrDefault();
-                if (best != null)
-                {
-                    OpenDetailRequested?.Invoke(new VodDockCard(best));
-                    return;
-                }
-
-                _suppressSearch = true;
-                try
-                {
-                    SearchText = card.Title;
-                }
-                finally
-                {
-                    _suppressSearch = false;
-                }
-                SetView(DockView.Search);
-                _ = SearchNowAsync();
-            }
-            catch (OperationCanceledException)
-            {
-            }
-            catch (Exception ex)
-            {
-                if (generation == _searchGeneration && IsCategoryView)
-                    SetCategoryStatus(string.Format(Localize("Vod_Dock_Error", "搜索失败：{0}"), ex.Message));
+                SearchText = card.Title;
             }
             finally
             {
-                if (generation == _searchGeneration)
-                {
-                    IsSearching = false;
-                    RaiseLoadMore();
-                }
+                _suppressSearch = false;
             }
+            SetView(DockView.Search);
+            if (IsVisible) _ = SearchNowAsync();
         }
 
         void LoadMore()
@@ -1244,7 +1207,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         {
             var settings = _settingsProvider();
             var keyword = (SearchText ?? string.Empty).Trim();
-            if (settings == null || !settings.Enabled || !IsVisible || !IsSearchView) return;
+            if (settings == null || !settings.Enabled || !settings.HasLegalConsent || !IsVisible || !IsSearchView) return;
             if (keyword.Length == 0 && !settings.ShowPrimaryWhenEmpty) return;
 
             CancellationToken token;
@@ -1524,7 +1487,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 _searchGeneration++;
                 IsSearching = false;
             }
-            IsVisible = true;
+            IsVisible = _settingsProvider()?.HasLegalConsent == true;
             IsExpanded = false;
             IsBrowsingWhilePlaying = false;
             IsVodPlaying = true;

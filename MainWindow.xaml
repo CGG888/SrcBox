@@ -1746,7 +1746,7 @@
                         </ToggleButton>
                         <ToggleButton x:Name="BtnVodResources" Style="{StaticResource BarToggle}" Click="BtnVodResources_Click"
                                       IsChecked="{Binding VodDock.ShowDock, Mode=OneWay}"
-                                      IsEnabled="{Binding VodDock.IsVisible, Mode=OneWay}"
+                                      IsEnabled="{Binding VodDock.CanShowEntry, Mode=OneWay}"
                                       ToolTip="{DynamicResource Vod_Dock_Title}">
                             <TextBlock Text="&#xE7F4;" FontFamily="Segoe MDL2 Assets" FontSize="13"
                                        Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>

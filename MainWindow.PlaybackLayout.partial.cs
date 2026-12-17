@@ -237,6 +237,26 @@ namespace LibmpvIptvClient
         {
             try
             {
+                var settings = AppSettings.Current?.Vod;
+                if (settings != null && settings.Enabled && settings.HasEnabledSites && !settings.HasLegalConsent)
+                {
+                    var agreed = LibmpvIptvClient.ModernMessageBox.ShowCustom(
+                        this,
+                        LibmpvIptvClient.Helpers.ResxLocalizer.Get(
+                            "Vod_Consent_Message",
+                            "点播仅用于播放你自行配置的合法点播接口。软件不内置任何资源站，也不提供影视资源；请确认你有权访问所添加的资源，并自行承担使用责任。默认在系统浏览器中打开站点播放页，是否继续？"),
+                        LibmpvIptvClient.Helpers.ResxLocalizer.Get("Vod_Consent_Title", "点播风险须知"),
+                        LibmpvIptvClient.Helpers.ResxLocalizer.Get("Vod_Consent_Agree", "我已了解并继续"),
+                        LibmpvIptvClient.Helpers.ResxLocalizer.Get("Vod_Consent_Decline", "取消"),
+                        true,
+                        true);
+                    if (agreed != true) return;
+
+                    settings.LegalConsentVersion = VodSettings.CurrentLegalConsentVersion;
+                    AppSettings.Current.Save();
+                    _shell.VodDock.OnSettingsChanged();
+                }
+
                 _shell.VodDock.ResourceCommand.Execute(null);
             }
             catch { }

@@ -19,20 +19,18 @@ namespace LibmpvIptvClient.Tests
     public class VodDoubanCategoryTests
     {
         [TestMethod]
-        public void DataProxy_DirectAndBuiltInsRewriteOrWrapAsConfigured()
+        public void DataProxy_OnlyDirectAndCustomAreSupportedAndLegacyPresetsFallBackToDirect()
         {
             const string suggest = "https://movie.douban.com/j/subject_suggest?q=abc";
             Assert.AreEqual(suggest, DoubanProxyResolver.ResolveDataUrl(suggest, new VodSettings()));
-            Assert.AreEqual(
-                DoubanProxyResolver.CorsProxyZweiPrefix + Uri.EscapeDataString(suggest),
-                DoubanProxyResolver.ResolveDataUrl(suggest, new VodSettings { DoubanDataProxy = DoubanDataProxy.CorsProxyZwei }));
+            Assert.AreEqual(suggest,
+                DoubanProxyResolver.ResolveDataUrl(suggest, new VodSettings { DoubanDataProxy = DoubanDataProxy.CorsProxyZwei }),
+                "the old public proxy preset must no longer route through a third party");
 
             const string detail = "https://m.douban.com/rexxar/api/v2/subject/1";
-            Assert.AreEqual(
-                "https://m.douban.cmliussss.net/rexxar/api/v2/subject/1",
+            Assert.AreEqual(detail,
                 DoubanProxyResolver.ResolveDataUrl(detail, new VodSettings { DoubanDataProxy = DoubanDataProxy.CmliusssTencent }));
-            Assert.AreEqual(
-                "https://movie.douban.cmliussss.com/j/subject_suggest?q=abc",
+            Assert.AreEqual(suggest,
                 DoubanProxyResolver.ResolveDataUrl(suggest, new VodSettings { DoubanDataProxy = DoubanDataProxy.CmliusssAli }));
 
             var custom = new VodSettings
@@ -50,18 +48,17 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
-        public void ImageProxy_OnlyRewritesDoubanImageHosts()
+        public void ImageProxy_OnlyDirectAndCustomAreSupportedAndSourceHostsStayUntouched()
         {
             const string image = "https://img2.doubanio.com/view/photo/a.jpg";
             Assert.AreEqual(image, DoubanProxyResolver.ResolveImageUrl(image, new VodSettings()));
-            Assert.AreEqual("https://img3.doubanio.com/view/photo/a.jpg",
-                DoubanProxyResolver.ResolveImageUrl(image, new VodSettings { DoubanImageProxy = DoubanImageProxy.Img3 }));
-            Assert.AreEqual("https://img.doubanio.cmliussss.net/view/photo/a.jpg",
+            Assert.AreEqual(image,
+                DoubanProxyResolver.ResolveImageUrl(image, new VodSettings { DoubanImageProxy = DoubanImageProxy.Img3 }),
+                "legacy public image presets must not rewrite hosts any more");
+            Assert.AreEqual(image,
                 DoubanProxyResolver.ResolveImageUrl(image, new VodSettings { DoubanImageProxy = DoubanImageProxy.CmliusssTencent }));
-            Assert.AreEqual("https://img.doubanio.cmliussss.com/view/photo/a.jpg",
-                DoubanProxyResolver.ResolveImageUrl(image, new VodSettings { DoubanImageProxy = DoubanImageProxy.CmliusssAli }));
-            Assert.AreEqual("https://img3.doubanio.com/view/photo/a.jpg",
-                DoubanProxyResolver.ResolveImageUrl("//img2.doubanio.com/view/photo/a.jpg", new VodSettings { DoubanImageProxy = DoubanImageProxy.Img3 }));
+            Assert.AreEqual("https://img2.doubanio.com/view/photo/a.jpg",
+                DoubanProxyResolver.ResolveImageUrl("//img2.doubanio.com/view/photo/a.jpg", new VodSettings()));
 
             var custom = new VodSettings
             {
@@ -90,15 +87,21 @@ namespace LibmpvIptvClient.Tests
         {
             var source = new VodSettings
             {
-                DoubanDataProxy = DoubanDataProxy.CmliusssTencent,
+                DoubanDataProxy = DoubanDataProxy.Custom,
                 DoubanDataProxyUrl = "  https://data.example/  ",
-                DoubanImageProxy = DoubanImageProxy.CmliusssAli,
+                DoubanImageProxy = DoubanImageProxy.Custom,
                 DoubanImageProxyUrl = "  https://img.example/  "
             };
             var copy = JsonSerializer.Deserialize<VodSettings>(JsonSerializer.Serialize(source))!;
-            Assert.AreEqual(DoubanDataProxy.CmliusssTencent, copy.DoubanDataProxy);
-            Assert.AreEqual(DoubanImageProxy.CmliusssAli, copy.DoubanImageProxy);
+            Assert.AreEqual(DoubanDataProxy.Custom, copy.DoubanDataProxy);
+            Assert.AreEqual(DoubanImageProxy.Custom, copy.DoubanImageProxy);
             Assert.AreEqual("https://data.example/", copy.Clone().DoubanDataProxyUrl.Trim());
+
+            copy.DoubanDataProxy = DoubanDataProxy.CmliusssTencent;
+            copy.DoubanImageProxy = DoubanImageProxy.CmliusssAli;
+            copy.Normalize();
+            Assert.AreEqual(DoubanDataProxy.Direct, copy.DoubanDataProxy, "legacy public presets normalize to direct");
+            Assert.AreEqual(DoubanImageProxy.Direct, copy.DoubanImageProxy);
 
             copy.DoubanDataProxy = (DoubanDataProxy)99;
             copy.DoubanImageProxy = (DoubanImageProxy)99;
@@ -119,7 +122,8 @@ namespace LibmpvIptvClient.Tests
             };
             var vm = new SettingsVodViewModel();
             vm.LoadFrom(settings);
-            Assert.AreEqual((int)DoubanDataProxy.Custom, vm.DoubanDataProxyIndex);
+            Assert.AreEqual(1, vm.DoubanDataProxyIndex, "the UI only exposes Direct (0) and Custom (1)");
+            Assert.AreEqual(1, vm.DoubanImageProxyIndex);
             Assert.IsNull(vm.Validate());
             var saved = vm.BuildSaveConfig();
             Assert.AreEqual(DoubanDataProxy.Custom, saved.DoubanDataProxy);
@@ -415,6 +419,38 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public async Task Dock_Top250CardOpensSearchInsteadOfPlayingAutomatically()
+        {
+            var site = Site("a", "https://a.example/cat", primary: true);
+            var settings = Settings(site);
+            var provider = new CategoryProvider
+            {
+                Categories = _ => new[] { new VodSiteCategory { SiteId = site.Id, SiteName = site.Name, Id = "1", Name = "电影", Order = 0 } },
+                SearchItemsByPage = (s, keyword, page) => page == 1
+                    ? new[] { Item(s, "movie-1", "肖申克的救赎", "1994", 0) }
+                    : Array.Empty<VodItem>()
+            };
+            var douban = new FixedDouban(
+                new DoubanSubject { Id = "1", Title = "无关", Rating = "8.0" },
+                new[] { new DoubanSubject { Id = "1292052", Title = "肖申克的救赎", Year = "1994", Rating = "9.7", Rank = 1 } });
+            var vm = new VodDockViewModel(() => settings, new VodAggregator(_ => provider), TimeSpan.FromMilliseconds(1), douban);
+            var autoOpenedDetail = false;
+            vm.OpenDetailRequested += _ => autoOpenedDetail = true;
+
+            vm.OpenDrawerCommand.Execute(null);
+            vm.ShowCategoryCommand.Execute(null);
+            vm.SelectCategoryCommand.Execute(VodCategoryCatalog.RankingKey);
+            await WaitUntilAsync(() => vm.IsCategoryView && vm.Cards.Count == 1 && !vm.IsSearching);
+
+            vm.OpenCardCommand.Execute(vm.Cards[0]);
+            await WaitUntilAsync(() => vm.IsSearchView && provider.SearchCalls > 0 && !vm.IsSearching);
+
+            Assert.IsFalse(autoOpenedDetail, "TOP250 must never open a playable result on its own");
+            Assert.IsTrue(vm.IsSearchView);
+            Assert.AreEqual("肖申克的救赎", vm.SearchText);
+        }
+
+        [TestMethod]
         public void Dock_CategoryTabsOrderMatchesRequestedLayout()
         {
             var site = Site("a", "https://a.example/cat", primary: true);
@@ -617,7 +653,11 @@ namespace LibmpvIptvClient.Tests
 
         static VodSettings Settings(params VodSite[] sites)
         {
-            var settings = new VodSettings { Enabled = true };
+            var settings = new VodSettings
+            {
+                Enabled = true,
+                LegalConsentVersion = VodSettings.CurrentLegalConsentVersion
+            };
             foreach (var site in sites) settings.Sites.Add(site);
             settings.Normalize();
             return settings;

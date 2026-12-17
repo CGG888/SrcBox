@@ -76,12 +76,12 @@ After enabling VOD and adding your own AppleCMS collection sites (JSON / XML API
 
 - **Two layouts**: bottom VOD panel and right drawer share the same "VOD Resources" toggle; entering VOD automatically collapses the programme guide and channel list
 - **Search & categories**: cross-site aggregated search with deduplication and load-more pagination; primary and secondary category filters dynamically merged from each site's actual categories
-- **Rankings**: the "Rankings" primary category exposes Douban Movie Top 250 (up to 250 titles, paginated; clicking a card searches enabled sites for a playable match)
+- **Rankings**: the "Rankings" primary category exposes Douban Movie Top 250 (up to 250 titles, paginated; clicking a card only jumps to search and looks up the title in your added sites, never opens a playable source automatically)
 - **Douban metadata**: rating badge, genres, region, directors, cast and synopsis; falls back to the source site's description when Douban has none
-- **Proxy settings**: data and image proxies support Direct, CORS proxy, CMLiussss Tencent/Aliyun mirrors and Custom; failed image proxies automatically fall back to the original URL
+- **Proxy settings**: data and image proxies support only Direct (default) or a user-supplied custom proxy; custom proxy traffic goes through a third-party server; failed image proxies automatically fall back to the original URL
 - **Watch history**: poster cards with progress, episode, update date and synopsis, resumable playback and local persistence
 - **Speed & skipping**: VOD supports 0.5x–5.0x speed; intro/outro skipping can be toggled, markers set/cleared from the speed menu and saved per series
-- **Disclaimer**: collection sites are configured by users; this project does not bundle, provide or recommend any site. Unavailable, rate-limited or changed sites will cause search/playback failures. RSS collection sites are not supported yet
+- **Consent & safe defaults**: VOD is off by default and enabling it requires acknowledging the risk notice. After enabling, the default is "Open site page in browser"; built-in direct playback (mpv m3u8 extraction) is an explicit opt-in, and auto-next episode / showing primary-site latest on empty search are off by default. Collection sites are configured by users; this project does not bundle, provide or recommend any site. RSS collection sites are not supported yet
 
 ## Recent Updates (v1.1.24)
 
