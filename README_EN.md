@@ -8,14 +8,24 @@
 
 [English](./README_EN.md) | [中文](./README.md)
 
-**SrcBox** is a high-performance, modern IPTV player for Windows. Built on **libmpv** with a **WPF** UI, it supports M3U playlists, XMLTV EPG, timeshift and catchup, scheduled recording, multi-screen playback, web remote control, plus VOD resource aggregation, Douban metadata and category/ranking browsing.
+**SrcBox** is a high-performance, modern IPTV player for Windows. Built on **libmpv** with a **WPF** UI, it supports M3U playlists, XMLTV EPG, timeshift and catchup, scheduled recording, multi-screen playback, web remote control, and user-configured third-party VOD aggregation, Douban metadata and category/ranking browsing.
 
 [⬇️ Download Latest](https://github.com/CGG888/SrcBox/releases) | [📖 Documentation](https://srcbox.top/en) | [🐛 Report Issues](https://github.com/CGG888/SrcBox/issues)
 
 ---
 
-> **Disclaimer**:
-> All videos, screenshots, and demos on this page are for **functional demonstration only** and are not actual playable or available media resources. **This project does not provide any m3u playlist files or channel data, and does not bundle or provide any VOD collection sites or video resources**, and is not responsible for third-party data sources. Please use legal playback sources and comply with local laws.
+## Notice & Disclaimer
+
+> **Please read the following carefully before use. By downloading, installing or using this software, you acknowledge and agree to the following statements.**
+
+- **For learning and technical research only**: This is an open-source project for learning and technical research, including player development, streaming protocols and UI implementation. It must not be used for commercial purposes, public distribution of infringing content, or any use that violates local laws and regulations.
+- **Delete within 24 hours**: This project is intended for short-term learning, testing and evaluation only. After downloading, installing or testing, please **delete the program, caches and downloaded content within 24 hours**. Do not use it long-term or distribute it to others.
+- **No content sources included**: This project does not provide, host, cache or distribute any video content, and does not bundle any M3U playlists, channel data, VOD collection sites or video resources. All playback addresses and third-party APIs are configured by users, who are responsible for verifying their legality. The project does not recommend or direct users to any illegal source.
+- **Third-party content and data**: Copyrights and data rights for videos, channels, posters, ratings, synopses and other content belong to their respective owners. Douban-related data is requested on demand from public endpoints and cached locally; it is not affiliated with or endorsed by Douban.
+- **Infringement contact and removal**: If a rights holder believes that any content in this project (code, README, documentation, screenshots or release notes) infringes their rights, please contact us via GitHub Issues (<https://github.com/CGG888/SrcBox/issues>) with proof of ownership, the exact page/file location and contact details. We will promptly remove, modify or disconnect the relevant content after verification.
+- **Disclaimer and limitation of liability**: This project is provided "as is" under the MIT License, without warranties of any kind, express or implied. Users are solely responsible for any legal liability or dispute arising from their own configuration, use or distribution of third-party playback sources, APIs or content. The project does not guarantee that any third-party API is available, lawful or persistent.
+
+## Features
 
 ## Features
 
@@ -35,8 +45,8 @@
 | 🎞️ **Subtitles & Audio Tracks** | Embedded subtitle switching and preferred audio/subtitle language settings |
 | 🔊 **Volume & Memory** | Volume normalization/boost limit; remembers the last channel per M3U source and the last source per channel |
 | 🪟 **Playback Info Overlay** | Title bar center and top-of-video overlay show type, title/channel, episode/programme and source; timed auto-hide, always show, or always hide |
-| 🎬 **VOD Resource Aggregation** | Aggregate AppleCMS collection sites (JSON / XML) for search, categories and watch history, with bottom panel / right drawer and load-more pagination |
-| 📚 **Douban Metadata & Proxies** | Ratings, genres, region, directors, cast and synopsis auto-enrichment; configurable Douban data/image proxies with automatic original-image fallback |
+| 🎬 **VOD Resource Aggregation** | Aggregate user-configured AppleCMS APIs (JSON / XML) for search, categories and watch history, with bottom panel / right drawer and load-more pagination |
+| 📚 **Douban Metadata & Proxies** | Ratings, genres, region, directors, cast and synopsis auto-enrichment; Douban data/image proxies support Direct or a user-supplied custom proxy only, with automatic original-image fallback |
 | 🗂️ **Categories, Rankings & Top 250** | Primary categories: Movies / TV / Variety / Anime / Documentary / Shorts / Rankings; dynamic secondary filters; Rankings includes Douban Movie Top 250 |
 | 🕘 **VOD History & Speed** | Watch history poster cards with resume progress; VOD speed 0.5x–5.0x; per-series intro/outro skipping (speed disabled for live) |
 | 🌐 **Localized UI** | Simplified Chinese / Traditional Chinese / English / Русский |
@@ -72,7 +82,7 @@ See the [Web Remote documentation](https://srcbox.top/en/guide/web-remote) for t
 
 ## VOD Resources & Douban Metadata
 
-After enabling VOD and adding your own AppleCMS collection sites (JSON / XML APIs) under Settings → VOD, you can browse VOD resources in the bottom panel or right drawer:
+After enabling VOD and adding your own lawful AppleCMS APIs (JSON / XML) under Settings → VOD, you can browse the resources you configured in the bottom panel or right drawer. This feature is for learning and technical research only; please delete the program and caches within 24 hours after use:
 
 - **Two layouts**: bottom VOD panel and right drawer share the same "VOD Resources" toggle; entering VOD automatically collapses the programme guide and channel list
 - **Search & categories**: cross-site aggregated search with deduplication and load-more pagination; primary and secondary category filters dynamically merged from each site's actual categories
@@ -152,6 +162,8 @@ dotnet test .\Tests\LibmpvIptvClient.Tests.csproj
 ## License
 
 This project is open source under the [MIT License](./LICENSE.txt). You are free to use, modify, and distribute it, provided the original copyright notice is retained.
+
+The MIT License applies only to this project's own code and does not grant any rights to third-party videos, channels, data or other content; the project does not bundle or distribute any third-party content. Users must comply with the laws and regulations of their jurisdiction and with third-party terms of service.
 
 ## Acknowledgments
 

@@ -60,7 +60,7 @@ features:
 </ClientOnly>
 
 <div class="disclaimer">
-  <strong>Disclaimer:</strong> The videos, screenshots, and demos shown are for functional demonstration only and are not actual playable media resources. <strong>This project does not provide any m3u playlist files or channel data.</strong> This software is open source under the MIT License. See <a href="https://github.com/CGG888/SrcBox/blob/main/LICENSE.txt">LICENSE.txt</a>.
+  <strong>Notice &amp; Disclaimer:</strong> This project is for learning, research and technical exchange only and must not be used commercially or unlawfully. It does not provide, host or distribute any m3u playlists, channel data, collection sites or video content; all third-party sources and APIs are configured by users, who bear full responsibility. After downloading, installing or testing, please <strong>delete the program and caches within 24 hours</strong>. If a rights holder believes that any content in this project (code, documentation or screenshots) infringes their rights, please contact us via <a href="https://github.com/CGG888/SrcBox/issues">GitHub Issues</a> with proof of ownership and the exact location; we will promptly remove or modify the relevant content after verification. This software is open source under the MIT License. See <a href="https://github.com/CGG888/SrcBox/blob/main/LICENSE.txt">LICENSE.txt</a>.
 </div>
 
 <style>
