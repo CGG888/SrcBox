@@ -102,6 +102,7 @@ After enabling VOD and adding your own lawful AppleCMS APIs (JSON / XML) under S
 - 🕘 **Watch history cards** - history now uses horizontal poster cards with full poster aspect, uniform card heights and bottom-aligned rows; right-drawer cards include synopses
 - 🎞️ **Playback info overlay** - title bar center and top-of-video overlay show playback type, title, episode/programme and source; overlay supports timed auto-hide, always show and always hide
 - ⏩ **Speed & intro/outro skipping** - VOD supports 0.5x–5.0x speed with per-series intro/outro markers; live mode keeps speed controls disabled
+- 🛡️ **Safe and compliant defaults** - VOD is off by default and requires acknowledging the risk notice; the default opens the site page in the browser with built-in playback as an explicit opt-in; public proxy presets were removed; usage notice, learning-only use, 24-hour self-deletion and rights-holder removal instructions were added
 
 [v1.1.24 release notes →](https://srcbox.top/releases/v1.1.24) | [View All Updates →](https://github.com/CGG888/SrcBox/releases)
 

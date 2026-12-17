@@ -166,7 +166,7 @@ namespace LibmpvIptvClient.Services.Vod
 
         /// <summary>
         /// WIC has no WebP codec unless the "Webp Image Extension" package is installed, which is why
-        /// 巨量's posters (all served from a webp-only CDN) rendered as gradient placeholders. Decode
+        /// Some sources' posters (served from a webp-only CDN) rendered as gradient placeholders. Decode
         /// those with the bundled managed decoder and hand WPF a PNG stream.
         /// </summary>
         static BitmapImage? DecodeWebp(byte[] bytes, int decodePixelWidth)
