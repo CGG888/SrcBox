@@ -1,266 +1,572 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import UiIcon from './UiIcon.vue'
+import { getHomeCopy, LINKS, type HomeLocale } from './homeCopy'
+
+const props = withDefaults(defineProps<{ locale?: HomeLocale }>(), { locale: 'zh' })
+const copy = computed(() => getHomeCopy(props.locale))
+
+function isExternal(href: string) {
+  return /^https?:\/\//.test(href)
+}
+</script>
+
 <template>
-  <section class="help-section">
-    <h2 class="section-title">{{ t('title') }}</h2>
-    <p class="section-subtitle">{{ t('subtitle') }}</p>
-
-    <div class="help-links">
-      <a :href="guideLink" class="help-link">
-        <span class="link-icon">📖</span>
-        <div class="link-content">
-          <span class="link-text">{{ t('guide') }}</span>
-          <span class="link-desc">{{ t('guideDesc') }}</span>
+  <section id="start" class="sb-section start-section">
+    <div class="sb-container">
+      <header class="sb-section-head">
+        <div class="sb-heading">
+          <p class="sb-eyebrow"><span class="sb-eyebrow-dash"></span>{{ copy.start.eyebrow }}</p>
+          <h2 class="sb-title">{{ copy.start.title }}</h2>
         </div>
-      </a>
+        <p class="sb-lead">{{ copy.start.lead }}</p>
+      </header>
 
-      <a :href="shortcutsLink" class="help-link">
-        <span class="link-icon">⌨️</span>
-        <div class="link-content">
-          <span class="link-text">{{ t('shortcuts') }}</span>
-          <span class="link-desc">{{ t('shortcutsDesc') }}</span>
+      <ol class="steps-list">
+        <li
+          v-for="(step, index) in copy.start.steps"
+          :key="step.label"
+          class="step-card"
+          :class="`step-${index + 1}`"
+        >
+          <div class="step-head">
+            <span class="step-icon"><UiIcon :name="step.icon" :size="24" :stroke-width="1.7" /></span>
+            <span class="step-number" aria-hidden="true">{{ step.label }}</span>
+          </div>
+          <h3>{{ step.title }}</h3>
+          <p>{{ step.description }}</p>
+          <a
+            class="sb-text-link step-link"
+            :href="step.href"
+            :target="isExternal(step.href) ? '_blank' : undefined"
+            :rel="isExternal(step.href) ? 'noopener noreferrer' : undefined"
+          >
+            <span>{{ step.linkText }}</span>
+            <UiIcon :name="isExternal(step.href) ? 'arrow-up-right' : 'arrow-right'" :size="15" />
+          </a>
+        </li>
+      </ol>
+
+      <div class="resources-panel">
+        <h3 class="resources-title">{{ copy.start.resourcesTitle }}</h3>
+        <div class="resources-grid">
+          <a
+            v-for="resource in copy.start.resources"
+            :key="resource.title"
+            class="resource-link"
+            :href="resource.href"
+            :target="resource.external ? '_blank' : undefined"
+            :rel="resource.external ? 'noopener noreferrer' : undefined"
+          >
+            <span class="resource-icon"><UiIcon :name="resource.icon" :size="19" /></span>
+            <span class="resource-copy">
+              <strong>
+                {{ resource.title }}
+                <UiIcon v-if="resource.external" name="arrow-up-right" :size="13" />
+              </strong>
+              <small>{{ resource.description }}</small>
+            </span>
+          </a>
         </div>
-      </a>
+      </div>
 
-      <a href="https://github.com/CGG888/SrcBox/issues" class="help-link" target="_blank">
-        <span class="link-icon">🐛</span>
-        <div class="link-content">
-          <span class="link-text">{{ t('issues') }}</span>
-          <span class="link-desc">{{ t('issuesDesc') }}</span>
+      <div class="start-cta">
+        <div class="cta-rings cta-rings-left" aria-hidden="true"></div>
+        <div class="cta-rings cta-rings-right" aria-hidden="true"></div>
+        <div class="cta-inner">
+          <p class="cta-eyebrow"><span></span>{{ copy.start.cta.eyebrow }}</p>
+          <h2>{{ copy.start.cta.title }}</h2>
+          <p class="cta-lead">{{ copy.start.cta.lead }}</p>
+          <div class="cta-actions">
+            <a
+              class="sb-button sb-button--primary"
+              :href="LINKS.latestRelease"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <UiIcon name="download" :size="20" />
+              <span>{{ copy.start.cta.primary }}</span>
+            </a>
+            <a
+              class="sb-button sb-button--secondary"
+              :href="LINKS.repository"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <UiIcon name="github" :size="19" />
+              <span>{{ copy.start.cta.secondary }}</span>
+            </a>
+          </div>
+          <p class="cta-note">{{ copy.start.cta.note }}</p>
         </div>
-      </a>
-
-      <a href="https://github.com/CGG888/SrcBox/releases" class="help-link" target="_blank">
-        <span class="link-icon">📦</span>
-        <div class="link-content">
-          <span class="link-text">{{ t('download') }}</span>
-          <span class="link-desc">{{ t('downloadDesc') }}</span>
-        </div>
-      </a>
-    </div>
-
-    <div class="cta-section">
-      <p class="cta-text">{{ t('cta') }}</p>
-      <a :href="guideLink" class="cta-button">
-        {{ t('ctaButton') }} →
-      </a>
+      </div>
     </div>
   </section>
 </template>
 
-<script setup lang="ts">
-import { computed } from 'vue'
-
-const props = defineProps<{
-  locale?: 'zh' | 'zh-TW' | 'en' | 'ru'
-}>()
-
-const i18n = {
-  'zh': {
-    title: '获取帮助',
-    subtitle: '开始使用 SrcBox',
-    guide: '使用指南',
-    guideDesc: '详细的功能介绍和配置说明',
-    shortcuts: '键盘快捷键',
-    shortcutsDesc: '快速上手操作指南',
-    issues: '问题反馈',
-    issuesDesc: '报告 Bug 或提出建议',
-    download: '下载安装',
-    downloadDesc: '获取最新版本',
-    cta: '准备好开始使用了吗？',
-    ctaButton: '访问文档'
-  },
-  'zh-TW': {
-    title: '獲取幫助',
-    subtitle: '開始使用 SrcBox',
-    guide: '使用指南',
-    guideDesc: '詳細的功能介紹和配置說明',
-    shortcuts: '鍵盤快捷鍵',
-    shortcutsDesc: '快速上手操作指南',
-    issues: '問題反饋',
-    issuesDesc: '報告 Bug 或提出建議',
-    download: '下載安裝',
-    downloadDesc: '獲取最新版本',
-    cta: '準備好開始使用了嗎？',
-    ctaButton: '訪問文檔'
-  },
-  'en': {
-    title: 'Get Help',
-    subtitle: 'Get started with SrcBox',
-    guide: 'User Guide',
-    guideDesc: 'Detailed feature guides and configuration',
-    shortcuts: 'Keyboard Shortcuts',
-    shortcutsDesc: 'Quick start guide',
-    issues: 'Report Issues',
-    issuesDesc: 'Report bugs or suggest features',
-    download: 'Downloads',
-    downloadDesc: 'Get the latest version',
-    cta: 'Ready to get started?',
-    ctaButton: 'View Documentation'
-  },
-  'ru': {
-    title: 'Получить помощь',
-    subtitle: 'Начните использовать SrcBox',
-    guide: 'Руководство',
-    guideDesc: 'Подробное описание функций и настройка',
-    shortcuts: 'Горячие клавиши',
-    shortcutsDesc: 'Краткое руководство',
-    issues: 'Сообщить о проблемах',
-    issuesDesc: 'Сообщить об ошибках или предложить функции',
-    download: 'Скачать',
-    downloadDesc: 'Получить последнюю версию',
-    cta: 'Готовы начать?',
-    ctaButton: 'Открыть документацию'
-  }
-}
-
-const locale = computed(() => props.locale || 'zh')
-const t = (key: string) => i18n[locale.value as keyof typeof i18n]?.[key as keyof typeof i18n['zh']] || i18n['zh'][key as keyof typeof i18n['zh']]
-
-const guideLink = computed(() => {
-  const links = {
-    'zh': '/guide/',
-    'zh-TW': '/zh-TW/guide/',
-    'en': '/en/guide/',
-    'ru': '/ru/guide/'
-  }
-  return links[locale.value as keyof typeof links] || '/guide/'
-})
-
-const shortcutsLink = computed(() => {
-  const links = {
-    'zh': '/guide/keyboard-shortcuts',
-    'zh-TW': '/zh-TW/guide/keyboard-shortcuts',
-    'en': '/en/guide/keyboard-shortcuts',
-    'ru': '/ru/guide/keyboard-shortcuts'
-  }
-  return links[locale.value as keyof typeof links] || '/guide/keyboard-shortcuts'
-})
-</script>
-
 <style scoped>
-.help-section {
-  padding: 80px 20px;
-  max-width: 900px;
-  margin: 0 auto;
-  text-align: center;
+.start-section {
+  position: relative;
+  padding-bottom: 24px;
 }
 
-.section-title {
-  font-size: 2rem;
-  font-weight: 700;
-  color: var(--vp-c-text-1);
-  margin: 0 0 12px;
-}
-
-.section-subtitle {
-  color: var(--vp-c-text-2);
-  margin: 0 0 48px;
-}
-
-.help-links {
+.steps-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 16px;
-  margin-bottom: 48px;
-  text-align: left;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.help-link {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 20px;
-  background: var(--vp-c-bg-soft);
-  border: 2px solid var(--vp-c-border);
-  border-radius: 12px;
-  text-decoration: none;
-  transition: all 0.2s ease;
-}
-
-.help-link:hover {
-  border-color: var(--vp-c-brand-1);
-  box-shadow: var(--glow-brand);
-  transform: translateY(-2px);
-}
-
-.link-icon {
-  font-size: 1.5rem;
-  flex-shrink: 0;
-}
-
-.link-content {
+.step-card {
+  --step-accent: #7fecd7;
+  --step-accent-rgb: 127, 236, 215;
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 28px 28px 27px;
+  border: 1px solid var(--sb-border);
+  border-radius: 22px;
+  background:
+    radial-gradient(ellipse 80% 60% at 0% 0%, rgba(var(--step-accent-rgb), 0.07), transparent 64%),
+    linear-gradient(155deg, rgba(13, 28, 46, 0.76), rgba(8, 17, 30, 0.9));
+  box-shadow:
+    0 26px 52px -38px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.35s ease;
 }
 
-.link-text {
-  color: var(--vp-c-text-1);
+.step-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(var(--step-accent-rgb), 0.3);
+}
+
+.step-2 {
+  --step-accent: #81ceff;
+  --step-accent-rgb: 129, 206, 255;
+}
+
+.step-3 {
+  --step-accent: #b6a8ff;
+  --step-accent-rgb: 182, 168, 255;
+}
+
+.step-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+}
+
+.step-icon {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  border: 1px solid rgba(var(--step-accent-rgb), 0.19);
+  border-radius: 14px;
+  color: var(--step-accent);
+  background: rgba(var(--step-accent-rgb), 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+.step-number {
+  color: rgba(162, 188, 224, 0.25);
+  font-family: var(--vp-font-family-mono);
+  font-size: 34px;
   font-weight: 600;
-  font-size: 1rem;
+  line-height: 1.15;
+  letter-spacing: -0.04em;
 }
 
-.link-desc {
-  color: var(--vp-c-text-2);
-  font-size: 0.85rem;
+.step-card h3 {
+  margin: 24px 0 0;
+  color: #eff5ff;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+}
+
+.step-card p {
+  margin: 11px 0 0;
+  color: #9eb2ca;
+  font-size: 14.5px;
+  line-height: 1.9;
+}
+
+.step-link {
+  margin-top: auto;
+  padding-top: 24px;
+}
+
+.step-card :deep(.sb-text-link) {
+  color: var(--step-accent);
+}
+
+.resources-panel {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-top: 24px;
+  padding: 21px 22px 21px 28px;
+  border: 1px solid rgba(143, 177, 221, 0.12);
+  border-radius: 20px;
+  background: rgba(10, 22, 38, 0.52);
+}
+
+.resources-title {
+  flex: none;
+  margin: 0;
+  color: #dbe8f8;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.5;
+  letter-spacing: 0.005em;
+  white-space: nowrap;
+}
+
+.resources-grid {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  min-width: 0;
+}
+
+.resource-link {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  padding: 9px 10px;
+  border-radius: 12px;
+  text-decoration: none;
+  transition: background-color 0.24s ease;
+}
+
+.resource-link:hover {
+  background: rgba(126, 240, 209, 0.06);
+}
+
+.resource-link:focus-visible {
+  outline: 2px solid var(--sb-mint);
+  outline-offset: 2px;
+}
+
+.resource-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(126, 240, 209, 0.12);
+  border-radius: 10px;
+  color: #86e9d6;
+  background: rgba(126, 240, 209, 0.065);
+  transition: color 0.24s ease, border-color 0.24s ease, background-color 0.24s ease;
+}
+
+.resource-link:hover .resource-icon {
+  color: #b8fff1;
+  border-color: rgba(126, 240, 209, 0.28);
+  background: rgba(126, 240, 209, 0.1);
+}
+
+.resource-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
   line-height: 1.4;
 }
 
-.cta-section {
-  padding: 32px;
-  background: var(--vp-c-brand-soft);
-  border: 1px solid var(--vp-c-brand-1);
-  border-radius: 12px;
+.resource-copy strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #d9e7f8;
+  font-size: 14px;
+  font-weight: 650;
+  transition: color 0.24s ease;
 }
 
-.cta-text {
-  color: var(--vp-c-text-1);
-  font-size: 1.1rem;
-  margin: 0 0 16px;
+.resource-link:hover .resource-copy strong {
+  color: #f3fbff;
 }
 
-.cta-button {
-  display: inline-block;
-  padding: 12px 24px;
-  background: linear-gradient(135deg, var(--vp-c-brand-1), var(--vp-c-brand-3));
-  color: #ffffff;
-  text-decoration: none;
-  border-radius: 8px;
-  font-weight: 600;
-  transition: all 0.2s ease;
+.resource-copy strong :deep(.ui-icon) {
+  color: #7e98b4;
 }
 
-.cta-button:hover {
-  background: linear-gradient(135deg, var(--vp-c-brand-light), var(--vp-c-brand-1));
-  box-shadow: var(--glow-brand);
-  transform: translateY(-1px);
+.resource-copy small {
+  margin-top: 4px;
+  color: #839ab4;
+  font-size: 13px;
+  line-height: 1.5;
 }
 
-@media (max-width: 768px) {
-  .help-section {
-    padding: 48px 16px;
+.start-cta {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin-top: 76px;
+  border: 1px solid rgba(142, 186, 232, 0.19);
+  border-radius: 30px;
+  background:
+    radial-gradient(ellipse 48% 110% at 50% 120%, rgba(84, 140, 255, 0.25), transparent 72%),
+    radial-gradient(ellipse 42% 90% at 8% 0%, rgba(67, 211, 191, 0.19), transparent 68%),
+    radial-gradient(ellipse 36% 80% at 100% 10%, rgba(147, 133, 255, 0.13), transparent 70%),
+    linear-gradient(140deg, #0c2133 0%, #09192b 48%, #0a1529 100%);
+  box-shadow:
+    0 44px 90px -48px rgba(0, 0, 0, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.075);
+}
+
+.cta-rings {
+  position: absolute;
+  z-index: -1;
+  width: 380px;
+  height: 380px;
+  border-radius: 50%;
+  border: 1px solid rgba(126, 240, 209, 0.15);
+  box-shadow:
+    0 0 0 42px rgba(126, 240, 209, 0.03),
+    0 0 0 43px rgba(126, 240, 209, 0.075),
+    0 0 0 96px rgba(126, 240, 209, 0.02),
+    0 0 0 97px rgba(126, 240, 209, 0.05),
+    0 0 0 156px rgba(126, 240, 209, 0.018),
+    0 0 0 157px rgba(126, 240, 209, 0.035);
+  pointer-events: none;
+}
+
+.cta-rings-left {
+  top: -98px;
+  left: -128px;
+}
+
+.cta-rings-right {
+  right: -138px;
+  bottom: -178px;
+  border-color: rgba(160, 153, 255, 0.16);
+  box-shadow:
+    0 0 0 42px rgba(160, 153, 255, 0.03),
+    0 0 0 43px rgba(160, 153, 255, 0.075),
+    0 0 0 96px rgba(160, 153, 255, 0.02),
+    0 0 0 97px rgba(160, 153, 255, 0.05),
+    0 0 0 156px rgba(160, 153, 255, 0.018),
+    0 0 0 157px rgba(160, 153, 255, 0.035);
+}
+
+.cta-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 72px 32px 62px;
+  text-align: center;
+}
+
+.cta-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: #8ff0db;
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.5;
+  letter-spacing: 0.09em;
+}
+
+.cta-eyebrow span {
+  width: 22px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #88ecd7);
+}
+
+.start-cta h2 {
+  max-width: 820px;
+  margin: 17px 0 0;
+  color: #f4f8ff;
+  font-size: clamp(32px, 4.15vw, 52px);
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.cta-lead {
+  max-width: 640px;
+  margin: 20px 0 0;
+  color: #afc4dc;
+  font-size: 16.5px;
+  line-height: 1.9;
+}
+
+.cta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 32px;
+}
+
+.cta-note {
+  margin: 22px 0 0;
+  color: #8da5c0;
+  font-size: 13px;
+  line-height: 1.7;
+  letter-spacing: 0.015em;
+}
+
+@media (max-width: 1100px) {
+  .resources-panel {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 15px;
+    padding: 22px 20px;
   }
 
-  .section-title {
-    font-size: 1.5rem;
+  .resources-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 10px;
   }
 
-  .help-links {
+  .resource-link {
+    padding: 9px 8px;
+  }
+}
+
+@media (max-width: 880px) {
+  .steps-list {
     grid-template-columns: 1fr;
+    gap: 14px;
   }
 
-  .help-link {
-    flex-direction: row;
-    align-items: center;
+  .step-card {
+    padding: 25px 24px 24px;
   }
 
-  .link-content {
-    flex-direction: row;
+  .step-link {
+    padding-top: 19px;
+  }
+
+  .resources-panel {
+    margin-top: 18px;
+  }
+}
+
+@media (max-width: 560px) {
+  .start-section {
+    padding-bottom: 12px;
+  }
+
+  .step-card {
+    padding: 23px 22px 22px;
+    border-radius: 19px;
+  }
+
+  .step-icon {
+    width: 46px;
+    height: 46px;
+  }
+
+  .step-number {
+    font-size: 30px;
+  }
+
+  .step-card h3 {
+    margin-top: 20px;
+    font-size: 20px;
+  }
+
+  .step-card p {
+    font-size: 14.5px;
+    line-height: 1.85;
+  }
+
+  .resources-panel {
+    padding: 20px 16px;
+    border-radius: 18px;
+  }
+
+  .resources-title {
+    padding-left: 6px;
+    font-size: 15px;
+  }
+
+  .resources-grid {
+    grid-template-columns: 1fr;
+    gap: 3px;
+  }
+
+  .resource-link {
     gap: 12px;
-    align-items: center;
+    padding: 9px 6px;
   }
 
-  .link-desc {
-    display: none;
+  .resource-copy strong {
+    font-size: 14.5px;
+  }
+
+  .resource-copy small {
+    font-size: 13px;
+  }
+
+  .start-cta {
+    margin-top: 54px;
+    border-radius: 24px;
+  }
+
+  .cta-rings {
+    width: 280px;
+    height: 280px;
+  }
+
+  .cta-rings-left {
+    top: -130px;
+    left: -140px;
+  }
+
+  .cta-rings-right {
+    right: -150px;
+    bottom: -160px;
+  }
+
+  .cta-inner {
+    padding: 46px 22px 42px;
+  }
+
+  .start-cta h2 {
+    margin-top: 14px;
+    font-size: clamp(28px, 8.3vw, 38px);
+    line-height: 1.3;
+  }
+
+  .cta-lead {
+    margin-top: 17px;
+    font-size: 15px;
+    line-height: 1.85;
+  }
+
+  .cta-actions {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    margin-top: 27px;
+  }
+
+  .cta-actions :deep(.sb-button) {
+    width: 100%;
+  }
+
+  .cta-note {
+    margin-top: 19px;
+    font-size: 13px;
   }
 }
 </style>

@@ -1,850 +1,975 @@
 /* ==========================================================================
-   SrcBox Custom Theme - Aurora Edition
-   Multi-hue aurora gradients, glass surfaces, light + dark parity.
-   Markup and copy are untouched; this file only restyles existing elements.
+   SrcBox — Midnight Signal
+   Deep-night surfaces, a mint-to-violet signal gradient, and crisp typography.
+   Built on VitePress default theme so documentation behavior stays intact.
    ========================================================================== */
 
-/* ===== Aurora Palette + Light Mode Tokens ===== */
-:root {
-  /* Aurora stops - the shared five-colour spectrum */
-  --aurora-1: #667eea;
-  --aurora-2: #764ba2;
-  --aurora-3: #f093fb;
-  --aurora-4: #f5576c;
-  --aurora-5: #4facfe;
-  --aurora-gradient: linear-gradient(
-    135deg,
-    var(--aurora-1) 0%,
-    var(--aurora-2) 25%,
-    var(--aurora-3) 50%,
-    var(--aurora-4) 75%,
-    var(--aurora-5) 100%
-  );
-  /* The hero band is the full aurora spectrum in both modes. It runs close to
-     full strength so the hue sweep is actually visible (a low-opacity band
-     collapses to one flat lavender); the text stays legible because the deep
-     headline stops sit well below the band's luminance. */
-  --aurora-hero-gradient: var(--aurora-gradient);
-  /* Deep stops stay >= 5:1 on light surfaces, used for gradient headline text */
-  --aurora-text-gradient: linear-gradient(120deg, #2f35a0 0%, #6a1d78 50%, #8a1e4e 100%);
-  /* Ambient wash behind the whole page, and the stronger hero band.
-     The wash is deliberately strong: at low opacity the 400% gradient collapses
-     to one flat lavender and the whole page loses the "aurora" read. */
-  --aurora-wash-opacity: 0.85;
-  --aurora-hero-opacity: 1;
-
-  /* Light mode base */
-  --vp-c-bg: #ffffff;
-  --vp-c-bg-alt: #f7f8fd;
-  --vp-c-bg-soft: #f4f6fd;
-  --vp-c-bg-mute: #eaedf9;
-  --vp-c-bg-elv: #ffffff;
-
-  /* Brand - aurora periwinkle replaces the old flat blue (5.5:1 on white) */
-  --vp-c-brand-1: #4d5fd4;
-  --vp-c-brand-2: #667eea;
-  --vp-c-brand-3: #3f4fb5;
-  --vp-c-brand-soft: rgba(102, 126, 234, 0.14);
-
-  /* Accent - aurora magenta */
-  --vp-c-accent: #8e44c9;
-  --vp-c-accent-soft: rgba(142, 68, 201, 0.12);
-
-  /* Primary CTA gradient - stays deep enough for white text in both modes */
-  --aurora-btn-gradient: linear-gradient(135deg, #5266d8 0%, #8e44c9 100%);
-  --aurora-btn-gradient-hover: linear-gradient(135deg, #5a6ade 0%, #9a4fd4 100%);
-
-  /* Text hierarchy - slightly warmed toward indigo, all AA+ on white */
-  --vp-c-text-1: #1a1c2e;
-  --vp-c-text-2: #565c78;
-  --vp-c-text-3: #6e7590;
-
-  /* Borders */
-  --vp-c-border: #dcdef0;
-  --vp-c-divider: #e6e8f5;
-
-  /* Glass surfaces */
-  --glass-bg: rgba(255, 255, 255, 0.6);
-  --glass-bg-strong: rgba(255, 255, 255, 0.8);
-  --glass-border: rgba(255, 255, 255, 0.75);
-  --glass-edge: rgba(102, 126, 234, 0.2);
-  --glass-blur: 16px;
-  --glass-shadow: 0 8px 32px rgba(76, 86, 201, 0.1);
-
-  /* Shadows */
-  --vp-shadow-1: 0 1px 3px rgba(26, 28, 46, 0.07), 0 8px 28px rgba(76, 86, 201, 0.08);
-  --glow-brand: 0 0 24px rgba(102, 126, 234, 0.35);
-  --glow-accent: 0 0 24px rgba(142, 68, 201, 0.3);
-
-  /* Spacing */
-  --section-spacing: 80px;
-  --card-padding: 24px;
-  --border-radius: 12px;
-
-  /* Override VitePress brand */
-  --vp-c-brand: #4d5fd4;
-  --vp-c-brand-light: #667eea;
-  --vp-c-brand-dark: #3f4fb5;
-
-  /* Chrome (nav / sidebar / footer) surfaces. The nav sits over the hero band,
-     so it needs to be opaque enough for brand-coloured links to stay at AA. */
-  --chrome-bg: rgba(255, 255, 255, 0.88);
-  --chrome-border: rgba(102, 126, 234, 0.14);
-
-  /* Let the aurora layer show through the sidebar */
-  --vp-sidebar-bg-color: transparent;
-}
-
-/* ===== Hero Image Styling ===== */
-.VPHero .image-container {
-  padding: 8px;
-}
-
-.VPHero .image-container img {
-  max-width: 120px !important;
-  max-height: 120px !important;
-  object-fit: contain;
-  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.15));
-  transition: transform 0.3s ease, filter 0.3s ease;
-}
-
-.VPHero .image-container img:hover {
-  transform: scale(1.05);
-  filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.2));
-}
-
-.dark .VPHero .image-container img {
-  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.4))
-    drop-shadow(0 0 22px rgba(102, 126, 234, 0.35));
-}
-
-.dark .VPHero .image-container img:hover {
-  filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.5))
-    drop-shadow(0 0 34px rgba(160, 130, 255, 0.45));
-}
-
-/* ===== Dark Mode Tokens ===== */
+/* --------------------------------------------------------------------------
+   1. Design tokens
+   -------------------------------------------------------------------------- */
+:root,
+html.dark,
 .dark {
-  /* Brighter gradient for headline text over the deep aurora */
-  --aurora-text-gradient: linear-gradient(120deg, #c9d0ff 0%, #eac8ff 50%, #ffc2d6 100%);
-  --aurora-wash-opacity: 0.42;
-  --aurora-hero-opacity: 1;
-  /* Dark mode keeps the full saturated aurora band behind light text */
-  --aurora-hero-gradient: var(--aurora-gradient);
+  color-scheme: dark;
 
-  /* Dark mode base - deep indigo night instead of GitHub grey */
-  --vp-c-bg: #0b0c1a;
-  --vp-c-bg-alt: #12142a;
-  --vp-c-bg-soft: #14162c;
-  --vp-c-bg-mute: #1c1f3a;
-  --vp-c-bg-elv: #181a33;
+  /* Typography */
+  --vp-font-family-base: "Inter", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei",
+    "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", system-ui, sans-serif;
+  --vp-font-family-mono: "JetBrains Mono", "Cascadia Code", "SFMono-Regular", Consolas,
+    "Liberation Mono", Menlo, monospace;
 
-  /* Brand - lifted periwinkle, 8.5:1 on the dark base */
-  --vp-c-brand-1: #9aa8ff;
-  --vp-c-brand-2: #b4beff;
-  --vp-c-brand-3: #667eea;
-  --vp-c-brand-soft: rgba(154, 168, 255, 0.16);
+  /* Native VitePress surfaces */
+  --vp-c-bg: #050a13;
+  --vp-c-bg-alt: #070d19;
+  --vp-c-bg-elv: #0c1728;
+  --vp-c-bg-soft: #0a1524;
+  --vp-c-bg-mute: #0d1b2e;
 
-  /* Accent - lifted magenta, 9.9:1 */
-  --vp-c-accent: #d6a8ff;
-  --vp-c-accent-soft: rgba(214, 168, 255, 0.14);
+  --vp-c-neutral: #f1f6ff;
+  --vp-c-neutral-inverse: #050a13;
 
-  /* The lifted brand/accent are too pale to carry white button text, so the
-     dark CTA keeps its own deep gradient (white text >= 4.5:1). */
-  --aurora-btn-gradient: linear-gradient(135deg, #4b5bd6 0%, #7d3fbf 100%);
-  --aurora-btn-gradient-hover: linear-gradient(135deg, #5a6ae4 0%, #9150cf 100%);
+  --vp-c-border: #1b2a3e;
+  --vp-c-divider: rgba(150, 180, 220, 0.13);
+  --vp-c-gutter: #050a13;
 
-  /* Text hierarchy */
-  --vp-c-text-1: #e9eaf6;
-  --vp-c-text-2: #a6acc8;
-  --vp-c-text-3: #7d84a0;
+  /* Native VitePress text */
+  --vp-c-text-1: #e8f0fb;
+  --vp-c-text-2: #a4b7ce;
+  --vp-c-text-3: #7388a2;
+  --vp-c-text-code: #a5ebe0;
 
-  /* Borders */
-  --vp-c-border: #282c4a;
-  --vp-c-divider: #1e2140;
+  /* Brand — mint leading into ice blue and violet */
+  --vp-c-brand-1: #8cebd9;
+  --vp-c-brand-2: #71e4d2;
+  --vp-c-brand-3: #57d4c0;
+  --vp-c-brand-soft: rgba(108, 230, 208, 0.11);
 
-  /* Glass surfaces */
-  --glass-bg: rgba(20, 22, 44, 0.55);
-  --glass-bg-strong: rgba(24, 26, 52, 0.78);
-  --glass-border: rgba(154, 168, 255, 0.16);
-  --glass-edge: rgba(154, 168, 255, 0.24);
-  --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+  --vp-c-default-1: #20324a;
+  --vp-c-default-2: #2a405c;
+  --vp-c-default-3: #36506f;
+  --vp-c-default-soft: rgba(115, 150, 195, 0.11);
 
-  /* Shadows - stronger in dark mode */
-  --vp-shadow-1: 0 1px 3px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.45);
-  --glow-brand: 0 0 32px rgba(102, 126, 234, 0.45);
-  --glow-accent: 0 0 32px rgba(214, 168, 255, 0.35);
+  --vp-c-tip-1: #8cebd9;
+  --vp-c-tip-2: #71e4d2;
+  --vp-c-tip-3: #57d4c0;
+  --vp-c-tip-soft: rgba(108, 230, 208, 0.09);
 
-  /* Chrome surfaces */
-  --chrome-bg: rgba(11, 12, 26, 0.72);
-  --chrome-border: rgba(154, 168, 255, 0.14);
+  --vp-c-warning-1: #f4cf91;
+  --vp-c-warning-2: #ebbd76;
+  --vp-c-warning-3: #d9a85f;
+  --vp-c-warning-soft: rgba(244, 207, 145, 0.09);
+
+  --vp-c-danger-1: #ff9ab2;
+  --vp-c-danger-2: #f5839e;
+  --vp-c-danger-3: #dd6e89;
+  --vp-c-danger-soft: rgba(255, 143, 168, 0.08);
+
+  --vp-c-success-1: #8cebd9;
+
+  /* Buttons (native markdown / docs) */
+  --vp-button-brand-border: rgba(168, 248, 232, 0.5);
+  --vp-button-brand-text: #04231f;
+  --vp-button-brand-bg: #82e8d5;
+  --vp-button-brand-hover-border: rgba(210, 255, 245, 0.75);
+  --vp-button-brand-hover-text: #031c18;
+  --vp-button-brand-hover-bg: #9af4e2;
+  --vp-button-brand-active-border: rgba(168, 248, 232, 0.5);
+  --vp-button-brand-active-text: #04231f;
+  --vp-button-brand-active-bg: #6edcc8;
+  --vp-button-alt-border: rgba(150, 184, 226, 0.2);
+  --vp-button-alt-text: #dce9f8;
+  --vp-button-alt-bg: rgba(15, 29, 49, 0.72);
+  --vp-button-alt-hover-border: rgba(126, 240, 209, 0.42);
+  --vp-button-alt-hover-text: #f4fffd;
+  --vp-button-alt-hover-bg: rgba(21, 41, 65, 0.9);
+  --vp-button-alt-active-border: rgba(126, 240, 209, 0.42);
+  --vp-button-alt-active-text: #f4fffd;
+  --vp-button-alt-active-bg: rgba(22, 43, 68, 0.95);
+
+  /* Code */
+  --vp-code-color: #9fe9df;
+  --vp-code-bg: rgba(122, 180, 235, 0.075);
+  --vp-code-block-bg: #07111f;
+  --vp-code-line-highlight-color: rgba(126, 240, 209, 0.065);
+  --vp-code-line-number-color: #617996;
+
+  /* Custom blocks */
+  --vp-custom-block-tip-border: rgba(126, 240, 209, 0.22);
+  --vp-custom-block-tip-text: #bfe8e0;
+  --vp-custom-block-tip-bg: rgba(108, 230, 208, 0.065);
+  --vp-custom-block-warning-border: rgba(244, 207, 145, 0.24);
+  --vp-custom-block-warning-text: #e7d2af;
+  --vp-custom-block-warning-bg: rgba(244, 207, 145, 0.06);
+  --vp-custom-block-danger-border: rgba(255, 154, 178, 0.25);
+  --vp-custom-block-danger-text: #ffc1cf;
+  --vp-custom-block-danger-bg: rgba(255, 143, 168, 0.065);
+  --vp-custom-block-info-border: rgba(117, 190, 238, 0.22);
+  --vp-custom-block-info-text: #bfdcf3;
+  --vp-custom-block-info-bg: rgba(117, 190, 238, 0.06);
+
+  /* Theme chrome */
+  --vp-nav-bg-color: rgba(5, 10, 19, 0.72);
+  --vp-sidebar-bg-color: #070d19;
+  --vp-local-nav-bg-color: rgba(5, 10, 19, 0.9);
+  --vp-backdrop-bg-color: rgba(2, 6, 13, 0.8);
+  --vp-nav-height: 68px;
+  --vp-layout-max-width: 1440px;
+
+  /* SrcBox design tokens */
+  --sb-bg: #050a13;
+  --sb-panel: #0a1524;
+  --sb-border: rgba(143, 178, 222, 0.16);
+  --sb-border-strong: rgba(155, 190, 234, 0.25);
+  --sb-text-soft: #a5b9d0;
+  --sb-text-muted: #8298b3;
+  --sb-mint: #82ead6;
+  --sb-sky: #78d1f5;
+  --sb-violet: #a69dff;
+  --sb-amber: #f1c986;
+  --sb-rose: #ff9cb3;
+  --sb-radius: 24px;
+  --sb-title-gradient: linear-gradient(100deg, #8ff3d9 0%, #70dff1 37%, #8fc1ff 72%, #b6abff 100%);
 }
 
-/* ==========================================================================
-   Ambient Aurora - one fixed layer behind every page.
-   `html` keeps the opaque base colour and `body` is made transparent so the
-   negative z-index pseudo element stays visible above the canvas background.
-   ========================================================================== */
+/* --------------------------------------------------------------------------
+   2. Base
+   -------------------------------------------------------------------------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
 
 html {
-  background-color: var(--vp-c-bg) !important;
+  scroll-behavior: smooth;
+  scroll-padding-top: 88px;
+  background-color: #050a13;
+  text-rendering: optimizeLegibility;
+}
+
+html.dark {
+  background-color: #050a13;
 }
 
 body {
-  background-color: transparent !important;
-}
-
-body::before {
-  content: '';
-  position: fixed;
-  inset: -25%;
-  z-index: -1;
-  background: var(--aurora-gradient);
-  /* 170% keeps roughly two thirds of the spectrum on screen, so the page tint
-     is genuinely multi-hue instead of a single drifting hue. */
-  background-size: 170% 170%;
-  animation: auroraFlow 22s ease-in-out infinite;
-  opacity: var(--aurora-wash-opacity);
-  pointer-events: none;
-}
-
-@keyframes auroraFlow {
-  0% { background-position: 0% 50%; }
-  25% { background-position: 50% 0%; }
-  50% { background-position: 100% 50%; }
-  75% { background-position: 50% 100%; }
-  100% { background-position: 0% 50%; }
-}
-
-/* ==========================================================================
-   Hero - full-strength aurora band fading into the ambient wash
-   ========================================================================== */
-
-.VPHero {
-  position: relative;
-  overflow: hidden;
-  animation: fadeInUp 0.6s ease-out forwards;
-}
-
-.VPHero::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  /* Sizing this box to the hero (rather than 200% of it) keeps the mask
-     honest: it fades over the real hero height instead of off-screen. The
-     background is then scaled to 400% and panned a full tile per cycle, which
-     is what makes the hue at any given point sweep the whole spectrum - the
-     signature of the reference aurora page. A 150% background only ever
-     exposes a narrow two-stop slice, which reads as one flat colour. */
-  background: var(--aurora-hero-gradient);
-  background-size: 400% 400%;
-  background-position: 0% 50%;
-  animation: auroraDrift 15s ease-in-out infinite;
-  opacity: var(--aurora-hero-opacity);
-  pointer-events: none;
-  z-index: -1;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 62%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 62%, transparent 100%);
-}
-
-@keyframes auroraDrift {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
-}
-
-/* The band runs near full strength now, so the hero copy gets a scrim between
-   the aurora and the text. The sweep stays full-bleed above and below the copy
-   (that is where the page reads as "aurora"), while the text itself sits on a
-   calm, theme-appropriate wash that keeps AA contrast deterministic. Without
-   it the dark-mode band is bright enough to drop light text to 2.0:1. */
-.VPHero::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: -1;
-  background: linear-gradient(
-    to bottom,
-    rgba(255, 255, 255, 0) 0%,
-    rgba(255, 255, 255, 0.38) 22%,
-    rgba(255, 255, 255, 0.38) 78%,
-    rgba(255, 255, 255, 0) 100%
-  );
-}
-
-.dark .VPHero::after {
-  background: linear-gradient(
-    to bottom,
-    rgba(8, 9, 22, 0) 0%,
-    rgba(8, 9, 22, 0.62) 20%,
-    rgba(8, 9, 22, 0.62) 80%,
-    rgba(8, 9, 22, 0) 100%
-  );
-}
-
-/* Hero typography - gradient text built from the aurora stops */
-.VPHero .name {
-  font-size: 3.5rem;
-  font-weight: 700;
-  background: var(--aurora-text-gradient);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  color: transparent;
-}
-
-.VPHero .text {
-  font-size: 1.5rem;
+  min-width: 320px;
+  background-color: #050a13;
   color: var(--vp-c-text-1);
-  font-weight: 600;
+  font-synthesis-weight: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
-/* The tagline is body-sized (not large text), so it gets its own near-solid
-   colour instead of the softer secondary grey, which would only reach ~3.5:1
-   over the hero band. */
-.VPHero .tagline {
-  color: #2b3050;
-  font-size: 1.1rem;
-  max-width: 500px;
-  margin: 0 auto;
+::selection {
+  color: #f5fffd;
+  background: rgba(94, 213, 193, 0.32);
 }
 
-.dark .VPHero .tagline {
-  color: #f2f3fa;
+:focus-visible {
+  outline: 2px solid var(--sb-mint);
+  outline-offset: 3px;
 }
 
-/* ==========================================================================
-   Home section headings - aurora gradient text
-   (scoped component styles set `color`, so text-fill-color must win)
-   ========================================================================== */
-
-.VPHome .section-title {
-  background: var(--aurora-text-gradient);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent !important;
-  color: transparent !important;
+/* Slim, quiet scrollbars for the dark surfaces */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #233850 transparent;
 }
-
-/* ==========================================================================
-   Feature Cards - frosted aurora glass
-   ========================================================================== */
-
-.VPFeature {
-  position: relative;
-  overflow: hidden;
-  background: var(--glass-bg) !important;
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(160%);
-  backdrop-filter: blur(var(--glass-blur)) saturate(160%);
-  border: 1px solid var(--glass-border) !important;
-  border-radius: var(--border-radius) !important;
-  box-shadow: var(--glass-shadow);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
-}
-
-/* Aurora gradient ring, revealed on hover */
-.VPFeature::after,
-.tech-card::after,
-.help-link::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  background: var(--aurora-gradient);
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask-composite: exclude;
-  opacity: 0;
-  transition: opacity 0.35s ease;
-  pointer-events: none;
-}
-
-.VPFeature:hover::after,
-.tech-card:hover::after,
-.help-link:hover::after {
-  opacity: 1;
-}
-
-.VPFeature:hover {
-  transform: translateY(-6px);
-  background: var(--glass-bg-strong) !important;
-  border-color: var(--glass-edge) !important;
-  box-shadow: var(--glow-brand), var(--glass-shadow) !important;
-}
-
-.VPFeature .icon {
-  font-size: 2rem;
-  transition: transform 0.3s ease;
-}
-
-.VPFeature:hover .icon {
-  transform: scale(1.1);
-}
-
-.VPFeature .title {
-  color: var(--vp-c-text-1);
-  font-weight: 600;
-}
-
-.VPFeature .details {
-  color: var(--vp-c-text-2);
-}
-
-/* ==========================================================================
-   Video Showcase - the existing aurora ring becomes the frame
-   ========================================================================== */
-
-.video-wrapper {
-  border-color: transparent !important;
-  box-shadow: var(--glass-shadow);
-}
-
-.video-glow {
-  background: var(--aurora-gradient) !important;
-  opacity: 0.7;
-}
-
-/* ==========================================================================
-   Screenshot Gallery - glass frames
-   ========================================================================== */
-
-.screenshot-frame {
-  background: var(--glass-bg) !important;
-  border-color: var(--glass-edge) !important;
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(160%);
-  backdrop-filter: blur(var(--glass-blur)) saturate(160%);
-  box-shadow: var(--glass-shadow);
-}
-
-.screenshot-frame:hover {
-  border-color: var(--vp-c-brand-1) !important;
-  box-shadow: var(--glow-brand), var(--glass-shadow) !important;
-}
-
-/* ==========================================================================
-   CTA Buttons - prominent aurora gradients
-   ========================================================================== */
-
-.VPButton.brand {
-  background: var(--aurora-btn-gradient) !important;
-  border: none !important;
-  color: #ffffff !important;
-  box-shadow: 0 6px 20px rgba(102, 126, 234, 0.3);
-  transition: all 0.2s ease !important;
-}
-
-.VPButton.brand:hover {
-  background: var(--aurora-btn-gradient-hover) !important;
-  box-shadow: var(--glow-brand) !important;
-  transform: translateY(-2px) !important;
-}
-
-.VPButton.alt {
-  border: 2px solid var(--vp-c-border) !important;
-  color: var(--vp-c-text-1) !important;
-  background: var(--glass-bg) !important;
-  -webkit-backdrop-filter: blur(var(--glass-blur));
-  backdrop-filter: blur(var(--glass-blur));
-  transition: all 0.2s ease !important;
-}
-
-.VPButton.alt:hover {
-  border-color: var(--vp-c-brand-1) !important;
-  color: var(--vp-c-brand-1) !important;
-  background: var(--vp-c-brand-soft) !important;
-}
-
-/* ==========================================================================
-   Tech Stack Cards
-   ========================================================================== */
-
-.tech-card {
-  position: relative;
-  overflow: hidden;
-  background: var(--glass-bg) !important;
-  border: 1px solid var(--glass-border) !important;
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(160%);
-  backdrop-filter: blur(var(--glass-blur)) saturate(160%);
-  box-shadow: var(--glass-shadow);
-  transition: all 0.2s ease;
-}
-
-.tech-card:hover {
-  border-color: var(--glass-edge) !important;
-  box-shadow: var(--glow-brand), var(--glass-shadow);
-  transform: translateY(-2px);
-}
-
-/* ==========================================================================
-   Help Section Links
-   ========================================================================== */
-
-.help-link {
-  position: relative;
-  overflow: hidden;
-  background: var(--glass-bg) !important;
-  border: 2px solid var(--glass-border) !important;
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(160%);
-  backdrop-filter: blur(var(--glass-blur)) saturate(160%);
-  box-shadow: var(--glass-shadow);
-  transition: all 0.2s ease;
-}
-
-.help-link:hover {
-  border-color: var(--glass-edge) !important;
-  background: var(--glass-bg-strong) !important;
-  box-shadow: var(--glow-brand), var(--glass-shadow);
-  transform: translateY(-2px);
-}
-
-/* ==========================================================================
-   Home page disclaimer block (markup stays in index.md, glass lives here)
-   ========================================================================== */
-
-.disclaimer {
-  background: var(--glass-bg) !important;
-  border: 1px solid var(--glass-border) !important;
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(160%);
-  backdrop-filter: blur(var(--glass-blur)) saturate(160%);
-  box-shadow: var(--glass-shadow);
-}
-
-/* ==========================================================================
-   Entrance Animations
-   ========================================================================== */
-
-@keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.VPFeature {
-  animation: fadeInUp 0.5s ease-out forwards;
-  opacity: 0;
-}
-
-.VPFeature:nth-child(1) { animation-delay: 0.05s; }
-.VPFeature:nth-child(2) { animation-delay: 0.1s; }
-.VPFeature:nth-child(3) { animation-delay: 0.15s; }
-.VPFeature:nth-child(4) { animation-delay: 0.2s; }
-.VPFeature:nth-child(5) { animation-delay: 0.25s; }
-.VPFeature:nth-child(6) { animation-delay: 0.3s; }
-.VPFeature:nth-child(7) { animation-delay: 0.35s; }
-.VPFeature:nth-child(8) { animation-delay: 0.4s; }
-.VPFeature:nth-child(9) { animation-delay: 0.45s; }
-.VPFeature:nth-child(10) { animation-delay: 0.5s; }
-.VPFeature:nth-child(11) { animation-delay: 0.55s; }
-.VPFeature:nth-child(12) { animation-delay: 0.6s; }
-
-/* ==========================================================================
-   Chrome - Navbar / Local Nav / Sidebar / Footer become frosted glass
-   ========================================================================== */
-
-.VPNavBar {
-  background-color: var(--chrome-bg) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  backdrop-filter: blur(18px) saturate(160%);
-  border-bottom: 1px solid transparent;
-}
-
-.VPNavBar::after {
-  background: linear-gradient(
-    to right,
-    transparent,
-    var(--chrome-border) 15%,
-    var(--chrome-border) 85%,
-    transparent
-  ) !important;
-}
-
-.VPLocalNav {
-  background-color: var(--chrome-bg) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  backdrop-filter: blur(18px) saturate(160%);
-  border-bottom-color: var(--chrome-border) !important;
-}
-
-.VPSidebar {
-  background-color: var(--glass-bg) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  backdrop-filter: blur(18px) saturate(160%);
-  border-right: 1px solid var(--glass-border);
-  padding: 16px 0;
-}
-
-.VPSidebar .sidebar-group {
-  margin-bottom: 8px;
-  position: relative;
-}
-
-.VPSidebar .sidebar-group:not(:first-child)::before {
-  content: '';
-  position: absolute;
-  top: -8px;
-  left: 24px;
-  right: 24px;
-  height: 1px;
-  background: linear-gradient(
-    to right,
-    transparent,
-    var(--vp-c-divider) 20%,
-    var(--vp-c-divider) 80%,
-    transparent
-  );
-}
-
-.VPSidebar .sidebar-group-title {
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--vp-c-text-2) !important;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  padding: 16px 24px 8px 24px;
-  margin: 0;
-}
-
-.VPSidebar .sidebar-item {
-  padding: 8px 24px;
-  font-size: 0.95rem;
-  color: var(--vp-c-text-1);
-  border-left: 3px solid transparent;
-  transition: all 0.2s ease;
-  margin: 2px 0;
-}
-
-.VPSidebar .sidebar-item:hover {
-  color: var(--vp-c-brand-1);
-  background: var(--vp-c-brand-soft);
-  border-left-color: var(--vp-c-brand-1);
-}
-
-.VPSidebar .sidebar-item.active {
-  color: var(--vp-c-brand-1);
-  font-weight: 600;
-  background: var(--vp-c-brand-soft);
-  border-left-color: var(--vp-c-brand-1);
-}
-
-.VPSidebar .sidebar-divider {
-  height: 1px;
-  background: linear-gradient(
-    to right,
-    transparent,
-    var(--vp-c-divider) 20%,
-    var(--vp-c-divider) 80%,
-    transparent
-  );
-  margin: 16px 24px;
-}
-
-.VPSidebar .sidebar-section-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 24px 6px 24px;
-  margin-top: 8px;
-}
-
-.VPSidebar .sidebar-section-header:first-child {
-  margin-top: 0;
-}
-
-.VPSidebar .sidebar-section-icon {
-  font-size: 1rem;
-  opacity: 0.8;
-}
-
-.VPSidebar .sidebar-section-title {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--vp-c-text-2);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
-
-.VPSidebar .sidebar-items {
-  border-left: 1px solid var(--vp-c-divider);
-  margin-left: 12px;
-  padding-left: 12px;
-}
-
-.VPSidebar .sidebar-items .sidebar-item {
-  padding: 6px 16px;
-  font-size: 0.9rem;
-}
-
-.VPSidebar .link {
-  display: block;
-  padding: 8px 24px;
-  color: var(--vp-c-text-1);
-  text-decoration: none;
-  border-left: 3px solid transparent;
-  transition: all 0.2s ease;
-}
-
-.VPSidebar .link:hover {
-  color: var(--vp-c-brand-1);
-  background: var(--vp-c-brand-soft);
-  border-left-color: var(--vp-c-brand-1);
-}
-
-.VPSidebar .link.active {
-  color: var(--vp-c-brand-1);
-  font-weight: 600;
-  background: var(--vp-c-brand-soft);
-  border-left-color: var(--vp-c-brand-1);
-}
-
-.VPSidebar .sidebar-group.is-collapsed .sidebar-group-title {
-  color: var(--vp-c-text-2);
-}
-
-.VPSidebar .sidebar-group .toggle {
-  top: 50%;
-  transform: translateY(-50%);
-  right: 16px;
-}
-
-.VPSidebar > .sidebar-content {
-  padding-bottom: 24px;
-}
-
-/* ==========================================================================
-   Long-form surfaces - frosted panel over the aurora
-   The ambient wash is deliberately strong enough to read as the reference
-   page's colour field, which leaves secondary text (#565c78 / #a6acc8) only
-   ~3:1 against it. Long-form reading therefore happens on a frosted panel:
-   the aurora stays vivid in the margins and around the panel, while the text
-   keeps its AA contrast. Same idiom the reference page uses for its cards.
-   ========================================================================== */
-
-.VPDoc .container {
-  background: var(--glass-bg-strong) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  backdrop-filter: blur(18px) saturate(160%);
-  border: 1px solid var(--glass-border);
-  border-radius: 16px;
-}
-
-/* ==========================================================================
-   Footer Styling - glass with an aurora hairline
-   ========================================================================== */
-
-.VPFooter {
-  background: var(--glass-bg-strong) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  backdrop-filter: blur(18px) saturate(160%);
-  border-top: 1px solid transparent;
-  position: relative;
-}
-
-.VPFooter::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background: linear-gradient(
-    to right,
-    transparent,
-    var(--aurora-1) 20%,
-    var(--aurora-3) 50%,
-    var(--aurora-5) 80%,
-    transparent
-  );
-  opacity: 0.5;
-  pointer-events: none;
-}
-
-/* ==========================================================================
-   Scrollbar - aurora tinted
-   ========================================================================== */
 
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-color: #263c56;
+  background-clip: content-box;
+}
+
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 
-::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, var(--aurora-1), var(--aurora-2));
-  border-radius: 8px;
-  border: 3px solid transparent;
-  background-clip: padding-box;
+.VPHome {
+  margin-bottom: 0 !important;
+  overflow-x: clip;
+  /* One continuous atmosphere shared by every section, so soft glows never
+     get clipped into visible horizontal seams at section boundaries. */
+  background:
+    radial-gradient(ellipse 42% 11% at 3% 32%, rgba(94, 107, 255, 0.075), transparent 72%),
+    radial-gradient(ellipse 46% 10% at 97% 55%, rgba(60, 182, 225, 0.07), transparent 72%),
+    radial-gradient(ellipse 36% 10% at 4% 78%, rgba(73, 208, 190, 0.06), transparent 72%),
+    radial-gradient(ellipse 40% 9% at 98% 92%, rgba(99, 102, 241, 0.07), transparent 74%),
+    #050a13;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(180deg, var(--aurora-2), var(--aurora-4));
-  background-clip: padding-box;
+/* --------------------------------------------------------------------------
+   3. Shared landing primitives
+   -------------------------------------------------------------------------- */
+.sb-container {
+  width: 100%;
+  max-width: 1288px;
+  margin: 0 auto;
+  padding: 0 24px;
 }
 
-/* ==========================================================================
-   Mobile Responsive
-   ========================================================================== */
+.sb-section {
+  position: relative;
+  padding-top: 116px;
+  padding-bottom: 116px;
+}
 
-@media (max-width: 768px) {
-  .VPHero .name {
-    font-size: 2.5rem;
-  }
+.sb-section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 48px;
+  margin-bottom: 48px;
+}
 
-  .VPHero .text {
-    font-size: 1.25rem;
-  }
+.sb-heading {
+  min-width: 0;
+  max-width: 760px;
+}
 
-  :root, .dark {
-    --section-spacing: 48px;
-    --card-padding: 16px;
-    --border-radius: 8px;
-    /* Lighter compositing on phones */
-    --glass-blur: 10px;
+.sb-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 17px;
+  color: #7fe3d1;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.6;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.sb-eyebrow-dash {
+  display: inline-block;
+  width: 22px;
+  height: 1.5px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #82ead6, rgba(130, 234, 214, 0.12));
+  box-shadow: 0 0 12px rgba(130, 234, 214, 0.35);
+}
+
+.sb-title {
+  margin: 0;
+  color: #f1f6ff;
+  font-size: clamp(31px, 3.15vw, 44px);
+  font-weight: 750;
+  line-height: 1.25;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.sb-lead {
+  flex: 0 1 360px;
+  max-width: 360px;
+  margin: 0 0 5px;
+  color: #90a6c0;
+  font-size: 15px;
+  line-height: 1.9;
+  letter-spacing: 0.008em;
+}
+
+.sb-text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #88ead8 !important;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.01em;
+  text-decoration: none !important;
+  transition: color 0.22s ease, gap 0.22s ease;
+}
+
+.sb-text-link:hover {
+  gap: 10px;
+  color: #c9fff4 !important;
+}
+
+.sb-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 27px;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  font: inherit;
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.012em;
+  white-space: nowrap;
+  text-decoration: none !important;
+  cursor: pointer;
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s ease,
+    border-color 0.25s ease, background-color 0.25s ease, color 0.25s ease, filter 0.25s ease;
+}
+
+.sb-button--primary {
+  border-color: rgba(190, 255, 243, 0.52);
+  color: #04231f !important;
+  background: linear-gradient(135deg, #a8f5e2 0%, #7be6d4 100%);
+  box-shadow: 0 12px 30px -10px rgba(97, 224, 203, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+.sb-button--primary:hover {
+  color: #031c18 !important;
+  background: linear-gradient(135deg, #b4f9e9 0%, #88eedd 100%);
+  box-shadow: 0 17px 36px -11px rgba(97, 224, 203, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  transform: translateY(-2px);
+}
+
+.sb-button--secondary {
+  border-color: rgba(155, 187, 229, 0.2);
+  color: #e9f2ff !important;
+  background: rgba(14, 27, 46, 0.64);
+  box-shadow: 0 10px 24px -18px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.055);
+}
+
+.sb-button--secondary:hover {
+  border-color: rgba(126, 240, 209, 0.42);
+  color: #f5fffd !important;
+  background: rgba(19, 38, 61, 0.88);
+  box-shadow: 0 16px 30px -18px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  transform: translateY(-2px);
+}
+
+.sb-button:active {
+  transform: translateY(0);
+}
+
+.sb-button:focus-visible {
+  outline: 2px solid #a7f5e6;
+  outline-offset: 3px;
+}
+
+/* Landing sections stay transparent; the shared page atmosphere above shows through. */
+
+/* --------------------------------------------------------------------------
+   4. Navigation
+   -------------------------------------------------------------------------- */
+.VPNavBar {
+  border-bottom: 0 !important;
+  background: transparent !important;
+}
+
+.VPNavBar .wrapper {
+  border-bottom: 1px solid rgba(148, 181, 221, 0.09);
+  background: rgba(5, 10, 19, 0.74) !important;
+  backdrop-filter: blur(20px) saturate(1.45);
+  -webkit-backdrop-filter: blur(20px) saturate(1.45);
+}
+
+.VPNavBar .container {
+  max-width: 1288px;
+  padding: 0 24px;
+}
+
+.VPNavBarTitle .title {
+  gap: 11px;
+  padding: 0;
+  border-bottom: 0;
+  color: #f3f8ff;
+  font-size: 20px;
+  font-weight: 750;
+  letter-spacing: -0.015em;
+}
+
+.VPNavBarTitle .logo {
+  width: 34px;
+  height: 34px;
+  margin: 0;
+  border-radius: 10px;
+  box-shadow: 0 0 24px -4px rgba(91, 148, 255, 0.52);
+}
+
+.VPNavBarTitle .title::after {
+  content: "源匣";
+  margin-left: 2px;
+  padding: 3px 7px 3px 8px;
+  border: 1px solid rgba(117, 206, 245, 0.15);
+  border-radius: 6px;
+  color: #91dff2;
+  background: rgba(117, 206, 245, 0.075);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.09em;
+}
+
+.VPNavBarMenu {
+  gap: 2px;
+}
+
+.VPNavBarMenuLink {
+  padding: 0 13px !important;
+  color: #a6b9d0 !important;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: var(--vp-nav-height) !important;
+  transition: color 0.2s ease !important;
+}
+
+.VPNavBarMenuLink:hover,
+.VPNavBarMenuLink.active {
+  color: #f2fbff !important;
+}
+
+.VPNavBarTranslations {
+  margin-left: 6px;
+}
+
+.VPNavBarTranslations .button {
+  color: #9fb6d0;
+  transition: color 0.2s ease;
+}
+
+.VPNavBarTranslations .button:hover {
+  color: #effcf9;
+}
+
+.VPNavBarSocialLinks {
+  margin-left: 2px;
+}
+
+.VPNavBarSocialLinks .social-links-icon {
+  fill: #9db4ce;
+  transition: fill 0.2s ease, transform 0.2s ease;
+}
+
+.VPNavBarSocialLinks .social-links-icon:hover {
+  fill: #93f0df;
+  transform: translateY(-1px);
+}
+
+/* Dark-only site: no theme toggle needed */
+.VPNavBarAppearance,
+.VPNavScreenAppearance {
+  display: none !important;
+}
+
+/* Below the desktop breakpoint, the hamburger holds language and social links.
+   Keeping the compact flyout too would push long localized menus off-screen. */
+@media (max-width: 1023px) {
+  .VPNavBarExtra {
+    display: none !important;
   }
 }
 
-/* ==========================================================================
-   Reduced Motion - honour the OS preference
-   ========================================================================== */
+.VPNavBarSearch .DocSearch-Button,
+.VPNavBarSearch button {
+  border-color: rgba(144, 178, 220, 0.14) !important;
+  background: rgba(13, 27, 45, 0.56) !important;
+  color: #9cb3cd !important;
+}
+
+.VPNavBarSearch .DocSearch-Button:hover,
+.VPNavBarSearch button:hover {
+  border-color: rgba(126, 240, 209, 0.3) !important;
+  color: #d7f5f0 !important;
+}
+
+.VPNavScreen {
+  background:
+    radial-gradient(ellipse 80% 46% at 100% 0%, rgba(93, 110, 241, 0.13), transparent 72%),
+    radial-gradient(ellipse 80% 40% at 0% 100%, rgba(61, 200, 185, 0.09), transparent 72%),
+    #06101c !important;
+}
+
+.VPNavScreen .container {
+  padding: 0 24px;
+}
+
+.VPNavScreenMenuLink {
+  border-bottom-color: rgba(143, 178, 222, 0.12) !important;
+  color: #dbe9f8 !important;
+  font-weight: 550;
+}
+
+.VPNavScreenMenuGroup {
+  border-bottom-color: rgba(143, 178, 222, 0.12) !important;
+}
+
+.VPNavScreenMenuGroup .title {
+  color: #dbe9f8 !important;
+  font-weight: 550;
+}
+
+.VPNavScreenMenuGroupLink {
+  color: #9cb3cc !important;
+}
+
+.VPNavScreenTranslations .button {
+  color: #c3d4e7;
+}
+
+.VPNavBarHamburger .top,
+.VPNavBarHamburger .middle,
+.VPNavBarHamburger .bottom {
+  background-color: #d5e3f4 !important;
+}
+
+/* --------------------------------------------------------------------------
+   5. Footer + home legal notice
+   -------------------------------------------------------------------------- */
+.VPFooter {
+  border-top: 1px solid rgba(148, 181, 221, 0.11) !important;
+  background: #050a13 !important;
+  padding-top: 28px;
+  padding-bottom: 28px;
+}
+
+.VPFooter .message,
+.VPFooter .copyright {
+  color: #7f96b0;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.VPFooter .message {
+  color: #a1b6cf;
+}
+
+.home-legal {
+  padding: 22px 0 86px;
+  background: #050a13;
+}
+
+.home-legal .disclaimer {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 25px 30px;
+  border: 1px solid rgba(143, 178, 222, 0.12);
+  border-radius: 18px;
+  color: #849ab4;
+  background:
+    radial-gradient(ellipse 46% 120% at 0% 0%, rgba(126, 240, 209, 0.045), transparent 72%),
+    rgba(9, 19, 34, 0.62);
+  font-size: 13px;
+  line-height: 1.95;
+  letter-spacing: 0.008em;
+  text-align: left;
+}
+
+.home-legal .disclaimer strong {
+  color: #cdddef;
+  font-weight: 600;
+}
+
+.home-legal .disclaimer > strong:first-child {
+  display: block;
+  margin-bottom: 5px;
+  color: #e3eefb;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: 0.025em;
+}
+
+.home-legal .disclaimer a {
+  color: #8cebd9;
+  font-weight: 500;
+  text-decoration-color: rgba(140, 235, 217, 0.34);
+  text-underline-offset: 3px;
+  transition: color 0.2s ease, text-decoration-color 0.2s ease;
+}
+
+.home-legal .disclaimer a:hover {
+  color: #c7fff5;
+  text-decoration-color: rgba(199, 255, 245, 0.7);
+}
+
+/* --------------------------------------------------------------------------
+   6. Documentation theme — readable dark typography
+   -------------------------------------------------------------------------- */
+.VPContent {
+  background: transparent;
+}
+
+.VPSidebar {
+  border-right: 1px solid rgba(143, 178, 222, 0.085);
+  background: #070d19 !important;
+}
+
+.VPSidebarItem.level-0 {
+  padding-bottom: 16px;
+}
+
+.VPSidebarItem.level-0 > .item > .text {
+  color: #d9e6f5;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: 0.015em;
+}
+
+.VPSidebarItem.is-link .link .text {
+  color: #93aac4;
+  font-weight: 500;
+  transition: color 0.18s ease;
+}
+
+.VPSidebarItem.is-link .link:hover .text {
+  color: #e4f2ff;
+}
+
+.VPSidebarItem.is-active > .item .link > .text,
+.VPSidebarItem .is-active > .item .text {
+  color: #8cebd9 !important;
+  font-weight: 600;
+}
+
+.VPSidebarItem .indicator {
+  background-color: #82ead6;
+}
+
+.VPSidebarItem.is-active > .item .caret {
+  background-color: #82ead6;
+}
+
+.VPLocalNav {
+  border-bottom: 1px solid rgba(143, 178, 222, 0.1) !important;
+  background: rgba(5, 10, 19, 0.9) !important;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.VPDocAsideOutline .outline-link {
+  color: #91a8c2;
+  transition: color 0.18s ease;
+}
+
+.VPDocAsideOutline .outline-link.active,
+.VPDocAsideOutline .outline-link:hover {
+  color: #8cebd9;
+}
+
+.VPDocAsideOutline .outline-marker {
+  background-color: #82ead6;
+}
+
+.VPDocFooter {
+  border-top-color: rgba(143, 178, 222, 0.12) !important;
+}
+
+.vp-doc h1,
+.vp-doc h2,
+.vp-doc h3,
+.vp-doc h4,
+.vp-doc h5,
+.vp-doc h6 {
+  color: #edf4ff;
+  letter-spacing: -0.022em;
+}
+
+.vp-doc h1 {
+  font-size: 34px;
+  font-weight: 750;
+  line-height: 1.3;
+}
+
+.vp-doc h2 {
+  margin-top: 46px;
+  padding-top: 28px;
+  border-top-color: rgba(143, 178, 222, 0.13);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.38;
+}
+
+.vp-doc h3 {
+  margin-top: 34px;
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.vp-doc h4 {
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.vp-doc p,
+.vp-doc li,
+.vp-doc summary,
+.vp-doc td {
+  color: #b3c5da;
+  line-height: 1.9;
+}
+
+.vp-doc strong {
+  color: #edf5ff;
+  font-weight: 650;
+}
+
+.vp-doc a {
+  color: #8cebd9;
+  font-weight: 500;
+  text-underline-offset: 3px;
+  text-decoration-color: rgba(140, 235, 217, 0.36);
+  transition: color 0.18s ease, text-decoration-color 0.18s ease;
+}
+
+.vp-doc a:hover {
+  color: #c7fff5;
+  text-decoration-color: rgba(199, 255, 245, 0.7);
+}
+
+.vp-doc a .header-anchor {
+  color: #6c86a4;
+}
+
+.vp-doc a .header-anchor:hover {
+  color: #8cebd9;
+}
+
+.vp-doc blockquote {
+  margin: 20px 0;
+  padding: 8px 20px;
+  border-left: 3px solid rgba(126, 240, 209, 0.48);
+  border-radius: 0 12px 12px 0;
+  background: rgba(108, 230, 208, 0.055);
+}
+
+.vp-doc blockquote > p {
+  color: #b5d3d7;
+}
+
+.vp-doc hr {
+  border-top-color: rgba(143, 178, 222, 0.13);
+}
+
+.vp-doc :not(pre) > code {
+  border: 1px solid rgba(125, 188, 225, 0.085);
+  border-radius: 6px;
+  font-weight: 450;
+}
+
+.vp-doc div[class*="language-"] {
+  border: 1px solid rgba(143, 178, 222, 0.13);
+  border-radius: 14px;
+  background: #07111f;
+  box-shadow: 0 22px 44px -34px rgba(0, 0, 0, 0.9);
+}
+
+.vp-doc div[class*="language-"] > span.lang,
+.vp-doc div[class*="language-"] > button.copy {
+  color: #8da5c0;
+}
+
+.vp-doc table {
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid rgba(143, 178, 222, 0.13);
+  border-radius: 12px;
+  background: rgba(9, 19, 34, 0.55);
+  font-size: 14px;
+}
+
+.vp-doc tr {
+  border-top: 1px solid rgba(143, 178, 222, 0.1) !important;
+  background: transparent !important;
+}
+
+.vp-doc th {
+  color: #d9e8f8;
+  background: rgba(117, 154, 203, 0.07);
+  font-weight: 650;
+  text-align: left;
+}
+
+.vp-doc td,
+.vp-doc th {
+  padding: 11px 16px;
+  border: 0 !important;
+}
+
+.vp-doc tr:nth-child(2n) td {
+  background: rgba(117, 154, 203, 0.028);
+}
+
+.vp-doc img {
+  border-radius: 12px;
+}
+
+.vp-doc .custom-block {
+  border-radius: 12px;
+}
+
+.vp-doc .custom-block-title {
+  font-weight: 650;
+}
+
+.vp-doc .custom-block.tip {
+  border-color: rgba(126, 240, 209, 0.22);
+  color: #b7dcd8;
+  background: rgba(108, 230, 208, 0.06);
+}
+
+.vp-doc .custom-block.warning {
+  border-color: rgba(244, 207, 145, 0.24);
+  color: #e0cfae;
+  background: rgba(244, 207, 145, 0.055);
+}
+
+.vp-doc .custom-block.danger {
+  border-color: rgba(255, 154, 178, 0.25);
+  color: #f6bfcc;
+  background: rgba(255, 143, 168, 0.06);
+}
+
+/* Native VitePress generic buttons */
+.VPButton {
+  border-radius: 11px;
+  font-weight: 650;
+  transition: transform 0.22s ease, box-shadow 0.22s ease, background-color 0.22s ease,
+    border-color 0.22s ease, color 0.22s ease;
+}
+
+.VPButton.brand {
+  box-shadow: 0 10px 26px -12px rgba(100, 226, 204, 0.5);
+}
+
+.VPButton.brand:hover {
+  box-shadow: 0 14px 30px -12px rgba(100, 226, 204, 0.58);
+  transform: translateY(-1px);
+}
+
+/* --------------------------------------------------------------------------
+   7. Responsive shared rules
+   -------------------------------------------------------------------------- */
+@media (max-width: 1100px) {
+  .VPNavBarTitle .title::after {
+    display: none;
+  }
+}
+
+@media (max-width: 960px) {
+  .sb-section {
+    padding-top: 92px;
+    padding-bottom: 92px;
+  }
+
+  .sb-section-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+    margin-bottom: 38px;
+  }
+
+  .sb-heading {
+    max-width: 100%;
+  }
+
+  .sb-lead {
+    flex: none;
+    max-width: 560px;
+    margin-bottom: 0;
+  }
+
+  .VPNavBar .container {
+    padding: 0 20px;
+  }
+}
+
+@media (max-width: 640px) {
+  :root {
+    --vp-nav-height: 62px;
+  }
+
+  .sb-container {
+    padding: 0 20px;
+  }
+
+  .sb-section {
+    padding-top: 78px;
+    padding-bottom: 78px;
+  }
+
+  .sb-section-head {
+    gap: 14px;
+    margin-bottom: 32px;
+  }
+
+  .sb-eyebrow {
+    margin-bottom: 13px;
+    font-size: 12.5px;
+    letter-spacing: 0.095em;
+  }
+
+  .sb-title {
+    font-size: clamp(28px, 7.8vw, 36px);
+    line-height: 1.28;
+    letter-spacing: -0.025em;
+  }
+
+  .sb-lead {
+    font-size: 14.5px;
+    line-height: 1.85;
+  }
+
+  .VPNavBarTitle .title {
+    font-size: 19px;
+  }
+
+  .VPNavBarTitle .logo {
+    width: 32px;
+    height: 32px;
+  }
+
+  .home-legal {
+    padding: 20px 0 57px;
+  }
+
+  .home-legal .disclaimer {
+    padding: 20px 19px;
+    border-radius: 16px;
+    font-size: 12.8px;
+    line-height: 1.9;
+  }
+
+  .home-legal .disclaimer > strong:first-child {
+    font-size: 13.5px;
+  }
+
+  .vp-doc h1 {
+    font-size: 29px;
+  }
+
+  .vp-doc h2 {
+    margin-top: 38px;
+    padding-top: 24px;
+    font-size: 23px;
+  }
+
+  .vp-doc p,
+  .vp-doc li,
+  .vp-doc summary,
+  .vp-doc td {
+    line-height: 1.82;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
-  body::before,
-  .VPHero::before {
-    animation: none !important;
+  html {
+    scroll-behavior: auto;
   }
 
-  .VPHero,
-  .VPFeature {
-    animation: none !important;
-    opacity: 1 !important;
-    transform: none !important;
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
-
-  .VPFeature:hover,
-  .tech-card:hover,
-  .help-link:hover {
-    transform: none !important;
-  }
-
-  * {
-    transition: none !important;
-  }
-}
-
-/* ==========================================================================
-   Mode Transition
-   ========================================================================== */
-
-* {
-  transition: background-color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
 }

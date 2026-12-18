@@ -1,342 +1,557 @@
-<template>
-  <section class="video-showcase">
-    <h2 class="section-title">{{ t('title') }}</h2>
-    <p class="section-subtitle">{{ t('subtitle') }}</p>
+<script setup lang="ts">
+import { computed, nextTick, ref, watch } from 'vue'
+import UiIcon from './UiIcon.vue'
+import { getHomeCopy, guideHref, type HomeLocale } from './homeCopy'
 
-    <div class="video-grid">
-      <div class="video-item" v-for="video in videos" :key="video.id">
-        <div class="video-wrapper" @click="openLightbox(video)">
-          <div class="video-glow"></div>
-          <video
-            muted
-            preload="metadata"
-            playsinline
-          >
-            <source :src="video.src" type="video/mp4" />
-            {{ t('notSupported') }}
-          </video>
-          <div class="play-overlay">
-            <span class="play-icon">▶</span>
+const props = withDefaults(defineProps<{ locale?: HomeLocale }>(), { locale: 'zh' })
+const copy = computed(() => getHomeCopy(props.locale))
+const items = computed(() => copy.value.demo.items)
+
+const activeId = ref(items.value[0].id)
+const activeIndex = computed(() => items.value.findIndex((item) => item.id === activeId.value))
+const active = computed(() => items.value[activeIndex.value] || items.value[0])
+const videoRef = ref<HTMLVideoElement | null>(null)
+const isPlaying = ref(false)
+
+watch(activeId, () => {
+  isPlaying.value = false
+})
+
+async function selectDemo(id: string) {
+  if (id === activeId.value) return
+  videoRef.value?.pause()
+  isPlaying.value = false
+  activeId.value = id
+  await nextTick()
+}
+
+async function togglePlayback() {
+  const video = videoRef.value
+  if (!video) return
+
+  if (isPlaying.value) {
+    video.pause()
+    isPlaying.value = false
+    return
+  }
+
+  try {
+    // Demo recordings are intentionally silent; every replay starts from the first frame.
+    video.currentTime = 0
+    await video.play()
+    isPlaying.value = true
+  } catch {
+    isPlaying.value = false
+  }
+}
+
+function handlePause() {
+  isPlaying.value = false
+}
+</script>
+
+<template>
+  <section id="demo" class="sb-section demo-section">
+    <div class="sb-container">
+      <header class="sb-section-head">
+        <div class="sb-heading">
+          <p class="sb-eyebrow"><span class="sb-eyebrow-dash"></span>{{ copy.demo.eyebrow }}</p>
+          <h2 class="sb-title">{{ copy.demo.title }}</h2>
+        </div>
+        <p class="sb-lead">{{ copy.demo.lead }}</p>
+      </header>
+
+      <div class="demo-shell">
+        <div class="demo-stage">
+          <div class="demo-frame">
+            <video
+              ref="videoRef"
+              :key="active.id"
+              :src="active.src"
+              :poster="active.poster"
+              :aria-label="active.alt"
+              muted
+              playsinline
+              preload="none"
+              @click="togglePlayback"
+              @pause="handlePause"
+              @ended="handlePause"
+            ></video>
+
+            <span class="demo-status">
+              <span class="status-dot" aria-hidden="true"></span>
+              {{ copy.demo.mutedLabel }}
+            </span>
+
+            <button
+              v-if="!isPlaying"
+              type="button"
+              class="demo-play"
+              :aria-label="`${copy.demo.playLabel}: ${active.alt}`"
+              @click="togglePlayback"
+            >
+              <span class="play-ring"></span>
+              <span class="play-disc"><UiIcon name="play" :size="27" /></span>
+            </button>
           </div>
         </div>
-        <h3 class="video-title">{{ video.title }}</h3>
-        <p class="video-description">{{ video.description }}</p>
-      </div>
-    </div>
 
-    <!-- Video Lightbox -->
-    <Teleport to="body">
-      <div v-if="lightboxVisible" class="lightbox-overlay" @click="closeLightbox">
-        <div class="lightbox-content" @click.stop>
-          <button class="lightbox-close" @click="closeLightbox">×</button>
-          <video ref="lightboxVideo" controls autoplay muted>
-            <source :src="currentVideo.src" type="video/mp4" />
-            {{ t('notSupported') }}
-          </video>
-          <p class="lightbox-caption">{{ currentVideo.title }}</p>
+        <div class="demo-panel">
+          <div class="demo-tabs" role="tablist" :aria-label="copy.demo.eyebrow">
+            <button
+              v-for="(item, index) in items"
+              :id="`demo-tab-${item.id}`"
+              :key="item.id"
+              type="button"
+              role="tab"
+              class="demo-tab"
+              :class="{ 'is-active': activeId === item.id }"
+              :aria-selected="activeId === item.id"
+              :aria-controls="`demo-panel-${item.id}`"
+              :tabindex="activeId === item.id ? 0 : -1"
+              @click="selectDemo(item.id)"
+            >
+              <span class="tab-index">0{{ index + 1 }}</span>
+              <span>{{ item.tab }}</span>
+            </button>
+          </div>
+
+          <div
+            :id="`demo-panel-${active.id}`"
+            class="demo-detail"
+            role="tabpanel"
+            :aria-labelledby="`demo-tab-${active.id}`"
+            :key="active.id"
+          >
+            <span class="detail-count">0{{ activeIndex + 1 }} <i>/ 03</i></span>
+            <h3>{{ active.title }}</h3>
+            <p>{{ active.description }}</p>
+            <ul class="detail-points">
+              <li v-for="bullet in active.bullets" :key="bullet">
+                <span class="point-check"><UiIcon name="check" :size="14" :stroke-width="2.2" /></span>
+                <span>{{ bullet }}</span>
+              </li>
+            </ul>
+            <a class="sb-text-link" :href="guideHref(locale, active.guide)">
+              <span>{{ copy.demo.detailLink }}</span>
+              <UiIcon name="arrow-right" :size="16" />
+            </a>
+          </div>
         </div>
       </div>
-    </Teleport>
+    </div>
   </section>
 </template>
 
-<script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
-
-const props = defineProps<{
-  locale?: 'zh' | 'zh-TW' | 'en' | 'ru'
-}>()
-
-const i18n = {
-  'zh': {
-    title: '功能演示',
-    subtitle: '探索 SrcBox 的核心功能',
-    notSupported: '您的浏览器不支持 video 标签',
-    fccTitle: '毫秒级切台 (FCC)',
-    fccDesc: '极致优化的快速换台体验，告别缓冲等待',
-    catchupTitle: 'Catchup / 节目回放',
-    catchupDesc: '基于模板自动生成回看地址，不错过精彩节目',
-    timeshiftTitle: 'Timeshift / 直播时移',
-    timeshiftDesc: '实时拖动进度条，随时回看直播历史'
-  },
-  'zh-TW': {
-    title: '功能演示',
-    subtitle: '探索 SrcBox 的核心功能',
-    notSupported: '您的瀏覽器不支援 video 標籤',
-    fccTitle: '毫秒級切台 (FCC)',
-    fccDesc: '極致優化的快速換台體驗，告別緩衝等待',
-    catchupTitle: 'Catchup / 節目回放',
-    catchupDesc: '基於模板自動生成回看位址，不錯過精彩節目',
-    timeshiftTitle: 'Timeshift / 直播時移',
-    timeshiftDesc: '即時拖動進度條，隨時回看直播歷史'
-  },
-  'en': {
-    title: 'Feature Demo',
-    subtitle: 'Explore the core features of SrcBox',
-    notSupported: 'Your browser does not support the video tag',
-    fccTitle: 'FCC Fast Channel Switching',
-    fccDesc: 'Millisecond-level channel switching, no more waiting',
-    catchupTitle: 'Catchup / Program Replay',
-    catchupDesc: 'Template-based catchup URL generation, never miss programs',
-    timeshiftTitle: 'Timeshift / Live Rewind',
-    timeshiftDesc: 'Real-time seeking through live stream history'
-  },
-  'ru': {
-    title: 'Демонстрация функций',
-    subtitle: 'Исследуйте основные функции SrcBox',
-    notSupported: 'Ваш браузер не поддерживает тег video',
-    fccTitle: 'FCC Мгновенное переключение',
-    fccDesc: 'Миллисекундное переключение каналов, без долгого ожидания',
-    catchupTitle: 'Catchup / Архив программ',
-    catchupDesc: 'Автогенерация ссылок на архив по шаблону, не пропустите программы',
-    timeshiftTitle: 'Timeshift / Перемотка эфира',
-    timeshiftDesc: 'Просмотр истории прямого эфира в реальном времени'
-  }
-}
-
-const locale = computed(() => props.locale || 'zh')
-const t = (key: string) => i18n[locale.value as keyof typeof i18n]?.[key as keyof typeof i18n['zh']] || i18n['zh'][key as keyof typeof i18n['zh']]
-
-const videos = computed(() => [
-  {
-    id: 'fcc',
-    title: t('fccTitle'),
-    description: t('fccDesc'),
-    src: '/screenshots/fast-zapping.mp4'
-  },
-  {
-    id: 'catchup',
-    title: t('catchupTitle'),
-    description: t('catchupDesc'),
-    src: '/screenshots/catchup.mp4'
-  },
-  {
-    id: 'timeshift',
-    title: t('timeshiftTitle'),
-    description: t('timeshiftDesc'),
-    src: '/screenshots/timeshift.mp4'
-  }
-])
-
-const lightboxVisible = ref(false)
-const currentVideo = ref({ src: '', title: '' })
-const lightboxVideo = ref<HTMLVideoElement | null>(null)
-
-const openLightbox = (video: { src: string; title: string }) => {
-  currentVideo.value = video
-  lightboxVisible.value = true
-  document.body.style.overflow = 'hidden'
-}
-
-const closeLightbox = () => {
-  lightboxVisible.value = false
-  document.body.style.overflow = ''
-  if (lightboxVideo.value) {
-    lightboxVideo.value.pause()
-  }
-}
-
-const handleKeydown = (e: KeyboardEvent) => {
-  if (e.key === 'Escape' && lightboxVisible.value) {
-    closeLightbox()
-  }
-}
-
-onMounted(() => {
-  document.addEventListener('keydown', handleKeydown)
-})
-
-onUnmounted(() => {
-  document.removeEventListener('keydown', handleKeydown)
-})
-</script>
-
 <style scoped>
-.video-showcase {
-  padding: 80px 20px;
-  max-width: 1200px;
-  margin: 0 auto;
+.demo-section {
+  padding-top: 132px;
 }
 
-.section-title {
-  font-size: 2rem;
-  font-weight: 700;
-  color: var(--vp-c-text-1);
-  text-align: center;
-  margin: 0 0 12px;
-}
-
-.section-subtitle {
-  color: var(--vp-c-text-2);
-  text-align: center;
-  margin: 0 0 48px;
-}
-
-.video-grid {
+.demo-shell {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 32px;
-}
-
-.video-item {
-  text-align: center;
-}
-
-.video-wrapper {
-  position: relative;
-  border-radius: 12px;
+  grid-template-columns: minmax(0, 1.75fr) minmax(290px, 1fr);
+  gap: 0;
   overflow: hidden;
-  background: var(--vp-c-bg-mute);
-  border: 2px solid var(--vp-c-border);
-  transition: all 0.3s ease;
-  cursor: pointer;
+  border: 1px solid var(--sb-border);
+  border-radius: var(--sb-radius);
+  background:
+    radial-gradient(ellipse 60% 80% at 0% 100%, rgba(72, 204, 192, 0.08), transparent 64%),
+    linear-gradient(135deg, #0a1727 0%, #081422 52%, #070f1d 100%);
+  box-shadow:
+    0 40px 80px -48px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.035);
 }
 
-.video-wrapper video {
+.demo-stage {
+  min-width: 0;
+  padding: 18px 0 18px 18px;
+}
+
+.demo-frame {
+  position: relative;
+  overflow: hidden;
+  height: 100%;
+  min-height: 280px;
+  border: 1px solid rgba(139, 174, 220, 0.18);
+  border-radius: 16px;
+  background: #02060c;
+  box-shadow: 0 22px 48px -24px rgba(0, 0, 0, 0.9);
+}
+
+.demo-frame video {
   display: block;
   width: 100%;
-  position: relative;
-  z-index: 0;
+  height: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background: #02060c;
+  cursor: pointer;
 }
 
-.video-glow {
+.demo-status {
   position: absolute;
-  inset: -2px;
-  border-radius: 12px;
-  padding: 2px;
-  background: linear-gradient(135deg, var(--vp-c-brand-1), var(--vp-c-accent), var(--vp-c-brand-1));
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
+  top: 14px;
+  right: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 11px;
+  border: 1px solid rgba(156, 188, 228, 0.16);
+  border-radius: 999px;
+  color: #c2d1e3;
+  background: rgba(4, 11, 20, 0.72);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
   pointer-events: none;
-  z-index: 1;
-  opacity: 0.5;
-  transition: opacity 0.3s ease;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
-.video-wrapper:hover .video-glow {
-  opacity: 1;
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ff8fa8;
+  box-shadow: 0 0 10px rgba(255, 143, 168, 0.65);
 }
 
-.play-overlay {
+.demo-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 82px;
+  height: 82px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #04201c;
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.play-ring {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.4);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0;
-  transition: opacity 0.3s ease;
-  z-index: 2;
+  border: 1px solid rgba(141, 244, 222, 0.32);
+  border-radius: inherit;
+  background: rgba(6, 20, 30, 0.32);
+  animation: play-ripple 2.8s ease-out infinite;
 }
 
-.play-icon {
-  font-size: 3rem;
-  color: #ffffff;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-}
-
-.video-wrapper:hover .play-overlay {
-  opacity: 1;
-}
-
-.video-title {
-  font-size: 1.1rem;
-  font-weight: 600;
-  color: var(--vp-c-text-1);
-  margin: 16px 0 8px;
-}
-
-.video-description {
-  font-size: 0.9rem;
-  color: var(--vp-c-text-2);
-  margin: 0;
-  line-height: 1.5;
-}
-
-/* Lightbox Styles */
-.lightbox-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.95);
-  z-index: 9999;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 40px;
-  animation: fadeIn 0.2s ease;
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-.lightbox-content {
+.play-disc {
   position: relative;
-  max-width: 90vw;
-  max-height: 90vh;
+  display: grid;
+  place-items: center;
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #a4f4df 0%, #72e3d5 100%);
+  box-shadow:
+    0 16px 32px -10px rgba(0, 0, 0, 0.72),
+    0 0 28px -4px rgba(110, 235, 212, 0.46),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.28s ease;
+}
+
+.play-disc :deep(.ui-icon) {
+  margin-left: 4px;
+}
+
+.demo-play:hover {
+  transform: translate(-50%, -50%) scale(1.06);
+}
+
+.demo-play:hover .play-disc {
+  box-shadow:
+    0 18px 34px -10px rgba(0, 0, 0, 0.75),
+    0 0 40px -2px rgba(126, 240, 209, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+.demo-play:active {
+  transform: translate(-50%, -50%) scale(0.98);
+}
+
+@keyframes play-ripple {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.98);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+
+.demo-panel {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  padding: 30px 32px 30px 30px;
+}
+
+.demo-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid rgba(145, 178, 220, 0.11);
+}
+
+.demo-tab {
+  display: inline-flex;
   align-items: center;
-}
-
-.lightbox-close {
-  position: absolute;
-  top: -40px;
-  right: 0;
-  background: none;
-  border: none;
-  color: #ffffff;
-  font-size: 2rem;
+  gap: 7px;
+  padding: 7px 12px 7px 9px;
+  border: 1px solid rgba(149, 178, 218, 0.15);
+  border-radius: 999px;
+  color: var(--sb-text-soft);
+  background: rgba(10, 23, 39, 0.52);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 550;
+  line-height: 1.45;
+  white-space: nowrap;
   cursor: pointer;
-  padding: 8px;
-  line-height: 1;
-  opacity: 0.8;
-  transition: opacity 0.2s;
+  transition: color 0.22s ease, border-color 0.22s ease, background-color 0.22s ease;
 }
 
-.lightbox-close:hover {
-  opacity: 1;
+.demo-tab:hover {
+  color: #ecf6ff;
+  border-color: rgba(126, 240, 209, 0.32);
 }
 
-.lightbox-content video {
-  max-width: 100%;
-  max-height: calc(90vh - 60px);
-  border-radius: 8px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
-  background: #000;
+.demo-tab:focus-visible {
+  outline: 2px solid var(--sb-mint);
+  outline-offset: 2px;
 }
 
-.lightbox-caption {
-  color: #ffffff;
-  margin-top: 16px;
-  font-size: 1rem;
-  text-align: center;
+.tab-index {
+  color: #7089a4;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+  transition: color 0.22s ease;
 }
 
-@media (max-width: 768px) {
-  .video-showcase {
-    padding: 48px 16px;
+.demo-tab.is-active {
+  color: #e3fff8;
+  border-color: rgba(126, 240, 209, 0.38);
+  background: rgba(100, 224, 202, 0.1);
+}
+
+.demo-tab.is-active .tab-index {
+  color: #7debd6;
+}
+
+.demo-detail {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  padding-top: 26px;
+  animation: detail-in 0.4s ease both;
+}
+
+@keyframes detail-in {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
   }
-
-  .section-title {
-    font-size: 1.5rem;
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
+}
 
-  .video-grid {
+.detail-count {
+  color: #80efd9;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.09em;
+}
+
+.detail-count i {
+  color: #647d98;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.demo-detail h3 {
+  margin: 13px 0 0;
+  color: #f1f6ff;
+  font-size: clamp(23px, 2vw, 28px);
+  font-weight: 750;
+  line-height: 1.38;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+.demo-detail p {
+  margin: 14px 0 0;
+  color: var(--sb-text-soft);
+  font-size: 15px;
+  line-height: 1.9;
+}
+
+.detail-points {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.detail-points li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  color: #cbd9eb;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.point-check {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 19px;
+  height: 19px;
+  margin-top: 2px;
+  border-radius: 6px;
+  color: #86f0da;
+  background: rgba(126, 240, 209, 0.1);
+}
+
+.demo-detail .sb-text-link {
+  margin-top: auto;
+  padding-top: 24px;
+}
+
+@media (max-width: 1050px) {
+  .demo-shell {
     grid-template-columns: 1fr;
-    gap: 24px;
   }
 
-  .lightbox-overlay {
-    padding: 20px;
+  .demo-stage {
+    padding: 18px 18px 0;
   }
 
-  .lightbox-close {
-    top: -36px;
-    font-size: 1.5rem;
+  .demo-frame {
+    aspect-ratio: 16 / 9;
+    min-height: 0;
+  }
+
+  .demo-panel {
+    padding: 24px 28px 28px;
+  }
+
+  .demo-tabs {
+    padding-bottom: 20px;
+  }
+
+  .demo-detail {
+    padding-top: 22px;
+  }
+
+  .demo-detail h3 {
+    font-size: clamp(23px, 3vw, 30px);
+  }
+
+  .demo-detail .sb-text-link {
+    margin-top: 22px;
+    padding-top: 0;
+  }
+}
+
+@media (max-width: 560px) {
+  .demo-section {
+    padding-top: 84px;
+  }
+
+  .demo-shell {
+    border-radius: 20px;
+  }
+
+  .demo-stage {
+    padding: 10px 10px 0;
+  }
+
+  .demo-frame {
+    border-radius: 12px;
+  }
+
+  .demo-play {
+    width: 68px;
+    height: 68px;
+  }
+
+  .play-disc {
+    width: 55px;
+    height: 55px;
+  }
+
+  .demo-status {
+    top: 10px;
+    right: 10px;
+    gap: 6px;
+    padding: 4px 8px;
+    font-size: 12.5px;
+  }
+
+  .demo-panel {
+    padding: 20px 20px 24px;
+  }
+
+  .demo-tabs {
+    gap: 6px;
+    padding-bottom: 18px;
+  }
+
+  .demo-tab {
+    gap: 6px;
+    padding: 6px 10px 6px 8px;
+    font-size: 13px;
+  }
+
+  .tab-index {
+    font-size: 12px;
+  }
+
+  .demo-detail {
+    padding-top: 20px;
+  }
+
+  .demo-detail p {
+    font-size: 14.5px;
+    line-height: 1.85;
+  }
+
+  .detail-points li {
+    font-size: 13.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .play-ring {
+    animation: none;
+    opacity: 0.65;
+  }
+
+  .demo-detail {
+    animation: none;
   }
 }
 </style>
