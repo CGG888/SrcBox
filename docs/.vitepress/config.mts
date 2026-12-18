@@ -2,7 +2,7 @@ import { defineConfig } from 'vitepress'
 
 // https://vitepress.dev/reference/site-config
 export default defineConfig({
-  title: "SrcBox",
+  title: "SrcBox 源匣 基于 libmpv 内核的高性能 Windows IPTV 播放器",
   description: "A modern IPTV player based on libmpv",
   base: "/",
   appearance: 'force-dark',
@@ -106,7 +106,7 @@ export default defineConfig({
       label: '繁體中文',
       lang: 'zh-TW',
       link: '/zh-TW/',
-      title: 'SrcBox',
+      title: 'SrcBox 源匣 基於 libmpv 核心的高效能 Windows IPTV 播放器',
       description: '以 libmpv 為核心的現代 IPTV 播放器',
       themeConfig: {
         nav: [
@@ -194,6 +194,7 @@ export default defineConfig({
       label: 'English',
       lang: 'en',
       link: '/en/',
+      title: 'SrcBox · A high-performance Windows IPTV player powered by libmpv',
       themeConfig: {
         nav: [
           { text: 'Home', link: '/en/' },
@@ -254,7 +255,7 @@ export default defineConfig({
       label: 'Русский',
       lang: 'ru',
       link: '/ru/',
-      title: 'SrcBox',
+      title: 'SrcBox · Высокопроизводительный IPTV-плеер для Windows на базе libmpv',
       description: 'Современный IPTV-плеер на базе libmpv',
       themeConfig: {
         nav: [
