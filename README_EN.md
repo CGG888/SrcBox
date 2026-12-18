@@ -93,18 +93,16 @@ After enabling VOD and adding your own lawful AppleCMS APIs (JSON / XML) under S
 - **Speed & skipping**: VOD supports 0.5x–5.0x speed; intro/outro skipping can be toggled, markers set/cleared from the speed menu and saved per series
 - **Consent & safe defaults**: VOD is off by default and enabling it requires acknowledging the risk notice. After enabling, the default is "Open site page in browser"; built-in direct playback (mpv m3u8 extraction) is an explicit opt-in, and auto-next episode / showing primary-site latest on empty search are off by default. Collection sites are configured by users; this project does not bundle, provide or recommend any site. RSS collection sites are not supported yet
 
-## Recent Updates (v1.1.24)
+## Recent Updates (v1.1.25)
 
-- 🎬 **VOD layout rework** - the VOD resource panel now sits below the progress bar and resizes the window; the VOD Resources button moves next to Source Switch; bottom panel and right drawer share one interaction model, and VOD auto-collapses both side lists
-- 📚 **Douban ratings & metadata** - fixed missing ratings in search results and categories; added synopsis, genres, region, directors, cast and posters; new data/image proxy settings
-- 🗂️ **Categories & rankings** - primary categories are now Movies / TV / Variety / Anime / Documentary / Shorts / Rankings; added secondary category filters and Douban Movie Top 250
-- 🔁 **Load more pagination** - search and categories both support paginated load-more with loaded-item counts; scroll position resets when switching tabs, sites or categories
-- 🕘 **Watch history cards** - history now uses horizontal poster cards with full poster aspect, uniform card heights and bottom-aligned rows; right-drawer cards include synopses
-- 🎞️ **Playback info overlay** - title bar center and top-of-video overlay show playback type, title, episode/programme and source; overlay supports timed auto-hide, always show and always hide
-- ⏩ **Speed & intro/outro skipping** - VOD supports 0.5x–5.0x speed with per-series intro/outro markers; live mode keeps speed controls disabled
-- 🛡️ **Safe and compliant defaults** - VOD is off by default and requires acknowledging the risk notice; the default opens the site page in the browser with built-in playback as an explicit opt-in; public proxy presets were removed; usage notice, learning-only use, 24-hour self-deletion and rights-holder removal instructions were added
+- 🔎 **LAN gateway discovery** - a new Discover entry in the title bar finds rtp2httpd and OmniIPTV_Engine gateways on the local private LAN, covering default and common non-default ports (including 8089), plus manual `host:port` input
+- 📺 **Protocol detection and verification** - fast TCP prechecks followed by health and valid-M3U verification; results stream in progressively and scans can be stopped, restarted or ignored; unverified gateways cannot be imported
+- 🔐 **rtp2httpd token protection** - enter and verify `r2h-token` per gateway when required; imported tokens are encrypted with Windows DPAPI, attached automatically for playback, catch-up and refresh requests, and redacted from logs
+- 🛡️ **Safe OmniIPTV integration** - reads the declared EPG and channel count without requesting, storing or adding admin tokens to playback URLs
+- 📥 **Standard M3U source import** - name and import a verified gateway through the normal channel loader, with re-verification, rollback on failure and duplicate detection
+- 🌍 **Four-language UI** - discovery dialog, status and error strings are available in Simplified Chinese, Traditional Chinese, English and Russian
 
-[v1.1.24 release notes →](https://srcbox.top/releases/v1.1.24) | [View All Updates →](https://github.com/CGG888/SrcBox/releases)
+[v1.1.25 release notes →](https://srcbox.top/releases/v1.1.25) | [View All Updates →](https://github.com/CGG888/SrcBox/releases)
 
 ## Architecture
 
