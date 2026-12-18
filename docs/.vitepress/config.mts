@@ -5,6 +5,7 @@ export default defineConfig({
   title: "SrcBox",
   description: "A modern IPTV player based on libmpv",
   base: "/",
+  appearance: 'force-dark',
   
   // Favicon configuration
   head: [

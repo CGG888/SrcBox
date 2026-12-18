@@ -1,21 +1,55 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import UiIcon from './UiIcon.vue'
+import { getHomeCopy, type HomeLocale } from './homeCopy'
+
+const props = withDefaults(defineProps<{ locale?: HomeLocale }>(), { locale: 'zh' })
+const copy = computed(() => getHomeCopy(props.locale))
+</script>
+
 <template>
-  <section class="tech-stack-section">
-    <h2 class="section-title">{{ t('title') }}</h2>
-    <p class="section-subtitle">{{ t('subtitle') }}</p>
+  <section id="tech" class="sb-section tech-section">
+    <div class="sb-container">
+      <header class="sb-section-head">
+        <div class="sb-heading">
+          <p class="sb-eyebrow"><span class="sb-eyebrow-dash"></span>{{ copy.tech.eyebrow }}</p>
+          <h2 class="sb-title">{{ copy.tech.title }}</h2>
+        </div>
+        <p class="sb-lead">{{ copy.tech.lead }}</p>
+      </header>
 
-    <div class="tech-grid">
-      <div class="tech-card" v-for="tech in techs" :key="tech.name">
-        <strong>{{ tech.name }}</strong>
-        <span>{{ tech.desc }}</span>
-      </div>
-    </div>
+      <div class="tech-shell">
+        <div class="tech-intro">
+          <div class="tech-intro-head">
+            <span class="tech-icon"><UiIcon name="cpu" :size="24" :stroke-width="1.7" /></span>
+            <h3>{{ copy.tech.introTitle }}</h3>
+          </div>
+          <p class="tech-text">{{ copy.tech.introText }}</p>
 
-    <div class="tech-architecture">
-      <div class="arch-diagram">
-        <div class="arch-layer" v-for="layer in architecture" :key="layer.name">
-          <div class="arch-layer-name">{{ layer.name }}</div>
-          <div class="arch-layer-items">
-            <span class="arch-item" v-for="item in layer.items" :key="item">{{ item }}</span>
+          <ul class="stack-list">
+            <li v-for="tech in copy.tech.stack" :key="tech.name">
+              <strong>{{ tech.name }}</strong>
+              <span>{{ tech.role }}</span>
+            </li>
+          </ul>
+        </div>
+
+        <div class="arch-board">
+          <div class="arch-board-head">
+            <span class="arch-caption"><span class="arch-status"></span>{{ copy.tech.boardLabel }}</span>
+            <span class="arch-meta" aria-hidden="true">SRCBOX / CORE</span>
+          </div>
+
+          <div class="arch-layers">
+            <div v-for="layer in copy.tech.architecture" :key="layer.name" class="arch-layer">
+              <span class="arch-index">{{ layer.index }}</span>
+              <div class="arch-info">
+                <strong>{{ layer.name }}</strong>
+                <div class="arch-items">
+                  <span v-for="item in layer.items" :key="item">{{ item }}</span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -23,223 +57,359 @@
   </section>
 </template>
 
-<script setup lang="ts">
-import { computed } from 'vue'
-
-const props = defineProps<{
-  locale?: 'zh' | 'zh-TW' | 'en' | 'ru'
-}>()
-
-const i18n = {
-  'zh': {
-    title: '技术栈',
-    subtitle: '现代化的技术选型',
-    libmpv: '播放内核',
-    wpf: 'UI 框架',
-    dotnet: '开发语言',
-    webdav: '录播同步',
-    websocket: '远程控制',
-    vitepress: '文档站点',
-    downloader: '分段下载'
-  },
-  'zh-TW': {
-    title: '技術棧',
-    subtitle: '現代化的技術選型',
-    libmpv: '播放內核',
-    wpf: 'UI 框架',
-    dotnet: '開發語言',
-    webdav: '錄播同步',
-    websocket: '遠程控制',
-    vitepress: '文檔站點',
-    downloader: '分段下載'
-  },
-  'en': {
-    title: 'Tech Stack',
-    subtitle: 'Modern technology choices',
-    libmpv: 'Playback Engine',
-    wpf: 'UI Framework',
-    dotnet: 'Language',
-    webdav: 'Recording Sync',
-    websocket: 'Remote Control',
-    vitepress: 'Documentation',
-    downloader: 'Segment Download'
-  },
-  'ru': {
-    title: 'Технологии',
-    subtitle: 'Современный стек технологий',
-    libmpv: 'Движок воспроизведения',
-    wpf: 'UI фреймворк',
-    dotnet: 'Язык',
-    webdav: 'Синхронизация записи',
-    websocket: 'Дистанционное управление',
-    vitepress: 'Документация',
-    downloader: 'Сегментная загрузка'
-  }
-}
-
-const locale = computed(() => props.locale || 'zh')
-const t = (key: string) => i18n[locale.value as keyof typeof i18n]?.[key as keyof typeof i18n['zh']] || i18n['zh'][key as keyof typeof i18n['zh']]
-
-const techs = computed(() => [
-  { name: 'libmpv', desc: t('libmpv') },
-  { name: 'WPF + ModernWpf', desc: t('wpf') },
-  { name: 'C# (.NET 8)', desc: t('dotnet') },
-  { name: 'WebDAV', desc: t('webdav') },
-  { name: 'WebSocket + HTTP', desc: t('websocket') },
-  { name: 'VitePress', desc: t('vitepress') },
-  { name: 'Downloader', desc: t('downloader') }
-])
-
-const architecture = [
-  {
-    name: 'Presentation',
-    items: ['MainWindow', 'ViewModels', 'MenuBuilder']
-  },
-  {
-    name: 'Application',
-    items: ['Settings', 'PlaybackSettings']
-  },
-  {
-    name: 'Platform',
-    items: ['MpvPlayer', 'MpvPlayerEngineAdapter']
-  },
-  {
-    name: 'Services',
-    items: ['M3U/EPG', 'Recording', 'WebDAV']
-  }
-]
-</script>
-
 <style scoped>
-.tech-stack-section {
-  padding: 80px 20px;
-  max-width: 1100px;
-  margin: 0 auto;
+.tech-section {
+  position: relative;
 }
 
-.section-title {
-  font-size: 2rem;
-  font-weight: 700;
-  color: var(--vp-c-text-1);
-  text-align: center;
-  margin: 0 0 12px;
+.tech-shell {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.07fr);
+  overflow: hidden;
+  border: 1px solid var(--sb-border);
+  border-radius: 26px;
+  background:
+    radial-gradient(ellipse 42% 74% at 96% 4%, rgba(115, 121, 255, 0.14), transparent 68%),
+    radial-gradient(ellipse 44% 74% at 0% 100%, rgba(72, 205, 190, 0.11), transparent 68%),
+    linear-gradient(135deg, #0b1829 0%, #081423 54%, #081222 100%);
+  box-shadow:
+    0 42px 84px -52px rgba(0, 0, 0, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
-.section-subtitle {
-  color: var(--vp-c-text-2);
-  text-align: center;
-  margin: 0 0 48px;
+.tech-shell::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(145, 185, 235, 0.1) 1px, transparent 1px);
+  background-size: 26px 26px;
+  mask-image: linear-gradient(115deg, transparent 12%, rgba(0, 0, 0, 0.55) 62%, rgba(0, 0, 0, 0.85));
+  -webkit-mask-image: linear-gradient(115deg, transparent 12%, rgba(0, 0, 0, 0.55) 62%, rgba(0, 0, 0, 0.85));
+  pointer-events: none;
 }
 
-.tech-grid {
+.tech-intro {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  padding: 42px 38px 40px 46px;
+}
+
+.tech-intro-head {
   display: flex;
-  flex-wrap: nowrap;
-  justify-content: center;
-  gap: 16px;
-  margin-bottom: 48px;
+  align-items: center;
+  gap: 14px;
+}
+
+.tech-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border: 1px solid rgba(126, 240, 209, 0.18);
+  border-radius: 13px;
+  color: #84ecd8;
+  background: rgba(126, 240, 209, 0.085);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.tech-intro h3 {
+  margin: 0;
+  color: #eff5ff;
+  font-size: clamp(23px, 2.15vw, 30px);
+  font-weight: 750;
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+.tech-text {
+  margin: 24px 0 0;
+  color: #aabed5;
+  font-size: 15px;
+  line-height: 1.95;
+}
+
+.stack-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin: 28px 0 0;
   padding: 0;
+  list-style: none;
 }
 
-.tech-card {
-  background: var(--vp-c-bg-soft);
-  border: 1px solid var(--vp-c-border);
-  border-radius: 8px;
-  padding: 12px 16px;
-  text-align: center;
-  transition: all 0.2s ease;
-  flex: 0 0 auto;
-  width: 160px;
+.stack-list li {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 35px;
+  padding: 5px 12px 5px 25px;
+  border: 1px solid rgba(147, 180, 224, 0.13);
+  border-radius: 10px;
+  background: rgba(142, 174, 216, 0.055);
+  line-height: 1.45;
 }
 
-.tech-card:hover {
-  border-color: var(--vp-c-brand-1);
-  box-shadow: var(--glow-brand);
-  transform: translateY(-2px);
+.stack-list li::before {
+  content: '';
+  position: absolute;
+  left: 12px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #7eecd6;
+  box-shadow: 0 0 8px rgba(126, 236, 214, 0.55);
 }
 
-.tech-card strong {
-  color: var(--vp-c-brand-1);
-  display: block;
-  margin-bottom: 4px;
-  font-size: 1rem;
+.stack-list li:nth-child(4n + 2)::before {
+  background: #7dcbff;
+  box-shadow: 0 0 8px rgba(125, 203, 255, 0.5);
 }
 
-.tech-card span {
-  color: var(--vp-c-text-2);
-  font-size: 0.85rem;
+.stack-list li:nth-child(4n + 3)::before {
+  background: #b5a8ff;
+  box-shadow: 0 0 8px rgba(181, 168, 255, 0.5);
 }
 
-.tech-architecture {
-  background: var(--vp-c-bg-soft);
-  border: 1px solid var(--vp-c-border);
-  border-radius: 12px;
-  padding: 24px;
+.stack-list li:nth-child(4n + 4)::before {
+  background: #ffd18c;
+  box-shadow: 0 0 8px rgba(255, 209, 140, 0.45);
 }
 
-.arch-diagram {
+.stack-list strong {
+  color: #d3e2f5;
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: 0.005em;
+  white-space: nowrap;
+}
+
+.stack-list span {
+  color: #869db8;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.stack-list span::before {
+  content: '·';
+  margin-right: 7px;
+  color: #5f7894;
+}
+
+.arch-board {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
+  align-self: stretch;
+  min-width: 0;
+  margin: 22px 22px 22px 0;
+  padding: 24px 24px 22px;
+  border: 1px solid rgba(143, 180, 228, 0.16);
+  border-radius: 18px;
+  background: rgba(5, 13, 24, 0.62);
+  box-shadow:
+    0 22px 46px -26px rgba(0, 0, 0, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.045);
+}
+
+.arch-board-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 16px;
+  padding: 0 2px 18px;
+  border-bottom: 1px solid rgba(145, 178, 220, 0.1);
+}
+
+.arch-caption {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: #c9d9ec;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+}
+
+.arch-status {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #7fecd5;
+  box-shadow: 0 0 10px rgba(127, 236, 213, 0.6);
+}
+
+.arch-meta {
+  color: #6f8ca9;
+  font-family: var(--vp-font-family-mono);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.arch-layers {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 9px;
+  margin-top: 18px;
 }
 
 .arch-layer {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 12px 16px;
-  background: var(--vp-c-bg-mute);
-  border-radius: 8px;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: start;
+  gap: 13px;
+  padding: 13px 15px 14px 13px;
+  border: 1px solid rgba(143, 177, 221, 0.1);
+  border-radius: 13px;
+  background: linear-gradient(135deg, rgba(19, 36, 58, 0.56), rgba(11, 24, 41, 0.4));
+  transition: border-color 0.25s ease, background-color 0.25s ease;
 }
 
-.arch-layer-name {
-  color: var(--vp-c-brand-1);
-  font-weight: 600;
-  font-size: 0.9rem;
-  min-width: 120px;
+.arch-layer:hover {
+  border-color: rgba(126, 240, 209, 0.24);
+  background: linear-gradient(135deg, rgba(20, 42, 62, 0.68), rgba(12, 27, 45, 0.5));
 }
 
-.arch-layer-items {
+.arch-index {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(126, 240, 209, 0.12);
+  border-radius: 10px;
+  color: #85ecd8;
+  background: rgba(126, 240, 209, 0.07);
+  font-family: var(--vp-font-family-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.03em;
+}
+
+.arch-info {
+  min-width: 0;
+  padding-top: 1px;
+}
+
+.arch-info strong {
+  display: block;
+  color: #e5effc;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.55;
+  letter-spacing: 0.005em;
+}
+
+.arch-items {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 5px 6px;
+  margin-top: 8px;
 }
 
-.arch-item {
-  background: var(--vp-c-border);
-  padding: 4px 10px;
-  border-radius: 4px;
-  font-size: 0.85rem;
-  color: var(--vp-c-text-1);
+.arch-items span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 1px solid rgba(146, 178, 220, 0.1);
+  border-radius: 6px;
+  color: #9bb4ce;
+  background: rgba(117, 154, 203, 0.055);
+  font-family: var(--vp-font-family-mono);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.5;
 }
 
-@media (max-width: 768px) {
-  .tech-stack-section {
-    padding: 48px 16px;
+@media (max-width: 980px) {
+  .tech-shell {
+    grid-template-columns: 1fr;
   }
 
-  .section-title {
-    font-size: 1.5rem;
+  .tech-intro {
+    padding: 36px 32px 10px;
   }
 
-  .tech-grid {
-    flex-wrap: wrap;
-    justify-content: center;
-    padding: 0;
+  .arch-board {
+    margin: 24px 22px 22px;
+  }
+}
+
+@media (max-width: 560px) {
+  .tech-shell {
+    border-radius: 21px;
   }
 
-  .tech-card {
-    width: 130px;
-    padding: 10px 12px;
+  .tech-intro {
+    padding: 26px 22px 8px;
   }
 
-  .arch-layer {
-    flex-direction: column;
-    align-items: flex-start;
+  .tech-icon {
+    width: 42px;
+    height: 42px;
+  }
+
+  .tech-intro h3 {
+    font-size: 23px;
+  }
+
+  .tech-text {
+    margin-top: 20px;
+    font-size: 14.5px;
+    line-height: 1.9;
+  }
+
+  .stack-list {
+    margin-top: 24px;
+    gap: 7px;
+  }
+
+  .stack-list li {
+    min-height: 33px;
+    padding-right: 10px;
+  }
+
+  .arch-board {
+    margin: 22px 12px 12px;
+    padding: 17px 14px 14px;
+    border-radius: 15px;
+  }
+
+  .arch-board-head {
+    padding: 0 2px 14px;
+  }
+
+  .arch-meta {
+    font-size: 11.5px;
+    letter-spacing: 0.05em;
+  }
+
+  .arch-layers {
+    margin-top: 14px;
     gap: 8px;
   }
 
-  .arch-layer-name {
-    min-width: auto;
+  .arch-layer {
+    grid-template-columns: 32px minmax(0, 1fr);
+    gap: 11px;
+    padding: 12px 12px 13px 10px;
+  }
+
+  .arch-index {
+    width: 32px;
+    height: 32px;
   }
 }
 </style>
