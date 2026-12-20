@@ -24,6 +24,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
     {
         public int SlotIndex { get; init; }
         public BrowseSlotState State { get; init; }
+        /// <summary>Channel currently bound to this tile. Can differ from earlier updates for the same slot.</summary>
+        public Channel? Channel { get; init; }
+        /// <summary>Zero-based position of the channel in the full playlist.</summary>
+        public int PlaylistIndex { get; init; } = -1;
+        public int PlaylistCount { get; init; }
         public byte[]? Pixels { get; init; }
         public int FrameWidth { get; init; }
         public int FrameHeight { get; init; }
@@ -44,6 +49,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         public const int DefaultFailureCooldownSeconds = 30;
 
         private readonly Channel?[] _channels;
+        private readonly Channel?[] _slotChannels;
+        private readonly int[] _slotPlaylistIndices;
         private readonly IBrowsePreviewEngine _engine;
         private readonly Func<Channel, string?> _resolveUrl;
         private readonly int _startTimeoutMs;
@@ -52,18 +59,17 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         private readonly int _failureCooldownMs;
         private readonly BrowseSlotState[] _states;
         private readonly DateTime[] _retryAfterUtc;
-        private readonly DateTime[] _lastGoodFrameUtc;
         private readonly object _sync = new();
         private long _revision;
         private int _activeIndex = -1;
         private bool _disposed;
 
-        public int SlotCount => _channels.Length;
+        public int SlotCount => _slotChannels.Length;
         public int ChannelCount { get; }
         public int ActiveIndex => Volatile.Read(ref _activeIndex);
         public bool HasActiveSlot => ActiveIndex >= 0;
 
-        public Channel? GetChannel(int slotIndex) => _channels[slotIndex];
+        public Channel? GetChannel(int slotIndex) => Volatile.Read(ref _slotChannels[slotIndex]);
 
         /// <summary>Raised on the rotation thread whenever a slot changes state or gets a new frame.</summary>
         public event Action<BrowseSlotUpdate>? Updated;
@@ -88,30 +94,38 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
             _engine = engine ?? throw new ArgumentNullException(nameof(engine));
             _resolveUrl = resolveUrl ?? throw new ArgumentNullException(nameof(resolveUrl));
-            ChannelCount = Math.Min(gridSize, channels?.Count ?? 0);
-            _channels = new Channel?[gridSize];
+            ChannelCount = channels?.Count ?? 0;
+            _channels = new Channel?[ChannelCount];
             for (int i = 0; i < ChannelCount; i++) _channels[i] = channels![i];
+            _slotChannels = new Channel?[gridSize];
+            _slotPlaylistIndices = new int[gridSize];
+            int visibleSlots = Math.Min(gridSize, ChannelCount);
+            for (int i = 0; i < gridSize; i++)
+            {
+                _slotPlaylistIndices[i] = i < visibleSlots ? i : -1;
+                if (i < visibleSlots) _slotChannels[i] = _channels[i];
+            }
             _startTimeoutMs = startTimeoutMs;
             _dwellMs = dwellMs;
             _frameIntervalMs = frameIntervalMs;
             _failureCooldownMs = failureCooldownMs;
             _states = new BrowseSlotState[gridSize];
-            _retryAfterUtc = new DateTime[gridSize];
-            _lastGoodFrameUtc = new DateTime[gridSize];
+            _retryAfterUtc = new DateTime[ChannelCount];
             for (int i = 0; i < gridSize; i++)
-                _states[i] = _channels[i] == null ? BrowseSlotState.Empty : BrowseSlotState.Pending;
+                _states[i] = _slotChannels[i] == null ? BrowseSlotState.Empty : BrowseSlotState.Pending;
         }
 
         public async Task RunAsync(CancellationToken cancellationToken)
         {
             if (ChannelCount == 0) return;
             int cursor = 0;
+            int slotCursor = 0;
             try
             {
                 while (!cancellationToken.IsCancellationRequested)
                 {
                     var now = DateTime.UtcNow;
-                    var next = FindNextReadySlot(ref cursor, now, out var earliestRetryUtc);
+                    var next = FindNextReadyChannel(ref cursor, now, out var earliestRetryUtc);
                     if (next < 0)
                     {
                         SetActive(-1);
@@ -121,9 +135,23 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                         continue;
                     }
 
-                    var index = next;
-                    cursor = (index + 1) % SlotCount;
-                    var channel = _channels[index]!;
+                    int playlistIndex = next;
+                    cursor = (playlistIndex + 1) % ChannelCount;
+                    var channel = _channels[playlistIndex]!;
+                    // With fewer channels than cells each channel keeps a stable home. Once the
+                    // playlist is larger than the grid, recycle cells in order so the rotation
+                    // walks the entire playlist instead of restarting after the first screen.
+                    int index;
+                    if (ChannelCount <= SlotCount)
+                    {
+                        index = playlistIndex;
+                    }
+                    else
+                    {
+                        index = slotCursor;
+                        slotCursor = (slotCursor + 1) % SlotCount;
+                    }
+                    BindSlot(index, playlistIndex, channel);
                     SetActive(index);
                     Publish(index, BrowseSlotState.Loading, null, null);
 
@@ -131,7 +159,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     try { url = _resolveUrl(channel); } catch (Exception ex) { Diagnostics.Logger.Debug($"[Browse] resolve {channel.Name}: {ex.Message}"); }
                     if (string.IsNullOrWhiteSpace(url))
                     {
-                        MarkUnavailable(index, null);
+                        MarkUnavailable(index, playlistIndex, null);
                         continue;
                     }
 
@@ -150,7 +178,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     var clock = Stopwatch.StartNew();
                     while (!cancellationToken.IsCancellationRequested && clock.ElapsedMilliseconds < _startTimeoutMs)
                     {
-                        if (TryPublishFrame(index))
+                        if (TryPublishFrame(index, playlistIndex))
                         {
                             started = true;
                             break;
@@ -162,7 +190,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
                     if (!started)
                     {
-                        MarkUnavailable(index, null);
+                        MarkUnavailable(index, playlistIndex, null);
                         continue;
                     }
 
@@ -174,7 +202,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                         await Task.Delay(Math.Min(_frameIntervalMs, remaining), cancellationToken).ConfigureAwait(false);
                         if (cancellationToken.IsCancellationRequested) break;
                         // A later failed grab must not clear the last good thumbnail.
-                        TryPublishFrame(index);
+                        TryPublishFrame(index, playlistIndex);
                     }
                 }
             }
@@ -189,12 +217,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             }
         }
 
-        private int FindNextReadySlot(ref int cursor, DateTime now, out DateTime earliestRetryUtc)
+        private int FindNextReadyChannel(ref int cursor, DateTime now, out DateTime earliestRetryUtc)
         {
             earliestRetryUtc = DateTime.MaxValue;
-            for (int step = 0; step < SlotCount; step++)
+            for (int step = 0; step < ChannelCount; step++)
             {
-                int index = (cursor + step) % SlotCount;
+                int index = (cursor + step) % ChannelCount;
                 if (_channels[index] == null) continue;
                 if (_retryAfterUtc[index] > now)
                 {
@@ -206,25 +234,30 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             return -1;
         }
 
-        private bool TryPublishFrame(int index)
+        private void BindSlot(int slotIndex, int playlistIndex, Channel channel)
+        {
+            Volatile.Write(ref _slotChannels[slotIndex], channel);
+            Volatile.Write(ref _slotPlaylistIndices[slotIndex], playlistIndex);
+        }
+
+        private bool TryPublishFrame(int index, int playlistIndex)
         {
             MpvRawFrame? frame;
             try { frame = null; if (!_engine.TryCaptureFrame(out frame) || frame == null || frame.Pixels.Length == 0) return false; }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Debug($"[Browse] capture {_channels[index]?.Name}: {ex.Message}");
+                Diagnostics.Logger.Debug($"[Browse] capture {_channels[playlistIndex]?.Name}: {ex.Message}");
                 return false;
             }
             if (frame.Width <= 0 || frame.Height <= 0 || frame.Pixels.Length < frame.Width * frame.Height * 4) return false;
-            _lastGoodFrameUtc[index] = DateTime.UtcNow;
-            _retryAfterUtc[index] = DateTime.MinValue;
+            _retryAfterUtc[playlistIndex] = DateTime.MinValue;
             Publish(index, BrowseSlotState.Live, frame.Pixels, null, frame.Width, frame.Height);
             return true;
         }
 
-        private void MarkUnavailable(int index, string? message)
+        private void MarkUnavailable(int index, int playlistIndex, string? message)
         {
-            _retryAfterUtc[index] = DateTime.UtcNow.AddMilliseconds(_failureCooldownMs);
+            _retryAfterUtc[playlistIndex] = DateTime.UtcNow.AddMilliseconds(_failureCooldownMs);
             Publish(index, BrowseSlotState.Unavailable, null, message);
         }
 
@@ -249,6 +282,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             {
                 SlotIndex = index,
                 State = state,
+                Channel = _slotChannels[index],
+                PlaylistIndex = _slotPlaylistIndices[index],
+                PlaylistCount = ChannelCount,
                 Pixels = pixels,
                 FrameWidth = width,
                 FrameHeight = height,

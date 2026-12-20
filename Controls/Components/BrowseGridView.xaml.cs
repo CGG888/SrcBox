@@ -47,10 +47,12 @@ namespace LibmpvIptvClient.Controls.Components
             public bool HasFrame;
             public BrowseSlotState State = BrowseSlotState.Empty;
             public Channel? Channel;
+            public int PlaylistIndex = -1;
         }
 
         private readonly List<Tile> _tiles = new();
         private int _activeIndex = -1;
+        private int _playlistCount;
         private static string L(string key, string fallback) => Localizer.S(key, fallback);
         private static string F(string key, string fallback, params object[] args)
             => string.Format(CultureInfo.CurrentCulture, L(key, fallback), args);
@@ -85,6 +87,7 @@ namespace LibmpvIptvClient.Controls.Components
             TileHost.ColumnDefinitions.Clear();
             _tiles.Clear();
             _activeIndex = -1;
+            _playlistCount = channels?.Count ?? 0;
 
             int columns = 3;
             int rows = gridSize <= 6 ? 2 : 3;
@@ -98,6 +101,7 @@ namespace LibmpvIptvClient.Controls.Components
                 int row = i / columns;
                 int col = i % columns;
                 var tile = BuildTile(i, channels != null && i < channels.Count ? channels[i] : null);
+                if (tile.Channel != null) tile.PlaylistIndex = i;
                 tile.Button.Margin = new Thickness(col == 0 ? 0 : 4, row == 0 ? 0 : 4, col == columns - 1 ? 0 : 4, row == rows - 1 ? 0 : 4);
                 Grid.SetRow(tile.Button, row);
                 Grid.SetColumn(tile.Button, col);
@@ -111,6 +115,10 @@ namespace LibmpvIptvClient.Controls.Components
             }
             TxtSummary.Text = F("Browse_StartingSummary", "从第 1 个频道开始轮转 · 共 {0} 格", gridSize);
         }
+
+        /// <summary>Channel currently displayed by a tile; used so a click plays exactly what the user saw.</summary>
+        public Channel? GetChannel(int tileIndex)
+            => tileIndex >= 0 && tileIndex < _tiles.Count ? _tiles[tileIndex].Channel : null;
 
         private Tile BuildTile(int index, Channel? channel)
         {
@@ -262,6 +270,26 @@ namespace LibmpvIptvClient.Controls.Components
         {
             if (update.SlotIndex < 0 || update.SlotIndex >= _tiles.Count) return;
             var tile = _tiles[update.SlotIndex];
+            if (update.Channel != null &&
+                (!ReferenceEquals(tile.Channel, update.Channel) || tile.PlaylistIndex != update.PlaylistIndex))
+            {
+                // A recycled tile now belongs to a different channel. Drop the previous channel's
+                // snapshot and captions together so a failure can never expose a mislabeled frame.
+                tile.Channel = update.Channel;
+                tile.PlaylistIndex = update.PlaylistIndex;
+                tile.Image.Source = null;
+                tile.HasFrame = false;
+                tile.ChannelName.Text = update.Channel.Name;
+                tile.ChannelName.Foreground = Brushes.White;
+                tile.Button.IsEnabled = true;
+                tile.Button.ToolTip = F("Browse_TooltipPlay", "播放 {0}", update.Channel.Name);
+                tile.UnavailableText.Text = L("Browse_UnavailableFrame", "暂时无法预览");
+            }
+            else if (update.PlaylistIndex >= 0 && tile.PlaylistIndex < 0)
+            {
+                tile.PlaylistIndex = update.PlaylistIndex;
+            }
+            if (update.PlaylistCount > 0) _playlistCount = update.PlaylistCount;
             if (update.Pixels != null && update.FrameWidth > 0 && update.FrameHeight > 0)
             {
                 try
@@ -281,17 +309,30 @@ namespace LibmpvIptvClient.Controls.Components
             if (update.State == BrowseSlotState.Unavailable && !string.IsNullOrWhiteSpace(update.Message))
                 tile.UnavailableText.Text = update.Message!;
             ApplyState(tile);
+            if (tile.Index == _activeIndex) UpdateSummary();
         }
 
         public void SetActiveSlot(int index)
         {
             _activeIndex = index;
             foreach (var tile in _tiles) ApplyActive(tile);
-            if (index >= 0 && index < _tiles.Count)
+            UpdateSummary();
+        }
+
+        private void UpdateSummary()
+        {
+            if (_activeIndex >= 0 && _activeIndex < _tiles.Count)
+            {
+                var tile = _tiles[_activeIndex];
+                int position = tile.PlaylistIndex >= 0 ? tile.PlaylistIndex + 1 : tile.Index + 1;
+                int total = _playlistCount > 0 ? _playlistCount : _tiles.Count;
                 TxtSummary.Text = F("Browse_RotatingSummary", "正在浏览 {0} / {1} · 每个频道停留 {2} 秒",
-                    index + 1, _tiles.Count, BrowseSession.DefaultDwellSeconds);
+                    position, total, BrowseSession.DefaultDwellSeconds);
+            }
             else if (_tiles.Count > 0)
+            {
                 TxtSummary.Text = F("Browse_RetrySummary", "等待重试 · 共 {0} 格", _tiles.Count);
+            }
         }
 
         /// <summary>Re-reads localized chrome and tile captions; called whenever the UI language may have changed.</summary>
@@ -301,9 +342,7 @@ namespace LibmpvIptvClient.Controls.Components
             TxtHint.Text = L("Browse_Hint", "点击任意画面，立即播放该频道");
             TxtExit.Text = L("Browse_Exit", "退出浏览");
             BtnExitBrowse.ToolTip = L("Browse_ExitTooltip", "退出浏览并返回播放");
-            if (_tiles.Count > 0 && _activeIndex >= 0 && _activeIndex < _tiles.Count)
-                TxtSummary.Text = F("Browse_RotatingSummary", "正在浏览 {0} / {1} · 每个频道停留 {2} 秒",
-                    _activeIndex + 1, _tiles.Count, BrowseSession.DefaultDwellSeconds);
+            UpdateSummary();
             foreach (var tile in _tiles)
             {
                 if (tile.Channel == null)

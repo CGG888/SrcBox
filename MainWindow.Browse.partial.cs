@@ -162,7 +162,9 @@ namespace LibmpvIptvClient
         private async void OnBrowseTileClicked(int index)
         {
             if (!_isBrowsing) return;
-            var channel = _browseSession?.GetChannel(index);
+            // The tile's mapping changes as the rotation recycles cells. Read the UI's current
+            // binding so a click always opens the channel whose picture is actually on screen.
+            var channel = BrowseGrid.GetChannel(index);
             if (channel == null) return;
             try
             {
