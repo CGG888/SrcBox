@@ -1,8 +1,11 @@
 using System;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
+using LibmpvIptvClient.Architecture.Application.Player;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
 using LibmpvIptvClient.Diagnostics;
+using LibmpvIptvClient.Services;
 
 namespace LibmpvIptvClient.Architecture.Presentation.View
 {
@@ -23,6 +26,38 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             _window = window;
             _shell = shell;
             _overlayManager = overlayManager;
+            _shell.PlaybackStallProbeRequested += OnPlaybackStallProbeRequested;
+        }
+
+        /// <summary>
+        /// Probes the upstream endpoint off the UI thread when playback is stalled and the watchdog asks
+        /// for a diagnosis, then reports back on the UI thread so the notice can name the likely cause.
+        /// </summary>
+        private void OnPlaybackStallProbeRequested(PlaybackStallProbeRequest request)
+        {
+            _ = Task.Run(async () =>
+            {
+                UpstreamProbeResult result;
+                try
+                {
+                    result = await UpstreamReachabilityProbe.ProbeAsync(request.Url).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    result = new UpstreamProbeResult(UpstreamProbeOutcome.Inconclusive, "", 0, ex.GetType().Name);
+                }
+
+                try
+                {
+                    var dispatcher = _window.Dispatcher;
+                    if (dispatcher == null || dispatcher.HasShutdownStarted) return;
+                    dispatcher.BeginInvoke(new Action(() => _shell.ReportUpstreamProbeResult(request.Generation, result)));
+                }
+                catch (Exception ex)
+                {
+                    Logger.Warn($"[Playback] 回传上游探测结果失败: {ex.GetType().Name}");
+                }
+            });
         }
 
         public void Timer_Tick(object? sender, EventArgs e)
@@ -46,12 +81,17 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                         _window.FirstFrameLoggedForManager = false;
                         _archiveAttempts = 1;
                         _window.PlayStartTimeForManager = url.Length == 0 ? default : DateTime.Now;
+                        if (url.Length > 0)
+                        {
+                            Logger.Info($"[Playback] 开始加载媒体 - 频道={_shell.CurrentChannel?.Name ?? ""}, 模式={_shell.PlaybackMode}, 端点={DescribeEndpoint(url)}");
+                        }
                     }
 
                     if (!_window.FirstFrameLoggedForManager && w1 > 0 && h1 > 0)
                     {
                         Logger.Info("首帧出现");
                         _window.FirstFrameLoggedForManager = true;
+                        LogMediaDetails(url);
                     }
                     if (!_window.FirstFrameLoggedForManager && _window.PlayStartTimeForManager != default)
                     {
@@ -87,6 +127,36 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         /// <summary>True while an archive window (replay or timeshift) is what the player was asked to open.</summary>
         private bool IsArchivePlayback()
             => _shell.PlaybackMode == PlaybackMode.Replay || _shell.PlaybackMode == PlaybackMode.Timeshift;
+
+        private static string DescribeEndpoint(string url)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return "";
+            if (!UpstreamReachabilityProbe.TryGetEndpoint(url, out var host, out var port, out var scheme))
+                return "(invalid-url)";
+            return port > 0 ? $"{scheme}://{host}:{port}" : $"{scheme}://{host}";
+        }
+
+        /// <summary>
+        /// Logs the first-frame video/audio details of the stream that just loaded. Runs once per load so
+        /// the log shows the actual codecs, resolution, frame rate and bitrates instead of only "首帧出现".
+        /// </summary>
+        private void LogMediaDetails(string url)
+        {
+            try
+            {
+                var engine = _shell.PlayerEngine;
+                if (engine == null) return;
+                var snapshot = PlaybackMediaDetails.Capture(engine, engine.GetDuration());
+                var summary = PlaybackMediaDetails.FormatSummary(snapshot);
+                var channel = _shell.CurrentChannel?.Name ?? _shell.PlaybackInfoTitle ?? "";
+                var program = _shell.CurrentPlayingProgram?.Title ?? "";
+                Logger.Info($"[Media] 首次加载频道详情 - 频道={channel}, 节目={program}, 模式={_shell.PlaybackMode}, 端点={DescribeEndpoint(url)} | {summary}");
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Media] 记录媒体详情失败: {ex.GetType().Name}: {ex.Message}");
+            }
+        }
 
         public void OnTick(object? sender, EventArgs e)
         {

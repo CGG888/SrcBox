@@ -86,6 +86,7 @@ namespace LibmpvIptvClient
             VodDockHost.SizeChanged += (_, __) => ApplyWindowHeightForVodPanel();
             try { _shell.VodDock.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(VodDockViewModel.ShowDock)) ApplyWindowHeightForVodPanel(); }; } catch { }
             ApplyVideoOverlaySettings();
+            InitPlaybackNoticeOverlay();
         }
 
         static OverlayDisplayMode NormalizeOverlayDisplayMode(OverlayDisplayMode mode)

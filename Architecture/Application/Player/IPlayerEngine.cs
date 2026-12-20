@@ -31,9 +31,11 @@ namespace LibmpvIptvClient.Architecture.Application.Player
         void SetRecordingMode(bool recording);
 
         /// <summary>
-        /// Switches the player between the live profile (cache-pause off, small buffers) and the VOD
-        /// profile (cache-pause on so a slow source shows a buffering state instead of black video).
+        /// Selects the buffering family (Live/Replay/Timeshift/Vod) applied on the next load.
         /// </summary>
+        void SetPlaybackBufferMode(PlaybackBufferMode mode);
+
+        /// <summary>Compatibility shim: true selects VOD buffering, false selects live.</summary>
         void SetVodMode(bool vod);
         string? GetPropertyString(string name);
         double? GetPropertyDouble(string name);

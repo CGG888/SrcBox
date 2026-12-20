@@ -1,0 +1,198 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace LibmpvIptvClient.Architecture.Application.Player
+{
+    /// <summary>Playback families that need different demuxer cache budgets.</summary>
+    public enum PlaybackBufferMode
+    {
+        Live = 0,
+        Replay = 1,
+        Timeshift = 2,
+        Vod = 3
+    }
+
+    /// <summary>
+    /// Resolved mpv cache profile for one load. Nullable tuning values are left to the
+    /// protocol-specific setup (HLS readahead, RTP timeout, ...) when they are null.
+    /// </summary>
+    public sealed class PlaybackCacheProfile
+    {
+        public PlaybackBufferMode Mode { get; init; }
+        public bool Enabled { get; init; }
+        public int CacheSecs { get; init; }
+        public string DemuxerMaxBytes { get; init; } = "";
+        public string DemuxerMaxBackBytes { get; init; } = "";
+        public double? DemuxerReadaheadSecs { get; init; }
+        public int? NetworkTimeoutSec { get; init; }
+        public bool CachePause { get; init; }
+        public double CachePauseWaitSecs { get; init; } = 1.0;
+
+        public string ModeName => Mode switch
+        {
+            PlaybackBufferMode.Live => "Live",
+            PlaybackBufferMode.Replay => "Replay",
+            PlaybackBufferMode.Timeshift => "Timeshift",
+            PlaybackBufferMode.Vod => "Vod",
+            _ => "Live"
+        };
+
+        /// <summary>Builds the ordered list of mpv properties that describe this profile.</summary>
+        public IReadOnlyList<KeyValuePair<string, string>> ToMpvProperties()
+        {
+            var inv = CultureInfo.InvariantCulture;
+            var props = new List<KeyValuePair<string, string>>
+            {
+                new("cache", Enabled ? "yes" : "no"),
+                new("demuxer-max-bytes", DemuxerMaxBytes),
+                new("demuxer-max-back-bytes", DemuxerMaxBackBytes),
+                new("cache-pause", CachePause ? "yes" : "no"),
+                // Never hold the first frame on a slow start; cache-pause handles mid-playback refill.
+                new("cache-pause-initial", "no"),
+                new("cache-pause-wait", CachePauseWaitSecs.ToString("0.###", inv))
+            };
+            if (Enabled && CacheSecs > 0)
+            {
+                props.Add(new KeyValuePair<string, string>("cache-secs", CacheSecs.ToString(inv)));
+            }
+            if (DemuxerReadaheadSecs.HasValue)
+            {
+                props.Add(new KeyValuePair<string, string>("demuxer-readahead-secs",
+                    DemuxerReadaheadSecs.Value.ToString("0.###", inv)));
+            }
+            if (NetworkTimeoutSec.HasValue)
+            {
+                props.Add(new KeyValuePair<string, string>("network-timeout",
+                    NetworkTimeoutSec.Value.ToString(inv)));
+            }
+            return props;
+        }
+
+        /// <summary>One-line summary used by the [Cache] log entry.</summary>
+        public string Describe()
+        {
+            var inv = CultureInfo.InvariantCulture;
+            return string.Format(inv,
+                "mode={0} cache={1} cache-secs={2} max-bytes={3} max-back-bytes={4} readahead={5} network-timeout={6} cache-pause={7} cache-pause-wait={8}",
+                ModeName,
+                Enabled ? "yes" : "no",
+                Enabled ? CacheSecs.ToString(inv) : "n/a",
+                DemuxerMaxBytes,
+                DemuxerMaxBackBytes,
+                DemuxerReadaheadSecs.HasValue ? DemuxerReadaheadSecs.Value.ToString("0.###", inv) : "proto",
+                NetworkTimeoutSec.HasValue ? NetworkTimeoutSec.Value.ToString(inv) : "proto",
+                CachePause ? "yes" : "no",
+                CachePauseWaitSecs.ToString("0.###", inv));
+        }
+    }
+
+    /// <summary>
+    /// Central factory for per-mode cache budgets. Live stays close to the user's low-latency
+    /// settings, while archive and VOD modes buffer enough to ride out a slow upstream.
+    /// </summary>
+    public static class PlaybackCacheProfiles
+    {
+        public const int ReplayMinCacheSecs = 30;
+        public const int TimeshiftMinCacheSecs = 60;
+        public const int VodMinCacheSecs = 120;
+        public const int RecordingMinCacheSecs = 60;
+
+        public static PlaybackCacheProfile For(PlaybackBufferMode mode, PlaybackSettings settings, bool isRecordingPlayer = false)
+        {
+            settings ??= new PlaybackSettings();
+            var userSecs = SafeCeil(settings.CacheSecs);
+            var userTimeout = settings.MpvNetworkTimeoutSec;
+
+            if (isRecordingPlayer)
+            {
+                return new PlaybackCacheProfile
+                {
+                    Mode = PlaybackBufferMode.Live,
+                    Enabled = true,
+                    CacheSecs = Math.Max(RecordingMinCacheSecs, userSecs),
+                    DemuxerMaxBytes = "512MiB",
+                    DemuxerMaxBackBytes = "256MiB",
+                    DemuxerReadaheadSecs = 60,
+                    NetworkTimeoutSec = userTimeout > 0 ? userTimeout : null,
+                    CachePause = false
+                };
+            }
+
+            switch (mode)
+            {
+                case PlaybackBufferMode.Replay:
+                    return ArchiveProfile(PlaybackBufferMode.Replay, ReplayMinCacheSecs, "128MiB", "64MiB", 12, 15, userSecs, userTimeout);
+                case PlaybackBufferMode.Timeshift:
+                    return ArchiveProfile(PlaybackBufferMode.Timeshift, TimeshiftMinCacheSecs, "256MiB", "128MiB", 30, 30, userSecs, userTimeout);
+                case PlaybackBufferMode.Vod:
+                    return ArchiveProfile(PlaybackBufferMode.Vod, VodMinCacheSecs, "256MiB", "128MiB", 30, 30, userSecs, userTimeout);
+                default:
+                    return BuildLiveProfile(settings, userSecs, userTimeout);
+            }
+        }
+
+        private static PlaybackCacheProfile BuildLiveProfile(PlaybackSettings settings, int userSecs, int userTimeout)
+        {
+            // UDP optimization deliberately asks for a larger live window; keep that intent.
+            var udpOptimized = settings.EnableUdpOptimization;
+            var enabled = settings.CacheSecs > 0 || udpOptimized;
+            var cacheSecs = udpOptimized ? Math.Max(12, userSecs) : userSecs;
+            var maxBytesMiB = Math.Max(1, settings.DemuxerMaxBytesMiB);
+            var backBytesMiB = Math.Max(1, udpOptimized ? Math.Max(256, settings.DemuxerMaxBackBytesMiB) : settings.DemuxerMaxBackBytesMiB);
+
+            return new PlaybackCacheProfile
+            {
+                Mode = PlaybackBufferMode.Live,
+                Enabled = enabled,
+                CacheSecs = cacheSecs,
+                DemuxerMaxBytes = maxBytesMiB.ToString(CultureInfo.InvariantCulture) + "MiB",
+                DemuxerMaxBackBytes = backBytesMiB.ToString(CultureInfo.InvariantCulture) + "MiB",
+                // Live readahead stays with the protocol/HLS adaptive setup.
+                DemuxerReadaheadSecs = null,
+                NetworkTimeoutSec = userTimeout > 0 ? userTimeout : null,
+                CachePause = false
+            };
+        }
+
+        private static PlaybackCacheProfile ArchiveProfile(
+            PlaybackBufferMode mode, int minCacheSecs, string maxBytes, string backBytes,
+            double readaheadSecs, int minTimeoutSec, int userSecs, int userTimeout)
+        {
+            return new PlaybackCacheProfile
+            {
+                Mode = mode,
+                Enabled = true,
+                CacheSecs = Math.Max(minCacheSecs, userSecs),
+                DemuxerMaxBytes = maxBytes,
+                DemuxerMaxBackBytes = backBytes,
+                DemuxerReadaheadSecs = readaheadSecs,
+                NetworkTimeoutSec = Math.Max(minTimeoutSec, userTimeout),
+                CachePause = true
+            };
+        }
+
+        private static int SafeCeil(double secs)
+        {
+            if (double.IsNaN(secs) || double.IsInfinity(secs) || secs <= 0) return 0;
+            // Clamp to a day so corrupted settings cannot ask mpv for an absurd cache window.
+            return (int)Math.Min(86400, Math.Ceiling(secs));
+        }
+
+        /// <summary>Maps a shell playback mode name (Live/Replay/Timeshift/Vod/RecordingPlayback/LocalFile) to its buffer family.</summary>
+        public static PlaybackBufferMode ForPlaybackModeName(string? playbackModeName)
+        {
+            switch (playbackModeName)
+            {
+                case "Replay": return PlaybackBufferMode.Replay;
+                case "Timeshift": return PlaybackBufferMode.Timeshift;
+                case "Vod":
+                case "RecordingPlayback":
+                case "LocalFile":
+                    return PlaybackBufferMode.Vod;
+                default:
+                    return PlaybackBufferMode.Live;
+            }
+        }
+    }
+}

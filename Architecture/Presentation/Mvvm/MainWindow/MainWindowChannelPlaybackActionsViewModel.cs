@@ -1,4 +1,5 @@
 using LibmpvIptvClient.Architecture.Presentation.Mvvm;
+using LibmpvIptvClient.Architecture.Application.Player;
 using LibmpvIptvClient.Models;
 using LibmpvIptvClient.Services;
 using System;
@@ -72,7 +73,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         {
             if (_shell.PlayerEngine == null || ch == null || _shell.UserDataStore == null) return;
 
-            _shell.PlayerEngine.SetVodMode(false);
+            _shell.PlayerEngine.SetPlaybackBufferMode(PlaybackBufferMode.Live);
 
             // Restore the stream variant the user picked for this channel before (the call itself skips
             // the channel that is already playing, so an automatic degrade is never undone here).
@@ -149,12 +150,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
                 try
                 {
-                    _shell.PlayerEngine.SetPropertyString("cache", "yes");
-                    _shell.PlayerEngine.SetPropertyString("demuxer-max-bytes", AppSettings.Current.DemuxerMaxBytesMiB + "MiB");
-                    _shell.PlayerEngine.SetPropertyString("demuxer-max-back-bytes", AppSettings.Current.DemuxerMaxBackBytesMiB + "MiB");
-                    _shell.PlayerEngine.SetPropertyString("cache-pause", "no");
+                    // Cache budget, cache-pause and readahead are resolved per playback mode by
+                    // PlaybackCacheProfiles inside the player load. Only live-specific flags belong here.
                     _shell.PlayerEngine.SetPropertyString("force-seekable", "yes");
-                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Live] mpv properties set: cache=yes, demuxer-max-bytes={AppSettings.Current.DemuxerMaxBytesMiB}MiB, demuxer-max-back-bytes={AppSettings.Current.DemuxerMaxBackBytesMiB}MiB");
                 }
                 catch (Exception ex)
                 {
@@ -607,7 +605,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         {
             if (_shell.PlayerEngine == null) return;
             
-            _shell.PlayerEngine.SetVodMode(false);
+            _shell.PlayerEngine.SetPlaybackBufferMode(PlaybackBufferMode.Replay);
             _shell.ClearRecordingPlayingIndicator();
             _shell.PlayerEngine.EnsureReadyForLoad();
             
@@ -707,13 +705,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 LibmpvIptvClient.Diagnostics.Logger.Warn($"[Replay] Playback blocked: protected gateway credential unavailable for history replay ({playTypeLabel})");
                 return;
             }
-            _shell.PlayerEngine.SetVodMode(false);
+            bool isReplay = playTypeLabel == "回放" || playTypeLabel == LibmpvIptvClient.Helpers.ResxLocalizer.Get("EPG_Status_Playback", "回放") || playTypeLabel == "catchup";
+            bool isTimeshift = playTypeLabel == "时移" || playTypeLabel == LibmpvIptvClient.Helpers.ResxLocalizer.Get("EPG_Status_Timeshift", "时移") || playTypeLabel == "timeshift";
+            _shell.PlayerEngine.SetPlaybackBufferMode(isTimeshift ? PlaybackBufferMode.Timeshift
+                : isReplay ? PlaybackBufferMode.Replay
+                : PlaybackBufferMode.Live);
             _shell.PlayerEngine.Play(resolved.Url);
             _shell.CurrentUrl = url;
             RememberArchiveOwner(owner, url);
-
-            bool isReplay = playTypeLabel == "回放" || playTypeLabel == LibmpvIptvClient.Helpers.ResxLocalizer.Get("EPG_Status_Playback", "回放") || playTypeLabel == "catchup";
-            bool isTimeshift = playTypeLabel == "时移" || playTypeLabel == LibmpvIptvClient.Helpers.ResxLocalizer.Get("EPG_Status_Timeshift", "时移") || playTypeLabel == "timeshift";
 
             if (isTimeshift)
             {
@@ -876,7 +875,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             // the IPTV proxy parameters: applying them rewrites the CDN URL (and some CDNs then 404).
             // EnsureReadyForLoad clears a leftover pause/eof (e.g. the previous episode was paused) so the
             // new episode really starts instead of waiting for the user to press pause/play.
-            _shell.PlayerEngine.SetVodMode(true);
+            _shell.PlayerEngine.SetPlaybackBufferMode(PlaybackBufferMode.Vod);
             _shell.PlayerEngine.EnsureReadyForLoad();
             _shell.PlayerEngine.Play(url);
             _shell.CurrentUrl = url;
@@ -959,8 +958,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 var playbackUrl = resolved.Url;
                 RememberArchiveOwner(ch, url);
                 ProbeArchiveUrl(playbackUrl);
-            _shell.PlayerEngine.SetVodMode(false);
-            _shell.PlayerEngine.Play(playbackUrl);
+                _shell.PlayerEngine.SetPlaybackBufferMode(keepTimeshiftMode ? PlaybackBufferMode.Timeshift : PlaybackBufferMode.Replay);
+                _shell.PlayerEngine.Play(playbackUrl);
                 _shell.CurrentUrl = url;
                 LibmpvIptvClient.Diagnostics.Logger.Info($"[Replay] After Play - CurrentPlayingProgram={_shell.CurrentPlayingProgram?.Title ?? "null"}");
                 _shell.CurrentPlayingProgram = targetProgram ?? previousProgram;
@@ -1106,6 +1105,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             var raw = _shell.CurrentUrl;
             if (string.IsNullOrWhiteSpace(raw)) return false;
             if (!TryResolveArchiveResumeUrl(raw, out var signedUrl)) return false;
+            _shell.PlayerEngine.SetPlaybackBufferMode(PlaybackCacheProfiles.ForPlaybackModeName(_shell.PlaybackMode.ToString()));
             _shell.PlayerEngine.Play(signedUrl);
             return true;
         }
