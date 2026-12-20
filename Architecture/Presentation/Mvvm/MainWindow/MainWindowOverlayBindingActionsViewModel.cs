@@ -53,7 +53,8 @@ public sealed record TopOverlayBindingContext(
     Func<double>? GetCurrentSpeed,
     Func<System.Windows.Input.Key, System.Windows.Input.ModifierKeys, bool>? ShortcutKeyPressed,
     Action? OpenUpdateFlow,
-    Action? OpenBrowse = null);
+    Action? OpenBrowse = null,
+    Action? OpenVod = null);
 
 public sealed class MainWindowOverlayBindingActionsViewModel : ViewModelBase
 {
@@ -109,5 +110,6 @@ public sealed class MainWindowOverlayBindingActionsViewModel : ViewModelBase
         if (context.ShortcutKeyPressed != null) topOverlay.ShortcutKeyPressed += context.ShortcutKeyPressed;
         if (context.OpenUpdateFlow != null) topOverlay.OpenUpdateFlow += context.OpenUpdateFlow;
         if (context.OpenBrowse != null) topOverlay.OpenBrowse += context.OpenBrowse;
+        if (context.OpenVod != null) topOverlay.OpenVod += context.OpenVod;
     }
 }

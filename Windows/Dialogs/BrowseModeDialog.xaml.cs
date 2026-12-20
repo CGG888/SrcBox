@@ -8,11 +8,15 @@ namespace LibmpvIptvClient
     public partial class BrowseModeDialog : Window
     {
         public int SelectedGridSize { get; private set; }
+        public string SelectedScopeGroup { get; private set; } = "";
 
-        public BrowseModeDialog()
+        public BrowseModeDialog(
+            PlaybackSettings? settings = null,
+            System.Collections.Generic.IEnumerable<string>? groups = null)
         {
             InitializeComponent();
             string S(string key, string fallback) => Localizer.S(key, fallback);
+            var current = settings ?? AppSettings.Current ?? new PlaybackSettings();
             Title = S("Browse_DialogTitle", "浏览频道");
             TxtDialogTitle.Text = Title;
             TxtDialogSubtitle.Text = S("Browse_DialogSubtitle", "选择宫格布局，从第 1 个频道开始依次预览");
@@ -21,6 +25,31 @@ namespace LibmpvIptvClient
             TxtNineTitle.Text = S("Browse_NineTitle", "九宫格");
             TxtNineDesc.Text = S("Browse_NineDesc", "3 行 × 3 列，一次看更多");
             BtnCancel.Content = S("Browse_Cancel", "取消");
+            TxtScopeLabel.Text = S("Browse_ScopeLabel", "浏览范围");
+            TxtModeSummary.Text = current.BrowsePlayback == BrowsePlaybackMode.LiveWall
+                ? string.Format(S("Browse_ModeSummary_LiveWall", "多格实时同看 · 每格停留 {0} 秒 · 固定静音"), Math.Clamp(current.BrowseDwellSeconds, 1, 30))
+                : string.Format(current.BrowsePreviewAudio
+                        ? S("Browse_ModeSummary_Audio", "单路依次轮转 · 每格停留 {0} 秒 · 仅当前格出声")
+                        : S("Browse_ModeSummary_Thumbnails", "单路依次轮转 · 每格停留 {0} 秒 · 静音"),
+                    Math.Clamp(current.BrowseDwellSeconds, 1, 30));
+            CbScope.Items.Add(new System.Windows.Controls.ComboBoxItem { Content = S("Browse_ScopeAll", "全部频道"), Tag = "" });
+            foreach (var group in groups ?? System.Array.Empty<string>())
+            {
+                if (string.IsNullOrWhiteSpace(group)) continue;
+                CbScope.Items.Add(new System.Windows.Controls.ComboBoxItem { Content = group, Tag = group });
+            }
+            string saved = (current.BrowseScopeGroup ?? "").Trim();
+            int selected = 0;
+            for (int i = 1; i < CbScope.Items.Count; i++)
+            {
+                if (CbScope.Items[i] is System.Windows.Controls.ComboBoxItem item &&
+                    string.Equals(item.Tag as string, saved, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    selected = i;
+                    break;
+                }
+            }
+            CbScope.SelectedIndex = selected;
             Loaded += (_, _) =>
             {
                 try { ThemeHelper.ApplyTitleBarByTheme(this); } catch { }
@@ -34,6 +63,7 @@ namespace LibmpvIptvClient
         private void Choose(int size)
         {
             SelectedGridSize = size;
+            SelectedScopeGroup = (CbScope.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Tag as string ?? "";
             DialogResult = true;
         }
 
@@ -48,7 +78,22 @@ namespace LibmpvIptvClient
 
         private void DialogCard_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            if (e.ButtonState == MouseButtonState.Pressed && e.OriginalSource is not System.Windows.Controls.Button)
+            if (e.ButtonState != MouseButtonState.Pressed) return;
+            var source = e.OriginalSource as System.Windows.DependencyObject;
+            while (source != null && source != DialogCard)
+            {
+                if (source is System.Windows.Controls.Primitives.ButtonBase ||
+                    source is System.Windows.Controls.ComboBox ||
+                    source is System.Windows.Controls.Primitives.Selector ||
+                    source is System.Windows.Controls.Primitives.TextBoxBase)
+                {
+                    return;
+                }
+                source = source is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D
+                    ? System.Windows.Media.VisualTreeHelper.GetParent(source)
+                    : System.Windows.LogicalTreeHelper.GetParent(source);
+            }
+            if (source != null)
             {
                 try { DragMove(); } catch { }
             }

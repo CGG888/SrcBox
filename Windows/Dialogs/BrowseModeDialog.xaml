@@ -70,6 +70,7 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
             <Grid Grid.Row="0">
@@ -123,8 +124,20 @@
                 </Button>
             </Grid>
 
-            <Border Grid.Row="2" Height="1" Background="{DynamicResource DividerBrush}" Margin="0,20,0,14"/>
-            <Button Grid.Row="3" x:Name="BtnCancel" Content="取消" HorizontalAlignment="Right"
+            <StackPanel Grid.Row="2" Margin="0,16,0,0">
+                <TextBlock x:Name="TxtModeSummary" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                <Grid Margin="0,12,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="TxtScopeLabel" VerticalAlignment="Center" Margin="0,0,10,0" FontSize="12"/>
+                    <ComboBox Grid.Column="1" x:Name="CbScope" Height="30" VerticalContentAlignment="Center"/>
+                </Grid>
+            </StackPanel>
+
+            <Border Grid.Row="3" Height="1" Background="{DynamicResource DividerBrush}" Margin="0,18,0,14"/>
+            <Button Grid.Row="4" x:Name="BtnCancel" Content="取消" HorizontalAlignment="Right"
                     Style="{StaticResource BrowseDialogButtonStyle}" Click="BtnCancel_Click"/>
         </Grid>
     </Border>

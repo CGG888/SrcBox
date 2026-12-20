@@ -212,6 +212,12 @@ namespace LibmpvIptvClient
         AlwaysHide = 2
     }
 
+    public enum BrowsePlaybackMode
+    {
+        Thumbnails,
+        LiveWall
+    }
+
     public class PlaybackSettings
     {
         public string Decoder { get; set; } = "auto";
@@ -287,6 +293,13 @@ namespace LibmpvIptvClient
         /// Delay before the timed info overlay hides, in seconds. Valid range: 1-60.
         /// </summary>
         public int OverlayHideSeconds { get; set; } = 2;
+
+        // Channel browsing preferences. Audio is opt-in and only applies to the single-decoder thumbnail rotation.
+        public bool BrowsePreviewAudio { get; set; } = false;
+        public BrowsePlaybackMode BrowsePlayback { get; set; } = BrowsePlaybackMode.Thumbnails;
+        public int BrowseDwellSeconds { get; set; } = 3;
+        // Empty means all channels; otherwise a channel group name.
+        public string BrowseScopeGroup { get; set; } = "";
 
         public EpgConfig Epg { get; set; } = new EpgConfig();
         public LogoConfig Logo { get; set; } = new LogoConfig();

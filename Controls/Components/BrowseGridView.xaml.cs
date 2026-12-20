@@ -53,6 +53,9 @@ namespace LibmpvIptvClient.Controls.Components
         private readonly List<Tile> _tiles = new();
         private int _activeIndex = -1;
         private int _playlistCount;
+        private BrowsePlaybackMode _playbackMode = BrowsePlaybackMode.Thumbnails;
+        private int _dwellSeconds = BrowseSession.DefaultDwellSeconds;
+        private bool _fallbackNotice;
         private static string L(string key, string fallback) => Localizer.S(key, fallback);
         private static string F(string key, string fallback, params object[] args)
             => string.Format(CultureInfo.CurrentCulture, L(key, fallback), args);
@@ -79,8 +82,16 @@ namespace LibmpvIptvClient.Controls.Components
         private static readonly Brush TileBorderIdle = FrozenBrush(Color.FromRgb(0x2A, 0x30, 0x2C));
         private static readonly Brush TileBorderUnavailable = FrozenBrush(Color.FromRgb(0x56, 0x3E, 0x36));
 
-        /// <summary>Builds the full 6 or 9 cell layout. Extra cells stay visible as empty placeholders.</summary>
         public void Configure(int gridSize, IReadOnlyList<Channel> channels)
+            => Configure(gridSize, channels, BrowsePlaybackMode.Thumbnails, BrowseSession.DefaultDwellSeconds, false);
+
+        /// <summary>Builds the full 6 or 9 cell layout. Extra cells stay visible as empty placeholders.</summary>
+        public void Configure(
+            int gridSize,
+            IReadOnlyList<Channel> channels,
+            BrowsePlaybackMode playbackMode,
+            int dwellSeconds,
+            bool fallbackNotice = false)
         {
             TileHost.Children.Clear();
             TileHost.RowDefinitions.Clear();
@@ -88,6 +99,9 @@ namespace LibmpvIptvClient.Controls.Components
             _tiles.Clear();
             _activeIndex = -1;
             _playlistCount = channels?.Count ?? 0;
+            _playbackMode = playbackMode;
+            _dwellSeconds = Math.Max(1, dwellSeconds);
+            _fallbackNotice = fallbackNotice;
 
             int columns = 3;
             int rows = gridSize <= 6 ? 2 : 3;
@@ -113,7 +127,7 @@ namespace LibmpvIptvClient.Controls.Components
                 _tiles.Add(tile);
                 ApplyState(tile);
             }
-            TxtSummary.Text = F("Browse_StartingSummary", "从第 1 个频道开始轮转 · 共 {0} 格", gridSize);
+            RefreshChrome();
         }
 
         /// <summary>Channel currently displayed by a tile; used so a click plays exactly what the user saw.</summary>
@@ -149,8 +163,11 @@ namespace LibmpvIptvClient.Controls.Components
             var footer = new Border
             {
                 VerticalAlignment = VerticalAlignment.Bottom,
-                Background = FrozenBrush(Color.FromArgb(0xD0, 0x05, 0x07, 0x06)),
-                Padding = new Thickness(12, 8, 12, 8),
+                Background = new LinearGradientBrush(
+                    Color.FromArgb(0x00, 0x05, 0x07, 0x06),
+                    Color.FromArgb(0xE8, 0x05, 0x07, 0x06),
+                    new System.Windows.Point(0, 0), new System.Windows.Point(0, 1)),
+                Padding = new Thickness(13, 22, 13, 9),
                 IsHitTestVisible = false
             };
             var footerGrid = new Grid();
@@ -249,7 +266,7 @@ namespace LibmpvIptvClient.Controls.Components
 
             tile.ActiveOutline = new Border
             {
-                CornerRadius = new CornerRadius(8),
+                CornerRadius = new CornerRadius(10),
                 BorderThickness = new Thickness(2),
                 BorderBrush = (Brush)FindResource("AccentBrush"),
                 IsHitTestVisible = false,
@@ -321,28 +338,53 @@ namespace LibmpvIptvClient.Controls.Components
 
         private void UpdateSummary()
         {
+            if (_playbackMode == BrowsePlaybackMode.LiveWall)
+            {
+                int activeTiles = Math.Min(_tiles.Count, _playlistCount > 0 ? _playlistCount : _tiles.Count);
+                TxtSummary.Text = F("Browse_LiveWallSummary", "{0} 路实时同看 · 每格停留 {1} 秒", activeTiles, _dwellSeconds);
+                return;
+            }
             if (_activeIndex >= 0 && _activeIndex < _tiles.Count)
             {
                 var tile = _tiles[_activeIndex];
                 int position = tile.PlaylistIndex >= 0 ? tile.PlaylistIndex + 1 : tile.Index + 1;
                 int total = _playlistCount > 0 ? _playlistCount : _tiles.Count;
                 TxtSummary.Text = F("Browse_RotatingSummary", "正在浏览 {0} / {1} · 每个频道停留 {2} 秒",
-                    position, total, BrowseSession.DefaultDwellSeconds);
+                    position, total, _dwellSeconds);
             }
             else if (_tiles.Count > 0)
             {
-                TxtSummary.Text = F("Browse_RetrySummary", "等待重试 · 共 {0} 格", _tiles.Count);
+                TxtSummary.Text = _fallbackNotice
+                    ? F("Browse_FallbackSummary", "已回退缩略图轮转 · 共 {0} 格", _tiles.Count)
+                    : F("Browse_StartingSummary", "从第 1 个频道开始轮转 · 共 {0} 格", _tiles.Count);
             }
+        }
+
+        private void RefreshChrome()
+        {
+            TxtModeBadge.Text = _playbackMode == BrowsePlaybackMode.LiveWall
+                ? L("Browse_ModeLiveWall", "实时同看")
+                : L("Browse_ModeThumbnails", "轮转预览");
+            if (_fallbackNotice && _playbackMode == BrowsePlaybackMode.Thumbnails)
+            {
+                TxtHint.Text = L("Browse_FallbackHint", "实时预览不可用，已自动回退缩略图轮转 · 点击任意画面播放");
+                TxtHint.Foreground = WarnText;
+            }
+            else
+            {
+                TxtHint.Text = L("Browse_Hint", "点击任意画面，立即播放该频道");
+                TxtHint.Foreground = FrozenBrush(Color.FromRgb(0x9A, 0xA6, 0x9D));
+            }
+            UpdateSummary();
         }
 
         /// <summary>Re-reads localized chrome and tile captions; called whenever the UI language may have changed.</summary>
         public void RefreshLocalization()
         {
             TxtTitle.Text = L("Browse_Entry", "浏览");
-            TxtHint.Text = L("Browse_Hint", "点击任意画面，立即播放该频道");
             TxtExit.Text = L("Browse_Exit", "退出浏览");
             BtnExitBrowse.ToolTip = L("Browse_ExitTooltip", "退出浏览并返回播放");
-            UpdateSummary();
+            RefreshChrome();
             foreach (var tile in _tiles)
             {
                 if (tile.Channel == null)

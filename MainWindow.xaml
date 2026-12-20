@@ -505,6 +505,16 @@
                                        Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="5,0,0,0"/>
                         </StackPanel>
                     </Button>
+                    <Button x:Name="BtnVodResourcesTop" Click="BtnVodResourcesTop_Click"
+                            Style="{StaticResource UpdateDotButtonStyle}" Height="28" Margin="8,0,0,0"
+                            ToolTip="{DynamicResource Vod_Dock_Title}" AutomationProperties.Name="{DynamicResource Vod_Entry}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE7F4;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                                       Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
+                            <TextBlock Text="{DynamicResource Vod_Entry}" FontSize="12" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="5,0,0,0"/>
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
 
                 <!-- Centre: current playback info (kept in sync with the video top overlay). -->
@@ -1770,13 +1780,6 @@
                         <!-- FCC/UDP removed from here -->
                         <ToggleButton x:Name="BtnSources" Style="{StaticResource BarToggle}" Click="BtnSources_Click" ToolTip="{DynamicResource Overlay_SwitchSource}">
                             <ContentControl x:Name="BtnSourcesIcon"/>
-                        </ToggleButton>
-                        <ToggleButton x:Name="BtnVodResources" Style="{StaticResource BarToggle}" Click="BtnVodResources_Click"
-                                      IsChecked="{Binding VodDock.ShowDock, Mode=OneWay}"
-                                      IsEnabled="{Binding VodDock.CanShowEntry, Mode=OneWay}"
-                                      ToolTip="{DynamicResource Vod_Dock_Title}">
-                            <TextBlock Text="&#xE7F4;" FontFamily="Segoe MDL2 Assets" FontSize="13"
-                                       Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                         </ToggleButton>
                         <ToggleButton x:Name="BtnRatio" Style="{StaticResource BarToggle}" Click="BtnRatio_Click" ToolTip="{DynamicResource Overlay_AspectRatio}">
                             <ContentControl x:Name="BtnRatioIcon"/>

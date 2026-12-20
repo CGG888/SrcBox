@@ -886,6 +886,7 @@
   <sys:String x:Key="Vod_Settings_ErrName">Site name is required</sys:String>
   <sys:String x:Key="Vod_Settings_ErrApi">API URL must be an http(s) link</sys:String>
   <sys:String x:Key="Vod_Dock_Title">VOD resources</sys:String>
+  <sys:String x:Key="Vod_Entry">VOD</sys:String>
   <sys:String x:Key="Vod_Consent_Title">VOD risk notice</sys:String>
   <sys:String x:Key="Vod_Consent_Message">VOD only plays lawful endpoints that you configure yourself. SrcBox ships no resource sites and provides no media; confirm you are entitled to access the resources you add and accept responsibility for your usage. By default the site's player page opens in the system browser; internal playback runs only after you explicitly choose the built-in player and configure lawful sources. Continue?</sys:String>
   <sys:String x:Key="Vod_Consent_Agree">I understand and continue</sys:String>
@@ -1117,7 +1118,7 @@
 
   <!-- Browse mode: rotating 6/9-tile live previews inside the player area -->
   <sys:String x:Key="Browse_Entry">Browse</sys:String>
-  <sys:String x:Key="Browse_EntryTooltip">Browse channels in a rotating 6- or 9-tile preview</sys:String>
+  <sys:String x:Key="Browse_EntryTooltip">Browse channels with snapshot rotation or a live wall</sys:String>
   <sys:String x:Key="Browse_DialogTitle">Browse channels</sys:String>
   <sys:String x:Key="Browse_DialogSubtitle">Choose a grid layout to preview channels in order, starting from channel 1</sys:String>
   <sys:String x:Key="Browse_SixTitle">6-up grid</sys:String>
@@ -1143,5 +1144,26 @@
   <sys:String x:Key="Browse_UnavailableFrame">Preview unavailable</sys:String>
   <sys:String x:Key="Browse_UnavailableSub">Will retry automatically</sys:String>
   <sys:String x:Key="Browse_TooltipPlay">Play {0}</sys:String>
+  <sys:String x:Key="Browse_ModeThumbnails">Snapshot rotation</sys:String>
+  <sys:String x:Key="Browse_ModeLiveWall">Live wall</sys:String>
+  <sys:String x:Key="Browse_LiveWallSummary">{0} live tiles · {1}s per channel</sys:String>
+  <sys:String x:Key="Browse_ScopeAll">All channels</sys:String>
+  <sys:String x:Key="Browse_ScopeLabel">Channel scope</sys:String>
+  <sys:String x:Key="Browse_ModeSummary_LiveWall">Live wall · {0}s per channel · muted</sys:String>
+  <sys:String x:Key="Browse_ModeSummary_Audio">Single-decoder rotation · {0}s per channel · active tile only</sys:String>
+  <sys:String x:Key="Browse_ModeSummary_Thumbnails">Single-decoder rotation · {0}s per channel · muted</sys:String>
+  <sys:String x:Key="Browse_FallbackHint">Live wall unavailable. Falling back to snapshot rotation · Click any picture to play</sys:String>
+  <sys:String x:Key="Browse_FallbackSummary">Snapshot rotation fallback · {0} tiles</sys:String>
+  <sys:String x:Key="UI_Browse_Title">Channel browsing</sys:String>
+  <sys:String x:Key="UI_Browse_Audio">Play the active channel while rotating</sys:String>
+  <sys:String x:Key="UI_Browse_Audio_Hint">Muted by default. When enabled, only the thumbnail currently being tuned is audible; Live wall is always muted.</sys:String>
+  <sys:String x:Key="UI_Browse_Mode">Browse style</sys:String>
+  <sys:String x:Key="UI_Browse_Mode_Thumbnails">Snapshot rotation</sys:String>
+  <sys:String x:Key="UI_Browse_Mode_LiveWall">Live wall</sys:String>
+  <sys:String x:Key="UI_Browse_Mode_Hint">Snapshot rotation uses one decoder, captures a fresh frame for each tile, then rotates on. Live wall decodes every visible tile continuously and uses more bandwidth and CPU.</sys:String>
+  <sys:String x:Key="UI_Browse_Dwell">Tile dwell time</sys:String>
+  <sys:String x:Key="UI_Browse_Dwell_Seconds">seconds (1–30)</sys:String>
+  <sys:String x:Key="UI_Browse_Scope">Default channel scope</sys:String>
+  <sys:String x:Key="UI_Browse_Scope_Hint">All channels cycle in current playlist order. You can also limit browsing to one channel group. The scope can still be changed in the Browse dialog each time.</sys:String>
 
 </ResourceDictionary>

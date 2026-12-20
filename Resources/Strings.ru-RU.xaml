@@ -888,6 +888,7 @@
   <sys:String x:Key="Vod_Settings_ErrName">Укажите название источника</sys:String>
   <sys:String x:Key="Vod_Settings_ErrApi">Адрес API должен быть ссылкой http(s)</sys:String>
   <sys:String x:Key="Vod_Dock_Title">VOD-ресурсы</sys:String>
+  <sys:String x:Key="Vod_Entry">VOD</sys:String>
   <sys:String x:Key="Vod_Consent_Title">Уведомление о рисках VOD</sys:String>
   <sys:String x:Key="Vod_Consent_Message">VOD воспроизводит только законные интерфейсы, которые вы настраиваете сами. SrcBox не содержит ресурсных сайтов и не предоставляет медиа; убедитесь, что у вас есть право доступа к добавленным ресурсам, и примите ответственность за использование. По умолчанию страница плеера сайта открывается в системном браузере; встроенное воспроизведение запускается только после явного выбора встроенного плеера и настройки законных источников. Продолжить?</sys:String>
   <sys:String x:Key="Vod_Consent_Agree">Я понимаю и продолжаю</sys:String>
@@ -1119,7 +1120,7 @@
 
   <!-- Browse mode: rotating 6/9-tile live previews inside the player area -->
   <sys:String x:Key="Browse_Entry">Обзор</sys:String>
-  <sys:String x:Key="Browse_EntryTooltip">Обзор каналов: циклический просмотр в сетке 6 или 9 плиток</sys:String>
+  <sys:String x:Key="Browse_EntryTooltip">Обзор каналов: ротация снимков или живая стена</sys:String>
   <sys:String x:Key="Browse_DialogTitle">Обзор каналов</sys:String>
   <sys:String x:Key="Browse_DialogSubtitle">Выберите сетку для просмотра каналов по порядку, начиная с первого</sys:String>
   <sys:String x:Key="Browse_SixTitle">Сетка 6</sys:String>
@@ -1145,5 +1146,26 @@
   <sys:String x:Key="Browse_UnavailableFrame">Предпросмотр недоступен</sys:String>
   <sys:String x:Key="Browse_UnavailableSub">Повтор будет выполнен автоматически</sys:String>
   <sys:String x:Key="Browse_TooltipPlay">Включить {0}</sys:String>
+  <sys:String x:Key="Browse_ModeThumbnails">Ротация снимков</sys:String>
+  <sys:String x:Key="Browse_ModeLiveWall">Живая стена</sys:String>
+  <sys:String x:Key="Browse_LiveWallSummary">Живых плиток: {0} · {1} с на канал</sys:String>
+  <sys:String x:Key="Browse_ScopeAll">Все каналы</sys:String>
+  <sys:String x:Key="Browse_ScopeLabel">Область обзора</sys:String>
+  <sys:String x:Key="Browse_ModeSummary_LiveWall">Живая стена · {0} с на канал · без звука</sys:String>
+  <sys:String x:Key="Browse_ModeSummary_Audio">Ротация на одном декодере · {0} с на канал · звук только активной плитки</sys:String>
+  <sys:String x:Key="Browse_ModeSummary_Thumbnails">Ротация на одном декодере · {0} с на канал · без звука</sys:String>
+  <sys:String x:Key="Browse_FallbackHint">Живая стена недоступна. Включена ротация снимков · Нажмите на любой кадр, чтобы включить канал</sys:String>
+  <sys:String x:Key="Browse_FallbackSummary">Ротация снимков · плиток: {0}</sys:String>
+  <sys:String x:Key="UI_Browse_Title">Настройки обзора каналов</sys:String>
+  <sys:String x:Key="UI_Browse_Audio">Воспроизводить звук текущего канала при ротации</sys:String>
+  <sys:String x:Key="UI_Browse_Audio_Hint">По умолчанию звук выключен. При включении звучит только плитка, которая сейчас загружается; в режиме живой стены звук всегда отключён.</sys:String>
+  <sys:String x:Key="UI_Browse_Mode">Режим обзора</sys:String>
+  <sys:String x:Key="UI_Browse_Mode_Thumbnails">Ротация снимков</sys:String>
+  <sys:String x:Key="UI_Browse_Mode_LiveWall">Живая стена</sys:String>
+  <sys:String x:Key="UI_Browse_Mode_Hint">Ротация снимков использует один декодер: для каждой плитки берётся свежий кадр, затем очередь идёт дальше. Живая стена непрерывно декодирует каждую видимую плитку и расходует больше трафика и ресурсов.</sys:String>
+  <sys:String x:Key="UI_Browse_Dwell">Задержка на канал</sys:String>
+  <sys:String x:Key="UI_Browse_Dwell_Seconds">секунд (1–30)</sys:String>
+  <sys:String x:Key="UI_Browse_Scope">Область по умолчанию</sys:String>
+  <sys:String x:Key="UI_Browse_Scope_Hint">Все каналы циклически просматриваются в текущем порядке плейлиста. Можно ограничить обзор одной группой. Область также можно изменить на время в окне обзора.</sys:String>
 
 </ResourceDictionary>

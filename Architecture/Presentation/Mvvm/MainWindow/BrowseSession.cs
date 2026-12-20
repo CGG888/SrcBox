@@ -41,7 +41,17 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
     /// one slot is tuned at a time, first good frame marks it live, then it refreshes until the
     /// dwell ends. The previous good pixels are never cleared by a later failure.
     /// </summary>
-    public sealed class BrowseSession : IDisposable
+    public interface IBrowseRunSession : IDisposable
+    {
+        int SlotCount { get; }
+        int ChannelCount { get; }
+        Channel? GetChannel(int slotIndex);
+        event Action<BrowseSlotUpdate>? Updated;
+        event Action<int>? ActiveSlotChanged;
+        Task RunAsync(CancellationToken cancellationToken);
+    }
+
+    public sealed class BrowseSession : IBrowseRunSession
     {
         public const int DefaultStartTimeoutSeconds = 6;
         public const int DefaultDwellSeconds = 3;

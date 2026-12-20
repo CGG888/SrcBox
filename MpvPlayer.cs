@@ -15,6 +15,7 @@ namespace LibmpvIptvClient
         private bool _recordingMode = false;
         private bool _vodMode = false;
         private bool _browsePreviewMode = false;
+        private bool _browsePreviewAudioEnabled = false;
         private bool _mpvDebugLogFileActive;
 
         /// <summary>Labels this instance's debug log; a playback log can then be told apart from a test/probe one.</summary>
