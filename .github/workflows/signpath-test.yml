@@ -1,0 +1,265 @@
+name: SignPath Test Signing
+
+# Manual, release-independent validation of the SignPath integration.
+# This workflow only produces test-signed workflow artifacts; it never creates a GitHub release.
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: signpath-test-signing
+  cancel-in-progress: false
+
+jobs:
+  test-sign:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract and validate version
+        id: version
+        shell: pwsh
+        run: |
+          $csproj = [xml](Get-Content 'LibmpvIptvClient.csproj')
+          $csprojVersion = $csproj.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1 -ExpandProperty Version
+          $setupContent = Get-Content 'setup.iss' -Raw
+          if ($setupContent -notmatch '#define\s+MyAppVersion\s+"([^"]+)"') {
+            throw 'Could not find MyAppVersion in setup.iss'
+          }
+          $setupVersion = $Matches[1]
+          if ($csprojVersion -ne $setupVersion) {
+            throw "Version mismatch: csproj=$csprojVersion setup.iss=$setupVersion"
+          }
+          "version=$csprojVersion" >> $env:GITHUB_OUTPUT
+          Write-Host "Version: $csprojVersion"
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'nuget.config') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: Download and extract libmpv-2.dll
+        shell: pwsh
+        run: |
+          $url = "https://github.com/CGG888/SrcBox/releases/download/1.1.7/libmpv-2.zip"
+          $archive = "$env:TEMP\libmpv-2.zip"
+          Invoke-WebRequest -Uri $url -OutFile $archive -UseBasicParsing
+          Expand-Archive -Path $archive -DestinationPath "$env:TEMP\libmpv" -Force
+          $dll = Get-ChildItem "$env:TEMP\libmpv" -Filter "*.dll" -Recurse | Select-Object -First 1
+          if (-not $dll) {
+            throw 'libmpv-2.dll not found in archive'
+          }
+          "dll_path=$($dll.FullName)" >> $env:GITHUB_OUTPUT
+          Write-Host "Found libmpv: $($dll.FullName)"
+        id: libmpv
+
+      - name: Build Release
+        shell: pwsh
+        run: |
+          # Match the release build, including its retry for transient NuGet failures.
+          $ok = $false
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            Write-Host "publish attempt $attempt/3"
+            dotnet publish LibmpvIptvClient.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:PublishReadyToRun=false
+            if ($LASTEXITCODE -eq 0) { $ok = $true; break }
+            Write-Host "##[warning]publish attempt $attempt failed, retrying in $($attempt * 15)s"
+            if ($attempt -lt 3) { Start-Sleep -Seconds ($attempt * 15) }
+          }
+          if (-not $ok) {
+            Write-Host "##[error]Build failed"
+            exit 1
+          }
+
+      - name: Stage unsigned application
+        id: stage_app
+        shell: pwsh
+        run: |
+          $publishDir = "bin\Release\net8.0-windows\win-x64\publish"
+          $app = Join-Path $publishDir 'SrcBox.exe'
+          if (-not (Test-Path -LiteralPath $app)) {
+            throw "Published application not found: $app"
+          }
+          Copy-Item -LiteralPath "${{ steps.libmpv.outputs.dll_path }}" -Destination $publishDir -Force
+          "path=$app" >> $env:GITHUB_OUTPUT
+          Write-Host "Unsigned application: $app"
+
+      # Default upload-artifact ZIP layout: SrcBox.exe at the archive root.
+      - name: Upload unsigned application
+        id: upload_app
+        uses: actions/upload-artifact@v7
+        with:
+          name: SrcBox-App-Unsigned
+          path: ${{ steps.stage_app.outputs.path }}
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Test-sign application
+        id: sign_app
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: 609c3b62-afdd-499e-a652-3779b4ab317a
+          project-slug: SrcBox
+          signing-policy-slug: test-signing
+          artifact-configuration-slug: srcbox-app
+          github-artifact-id: ${{ steps.upload_app.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed/app
+
+      - name: Verify signed application and stage it for packaging
+        id: verify_app
+        shell: pwsh
+        run: |
+          $signedRoot = "signed\app"
+          Write-Host 'Files returned by SignPath:'
+          Get-ChildItem -LiteralPath $signedRoot -Recurse -File | ForEach-Object { Write-Host "  $($_.FullName)" }
+          $signedExe = Get-ChildItem -LiteralPath $signedRoot -Recurse -File -Filter 'SrcBox.exe' | Select-Object -First 1
+          if (-not $signedExe) {
+            throw "SignPath did not return SrcBox.exe under $signedRoot"
+          }
+          $signature = Get-AuthenticodeSignature -FilePath $signedExe.FullName
+          Write-Host "Signer: $($signature.SignerCertificate.Subject)"
+          Write-Host "Signer thumbprint: $($signature.SignerCertificate.Thumbprint)"
+          Write-Host "Signature status on this runner: $($signature.Status) - $($signature.StatusMessage)"
+          if ($signature.TimeStamperCertificate) {
+            Write-Host "Timestamp signer: $($signature.TimeStamperCertificate.Subject)"
+          } else {
+            Write-Host 'Timestamp signer: not reported by Get-AuthenticodeSignature'
+          }
+          if (-not $signature.SignerCertificate) {
+            throw 'The returned SrcBox.exe has no signer certificate'
+          }
+          if ($signature.Status -in @('NotSigned', 'HashMismatch')) {
+            throw "Application signature verification failed: $($signature.Status)"
+          }
+          # The test certificate is not trusted on a stock runner; UnknownError/NotTrusted is expected.
+          $publishDir = "bin\Release\net8.0-windows\win-x64\publish"
+          Copy-Item -LiteralPath $signedExe.FullName -Destination (Join-Path $publishDir 'SrcBox.exe') -Force
+          "path=$($signedExe.FullName)" >> $env:GITHUB_OUTPUT
+          Write-Host 'Signed application staged for Inno Setup and the portable ZIP.'
+
+      - name: Upload test-signed application
+        uses: actions/upload-artifact@v7
+        with:
+          name: SrcBox-App-TestSigned
+          path: ${{ steps.verify_app.outputs.path }}
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          $url = "https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe"
+          $output = "$env:TEMP\innosetup.exe"
+          Invoke-WebRequest -Uri $url -OutFile $output -UseBasicParsing
+          Start-Process -FilePath $output -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait
+          Write-Host "Inno Setup installed"
+
+      - name: Build Installer
+        shell: cmd
+        env:
+          GIT_DESCRIBE: v${{ steps.version.outputs.version }}
+          GIT_ORIGIN_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          GIT_REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          GIT_ISSUES_URL: ${{ github.server_url }}/${{ github.repository }}/issues
+          GIT_RELEASES_URL: ${{ github.server_url }}/${{ github.repository }}/releases
+        run: |
+          "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" setup.iss
+          if %errorlevel% neq 0 (
+            echo ##[error]Inno Setup compilation failed
+            exit /b 1
+          )
+
+      - name: Build Portable ZIP
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $publishDir = "bin\Release\net8.0-windows\win-x64\publish"
+          $zipPath = "Output\SrcBox-v$version.zip"
+          New-Item -ItemType Directory -Path 'Output' -Force | Out-Null
+          if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
+          Compress-Archive -Path "$publishDir\*" -DestinationPath $zipPath -Force
+          Write-Host "Created portable ZIP: $zipPath"
+
+      # Default upload-artifact ZIP layout: SrcBox_Setup_v<version>.exe at the archive root.
+      - name: Upload unsigned installer
+        id: upload_installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: SrcBox-Installer-Unsigned
+          path: Output/SrcBox_Setup_v${{ steps.version.outputs.version }}.exe
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Test-sign installer
+        id: sign_installer
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: 609c3b62-afdd-499e-a652-3779b4ab317a
+          project-slug: SrcBox
+          signing-policy-slug: test-signing
+          artifact-configuration-slug: srcbox-installer
+          github-artifact-id: ${{ steps.upload_installer.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed/installer
+
+      - name: Verify signed installer and collect test artifacts
+        id: verify_installer
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $expectedName = "SrcBox_Setup_v$version.exe"
+          $signedRoot = "signed\installer"
+          Write-Host 'Files returned by SignPath:'
+          Get-ChildItem -LiteralPath $signedRoot -Recurse -File | ForEach-Object { Write-Host "  $($_.FullName)" }
+          $signedInstaller = Get-ChildItem -LiteralPath $signedRoot -Recurse -File | Where-Object { $_.Name -eq $expectedName } | Select-Object -First 1
+          if (-not $signedInstaller) {
+            throw "SignPath did not return $expectedName under $signedRoot"
+          }
+          $signature = Get-AuthenticodeSignature -FilePath $signedInstaller.FullName
+          Write-Host "Signer: $($signature.SignerCertificate.Subject)"
+          Write-Host "Signer thumbprint: $($signature.SignerCertificate.Thumbprint)"
+          Write-Host "Signature status on this runner: $($signature.Status) - $($signature.StatusMessage)"
+          if ($signature.TimeStamperCertificate) {
+            Write-Host "Timestamp signer: $($signature.TimeStamperCertificate.Subject)"
+          } else {
+            Write-Host 'Timestamp signer: not reported by Get-AuthenticodeSignature'
+          }
+          if (-not $signature.SignerCertificate) {
+            throw "The returned $expectedName has no signer certificate"
+          }
+          if ($signature.Status -in @('NotSigned', 'HashMismatch')) {
+            throw "Installer signature verification failed: $($signature.Status)"
+          }
+
+          $portableZip = "Output\SrcBox-v$version.zip"
+          if (-not (Test-Path -LiteralPath $portableZip)) {
+            throw "Portable ZIP not found: $portableZip"
+          }
+          $bundleDir = "Output\test-signed"
+          New-Item -ItemType Directory -Path $bundleDir -Force | Out-Null
+          Copy-Item -LiteralPath $signedInstaller.FullName -Destination "$bundleDir\$expectedName" -Force
+          Copy-Item -LiteralPath $portableZip -Destination "$bundleDir\SrcBox-v$version.zip" -Force
+          Write-Host "Test-signed bundle: $bundleDir"
+          Write-Host 'The portable ZIP and installer both contain the test-signed SrcBox.exe.'
+
+      - name: Upload test-signed bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: SrcBox-TestSigned-Bundle
+          path: Output/test-signed/*
+          if-no-files-found: error
+          retention-days: 7
