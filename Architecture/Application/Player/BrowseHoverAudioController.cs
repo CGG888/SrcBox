@@ -6,10 +6,10 @@ using LibmpvIptvClient.Models;
 namespace LibmpvIptvClient.Architecture.Application.Player
 {
     /// <summary>
-    /// Drives one dedicated audio-only preview decoder from the pointer's hovered tile.
-    /// The rotation/thumbnail sessions never touch this decoder, so hover sound is independent of
-    /// which tile is loading a frame. All engine calls are serialized on a single worker; rapid
-    /// pointer movement is coalesced and the previous channel is silenced immediately.
+    /// Drives the dedicated audio-only decoder used by live-wall hover sound. It is never created
+    /// for thumbnail rotation, and it has no control over any other preview decoder. All engine
+    /// calls are serialized on one worker; rapid pointer movement is coalesced and the previous
+    /// channel is silenced immediately.
     /// </summary>
     public sealed class BrowseHoverAudioController : IDisposable
     {
@@ -18,7 +18,6 @@ namespace LibmpvIptvClient.Architecture.Application.Player
         private readonly IBrowsePreviewEngine _engine;
         private readonly Func<Channel, string?> _resolveUrl;
         private readonly int _debounceMs;
-        private readonly Action<bool>? _onAudibleChanged;
         private readonly Channel?[] _channels;
         private readonly object _sync = new();
         private readonly SemaphoreSlim _wake = new(0, 1);
@@ -32,15 +31,13 @@ namespace LibmpvIptvClient.Architecture.Application.Player
             IBrowsePreviewEngine engine,
             Func<Channel, string?> resolveUrl,
             int slotCount,
-            int debounceMs = DefaultDebounceMilliseconds,
-            Action<bool>? onAudibleChanged = null)
+            int debounceMs = DefaultDebounceMilliseconds)
         {
             if (slotCount <= 0) throw new ArgumentOutOfRangeException(nameof(slotCount));
             if (debounceMs < 0) throw new ArgumentOutOfRangeException(nameof(debounceMs));
             _engine = engine ?? throw new ArgumentNullException(nameof(engine));
             _resolveUrl = resolveUrl ?? throw new ArgumentNullException(nameof(resolveUrl));
             _debounceMs = debounceMs;
-            _onAudibleChanged = onAudibleChanged;
             _channels = new Channel?[slotCount];
             _worker = Task.Run(() => RunAsync(_cts.Token));
         }
@@ -107,7 +104,6 @@ namespace LibmpvIptvClient.Architecture.Application.Player
         private async Task RunAsync(CancellationToken cancellationToken)
         {
             long appliedVersion = -1;
-            bool audible = false;
             try
             {
                 while (!cancellationToken.IsCancellationRequested)
@@ -128,7 +124,6 @@ namespace LibmpvIptvClient.Architecture.Application.Player
                         {
                             appliedVersion = -1;
                             StopEngine();
-                            audible = SetAudible(audible, false);
                             Diagnostics.Logger.Debug("[BrowseHoverAudio] stopped");
                         }
                         await _wake.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -147,7 +142,6 @@ namespace LibmpvIptvClient.Architecture.Application.Player
                     {
                         appliedVersion = -1;
                         StopEngine();
-                        audible = SetAudible(audible, false);
                     }
                     if (_debounceMs > 0)
                         await Task.Delay(_debounceMs, cancellationToken).ConfigureAwait(false);
@@ -182,15 +176,11 @@ namespace LibmpvIptvClient.Architecture.Application.Player
                     }
                     try
                     {
-                        // Duck the rotation decoder before the hover decoder starts, so the
-                        // two previews can never be heard at the same time.
-                        audible = SetAudible(audible, true);
                         _engine.Load(url!);
                         Diagnostics.Logger.Info($"[BrowseHoverAudio] playing slot={slot + 1} channel={channel.Name}");
                     }
                     catch (Exception ex)
                     {
-                        audible = SetAudible(audible, false);
                         Diagnostics.Logger.Warn($"[BrowseHoverAudio] load {channel.Name} failed: {ex.Message}");
                     }
                 }
@@ -207,17 +197,8 @@ namespace LibmpvIptvClient.Architecture.Application.Player
             {
                 try { _engine.Stop(); } catch { }
                 try { _engine.Dispose(); } catch { }
-                SetAudible(audible, false);
                 _wake.Dispose();
             }
-        }
-
-        private bool SetAudible(bool current, bool audible)
-        {
-            if (current == audible) return current;
-            try { _onAudibleChanged?.Invoke(audible); }
-            catch (Exception ex) { Diagnostics.Logger.Debug($"[BrowseHoverAudio] audible callback: {ex.Message}"); }
-            return audible;
         }
 
         private void StopEngine()

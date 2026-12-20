@@ -294,10 +294,12 @@ namespace LibmpvIptvClient
         /// </summary>
         public int OverlayHideSeconds { get; set; } = 2;
 
-        // Channel browsing preferences. Thumbnail rotation plays the active channel at BrowseAudioVolume.
-        // Hover audio is opt-in and uses the same volume through an independent audio-only decoder.
-        public bool BrowsePreviewAudio { get; set; } = false;
-        public int BrowseAudioVolume { get; set; } = 50;
+        // Channel browsing audio is mode-specific: rotation has its own switch and volume, while
+        // live-wall hover sound is opt-in with a separate volume handled by an audio-only decoder.
+        public bool BrowseRotationAudio { get; set; } = true;
+        public int BrowseRotationVolume { get; set; } = 50;
+        public bool BrowseLiveWallHoverAudio { get; set; } = false;
+        public int BrowseLiveWallHoverVolume { get; set; } = 50;
         public BrowsePlaybackMode BrowsePlayback { get; set; } = BrowsePlaybackMode.Thumbnails;
         public int BrowseDwellSeconds { get; set; } = 3;
         // Empty means all channels; otherwise a channel group name.
@@ -457,6 +459,21 @@ namespace LibmpvIptvClient
 
                 if (!HasNestedValue(root, "Timeshift", "DurationHours") && TryGetInt(root, "TimeshiftHours", out var hours) && hours > 0)
                     settings.Timeshift.DurationHours = hours;
+
+                // Older builds shared one volume and one hover toggle for both browse modes. Keep the
+                // saved values as independent starting points, while never overriding new keys.
+                var hasRotationVolume = root.TryGetProperty("BrowseRotationVolume", out _);
+                var hasHoverVolume = root.TryGetProperty("BrowseLiveWallHoverVolume", out _);
+                if ((!hasRotationVolume || !hasHoverVolume) && TryGetInt(root, "BrowseAudioVolume", out var browseVolume))
+                {
+                    var legacyVolume = Math.Clamp(browseVolume, 0, 100);
+                    if (!hasRotationVolume) settings.BrowseRotationVolume = legacyVolume;
+                    if (!hasHoverVolume) settings.BrowseLiveWallHoverVolume = legacyVolume;
+                }
+                if (!root.TryGetProperty("BrowseLiveWallHoverAudio", out _)
+                    && root.TryGetProperty("BrowsePreviewAudio", out var legacyHover)
+                    && (legacyHover.ValueKind == JsonValueKind.True || legacyHover.ValueKind == JsonValueKind.False))
+                    settings.BrowseLiveWallHoverAudio = legacyHover.GetBoolean();
             }
             catch { }
         }
