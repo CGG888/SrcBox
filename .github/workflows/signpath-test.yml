@@ -29,6 +29,32 @@ jobs:
             throw 'Missing GitHub Actions repository secret SIGNPATH_API_TOKEN. Add the SignPath CI user API token under Settings > Secrets and variables > Actions > Repository secrets.'
           }
 
+      # A bad token cannot reach project or policy validation, so fail before the build.
+      - name: Verify SignPath API token
+        shell: pwsh
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+        run: |
+          # Report only safe shape checks; never echo the token or any substring.
+          $token = $env:SIGNPATH_API_TOKEN
+          $hasWhitespace = [bool]($token -match '\s')
+          $hasNonAscii = [bool]($token -match '[^\x20-\x7E]')
+          $hasOuterWhitespace = $token -ne $token.Trim()
+          $hasTokenShape = $token -cmatch '^spat_[0-9a-f]{32}$'
+          Write-Host "SignPath token diagnostics: length=$($token.Length), hasOuterWhitespace=$hasOuterWhitespace, hasWhitespace=$hasWhitespace, hasNonAscii=$hasNonAscii, hasTokenShape=$hasTokenShape"
+
+          $uri = 'https://app.signpath.io/Api/v1/609c3b62-afdd-499e-a652-3779b4ab317a/Users/Me'
+          $response = Invoke-WebRequest -Method Get -Uri $uri -Headers @{
+            Authorization = "Bearer $token"
+            Accept = 'application/json'
+          } -SkipHttpErrorCheck -TimeoutSec 30
+          Write-Host "SignPath REST API /Users/Me returned HTTP $([int]$response.StatusCode)."
+          if ([int]$response.StatusCode -ne 200) {
+            throw 'SignPath rejected SIGNPATH_API_TOKEN. Generate a new token for the CI user, copy the complete value once, and update the GitHub repository secret.'
+          }
+          $identity = $response.Content | ConvertFrom-Json
+          Write-Host "SignPath token identity: userType=$($identity.userType), status=$($identity.status)."
+
       - name: Extract and validate version
         id: version
         shell: pwsh
