@@ -3,6 +3,8 @@
 
 #define MyAppName "SrcBox"
 #define MyAppVersion "1.1.26"
+; Keep the PE product version numeric and independent of the display version (for example, v1.1.26).
+#define MyAppProductVersion "1.1.26"
 #define MyAppPublisher "CGG888"
 #define MyAppExeName "SrcBox.exe"
 
@@ -52,6 +54,9 @@ DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=Output
 OutputBaseFilename=SrcBox_Setup_{#MyAppVersion}
+VersionInfoVersion={#MyAppProductVersion}.0
+VersionInfoProductName={#MyAppName}
+VersionInfoProductVersion={#MyAppProductVersion}
 SetupIconFile=srcbox.ico
 Compression=lzma
 SolidCompression=yes
