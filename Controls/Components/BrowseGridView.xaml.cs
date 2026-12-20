@@ -283,7 +283,9 @@ namespace LibmpvIptvClient.Controls.Components
             {
                 Text = L("Browse_UnavailableFrame", "暂时无法预览"), FontSize = 12, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center
             };
-            unavailablePanel.Children.Add(tile.UnavailableText);
+            // A single TextBlock can only have one logical parent. Video tiles reparent this
+            // caption into the footer stack below, so keep it out of the overlay panel there.
+            if (!tile.IsVideoTile) unavailablePanel.Children.Add(tile.UnavailableText);
             unavailablePanel.Children.Add(new TextBlock
             {
                 Text = L("Browse_UnavailableSub", "稍后会自动重试"), FontSize = 11, Foreground = MutedText, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0)
