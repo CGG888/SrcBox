@@ -154,9 +154,15 @@ namespace LibmpvIptvClient
                 if (TbOverlayHideSeconds != null)
                     TbOverlayHideSeconds.Text = Math.Clamp(current.OverlayHideSeconds, 1, 60).ToString(CultureInfo.InvariantCulture);
                 UpdateOverlayHideDelayVisibility();
-                SliderBrowseVolume.Value = Math.Clamp(current.BrowseAudioVolume, 0, 100);
-                TxtBrowseVolume.Text = $"{Math.Clamp(current.BrowseAudioVolume, 0, 100)}%";
-                CbBrowseAudio.IsChecked = current.BrowsePreviewAudio;
+                int rotationVolume = Math.Clamp(current.BrowseRotationVolume, 0, 100);
+                int hoverVolume = Math.Clamp(current.BrowseLiveWallHoverVolume, 0, 100);
+                SliderBrowseRotationVolume.Value = rotationVolume;
+                TxtBrowseRotationVolume.Text = $"{rotationVolume}%";
+                SliderBrowseHoverVolume.Value = hoverVolume;
+                TxtBrowseHoverVolume.Text = $"{hoverVolume}%";
+                CbBrowseRotationAudio.IsChecked = current.BrowseRotationAudio;
+                CbBrowseLiveWallHoverAudio.IsChecked = current.BrowseLiveWallHoverAudio;
+                UpdateBrowseAudioControlStates();
                 SetComboByTag(CbBrowseMode, current.BrowsePlayback == BrowsePlaybackMode.LiveWall ? "LiveWall" : "Thumbnails");
                 TbBrowseDwellSeconds.Text = Math.Clamp(current.BrowseDwellSeconds, 1, 30).ToString(CultureInfo.InvariantCulture);
                 SetComboByTag(CbBrowseScope, ResolveBrowseScope(current.BrowseScopeGroup));
@@ -370,13 +376,15 @@ namespace LibmpvIptvClient
                 ParseChannelSwitchClick(GetComboTag(CbChannelSwitchClick, "DoubleClick")),
                 ParseOverlayDisplay(GetComboTag(CbOverlayDisplay, "Timed")),
                 TbOverlayHideSeconds?.Text ?? "2",
-                CbBrowseAudio?.IsChecked == true,
+                CbBrowseRotationAudio?.IsChecked == true,
+                Math.Clamp((int)Math.Round(SliderBrowseRotationVolume?.Value ?? 50), 0, 100),
+                CbBrowseLiveWallHoverAudio?.IsChecked == true,
+                Math.Clamp((int)Math.Round(SliderBrowseHoverVolume?.Value ?? 50), 0, 100),
                 string.Equals(GetComboTag(CbBrowseMode, "Thumbnails"), "LiveWall", StringComparison.OrdinalIgnoreCase)
                     ? BrowsePlaybackMode.LiveWall
                     : BrowsePlaybackMode.Thumbnails,
                 TbBrowseDwellSeconds?.Text ?? "3",
-                GetComboTag(CbBrowseScope, ""),
-                Math.Clamp((int)Math.Round(SliderBrowseVolume?.Value ?? 50), 0, 100));
+                GetComboTag(CbBrowseScope, ""));
         }
 
         private IReadOnlyList<string> _browseGroupOptions = Array.Empty<string>();
@@ -524,8 +532,11 @@ namespace LibmpvIptvClient
                 SetComboByTag(CbOverlayDisplay, pState.OverlayDisplay.ToString());
                 if (TbOverlayHideSeconds != null) TbOverlayHideSeconds.Text = pState.OverlayHideSeconds;
                 UpdateOverlayHideDelayVisibility();
-                SliderBrowseVolume.Value = pState.BrowseAudioVolume;
-                CbBrowseAudio.IsChecked = pState.BrowsePreviewAudio;
+                SliderBrowseRotationVolume.Value = pState.BrowseRotationVolume;
+                SliderBrowseHoverVolume.Value = pState.BrowseLiveWallHoverVolume;
+                CbBrowseRotationAudio.IsChecked = pState.BrowseRotationAudio;
+                CbBrowseLiveWallHoverAudio.IsChecked = pState.BrowseLiveWallHoverAudio;
+                UpdateBrowseAudioControlStates();
                 SetComboByTag(CbBrowseMode, pState.BrowsePlayback == BrowsePlaybackMode.LiveWall ? "LiveWall" : "Thumbnails");
                 TbBrowseDwellSeconds.Text = pState.BrowseDwellSeconds;
                 SetComboByTag(CbBrowseScope, ResolveBrowseScope(pState.BrowseScopeGroup));
@@ -1918,10 +1929,29 @@ namespace LibmpvIptvClient
             TxtAudioDelay.Text = $"{e.NewValue:0.0} s";
         }
 
-        private void SliderBrowseVolume_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        private void SliderBrowseRotationVolume_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
-            if (TxtBrowseVolume == null) return;
-            TxtBrowseVolume.Text = $"{e.NewValue:0}%";
+            if (TxtBrowseRotationVolume == null) return;
+            TxtBrowseRotationVolume.Text = $"{e.NewValue:0}%";
+        }
+
+        private void SliderBrowseHoverVolume_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (TxtBrowseHoverVolume == null) return;
+            TxtBrowseHoverVolume.Text = $"{e.NewValue:0}%";
+        }
+
+        private void BrowseAudioToggle_Changed(object sender, RoutedEventArgs e)
+        {
+            UpdateBrowseAudioControlStates();
+        }
+
+        private void UpdateBrowseAudioControlStates()
+        {
+            if (PanelBrowseRotationVolume != null)
+                PanelBrowseRotationVolume.IsEnabled = CbBrowseRotationAudio?.IsChecked == true;
+            if (PanelBrowseHoverVolume != null)
+                PanelBrowseHoverVolume.IsEnabled = CbBrowseLiveWallHoverAudio?.IsChecked == true;
         }
 
         // 预览引擎引用（由 MainWindow 在打开设置时注入，避免循环依赖）

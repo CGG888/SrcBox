@@ -11,8 +11,7 @@ namespace LibmpvIptvClient.Architecture.Platform.Player
         private readonly bool _audioOnly;
         private readonly string _logTag;
         private readonly object _stateSync = new();
-        private int _volume;
-        private bool _muted;
+        private readonly int _volume;
 
         public MpvBrowsePreviewEngine(bool audioEnabled = false, string? logTag = null, bool audioOnly = false, int volume = 100)
         {
@@ -34,12 +33,9 @@ namespace LibmpvIptvClient.Architecture.Platform.Player
                 mpv.ConfigureBrowsePreview(_audioEnabled, _audioOnly);
                 mpv.Initialize();
                 if (_audioEnabled)
-                {
                     mpv.SetVolume(_volume);
-                    if (_muted) mpv.Mute(true);
-                }
                 _mpv = mpv;
-                Diagnostics.Logger.Info($"[Browse] preview decoder created ({_logTag}, audio={_audioEnabled}, audioOnly={_audioOnly}, volume={_volume}, muted={_muted})");
+                Diagnostics.Logger.Info($"[Browse] preview decoder created ({_logTag}, audio={_audioEnabled}, audioOnly={_audioOnly}, volume={(_audioEnabled ? _volume : 0)})");
                 return mpv;
             }
         }
@@ -63,29 +59,6 @@ namespace LibmpvIptvClient.Architecture.Platform.Player
         {
             if (_disposed || _mpv == null) return;
             try { _mpv.Command("stop"); } catch { }
-        }
-
-        public void SetVolume(int volume)
-        {
-            lock (_stateSync)
-            {
-                _volume = ClampVolume(volume);
-                if (_disposed || !_audioEnabled || _mpv == null) return;
-                try { _mpv.SetVolume(_volume); } catch { }
-            }
-        }
-
-        public void SetMuted(bool muted)
-        {
-            // Remember the intent even before lazy decoder creation: hover audio may become
-            // active while the rotation decoder is still starting, and it must start ducked.
-            lock (_stateSync)
-            {
-                if (_disposed || !_audioEnabled) return;
-                _muted = muted;
-                if (_mpv == null) return;
-                try { _mpv.Mute(muted); } catch { }
-            }
         }
 
         private static int ClampVolume(int volume) => System.Math.Max(0, System.Math.Min(100, volume));

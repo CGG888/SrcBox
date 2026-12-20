@@ -425,17 +425,26 @@
                   </StackPanel>
                 </Border>
 
-                <!-- 频道浏览：声音、浏览方式、停留时间与默认范围 -->
+                <!-- Channel browsing: each preview mode owns its audio switch, volume, dwell time and scope -->
                 <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
                   <StackPanel>
                     <TextBlock Text="{DynamicResource UI_Browse_Title}" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                      <TextBlock Text="{DynamicResource UI_Browse_Volume}" VerticalAlignment="Center" Width="112"/>
-                      <Slider x:Name="SliderBrowseVolume" Width="250" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="SliderBrowseVolume_ValueChanged"/>
-                      <TextBlock x:Name="TxtBrowseVolume" Text="50%" VerticalAlignment="Center" Margin="12,0,0,0" MinWidth="48"/>
+                    <CheckBox x:Name="CbBrowseRotationAudio" Content="{DynamicResource UI_Browse_Rotation_Audio}" IsChecked="True" Checked="BrowseAudioToggle_Changed" Unchecked="BrowseAudioToggle_Changed"/>
+                    <TextBlock Text="{DynamicResource UI_Browse_Rotation_Hint}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,8" TextWrapping="Wrap"/>
+                    <StackPanel x:Name="PanelBrowseRotationVolume" Orientation="Horizontal" Margin="0,0,0,14">
+                      <TextBlock Text="{DynamicResource UI_Browse_Rotation_Volume}" VerticalAlignment="Center" Width="168"/>
+                      <Slider x:Name="SliderBrowseRotationVolume" Width="220" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="SliderBrowseRotationVolume_ValueChanged"/>
+                      <TextBlock x:Name="TxtBrowseRotationVolume" Text="50%" VerticalAlignment="Center" Margin="12,0,0,0" MinWidth="48"/>
                     </StackPanel>
-                    <CheckBox x:Name="CbBrowseAudio" Content="{DynamicResource UI_Browse_Audio}"/>
-                    <TextBlock Text="{DynamicResource UI_Browse_Audio_Hint}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,10" TextWrapping="Wrap"/>
+                    <Border Height="1" Background="{DynamicResource BorderBrushCommon}" Margin="0,0,0,12"/>
+                    <CheckBox x:Name="CbBrowseLiveWallHoverAudio" Content="{DynamicResource UI_Browse_Hover_Audio}" Checked="BrowseAudioToggle_Changed" Unchecked="BrowseAudioToggle_Changed"/>
+                    <TextBlock Text="{DynamicResource UI_Browse_Hover_Hint}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,8" TextWrapping="Wrap"/>
+                    <StackPanel x:Name="PanelBrowseHoverVolume" Orientation="Horizontal" Margin="0,0,0,14">
+                      <TextBlock Text="{DynamicResource UI_Browse_Hover_Volume}" VerticalAlignment="Center" Width="168"/>
+                      <Slider x:Name="SliderBrowseHoverVolume" Width="220" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="SliderBrowseHoverVolume_ValueChanged"/>
+                      <TextBlock x:Name="TxtBrowseHoverVolume" Text="50%" VerticalAlignment="Center" Margin="12,0,0,0" MinWidth="48"/>
+                    </StackPanel>
+                    <Border Height="1" Background="{DynamicResource BorderBrushCommon}" Margin="0,0,0,12"/>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                       <TextBlock Text="{DynamicResource UI_Browse_Mode}" VerticalAlignment="Center" Width="112"/>
                       <ComboBox x:Name="CbBrowseMode" Width="250" HorizontalAlignment="Left">

@@ -9,7 +9,5 @@ namespace LibmpvIptvClient.Architecture.Application.Player
         void Load(string url);
         bool TryCaptureFrame(out MpvRawFrame? frame);
         void Stop();
-        void SetVolume(int volume);
-        void SetMuted(bool muted);
     }
 }

@@ -23,11 +23,13 @@ public sealed record SettingsPlaybackFormState(
     ChannelSwitchClickMode ChannelSwitchClick,
     OverlayDisplayMode OverlayDisplay,
     string OverlayHideSeconds,
-    bool BrowsePreviewAudio = false,
+    bool BrowseRotationAudio = true,
+    int BrowseRotationVolume = 50,
+    bool BrowseLiveWallHoverAudio = false,
+    int BrowseLiveWallHoverVolume = 50,
     BrowsePlaybackMode BrowsePlayback = BrowsePlaybackMode.Thumbnails,
     string BrowseDwellSeconds = "3",
-    string BrowseScopeGroup = "",
-    int BrowseAudioVolume = 50);
+    string BrowseScopeGroup = "");
 
 public sealed class SettingsPlaybackViewModel : ViewModelBase
 {
@@ -53,11 +55,13 @@ public sealed class SettingsPlaybackViewModel : ViewModelBase
             settings.ChannelSwitchClick,
             NormalizeOverlayDisplay(settings.OverlayDisplay),
             Math.Clamp(settings.OverlayHideSeconds, 1, 60).ToString(CultureInfo.InvariantCulture),
-            settings.BrowsePreviewAudio,
+            settings.BrowseRotationAudio,
+            Math.Clamp(settings.BrowseRotationVolume, 0, 100),
+            settings.BrowseLiveWallHoverAudio,
+            Math.Clamp(settings.BrowseLiveWallHoverVolume, 0, 100),
             settings.BrowsePlayback == BrowsePlaybackMode.LiveWall ? BrowsePlaybackMode.LiveWall : BrowsePlaybackMode.Thumbnails,
             Math.Clamp(settings.BrowseDwellSeconds, 1, 30).ToString(CultureInfo.InvariantCulture),
-            (settings.BrowseScopeGroup ?? "").Trim(),
-            Math.Clamp(settings.BrowseAudioVolume, 0, 100)
+            (settings.BrowseScopeGroup ?? "").Trim()
         );
     }
 
@@ -108,14 +112,16 @@ public sealed class SettingsPlaybackViewModel : ViewModelBase
         if (int.TryParse(form.OverlayHideSeconds, NumberStyles.Integer, CultureInfo.InvariantCulture, out var overlayHideSeconds))
             settings.OverlayHideSeconds = Math.Clamp(overlayHideSeconds, 1, 60);
 
-        settings.BrowsePreviewAudio = form.BrowsePreviewAudio;
+        settings.BrowseRotationAudio = form.BrowseRotationAudio;
+        settings.BrowseRotationVolume = Math.Clamp(form.BrowseRotationVolume, 0, 100);
+        settings.BrowseLiveWallHoverAudio = form.BrowseLiveWallHoverAudio;
+        settings.BrowseLiveWallHoverVolume = Math.Clamp(form.BrowseLiveWallHoverVolume, 0, 100);
         settings.BrowsePlayback = form.BrowsePlayback == BrowsePlaybackMode.LiveWall
             ? BrowsePlaybackMode.LiveWall
             : BrowsePlaybackMode.Thumbnails;
         if (int.TryParse(form.BrowseDwellSeconds, NumberStyles.Integer, CultureInfo.InvariantCulture, out var browseDwell))
             settings.BrowseDwellSeconds = Math.Clamp(browseDwell, 1, 30);
         settings.BrowseScopeGroup = (form.BrowseScopeGroup ?? "").Trim();
-        settings.BrowseAudioVolume = Math.Clamp(form.BrowseAudioVolume, 0, 100);
     }
 
     static OverlayDisplayMode NormalizeOverlayDisplay(OverlayDisplayMode mode)

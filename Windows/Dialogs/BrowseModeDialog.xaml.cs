@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Input;
+using LibmpvIptvClient.Architecture.Application.Player;
 using LibmpvIptvClient.Helpers;
 
 namespace LibmpvIptvClient
@@ -26,17 +27,30 @@ namespace LibmpvIptvClient
             TxtNineDesc.Text = S("Browse_NineDesc", "3 行 × 3 列，一次看更多");
             BtnCancel.Content = S("Browse_Cancel", "取消");
             TxtScopeLabel.Text = S("Browse_ScopeLabel", "浏览范围");
-            string modeSummary = current.BrowsePlayback == BrowsePlaybackMode.LiveWall
-                ? (current.BrowsePreviewAudio
-                    ? S("Browse_ModeSummary_LiveWallAudio", "多格实时同看 · 每格停留 {0} 秒 · 悬停出声")
-                    : S("Browse_ModeSummary_LiveWall", "多格实时同看 · 每格停留 {0} 秒 · 固定静音"))
-                : (current.BrowsePreviewAudio
-                    ? S("Browse_ModeSummary_Audio", "单路依次轮转 · 每格停留 {0} 秒 · 悬停出声")
-                    : S("Browse_ModeSummary_Thumbnails", "单路依次轮转 · 每格停留 {0} 秒 · 静音"));
+            var mode = current.BrowsePlayback == BrowsePlaybackMode.LiveWall
+                ? BrowsePlaybackMode.LiveWall
+                : BrowsePlaybackMode.Thumbnails;
+            var audio = BrowseAudioPlan.For(current, mode);
+            string modeSummary;
+            int summaryVolume;
+            if (mode == BrowsePlaybackMode.LiveWall)
+            {
+                modeSummary = audio.HoverAudible
+                    ? S("Browse_ModeSummary_LiveWallAudio", "多格实时同看 · 每格停留 {0} 秒 · 悬停出声（音量 {1}%）")
+                    : S("Browse_ModeSummary_LiveWall", "多格实时同看 · 每格停留 {0} 秒 · 固定静音");
+                summaryVolume = audio.HoverVolume;
+            }
+            else
+            {
+                modeSummary = audio.RotationAudible
+                    ? S("Browse_ModeSummary_RotationAudio", "单路依次轮转 · 每格停留 {0} 秒 · 轮转出声（音量 {1}%）")
+                    : S("Browse_ModeSummary_Thumbnails", "单路依次轮转 · 每格停留 {0} 秒 · 静音");
+                summaryVolume = audio.RotationVolume;
+            }
             TxtModeSummary.Text = string.Format(
                 modeSummary,
                 Math.Clamp(current.BrowseDwellSeconds, 1, 30),
-                Math.Clamp(current.BrowseAudioVolume, 0, 100));
+                summaryVolume);
             CbScope.Items.Add(new System.Windows.Controls.ComboBoxItem { Content = S("Browse_ScopeAll", "全部频道"), Tag = "" });
             foreach (var group in groups ?? System.Array.Empty<string>())
             {
