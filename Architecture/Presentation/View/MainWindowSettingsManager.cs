@@ -1,5 +1,6 @@
 using System;
 using System.Windows;
+using LibmpvIptvClient.Architecture.Application.Player;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
 using LibmpvIptvClient.Diagnostics;
 
@@ -332,6 +333,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 if (_window.PlayerInterop != null && mpvWillChange && !string.IsNullOrWhiteSpace(resumeUrl) && (wasTimeshift || wasReplay)
                     && _shell.ChannelPlaybackActions.TryResolveArchiveResumeUrl(resumeUrl!, out var signedResumeUrl))
                 {
+                    _window.PlayerInterop.SetPlaybackBufferMode(wasTimeshift ? PlaybackBufferMode.Timeshift : PlaybackBufferMode.Replay);
                     _window.PlayerInterop.LoadFile(signedResumeUrl);
                     var dt = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
                     dt.Tick += (s2, e2) =>

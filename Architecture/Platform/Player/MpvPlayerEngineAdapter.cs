@@ -166,6 +166,11 @@ namespace LibmpvIptvClient.Architecture.Platform.Player
             _mpv.SetRecordingMode(recording);
         }
 
+        public void SetPlaybackBufferMode(PlaybackBufferMode mode)
+        {
+            _mpv.SetPlaybackBufferMode(mode);
+        }
+
         public void SetVodMode(bool vod)
         {
             _mpv.SetVodMode(vod);

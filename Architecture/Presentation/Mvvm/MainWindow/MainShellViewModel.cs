@@ -21,6 +21,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             ShortcutActions = new MainWindowShortcutActionsViewModel(this);
             DragDropActions = new MainWindowDragDropActionsViewModel(this);
             MediaInfo = new MainWindowMediaInfoViewModel(this);
+            RetryPlaybackCommand = new RelayCommand(RetryCurrentPlayback);
 
             // The VOD drawer shares the right-hand panel column with the channel drawer: opening it has to
             // widen that column (and the window) even while the channel drawer itself is collapsed.
@@ -48,6 +49,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         /// VOD host uses it for intro/outro skipping and auto-next; live flows ignore it.
         /// </summary>
         public event Action<double?, double?>? VodPlaybackTick;
+
+        /// <summary>
+        /// Raised on the UI thread when stalled playback needs an upstream reachability probe. The host
+        /// performs the probe off the UI thread and reports back through <see cref="ReportUpstreamProbeResult"/>.
+        /// </summary>
+        public event Action<PlaybackStallProbeRequest>? PlaybackStallProbeRequested;
 
         // Sub-ViewModels
         public MainWindowMenuActionsViewModel MenuActions { get; }
@@ -262,6 +269,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         {
             CurrentTimePos = timePos ?? 0;
             if (CurrentTimePos > 0) ChannelPlaybackActions.CheckPlaybackStarted(CurrentTimePos);
+            ObservePlaybackHealth(timePos);
 
             if (CurrentRecordingPlaying != null)
             {
@@ -405,6 +413,16 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         /// <summary>Last time a timeshift window was chained, so a sticky eof flag cannot spin the chain loop.</summary>
         private DateTime _timeshiftChainUtc;
         private PlaybackState _playbackState = PlaybackState.Default;
+
+        // Stall watchdog and upstream notice state. The watchdog only observes raw stream signals; the shell
+        // translates its observations into a user-facing reason and (for long stalls) an upstream probe.
+        private readonly PlaybackStallWatchdog _playbackStallWatchdog = new();
+        private int _playbackGeneration;
+        private PlaybackStallState _lastStallState = PlaybackStallState.Healthy;
+        private bool _upstreamProbeInFlight;
+        private DateTime _probeStartedUtc;
+        private PlaybackNoticeKind _playbackNoticeKind = PlaybackNoticeKind.None;
+
         public bool IsTimeshiftActive
         {
             get => _isTimeshiftActive;
@@ -568,6 +586,22 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             {
                 IsPaused = false;
                 UpdatePlayPauseSymbol();
+                // Every new load starts a fresh playback generation: stale probe results and stall timers
+                // from the previous stream must not leak into the new one.
+                PlayerEngine?.SetPlaybackBufferMode(PlaybackCacheProfiles.ForPlaybackModeName(next.Mode.ToString()));
+                _playbackGeneration++;
+                _playbackStallWatchdog.Reset();
+                _lastStallState = PlaybackStallState.Healthy;
+                _upstreamProbeInFlight = false;
+                HidePlaybackNotice();
+            }
+            else if (next.Mode == PlaybackMode.Stopped)
+            {
+                _playbackGeneration++;
+                _playbackStallWatchdog.Reset();
+                _lastStallState = PlaybackStallState.Healthy;
+                _upstreamProbeInFlight = false;
+                HidePlaybackNotice();
             }
             ApplyPlaybackProjection(next);
         }
@@ -1567,6 +1601,318 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             // the overlay timer is not restarted and the title bar is not re-evaluated needlessly.
             if (wasVisible != PlaybackInfoVisible)
                 OnPropertyChanged(nameof(PlaybackInfoVisible));
+        }
+
+        // ------------------------------------------------------------------------------------------------
+        // Playback stall notices
+        // ------------------------------------------------------------------------------------------------
+
+        /// <summary>Whether the video area is covered by a playback notice (buffering, offline, ...).</summary>
+        private bool _playbackNoticeVisible;
+        public bool PlaybackNoticeVisible
+        {
+            get => _playbackNoticeVisible;
+            private set => SetProperty(ref _playbackNoticeVisible, value);
+        }
+
+        private string _playbackNoticeTitle = "";
+        public string PlaybackNoticeTitle
+        {
+            get => _playbackNoticeTitle;
+            private set => SetProperty(ref _playbackNoticeTitle, value);
+        }
+
+        private string _playbackNoticeMessage = "";
+        public string PlaybackNoticeMessage
+        {
+            get => _playbackNoticeMessage;
+            private set => SetProperty(ref _playbackNoticeMessage, value);
+        }
+
+        /// <summary>Reloads the current stream after a stall or upstream failure.</summary>
+        public RelayCommand RetryPlaybackCommand { get; }
+
+        /// <summary>Identifies the notice currently shown; <see cref="PlaybackNoticeKind.None"/> when hidden.</summary>
+        public PlaybackNoticeKind PlaybackNoticeKind => _playbackNoticeKind;
+
+        private void ShowPlaybackNotice(PlaybackNoticeKind kind, string title, string message)
+        {
+            if (_playbackNoticeKind == kind && PlaybackNoticeVisible
+                && PlaybackNoticeTitle == title && PlaybackNoticeMessage == message)
+                return;
+            var kindChanged = _playbackNoticeKind != kind;
+            _playbackNoticeKind = kind;
+            PlaybackNoticeTitle = title;
+            PlaybackNoticeMessage = message;
+            PlaybackNoticeVisible = true;
+            if (kindChanged) OnPropertyChanged(nameof(PlaybackNoticeKind));
+        }
+
+        private void HidePlaybackNotice()
+        {
+            var kindChanged = _playbackNoticeKind != PlaybackNoticeKind.None;
+            _playbackNoticeKind = PlaybackNoticeKind.None;
+            PlaybackNoticeVisible = false;
+            PlaybackNoticeTitle = "";
+            PlaybackNoticeMessage = "";
+            if (kindChanged) OnPropertyChanged(nameof(PlaybackNoticeKind));
+        }
+
+        private static string NoticeText(string key, string fallback)
+            => LibmpvIptvClient.Helpers.ResxLocalizer.Get(key, fallback);
+
+        private static bool IsStallNotice(PlaybackNoticeKind kind)
+            => kind != PlaybackNoticeKind.None;
+
+        private string NoticeChannelName()
+            => CurrentChannel?.Name ?? ResolvePlaybackChannel()?.Name ?? "";
+
+        /// <summary>
+        /// Feeds one playback tick into the stall watchdog and updates the video-area notice. A frozen
+        /// position becomes "buffering" after a short grace period; a long stall additionally asks the
+        /// host to probe the upstream endpoint so the user learns whether the network or the source failed.
+        /// </summary>
+        private void ObservePlaybackHealth(double? timePos) => ObservePlaybackHealth(timePos, DateTime.UtcNow);
+
+        /// <summary>Clock-injectable overload used by tests to drive stalls deterministically.</summary>
+        internal void ObservePlaybackHealth(double? timePos, DateTime nowUtc)
+        {
+            var engine = _playerEngine;
+            if (engine == null) return;
+            if (PlaybackMode == PlaybackMode.Stopped)
+            {
+                _playbackStallWatchdog.Reset();
+                _lastStallState = PlaybackStallState.Healthy;
+                return;
+            }
+            if (IsSeeking)
+            {
+                // Seeking legitimately freezes the reported position; do not treat it as a stall
+                // and drop any stall notice left over from before the seek.
+                _playbackStallWatchdog.Reset();
+                if (_lastStallState != PlaybackStallState.Healthy || IsStallNotice(_playbackNoticeKind))
+                {
+                    HidePlaybackNotice();
+                }
+                _lastStallState = PlaybackStallState.Healthy;
+                _upstreamProbeInFlight = false;
+                return;
+            }
+
+            var signals = PlaybackStallWatchdog.Capture(engine, timePos, IsPaused);
+            var now = nowUtc;
+            var observation = _playbackStallWatchdog.Observe(now, signals);
+            var state = observation.State;
+            var channel = NoticeChannelName();
+
+            if (state == PlaybackStallState.Healthy)
+            {
+                if (_lastStallState != PlaybackStallState.Healthy || IsStallNotice(_playbackNoticeKind))
+                {
+                    if (!signals.UserPaused)
+                    {
+                        LibmpvIptvClient.Diagnostics.Logger.Info(
+                            $"[Playback] 播放已恢复 - 频道={channel}, 模式={PlaybackMode}");
+                    }
+                    HidePlaybackNotice();
+                }
+                _lastStallState = PlaybackStallState.Healthy;
+                _upstreamProbeInFlight = false;
+                return;
+            }
+
+            if (state == PlaybackStallState.Buffering)
+            {
+                if (_lastStallState != PlaybackStallState.Buffering)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Info(
+                        $"[Playback] 检测到缓冲 - 频道={channel}, 模式={PlaybackMode}, 停顿={observation.StalledSeconds:0.0}s");
+                }
+                _lastStallState = state;
+                ShowPlaybackNotice(
+                    PlaybackNoticeKind.Buffering,
+                    NoticeText("PlaybackNotice_Buffering_Title", "正在缓冲"),
+                    NoticeText("PlaybackNotice_Buffering_Message", "网络较慢或上游数据暂时中断，正在等待更多数据…"));
+                return;
+            }
+
+            // Unresponsive: the stream has been frozen long enough that a source/network failure is likely.
+            if (_lastStallState != PlaybackStallState.Unresponsive)
+            {
+                var rawUrl = CurrentUrl ?? "";
+                Services.UpstreamReachabilityProbe.TryGetEndpoint(rawUrl, out var host, out var port, out _);
+                var endpoint = port > 0 ? $"{host}:{port}" : host;
+                LibmpvIptvClient.Diagnostics.Logger.Warn(
+                    $"[Playback] 上游长时间无数据 - 频道={channel}, 模式={PlaybackMode}, 停顿={observation.StalledSeconds:0.0}s, 端点={endpoint}, 正在探测");
+            }
+            _lastStallState = state;
+
+            // A probe that never reports back (handler fault) must not block later probes forever.
+            if (_upstreamProbeInFlight && (now - _probeStartedUtc).TotalSeconds >= 8)
+            {
+                _upstreamProbeInFlight = false;
+                LibmpvIptvClient.Diagnostics.Logger.Warn(
+                    $"[Playback] 上游探测超时未回传 - 频道={channel}, 模式={PlaybackMode}");
+            }
+
+            // Once a probe explained the stall (offline / source silent / inconclusive), keep that
+            // explanation visible between probe cycles instead of falling back to the generic wording.
+            var hasProbeOutcome = _playbackNoticeKind == PlaybackNoticeKind.UpstreamOffline
+                || _playbackNoticeKind == PlaybackNoticeKind.SourceSilent
+                || _playbackNoticeKind == PlaybackNoticeKind.ProbeInconclusive;
+            if (_upstreamProbeInFlight || !observation.ShouldProbe)
+            {
+                if (!hasProbeOutcome)
+                {
+                    ShowPlaybackNotice(
+                        PlaybackNoticeKind.Unresponsive,
+                        NoticeText("PlaybackNotice_Unresponsive_Title", "上游无响应"),
+                        NoticeText("PlaybackNotice_Unresponsive_Message", "长时间没有收到音视频数据，正在检测网络连接…"));
+                }
+                return;
+            }
+
+            var handler = PlaybackStallProbeRequested;
+            if (handler == null)
+            {
+                // Headless hosts (tests, scripts) have no probe runner: still tell the truth.
+                ShowProbeFallbackNotice();
+                return;
+            }
+
+            _upstreamProbeInFlight = true;
+            _probeStartedUtc = now;
+            if (!hasProbeOutcome)
+            {
+                ShowPlaybackNotice(
+                    PlaybackNoticeKind.Unresponsive,
+                    NoticeText("PlaybackNotice_Unresponsive_Title", "上游无响应"),
+                    NoticeText("PlaybackNotice_Unresponsive_Message", "长时间没有收到音视频数据，正在检测网络连接…"));
+            }
+            try
+            {
+                handler(new PlaybackStallProbeRequest(
+                    _playbackGeneration,
+                    CurrentUrl ?? "",
+                    channel,
+                    PlaybackMode.ToString()));
+            }
+            catch (Exception ex)
+            {
+                _upstreamProbeInFlight = false;
+                LibmpvIptvClient.Diagnostics.Logger.Warn(
+                    $"[Playback] 发起上游探测失败 - 频道={channel}: {ex.GetType().Name}");
+                ShowProbeFallbackNotice();
+            }
+        }
+
+        private void ShowProbeFallbackNotice()
+        {
+            ShowPlaybackNotice(
+                PlaybackNoticeKind.ProbeInconclusive,
+                NoticeText("PlaybackNotice_Inconclusive_Title", "播放中断"),
+                NoticeText("PlaybackNotice_Inconclusive_Message", "长时间没有收到音视频数据，可能是上游网络中断或源站异常。请检查网络连接后重试。"));
+        }
+
+        /// <summary>
+        /// Applies the result of an asynchronous upstream probe. Results from an older playback generation
+        /// or a stream that already recovered are logged and ignored so they cannot overwrite a healthy picture.
+        /// </summary>
+        public void ReportUpstreamProbeResult(int generation, UpstreamProbeResult result)
+        {
+            var channel = NoticeChannelName();
+            if (generation != _playbackGeneration
+                || _playbackStallWatchdog.State != PlaybackStallState.Unresponsive)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Info(
+                    $"[Playback] 忽略过期的上游探测结果 - 频道={channel}, outcome={result.Outcome}, detail={result.Detail}");
+                return;
+            }
+
+            _upstreamProbeInFlight = false;
+            LibmpvIptvClient.Diagnostics.Logger.Warn(
+                $"[Playback] 上游探测结果 - 频道={channel}, 端点={result.Endpoint}, outcome={result.Outcome}, detail={result.Detail}");
+
+            switch (result.Outcome)
+            {
+                case UpstreamProbeOutcome.Offline:
+                    ShowPlaybackNotice(
+                        PlaybackNoticeKind.UpstreamOffline,
+                        NoticeText("PlaybackNotice_Offline_Title", "上游网络不可用"),
+                        string.Format(
+                            NoticeText("PlaybackNotice_Offline_Message", "无法连接上游服务器 {0}，网络可能已断开或源站不可用。请检查网络连接后重试。"),
+                            result.Endpoint));
+                    break;
+                case UpstreamProbeOutcome.Reachable:
+                    ShowPlaybackNotice(
+                        PlaybackNoticeKind.SourceSilent,
+                        NoticeText("PlaybackNotice_SourceSilent_Title", "上游无响应"),
+                        string.Format(
+                            NoticeText("PlaybackNotice_SourceSilent_Message", "已连接到上游服务器 {0}，但长时间没有收到音视频数据。可能是源站异常、限流或该频道暂时停播。"),
+                            result.Endpoint));
+                    break;
+                default:
+                    ShowPlaybackNotice(
+                        PlaybackNoticeKind.ProbeInconclusive,
+                        NoticeText("PlaybackNotice_Inconclusive_Title", "播放中断"),
+                        NoticeText("PlaybackNotice_Inconclusive_Message", "长时间没有收到音视频数据，可能是上游网络中断或源站异常。请检查网络连接后重试。"));
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// Reloads the current stream after a stall, refreshing gateway credentials for archives and
+        /// re-running the normal channel playback path for live streams.
+        /// </summary>
+        public void RetryCurrentPlayback()
+        {
+            var engine = _playerEngine;
+            if (engine == null) return;
+            var raw = CurrentUrl;
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                HidePlaybackNotice();
+                return;
+            }
+
+            var mode = PlaybackMode;
+            var channel = NoticeChannelName();
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Playback] 重试播放 - 频道={channel}, 模式={mode}");
+
+            _playbackGeneration++;
+            _playbackStallWatchdog.Reset();
+            _lastStallState = PlaybackStallState.Healthy;
+            _upstreamProbeInFlight = false;
+            HidePlaybackNotice();
+
+            try
+            {
+                if (mode == PlaybackMode.Live && CurrentChannel != null)
+                {
+                    ChannelPlaybackActions.PlayChannel(CurrentChannel);
+                    return;
+                }
+
+                var url = raw;
+                if (mode == PlaybackMode.Replay || mode == PlaybackMode.Timeshift)
+                {
+                    if (!ChannelPlaybackActions.TryResolveArchiveResumeUrl(raw, out url))
+                    {
+                        LibmpvIptvClient.Diagnostics.Logger.Warn(
+                            $"[Playback] 重试播放被阻止: 无法为归档地址重新签发凭据 - 频道={channel}, 模式={mode}");
+                        return;
+                    }
+                }
+
+                engine.SetPlaybackBufferMode(PlaybackCacheProfiles.ForPlaybackModeName(mode.ToString()));
+                engine.EnsureReadyForLoad();
+                engine.Play(url);
+            }
+            catch (Exception ex)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn(
+                    $"[Playback] 重试播放失败 - 频道={channel}, 模式={mode}: {ex.GetType().Name}: {ex.Message}");
+            }
         }
 
         Channel? ResolvePlaybackChannel()

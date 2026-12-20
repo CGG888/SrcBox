@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using LibmpvIptvClient.Diagnostics;
 using LibmpvIptvClient.Helpers;
+using LibmpvIptvClient.Architecture.Application.Player;
 using System.Globalization;
 
 namespace LibmpvIptvClient
@@ -13,7 +14,7 @@ namespace LibmpvIptvClient
         IntPtr _handle = IntPtr.Zero;
         PlaybackSettings _settings = AppSettings.Current;
         private bool _recordingMode = false;
-        private bool _vodMode = false;
+        private PlaybackBufferMode _bufferMode = PlaybackBufferMode.Live;
         private bool _browsePreviewMode = false;
         private bool _browsePreviewAudioEnabled = false;
         private bool _browsePreviewAudioOnly = false;
@@ -35,11 +36,17 @@ namespace LibmpvIptvClient
         public void SetRecordingMode(bool recording) { _recordingMode = recording; }
 
         /// <summary>
-        /// VOD and live need different mpv profiles. Live must never pause on a cache underrun (a gap
-        /// becomes a frozen frame); VOD should pause and let the cache fill so a slow source shows a
-        /// buffering state instead of black video + audio. Applied on the next load.
+        /// Live, replay, timeshift and VOD need different mpv cache profiles. Live must never pause on
+        /// a cache underrun (a gap becomes a frozen frame); archive/VOD buffer generously so a slow
+        /// source shows a buffering state instead of black video + audio. Applied on the next load.
         /// </summary>
-        public void SetVodMode(bool vod) { _vodMode = vod; }
+        public void SetPlaybackBufferMode(PlaybackBufferMode mode) { _bufferMode = mode; }
+
+        /// <summary>Compatibility shim for callers that only distinguish VOD from live playback.</summary>
+        public void SetVodMode(bool vod)
+        {
+            _bufferMode = vod ? PlaybackBufferMode.Vod : PlaybackBufferMode.Live;
+        }
         public void Create()
         {
             _handle = mpv_create();
@@ -432,34 +439,39 @@ namespace LibmpvIptvClient
         }
 
         /// <summary>
-        /// VOD profile: buffer generously so a slow source produces the app's buffering state instead of
-        /// black video with audio. cache-pause-initial stays off on purpose: with it enabled mpv holds the
-        /// very first frame until cache-pause-wait seconds are buffered, which on a slow CDN looks like an
-        /// endless "loading" even though the browser starts instantly (and a manual pause/play clears it).
-        /// cache-pause still pauses mid-playback when the cache runs dry, so seeking/stalls keep working.
+        /// Restores mpv's defaults for buffering-related options before every load. Without this a
+        /// previous VOD load leaves cache-pause, a 30s readahead and a network timeout behind, which
+        /// then changes how the next live channel (or a prefetched playlist entry) buffers.
         /// </summary>
-        void ApplyVodProfile()
-        {
-            var cacheSecs = Math.Max(120, (int)Math.Ceiling(_settings.CacheSecs));
-            SetString("cache", "yes");
-            SetString("cache-secs", cacheSecs.ToString(CultureInfo.InvariantCulture));
-            SetString("demuxer-max-bytes", "256MiB");
-            SetString("demuxer-max-back-bytes", "128MiB");
-            SetString("demuxer-readahead-secs", "30");
-            SetString("network-timeout",
-                Math.Max(30, _settings.MpvNetworkTimeoutSec).ToString(CultureInfo.InvariantCulture));
-            SetString("cache-pause", "yes");
-            SetString("cache-pause-initial", "no");
-            SetString("cache-pause-wait", "1");
-            Logger.Debug("[mpv] vod profile applied");
-        }
-
-        /// <summary>Restores the live profile after VOD playback, undoing <see cref="ApplyVodProfile"/>.</summary>
-        void RestoreLiveProfile()
+        void ResetBufferingOverrides()
         {
             SetString("cache-pause", "no");
             SetString("cache-pause-initial", "no");
             SetString("cache-pause-wait", "1");
+            SetString("demuxer-readahead-secs", "1");
+            SetString("network-timeout", "0");
+            SetString("demuxer-lavf-probesize", "5000000");
+            SetString("demuxer-lavf-analyzeduration", "5000000");
+        }
+
+        /// <summary>
+        /// Applies the resolved cache profile for the active <see cref="_bufferMode"/>. This runs after
+        /// <see cref="SetupProtocolOptions"/> so the profile's cache budget wins over the legacy
+        /// protocol branches, while protocol-only tuning (headers, HLS readahead) is preserved.
+        /// </summary>
+        PlaybackCacheProfile ApplyCacheProfileForLoad(bool log)
+        {
+            var profile = PlaybackCacheProfiles.For(
+                _bufferMode,
+                _settings ?? AppSettings.Current,
+                _recordingMode && _bufferMode == PlaybackBufferMode.Live);
+            foreach (var kv in profile.ToMpvProperties())
+                SetString(kv.Key, kv.Value);
+            if (log)
+                Logger.Info($"[Cache] 加载缓存策略 - {profile.Describe()}");
+            else
+                Logger.Debug($"[Cache] 恢复当前播放缓存策略 - {profile.Describe()}");
+            return profile;
         }
         public string? GetString(string name)
         {
@@ -510,9 +522,9 @@ namespace LibmpvIptvClient
         public void LoadFile(string url)
         {
             if (!DisableRawDebugLogForCredentialedUrl(url)) return;
+            ResetBufferingOverrides();
             SetupProtocolOptions(url);
-            if (_vodMode) ApplyVodProfile();
-            else RestoreLiveProfile();
+            ApplyCacheProfileForLoad(log: true);
             // Clear the playlist before loading: a bare "loadfile" keeps the previous entry around,
             // so zapping between two streams that share an upstream port left the old socket alive
             // and the new demuxer often received nothing (issue #50). "replace" makes mpv tear the
@@ -534,13 +546,18 @@ namespace LibmpvIptvClient
             SetFlag("prefetch-playlist", true);
             var clear = new string[] { "playlist-clear", null! };
             mpv_command(_handle, clear);
+            ResetBufferingOverrides();
             SetupProtocolOptions(url);
+            ApplyCacheProfileForLoad(log: true);
             Command("loadfile", ToMpvUrlWithAuth(url), "replace");
             if (!string.IsNullOrWhiteSpace(nextUrl))
             {
                 SetupProtocolOptions(nextUrl!);
                 Command("loadfile", ToMpvUrlWithAuth(nextUrl!), "append-play");
                 Logger.Log("已预取下一频道");
+                // SetupProtocolOptions(nextUrl) touched demuxer/readahead/timeout; restore the profile
+                // of the entry that is actually playing now that the prefetched entry is queued.
+                ApplyCacheProfileForLoad(log: false);
             }
             _prefetchedNextUrl = string.IsNullOrWhiteSpace(nextUrl) ? null : nextUrl!.Trim();
             Logger.Log("mpv loadfile + prefetch 调用完成");
@@ -553,7 +570,9 @@ namespace LibmpvIptvClient
             SetFlag("prefetch-playlist", true);
             var clear = new string[] { "playlist-clear", null! };
             mpv_command(_handle, clear);
+            ResetBufferingOverrides();
             SetupProtocolOptions(url);
+            ApplyCacheProfileForLoad(log: true);
             Command("loadfile", ToMpvUrlWithAuth(url), "replace");
             string? firstNext = null;
             foreach (var n in entries)
@@ -562,6 +581,8 @@ namespace LibmpvIptvClient
                 SetupProtocolOptions(n);
                 Command("loadfile", ToMpvUrlWithAuth(n), "append-play");
             }
+            if (entries.Count > 0)
+                ApplyCacheProfileForLoad(log: false);
             _prefetchedNextUrl = firstNext;
             Logger.Log("播放加载完成");
         }

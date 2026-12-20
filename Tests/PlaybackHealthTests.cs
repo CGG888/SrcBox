@@ -1,0 +1,662 @@
+using System;
+using System.Collections.Generic;
+using System.Net;
+using System.Net.Sockets;
+using System.Threading.Tasks;
+using LibmpvIptvClient.Architecture.Application.Player;
+using LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
+using LibmpvIptvClient.Models;
+using LibmpvIptvClient.Services;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace LibmpvIptvClient.Tests
+{
+    [TestClass]
+    public class PlaybackStallWatchdogTests
+    {
+        static readonly DateTime T0 = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+
+        static PlaybackStreamSignals Frozen(double pos = 100) => new PlaybackStreamSignals(pos, false, false, false, false, false);
+
+        [TestMethod]
+        public void FrozenPosition_BecomesBufferingThenUnresponsive()
+        {
+            var watchdog = new PlaybackStallWatchdog();
+
+            var first = watchdog.Observe(T0, Frozen());
+            Assert.AreEqual(PlaybackStallState.Healthy, first.State);
+            Assert.IsFalse(first.ShouldProbe);
+
+            var early = watchdog.Observe(T0.AddSeconds(1.0), Frozen());
+            Assert.AreEqual(PlaybackStallState.Healthy, early.State, "below the buffering grace period");
+
+            var buffering = watchdog.Observe(T0.AddSeconds(2.0), Frozen());
+            Assert.AreEqual(PlaybackStallState.Buffering, buffering.State);
+            Assert.IsFalse(buffering.ShouldProbe);
+            Assert.AreEqual(2.0, buffering.StalledSeconds, 0.001);
+
+            var unresponsive = watchdog.Observe(T0.AddSeconds(6.5), Frozen());
+            Assert.AreEqual(PlaybackStallState.Unresponsive, unresponsive.State);
+            Assert.IsTrue(unresponsive.ShouldProbe, "the first unresponsive tick asks for a probe");
+        }
+
+        [TestMethod]
+        public void ProbeRequests_AreRateLimitedByTheProbeInterval()
+        {
+            var watchdog = new PlaybackStallWatchdog();
+            watchdog.Observe(T0, Frozen());
+
+            Assert.IsTrue(watchdog.Observe(T0.AddSeconds(6.5), Frozen()).ShouldProbe);
+            Assert.IsFalse(watchdog.Observe(T0.AddSeconds(7.0), Frozen()).ShouldProbe);
+            Assert.IsFalse(watchdog.Observe(T0.AddSeconds(16.0), Frozen()).ShouldProbe);
+            Assert.IsTrue(watchdog.Observe(T0.AddSeconds(16.6), Frozen()).ShouldProbe, "a new probe after the 10s interval");
+        }
+
+        [TestMethod]
+        public void AdvancingPosition_RecoversAndRearmsProbing()
+        {
+            var watchdog = new PlaybackStallWatchdog();
+            watchdog.Observe(T0, Frozen(100));
+            Assert.AreEqual(PlaybackStallState.Unresponsive, watchdog.Observe(T0.AddSeconds(7), Frozen(100)).State);
+
+            var recovered = watchdog.Observe(T0.AddSeconds(8), Frozen(101));
+            Assert.AreEqual(PlaybackStallState.Healthy, recovered.State);
+            Assert.AreEqual(0, recovered.StalledSeconds);
+
+            // A new stall after recovery must probe immediately (the previous cycle was reset).
+            var stalledAgain = watchdog.Observe(T0.AddSeconds(15), Frozen(101));
+            Assert.AreEqual(PlaybackStallState.Unresponsive, stalledAgain.State);
+            Assert.IsTrue(stalledAgain.ShouldProbe);
+        }
+
+        [TestMethod]
+        public void TinyPositionJitter_DoesNotCountAsProgress()
+        {
+            var watchdog = new PlaybackStallWatchdog();
+            watchdog.Observe(T0, Frozen(100));
+            var buffering = watchdog.Observe(T0.AddSeconds(2), Frozen(100.01));
+            Assert.AreEqual(PlaybackStallState.Buffering, buffering.State);
+        }
+
+        [TestMethod]
+        public void PausedForCache_IsBufferingImmediately()
+        {
+            var watchdog = new PlaybackStallWatchdog();
+            watchdog.Observe(T0, new PlaybackStreamSignals(100, false, false, true, false, false));
+            Assert.AreEqual(PlaybackStallState.Buffering, watchdog.State);
+        }
+
+        [TestMethod]
+        public void UserPauseEofAndIdle_AreNeverTreatedAsStalls()
+        {
+            var watchdog = new PlaybackStallWatchdog();
+            watchdog.Observe(T0, Frozen());
+            Assert.AreEqual(PlaybackStallState.Unresponsive, watchdog.Observe(T0.AddSeconds(7), Frozen()).State);
+
+            var paused = new PlaybackStreamSignals(100, UserPaused: true, EofReached: false, PausedForCache: false, CoreIdle: false, IdleActive: false);
+            var observation = watchdog.Observe(T0.AddSeconds(8), paused);
+            Assert.AreEqual(PlaybackStallState.Healthy, observation.State);
+
+            watchdog.Observe(T0.AddSeconds(9), Frozen());
+            Assert.AreEqual(PlaybackStallState.Unresponsive, watchdog.Observe(T0.AddSeconds(16), Frozen()).State);
+
+            var eof = new PlaybackStreamSignals(100, false, EofReached: true, false, false, false);
+            Assert.AreEqual(PlaybackStallState.Healthy, watchdog.Observe(T0.AddSeconds(17), eof).State);
+
+            watchdog.Observe(T0.AddSeconds(18), Frozen());
+            Assert.AreEqual(PlaybackStallState.Unresponsive, watchdog.Observe(T0.AddSeconds(25), Frozen()).State);
+
+            var idle = new PlaybackStreamSignals(100, false, false, false, false, IdleActive: true);
+            Assert.AreEqual(PlaybackStallState.Healthy, watchdog.Observe(T0.AddSeconds(26), idle).State);
+        }
+
+        [TestMethod]
+        public void Reset_ClearsStateAndAnchor()
+        {
+            var watchdog = new PlaybackStallWatchdog();
+            watchdog.Observe(T0, Frozen());
+            watchdog.Observe(T0.AddSeconds(7), Frozen());
+            Assert.AreEqual(PlaybackStallState.Unresponsive, watchdog.State);
+
+            watchdog.Reset();
+            Assert.AreEqual(PlaybackStallState.Healthy, watchdog.State);
+            Assert.AreEqual(0, watchdog.StalledSeconds);
+            Assert.AreEqual(PlaybackStallState.Healthy, watchdog.Observe(T0.AddSeconds(20), Frozen()).State);
+        }
+
+        [TestMethod]
+        public void Capture_ReadsMpvStallSignalsFromTheEngine()
+        {
+            var engine = new FakePlayerEngine();
+            engine.Properties["paused-for-cache"] = true;
+            engine.Properties["core-idle"] = true;
+            engine.Properties["idle-active"] = true;
+
+            var signals = PlaybackStallWatchdog.Capture(engine, 12.5, userPaused: false);
+
+            Assert.AreEqual(12.5, signals.TimePos);
+            Assert.IsTrue(signals.PausedForCache);
+            Assert.IsTrue(signals.CoreIdle);
+            Assert.IsTrue(signals.IdleActive);
+            Assert.IsFalse(signals.UserPaused);
+            Assert.IsFalse(signals.EofReached);
+        }
+
+        [TestMethod]
+        public void Capture_WithoutEngine_IsHealthyIdle()
+        {
+            var signals = PlaybackStallWatchdog.Capture(null, null, userPaused: false);
+            Assert.IsTrue(signals.IdleActive);
+            var observation = new PlaybackStallWatchdog().Observe(T0, signals);
+            Assert.AreEqual(PlaybackStallState.Healthy, observation.State);
+        }
+    }
+
+    [TestClass]
+    public class PlaybackMediaDetailsTests
+    {
+        [TestMethod]
+        public void CaptureAndFormat_ReportsVideoAudioContainerAndBitrates()
+        {
+            var engine = new FakePlayerEngine();
+            engine.Properties["video-codec"] = "h264";
+            engine.Properties["width"] = 1920d;
+            engine.Properties["height"] = 1080d;
+            engine.Properties["estimated-vf-fps"] = 25d;
+            engine.Properties["video-bitrate"] = 4500000d;
+            engine.Properties["audio-codec"] = "aac";
+            engine.Properties["audio-params/channel-count"] = 2L;
+            engine.Properties["audio-samplerate"] = 48000L;
+            engine.Properties["audio-bitrate"] = 128000d;
+            engine.Properties["file-format"] = "HLS";
+            engine.Properties["file-size"] = 12345678d;
+
+            var snapshot = PlaybackMediaDetails.Capture(engine, 3600d);
+
+            Assert.IsTrue(snapshot.HasVideo);
+            Assert.IsTrue(snapshot.HasAudio);
+            Assert.AreEqual("h264", snapshot.VideoCodec);
+            Assert.AreEqual(1920, snapshot.Width);
+            Assert.AreEqual(1080, snapshot.Height);
+            Assert.AreEqual(25d, snapshot.Fps);
+            Assert.AreEqual(4500d, snapshot.VideoBitrateKbps);
+            Assert.AreEqual("aac", snapshot.AudioCodec);
+            Assert.AreEqual(2, snapshot.AudioChannels);
+            Assert.AreEqual(48000, snapshot.AudioSampleRate);
+            Assert.AreEqual(128d, snapshot.AudioBitrateKbps);
+            Assert.AreEqual("HLS", snapshot.Container);
+            Assert.AreEqual(3600d, snapshot.DurationSeconds);
+            Assert.AreEqual(12345678d, snapshot.FileSizeBytes);
+
+            var summary = PlaybackMediaDetails.FormatSummary(snapshot);
+            Assert.AreEqual(
+                "video=h264 1920x1080@25fps 4500kbps | audio=aac 2ch 48000Hz 128kbps | container=HLS | duration=01:00:00(3600s) | size=11.77MiB",
+                summary);
+        }
+
+        [TestMethod]
+        public void Capture_FallsBackToContainerFpsAndAudioOnlyStreams()
+        {
+            var engine = new FakePlayerEngine();
+            engine.Properties["audio-codec"] = "mp3";
+            engine.Properties["container-fps"] = 30d;
+            engine.Properties["width"] = 1280d;
+            engine.Properties["height"] = 720d;
+
+            var snapshot = PlaybackMediaDetails.Capture(engine, null);
+            Assert.AreEqual(30d, snapshot.Fps);
+            Assert.IsNull(snapshot.AudioChannels);
+
+            var summary = PlaybackMediaDetails.FormatSummary(snapshot);
+            Assert.AreEqual("video=unknown 1280x720@30fps | audio=mp3 | container=n/a | duration=n/a", summary);
+        }
+
+        [TestMethod]
+        public void FormatSummary_WithoutDetails_IsExplicitAboutMissingValues()
+        {
+            var snapshot = PlaybackMediaDetails.Capture(null, null);
+            Assert.IsFalse(snapshot.HasAnyDetails);
+            Assert.AreEqual("video=n/a | audio=n/a | container=n/a | duration=n/a", PlaybackMediaDetails.FormatSummary(snapshot));
+        }
+
+        [TestMethod]
+        public void Capture_IgnoresNonPositiveBitratesAndInvalidNumbers()
+        {
+            var engine = new FakePlayerEngine();
+            engine.Properties["video-bitrate"] = 0d;
+            engine.Properties["audio-bitrate"] = -5d;
+            engine.Properties["width"] = double.NaN;
+            engine.Properties["height"] = 1080d;
+
+            var snapshot = PlaybackMediaDetails.Capture(engine, -1d);
+            Assert.IsNull(snapshot.VideoBitrateKbps);
+            Assert.IsNull(snapshot.AudioBitrateKbps);
+            Assert.AreEqual(0, snapshot.Width);
+            Assert.AreEqual(1080, snapshot.Height);
+            Assert.IsFalse(snapshot.DurationSeconds.HasValue && snapshot.DurationSeconds.Value > 0);
+        }
+    }
+
+    [TestClass]
+    public class UpstreamReachabilityProbeTests
+    {
+        [DataTestMethod]
+        [DataRow("http://example.com/a.m3u8?token=secret", "example.com", 80, "http")]
+        [DataRow("https://example.com/x", "example.com", 443, "https")]
+        [DataRow("https://example.com:8443/x", "example.com", 8443, "https")]
+        [DataRow("rtsp://user:pass@10.0.0.1/live", "10.0.0.1", 554, "rtsp")]
+        public void TryGetEndpoint_ExtractsHostPortAndScheme(string url, string host, int port, string scheme)
+        {
+            Assert.IsTrue(UpstreamReachabilityProbe.TryGetEndpoint(url, out var h, out var p, out var s));
+            Assert.AreEqual(host, h);
+            Assert.AreEqual(port, p);
+            Assert.AreEqual(scheme, s);
+        }
+
+        [TestMethod]
+        public void Endpoint_NeverContainsCredentials()
+        {
+            var result = new UpstreamProbeResult(UpstreamProbeOutcome.Offline, "10.0.0.1", 554, "refused");
+            Assert.AreEqual("10.0.0.1:554", result.Endpoint);
+            Assert.IsTrue(result.IsOffline);
+            Assert.IsFalse(result.IsReachable);
+            Assert.IsFalse(result.Endpoint.Contains("pass"));
+        }
+
+        [TestMethod]
+        public async Task ProbeAsync_UdpIsInconclusiveNotOffline()
+        {
+            var result = await UpstreamReachabilityProbe.ProbeAsync("udp://239.255.0.1:1234", TimeSpan.FromMilliseconds(200));
+            Assert.AreEqual(UpstreamProbeOutcome.Inconclusive, result.Outcome);
+            Assert.AreEqual("scheme-udp", result.Detail);
+        }
+
+        [TestMethod]
+        public async Task ProbeAsync_InvalidUrlIsInconclusive()
+        {
+            var result = await UpstreamReachabilityProbe.ProbeAsync("not a url", TimeSpan.FromMilliseconds(200));
+            Assert.AreEqual(UpstreamProbeOutcome.Inconclusive, result.Outcome);
+            Assert.AreEqual("invalid-url", result.Detail);
+            Assert.AreEqual("", result.Endpoint);
+        }
+
+        [TestMethod]
+        public async Task ProbeAsync_ListeningEndpointIsReachable()
+        {
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            var accept = Task.Run(async () =>
+            {
+                try
+                {
+                    using var client = await listener.AcceptTcpClientAsync().ConfigureAwait(false);
+                    await Task.Delay(50).ConfigureAwait(false);
+                }
+                catch { }
+            });
+            try
+            {
+                var result = await UpstreamReachabilityProbe.ProbeAsync($"http://127.0.0.1:{port}/live.m3u8", TimeSpan.FromSeconds(3));
+                Assert.AreEqual(UpstreamProbeOutcome.Reachable, result.Outcome, result.Detail);
+                Assert.AreEqual("127.0.0.1", result.Host);
+                Assert.AreEqual(port, result.Port);
+                Assert.AreEqual($"127.0.0.1:{port}", result.Endpoint);
+            }
+            finally
+            {
+                listener.Stop();
+                await accept;
+            }
+        }
+
+        [TestMethod]
+        public async Task ProbeAsync_ClosedLoopbackPortIsOffline()
+        {
+            var temp = new TcpListener(IPAddress.Loopback, 0);
+            temp.Start();
+            var port = ((IPEndPoint)temp.LocalEndpoint).Port;
+            temp.Stop();
+
+            var result = await UpstreamReachabilityProbe.ProbeAsync($"http://127.0.0.1:{port}/live.m3u8", TimeSpan.FromMilliseconds(800));
+            Assert.AreEqual(UpstreamProbeOutcome.Offline, result.Outcome, result.Detail);
+            Assert.IsFalse(string.IsNullOrWhiteSpace(result.Detail));
+            Assert.AreEqual("127.0.0.1", result.Host);
+            Assert.AreEqual(port, result.Port);
+        }
+    }
+
+    [TestClass]
+    public class PlaybackNoticeShellTests
+    {
+        static readonly DateTime T0 = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+
+        static MainShellViewModel MakeShell(FakePlayerEngine engine)
+        {
+            var shell = new MainShellViewModel();
+            shell.InjectServices(new EpgService(), engine, null!);
+            shell.CurrentChannel = new Channel { Id = "cctv1", TvgId = "cctv1", Name = "CCTV1" };
+            shell.CurrentUrl = "http://upstream.test/live.m3u8";
+            shell.PlaybackMode = PlaybackMode.Live;
+            return shell;
+        }
+
+        [TestMethod]
+        public void FrozenStream_ShowsBufferingThenAsksForProbeAndExplainsOffline()
+        {
+            var engine = new FakePlayerEngine();
+            var shell = MakeShell(engine);
+            var requests = new List<PlaybackStallProbeRequest>();
+            shell.PlaybackStallProbeRequested += r => requests.Add(r);
+
+            shell.ObservePlaybackHealth(100, T0);
+            Assert.IsFalse(shell.PlaybackNoticeVisible);
+            Assert.AreEqual(PlaybackNoticeKind.None, shell.PlaybackNoticeKind);
+
+            shell.ObservePlaybackHealth(100, T0.AddSeconds(1.0));
+            Assert.IsFalse(shell.PlaybackNoticeVisible, "no notice during the grace period");
+
+            shell.ObservePlaybackHealth(100, T0.AddSeconds(2.0));
+            Assert.IsTrue(shell.PlaybackNoticeVisible);
+            Assert.AreEqual(PlaybackNoticeKind.Buffering, shell.PlaybackNoticeKind);
+            Assert.IsFalse(string.IsNullOrWhiteSpace(shell.PlaybackNoticeTitle));
+            Assert.IsFalse(string.IsNullOrWhiteSpace(shell.PlaybackNoticeMessage));
+            Assert.AreEqual(0, requests.Count, "no probe while merely buffering");
+            Assert.IsTrue(shell.RetryPlaybackCommand.CanExecute(null));
+
+            // Still frozen at 7s: unresponsive and a probe is requested exactly once.
+            shell.ObservePlaybackHealth(100, T0.AddSeconds(7.0));
+            Assert.AreEqual(PlaybackNoticeKind.Unresponsive, shell.PlaybackNoticeKind);
+            Assert.AreEqual(1, requests.Count);
+            Assert.AreEqual("http://upstream.test/live.m3u8", requests[0].Url);
+            Assert.AreEqual("CCTV1", requests[0].ChannelName);
+            Assert.AreEqual("Live", requests[0].PlaybackModeName);
+
+            shell.ObservePlaybackHealth(100, T0.AddSeconds(7.5));
+            Assert.AreEqual(1, requests.Count, "probe must not be re-issued on every tick");
+
+            // The probe found the host unreachable: the notice names the endpoint and the reason.
+            shell.ReportUpstreamProbeResult(requests[0].Generation,
+                new UpstreamProbeResult(UpstreamProbeOutcome.Offline, "upstream.test", 80, "ConnectionRefused"));
+            Assert.AreEqual(PlaybackNoticeKind.UpstreamOffline, shell.PlaybackNoticeKind);
+            Assert.IsTrue(shell.PlaybackNoticeVisible);
+            StringAssert.Contains(shell.PlaybackNoticeMessage, "upstream.test:80");
+
+            // Subsequent frozen ticks keep the detailed explanation until the next probe cycle.
+            shell.ObservePlaybackHealth(100, T0.AddSeconds(8.0));
+            Assert.AreEqual(PlaybackNoticeKind.UpstreamOffline, shell.PlaybackNoticeKind);
+            Assert.AreEqual(1, requests.Count);
+
+            // A stale probe result from an older generation is ignored.
+            shell.ReportUpstreamProbeResult(requests[0].Generation - 1,
+                new UpstreamProbeResult(UpstreamProbeOutcome.Reachable, "upstream.test", 80, "tcp-connected"));
+            Assert.AreEqual(PlaybackNoticeKind.UpstreamOffline, shell.PlaybackNoticeKind);
+
+            // Position advances again: the notice disappears.
+            shell.ObservePlaybackHealth(101, T0.AddSeconds(9.0));
+            Assert.IsFalse(shell.PlaybackNoticeVisible);
+            Assert.AreEqual(PlaybackNoticeKind.None, shell.PlaybackNoticeKind);
+        }
+
+        [TestMethod]
+        public void ReachableProbe_ExplainsSourceIsSilent()
+        {
+            var engine = new FakePlayerEngine();
+            var shell = MakeShell(engine);
+            var requests = new List<PlaybackStallProbeRequest>();
+            shell.PlaybackStallProbeRequested += r => requests.Add(r);
+
+            shell.ObservePlaybackHealth(50, T0);
+            shell.ObservePlaybackHealth(50, T0.AddSeconds(7.0));
+            Assert.AreEqual(1, requests.Count);
+
+            shell.ReportUpstreamProbeResult(requests[0].Generation,
+                new UpstreamProbeResult(UpstreamProbeOutcome.Reachable, "upstream.test", 80, "tcp-connected"));
+            Assert.AreEqual(PlaybackNoticeKind.SourceSilent, shell.PlaybackNoticeKind);
+            StringAssert.Contains(shell.PlaybackNoticeMessage, "upstream.test:80");
+
+            // Recovery clears the source notice as well.
+            shell.ObservePlaybackHealth(51, T0.AddSeconds(8.0));
+            Assert.IsFalse(shell.PlaybackNoticeVisible);
+        }
+
+        [TestMethod]
+        public void InconclusiveProbeResult_ShowsGenericInterruption()
+        {
+            var engine = new FakePlayerEngine();
+            var shell = MakeShell(engine);
+            var requests = new List<PlaybackStallProbeRequest>();
+            shell.PlaybackStallProbeRequested += r => requests.Add(r);
+
+            shell.ObservePlaybackHealth(50, T0);
+            shell.ObservePlaybackHealth(50, T0.AddSeconds(7.0));
+            shell.ReportUpstreamProbeResult(requests[0].Generation,
+                new UpstreamProbeResult(UpstreamProbeOutcome.Inconclusive, "upstream.test", 80, "weird"));
+
+            Assert.AreEqual(PlaybackNoticeKind.ProbeInconclusive, shell.PlaybackNoticeKind);
+            Assert.IsTrue(shell.PlaybackNoticeVisible);
+            Assert.IsFalse(string.IsNullOrWhiteSpace(shell.PlaybackNoticeMessage));
+        }
+
+        [TestMethod]
+        public void NoProbeRunner_FallsBackToInconclusiveNotice()
+        {
+            var engine = new FakePlayerEngine();
+            var shell = MakeShell(engine);
+
+            shell.ObservePlaybackHealth(50, T0);
+            shell.ObservePlaybackHealth(50, T0.AddSeconds(7.0));
+
+            Assert.AreEqual(PlaybackNoticeKind.ProbeInconclusive, shell.PlaybackNoticeKind);
+            Assert.IsTrue(shell.PlaybackNoticeVisible);
+        }
+
+        [TestMethod]
+        public void PausedOrSeekingStream_DoesNotShowNotice()
+        {
+            var engine = new FakePlayerEngine();
+            var shell = MakeShell(engine);
+
+            shell.IsPaused = true;
+            shell.ObservePlaybackHealth(50, T0);
+            shell.ObservePlaybackHealth(50, T0.AddSeconds(10.0));
+            Assert.IsFalse(shell.PlaybackNoticeVisible);
+
+            shell.IsPaused = false;
+            shell.ObservePlaybackHealth(50, T0.AddSeconds(11.0));
+            shell.ObservePlaybackHealth(50, T0.AddSeconds(18.0));
+            Assert.AreEqual(PlaybackNoticeKind.ProbeInconclusive, shell.PlaybackNoticeKind);
+
+            // IsSeeking suppresses the watchdog (seeking legitimately freezes time-pos).
+            shell.IsSeeking = true;
+            shell.ObservePlaybackHealth(50, T0.AddSeconds(19.0));
+            Assert.IsFalse(shell.PlaybackNoticeVisible);
+        }
+
+        [TestMethod]
+        public void RetryReloadsWithVodCacheProfileAndInvalidatesPendingProbe()
+        {
+            var engine = new FakePlayerEngine();
+            var shell = MakeShell(engine);
+            shell.PlaybackMode = PlaybackMode.Vod;
+            shell.CurrentUrl = "http://upstream.test/movie.m3u8";
+            var requests = new List<PlaybackStallProbeRequest>();
+            shell.PlaybackStallProbeRequested += r => requests.Add(r);
+
+            shell.ObservePlaybackHealth(10, T0);
+            shell.ObservePlaybackHealth(10, T0.AddSeconds(7.0));
+            var pending = requests[0];
+
+            shell.RetryPlaybackCommand.Execute(null);
+
+            Assert.IsFalse(shell.PlaybackNoticeVisible, "retry clears the notice");
+            Assert.AreEqual(1, engine.Loads.Count);
+            Assert.AreEqual("http://upstream.test/movie.m3u8", engine.Loads[0].Url);
+            Assert.AreEqual(PlaybackBufferMode.Vod, engine.Loads[0].Mode, "retry uses the VOD cache profile");
+
+            // The probe answering after the retry must not resurrect the old notice.
+            shell.ReportUpstreamProbeResult(pending.Generation,
+                new UpstreamProbeResult(UpstreamProbeOutcome.Offline, "upstream.test", 80, "refused"));
+            Assert.IsFalse(shell.PlaybackNoticeVisible);
+            Assert.AreEqual(PlaybackNoticeKind.None, shell.PlaybackNoticeKind);
+        }
+
+        [TestMethod]
+        public void NewPlaybackGeneration_ClearsNoticeAndResetsWatchdog()
+        {
+            var engine = new FakePlayerEngine();
+            var shell = MakeShell(engine);
+            shell.ObservePlaybackHealth(10, T0);
+            shell.ObservePlaybackHealth(10, T0.AddSeconds(7.0));
+            Assert.IsTrue(shell.PlaybackNoticeVisible);
+
+            shell.DispatchPlaybackEvent(new StartVodPlayback("http://upstream.test/other.m3u8", "Other", 1));
+
+            Assert.IsFalse(shell.PlaybackNoticeVisible);
+            Assert.AreEqual(PlaybackNoticeKind.None, shell.PlaybackNoticeKind);
+            Assert.AreEqual(PlaybackBufferMode.Vod, engine.BufferMode);
+        }
+    }
+
+    [TestClass]
+    public class PlaybackCacheProfileTests
+    {
+        static PlaybackSettings Defaults() => new PlaybackSettings();
+
+        static string ValueOf(PlaybackCacheProfile profile, string key)
+        {
+            foreach (var kv in profile.ToMpvProperties())
+            {
+                if (kv.Key == key) return kv.Value;
+            }
+            return null;
+        }
+
+        [TestMethod]
+        public void LiveProfile_UsesUserLowLatencySettingsAndLeavesProtocolTuningAlone()
+        {
+            var profile = PlaybackCacheProfiles.For(PlaybackBufferMode.Live, Defaults());
+
+            Assert.IsTrue(profile.Enabled);
+            Assert.AreEqual(5, profile.CacheSecs);
+            Assert.AreEqual("16MiB", profile.DemuxerMaxBytes);
+            Assert.AreEqual("4MiB", profile.DemuxerMaxBackBytes);
+            Assert.IsNull(profile.DemuxerReadaheadSecs);
+            Assert.IsNull(profile.NetworkTimeoutSec);
+            Assert.IsFalse(profile.CachePause);
+
+            Assert.AreEqual("yes", ValueOf(profile, "cache"));
+            Assert.AreEqual("5", ValueOf(profile, "cache-secs"));
+            Assert.AreEqual("16MiB", ValueOf(profile, "demuxer-max-bytes"));
+            Assert.AreEqual("no", ValueOf(profile, "cache-pause"));
+            Assert.AreEqual("no", ValueOf(profile, "cache-pause-initial"));
+            Assert.IsNull(ValueOf(profile, "demuxer-readahead-secs"), "live readahead stays with protocol setup");
+            Assert.IsNull(ValueOf(profile, "network-timeout"), "unset network timeout stays with protocol setup");
+            StringAssert.Contains(profile.Describe(), "mode=Live cache=yes cache-secs=5");
+            StringAssert.Contains(profile.Describe(), "readahead=proto network-timeout=proto cache-pause=no");
+        }
+
+        [TestMethod]
+        public void LiveProfile_DisabledCacheOmitsCacheSecsAndUdpOptimizationEnlargesWindow()
+        {
+            var disabled = Defaults();
+            disabled.CacheSecs = 0;
+            var off = PlaybackCacheProfiles.For(PlaybackBufferMode.Live, disabled);
+            Assert.IsFalse(off.Enabled);
+            Assert.AreEqual("no", ValueOf(off, "cache"));
+            Assert.IsNull(ValueOf(off, "cache-secs"));
+            StringAssert.Contains(off.Describe(), "cache-secs=n/a");
+
+            var udp = Defaults();
+            udp.EnableUdpOptimization = true;
+            udp.CacheSecs = 3;
+            var optimized = PlaybackCacheProfiles.For(PlaybackBufferMode.Live, udp);
+            Assert.IsTrue(optimized.Enabled);
+            Assert.AreEqual(12, optimized.CacheSecs);
+            Assert.AreEqual("256MiB", optimized.DemuxerMaxBackBytes);
+        }
+
+        [TestMethod]
+        public void ArchiveModes_EnsureGenerousCacheReadAheadTimeoutAndCachePause()
+        {
+            var replay = PlaybackCacheProfiles.For(PlaybackBufferMode.Replay, Defaults());
+            Assert.AreEqual(30, replay.CacheSecs);
+            Assert.AreEqual("128MiB", replay.DemuxerMaxBytes);
+            Assert.AreEqual("64MiB", replay.DemuxerMaxBackBytes);
+            Assert.AreEqual(12d, replay.DemuxerReadaheadSecs);
+            Assert.AreEqual(15, replay.NetworkTimeoutSec);
+            Assert.IsTrue(replay.CachePause);
+            Assert.AreEqual("30", ValueOf(replay, "cache-secs"));
+            Assert.AreEqual("12", ValueOf(replay, "demuxer-readahead-secs"));
+            Assert.AreEqual("15", ValueOf(replay, "network-timeout"));
+            Assert.AreEqual("yes", ValueOf(replay, "cache-pause"));
+            Assert.AreEqual("no", ValueOf(replay, "cache-pause-initial"));
+            StringAssert.Contains(replay.Describe(), "mode=Replay cache=yes cache-secs=30");
+
+            var timeshift = PlaybackCacheProfiles.For(PlaybackBufferMode.Timeshift, Defaults());
+            Assert.AreEqual(60, timeshift.CacheSecs);
+            Assert.AreEqual("256MiB", timeshift.DemuxerMaxBytes);
+            Assert.AreEqual("128MiB", timeshift.DemuxerMaxBackBytes);
+            Assert.AreEqual(30d, timeshift.DemuxerReadaheadSecs);
+            Assert.AreEqual(30, timeshift.NetworkTimeoutSec);
+            Assert.IsTrue(timeshift.CachePause);
+            Assert.AreEqual("60", ValueOf(timeshift, "cache-secs"));
+
+            var vod = PlaybackCacheProfiles.For(PlaybackBufferMode.Vod, Defaults());
+            Assert.AreEqual(120, vod.CacheSecs);
+            Assert.AreEqual("256MiB", vod.DemuxerMaxBytes);
+            Assert.AreEqual("128MiB", vod.DemuxerMaxBackBytes);
+            Assert.AreEqual(30d, vod.DemuxerReadaheadSecs);
+            Assert.AreEqual(30, vod.NetworkTimeoutSec);
+            Assert.IsTrue(vod.CachePause);
+            Assert.AreEqual("120", ValueOf(vod, "cache-secs"));
+        }
+
+        [TestMethod]
+        public void UserLargerCacheAndTimeout_WinOverMinimums()
+        {
+            var settings = Defaults();
+            settings.CacheSecs = 300;
+            settings.MpvNetworkTimeoutSec = 45;
+            settings.DemuxerMaxBytesMiB = 64;
+
+            var vod = PlaybackCacheProfiles.For(PlaybackBufferMode.Vod, settings);
+            Assert.AreEqual(300, vod.CacheSecs);
+            Assert.AreEqual(45, vod.NetworkTimeoutSec);
+            Assert.AreEqual("256MiB", vod.DemuxerMaxBytes, "archive budget stays at its own minimum");
+
+            var live = PlaybackCacheProfiles.For(PlaybackBufferMode.Live, settings);
+            Assert.AreEqual(300, live.CacheSecs);
+            Assert.AreEqual("64MiB", live.DemuxerMaxBytes);
+            Assert.AreEqual(45, live.NetworkTimeoutSec);
+        }
+
+        [TestMethod]
+        public void RecordingPlayer_BuffersDeeplyWithoutPausingOnCacheUnderrun()
+        {
+            var profile = PlaybackCacheProfiles.For(PlaybackBufferMode.Live, Defaults(), isRecordingPlayer: true);
+
+            Assert.AreEqual(60, profile.CacheSecs);
+            Assert.AreEqual("512MiB", profile.DemuxerMaxBytes);
+            Assert.AreEqual("256MiB", profile.DemuxerMaxBackBytes);
+            Assert.AreEqual(60d, profile.DemuxerReadaheadSecs);
+            Assert.IsFalse(profile.CachePause);
+            Assert.IsNull(profile.NetworkTimeoutSec);
+            Assert.AreEqual("no", ValueOf(profile, "cache-pause"));
+        }
+
+        [TestMethod]
+        public void PlaybackModeNames_MapToTheRightBufferFamily()
+        {
+            Assert.AreEqual(PlaybackBufferMode.Replay, PlaybackCacheProfiles.ForPlaybackModeName("Replay"));
+            Assert.AreEqual(PlaybackBufferMode.Timeshift, PlaybackCacheProfiles.ForPlaybackModeName("Timeshift"));
+            Assert.AreEqual(PlaybackBufferMode.Vod, PlaybackCacheProfiles.ForPlaybackModeName("Vod"));
+            Assert.AreEqual(PlaybackBufferMode.Vod, PlaybackCacheProfiles.ForPlaybackModeName("RecordingPlayback"));
+            Assert.AreEqual(PlaybackBufferMode.Vod, PlaybackCacheProfiles.ForPlaybackModeName("LocalFile"));
+            Assert.AreEqual(PlaybackBufferMode.Live, PlaybackCacheProfiles.ForPlaybackModeName("Live"));
+            Assert.AreEqual(PlaybackBufferMode.Live, PlaybackCacheProfiles.ForPlaybackModeName("Stopped"));
+            Assert.AreEqual(PlaybackBufferMode.Live, PlaybackCacheProfiles.ForPlaybackModeName(null));
+            Assert.AreEqual(PlaybackBufferMode.Live, PlaybackCacheProfiles.ForPlaybackModeName("unknown"));
+        }
+    }
+}

@@ -1012,6 +1012,45 @@
                 </Border>
         </Popup>
 
+        <!-- Playback health notice: hosted in a Popup so the WinForms video HWND cannot cover it.
+             Visibility is managed from MainWindow.PlaybackNotice.partial.cs. -->
+        <Popup x:Name="PlaybackNoticePopup" Placement="Relative" PlacementTarget="{Binding ElementName=VideoArea}"
+               HorizontalOffset="0" VerticalOffset="0" StaysOpen="True" AllowsTransparency="True"
+               PopupAnimation="None" Focusable="False">
+            <Border x:Name="PlaybackNoticeOverlay" Background="#D9000000"
+                    Width="{Binding ActualWidth, ElementName=VideoArea}"
+                    Height="{Binding ActualHeight, ElementName=VideoArea}">
+                <Border HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="560" Margin="24">
+                    <StackPanel HorizontalAlignment="Center">
+                        <ProgressBar Width="120" Height="3" Margin="0,0,0,20" IsIndeterminate="True"
+                                     Foreground="White" Background="#33FFFFFF" BorderThickness="0">
+                            <ProgressBar.Style>
+                                <Style TargetType="ProgressBar">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding PlaybackNoticeKind}" Value="Buffering">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding PlaybackNoticeKind}" Value="Unresponsive">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ProgressBar.Style>
+                        </ProgressBar>
+                        <TextBlock Text="{Binding PlaybackNoticeTitle}" Foreground="White" FontSize="20"
+                                   FontWeight="SemiBold" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding PlaybackNoticeMessage}" Foreground="#D9FFFFFF" FontSize="13"
+                                   Margin="0,10,0,0" HorizontalAlignment="Center" TextAlignment="Center"
+                                   TextWrapping="Wrap" LineHeight="20"/>
+                        <Button Content="{DynamicResource PlaybackNotice_Retry}" Command="{Binding RetryPlaybackCommand}"
+                                Margin="0,20,0,0" HorizontalAlignment="Center" MinWidth="112" Height="34"
+                                Padding="18,0" FontSize="13" Style="{StaticResource InfoActionButton}"/>
+                    </StackPanel>
+                </Border>
+            </Border>
+        </Popup>
+
         <!-- Browse mode: rotating live previews replace the player surface while active. -->
         <browse:BrowseGridView x:Name="BrowseGrid" Visibility="Collapsed" Panel.ZIndex="20"/>
         </Grid>

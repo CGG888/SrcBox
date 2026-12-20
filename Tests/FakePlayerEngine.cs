@@ -10,6 +10,8 @@ namespace LibmpvIptvClient.Tests
     public sealed class FakePlayerEngine : IPlayerEngine
     {
         public List<string> Played { get; } = new List<string>();
+        /// <summary>Every load request together with the buffering family active at that moment.</summary>
+        public List<(string Url, PlaybackBufferMode Mode)> Loads { get; } = new List<(string Url, PlaybackBufferMode Mode)>();
         public List<double> RelativeSeeks { get; } = new List<double>();
         public List<double> AbsoluteSeeks { get; } = new List<double>();
         public double TimePos { get; set; }
@@ -20,7 +22,11 @@ namespace LibmpvIptvClient.Tests
         /// <summary>Property writes the code under test performed.</summary>
         public Dictionary<string, string> SetProperties { get; } = new Dictionary<string, string>(System.StringComparer.OrdinalIgnoreCase);
 
-        public void Play(string url) => Played.Add(url);
+        public void Play(string url)
+        {
+            Played.Add(url);
+            Loads.Add((url, BufferMode));
+        }
         public void Stop() { }
         public void Pause(bool paused) { }
         public void SeekAbsolute(double seconds) => AbsoluteSeeks.Add(seconds);
@@ -34,13 +40,23 @@ namespace LibmpvIptvClient.Tests
         public double? GetDuration() => Duration;
         public void EnsureReadyForLoad() { }
         public bool IsEofReached() => false;
-        public void LoadWithPrefetch(string url, IEnumerable<string> nextUrls) => Played.Add(url);
+        public void LoadWithPrefetch(string url, IEnumerable<string> nextUrls)
+        {
+            Played.Add(url);
+            Loads.Add((url, BufferMode));
+        }
         public bool SwitchToPrefetchedNext(string url) => false;
         public void AnchorPrefetch(string? nextUrl) { }
         public void SetPropertyString(string name, string value) => SetProperties[name] = value;
         public void SetRecordingMode(bool recording) { }
         public bool VodMode { get; private set; }
-        public void SetVodMode(bool vod) => VodMode = vod;
+        public PlaybackBufferMode BufferMode { get; private set; } = PlaybackBufferMode.Live;
+        public void SetPlaybackBufferMode(PlaybackBufferMode mode) => BufferMode = mode;
+        public void SetVodMode(bool vod)
+        {
+            VodMode = vod;
+            BufferMode = vod ? PlaybackBufferMode.Vod : PlaybackBufferMode.Live;
+        }
         public string? GetPropertyString(string name)
             => Properties.TryGetValue(name, out var v) ? v as string : null;
         public double? GetPropertyDouble(string name)

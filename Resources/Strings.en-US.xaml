@@ -1171,4 +1171,15 @@
   <sys:String x:Key="UI_Browse_Scope">Default channel scope</sys:String>
   <sys:String x:Key="UI_Browse_Scope_Hint">All channels cycle in current playlist order. You can also limit browsing to one channel group. The scope can still be changed in the Browse dialog each time.</sys:String>
 
+  <sys:String x:Key="PlaybackNotice_Buffering_Title">Buffering</sys:String>
+  <sys:String x:Key="PlaybackNotice_Buffering_Message">The network is slow or the upstream data paused. Waiting for more data…</sys:String>
+  <sys:String x:Key="PlaybackNotice_Unresponsive_Title">Upstream not responding</sys:String>
+  <sys:String x:Key="PlaybackNotice_Unresponsive_Message">No audio or video data has arrived for a while. Checking the network connection…</sys:String>
+  <sys:String x:Key="PlaybackNotice_Offline_Title">Upstream network unavailable</sys:String>
+  <sys:String x:Key="PlaybackNotice_Offline_Message">Cannot reach the upstream server {0}. The network may be disconnected or the source unavailable. Check your connection and retry.</sys:String>
+  <sys:String x:Key="PlaybackNotice_SourceSilent_Title">Upstream not responding</sys:String>
+  <sys:String x:Key="PlaybackNotice_SourceSilent_Message">Connected to the upstream server {0}, but no audio or video data arrived for a long time. The source may be failing, rate-limiting, or off air.</sys:String>
+  <sys:String x:Key="PlaybackNotice_Inconclusive_Title">Playback interrupted</sys:String>
+  <sys:String x:Key="PlaybackNotice_Inconclusive_Message">No audio or video data has arrived for a long time. The upstream network may be down or the source may be failing. Check your connection and retry.</sys:String>
+  <sys:String x:Key="PlaybackNotice_Retry">Retry</sys:String>
 </ResourceDictionary>
