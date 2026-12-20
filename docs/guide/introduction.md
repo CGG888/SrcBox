@@ -107,3 +107,5 @@
 - [ModernWpf](https://github.com/AngelMunoz/ModernWpf) - WPF 现代风格控件库
 - [VitePress](https://vitepress.dev/) - 静态文档站点生成器
 - [Downloader](https://github.com/avgp/ngx-downloader) - 分段下载库
+- [OmniIPTV Engine](https://github.com/CGG888/OmniIPTV_Engine) - 局域网 IPTV 网关与播放列表服务（网关发现与导入，可选）
+- [SignPath Foundation](https://signpath.org/) 与 [SignPath.io](https://about.signpath.io/) - 为开源项目提供代码签名证书与托管代码签名服务

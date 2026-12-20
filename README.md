@@ -185,7 +185,7 @@ MIT License 仅适用于本项目自身代码，不构成对任何第三方视�
 
 ## 致谢
 
-感谢以下开源项目与工具（完整第三方声明见 [THIRD-PARTY-NOTICES.txt](./THIRD-PARTY-NOTICES.txt)）：
+感谢以下开源项目、工具与服务机构（完整第三方声明见 [THIRD-PARTY-NOTICES.txt](./THIRD-PARTY-NOTICES.txt)）：
 
 - [libmpv](https://mpv.io/) - 强大的跨平台媒体播放引擎
 - [ModernWpf](https://github.com/AngelSoyoso/ModernWpf) - WPF 现代化 UI 库
@@ -197,3 +197,5 @@ MIT License 仅适用于本项目自身代码，不构成对任何第三方视�
 - [ManySpeech](https://github.com/manyeyes/ManySpeech) - 离线语音识别（AliParaformer）
 - [Inno Setup](https://jrsoftware.org/isinfo.php) - Windows 安装包制作
 - [rtp2httpd](https://github.com/stackia/rtp2httpd) - 频道快照预览所需的 HTTP 快照服务（可选）
+- [OmniIPTV Engine](https://github.com/CGG888/OmniIPTV_Engine) - 局域网 IPTV 网关与播放列表服务（网关发现与导入，可选）
+- [SignPath Foundation](https://signpath.org/) 与 [SignPath.io](https://about.signpath.io/) - 为开源项目提供代码签名证书与托管代码签名服务
