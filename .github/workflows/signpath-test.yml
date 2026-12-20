@@ -91,6 +91,20 @@ jobs:
             exit 1
           }
 
+      - name: Verify application signing metadata
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $app = "bin\Release\net8.0-windows\win-x64\publish\SrcBox.exe"
+          if (-not (Test-Path -LiteralPath $app)) {
+            throw "Published application not found: $app"
+          }
+          $info = [System.Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path -LiteralPath $app).Path)
+          Write-Host "Application metadata: ProductName=$($info.ProductName), ProductVersion=$($info.ProductVersion)"
+          if ($info.ProductName -cne 'SrcBox' -or $info.ProductVersion -cne $version) {
+            throw "Application metadata does not match the SignPath restriction: expected SrcBox/$version, got $($info.ProductName)/$($info.ProductVersion)"
+          }
+
       - name: Stage unsigned application
         id: stage_app
         shell: pwsh
@@ -123,6 +137,8 @@ jobs:
           project-slug: SrcBox
           signing-policy-slug: test-signing
           artifact-configuration-slug: srcbox-app
+          parameters: |
+            version: "${{ steps.version.outputs.version }}"
           github-artifact-id: ${{ steps.upload_app.outputs.artifact-id }}
           wait-for-completion: true
           output-artifact-directory: signed/app
@@ -191,6 +207,20 @@ jobs:
             exit /b 1
           )
 
+      - name: Verify installer signing metadata
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $installer = "Output\SrcBox_Setup_v$version.exe"
+          if (-not (Test-Path -LiteralPath $installer)) {
+            throw "Installer not found: $installer"
+          }
+          $info = [System.Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path -LiteralPath $installer).Path)
+          Write-Host "Installer metadata: ProductName=$($info.ProductName), ProductVersion=$($info.ProductVersion)"
+          if ($info.ProductName -cne 'SrcBox' -or $info.ProductVersion -cne $version) {
+            throw "Installer metadata does not match the SignPath restriction: expected SrcBox/$version, got $($info.ProductName)/$($info.ProductVersion)"
+          }
+
       - name: Build Portable ZIP
         shell: pwsh
         run: |
@@ -221,6 +251,8 @@ jobs:
           project-slug: SrcBox
           signing-policy-slug: test-signing
           artifact-configuration-slug: srcbox-installer
+          parameters: |
+            version: "${{ steps.version.outputs.version }}"
           github-artifact-id: ${{ steps.upload_installer.outputs.artifact-id }}
           wait-for-completion: true
           output-artifact-directory: signed/installer

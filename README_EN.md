@@ -136,11 +136,27 @@ dotnet test .\Tests\LibmpvIptvClient.Tests.csproj
 | English | [srcbox.top/en](https://srcbox.top/en) |
 | Русский | [srcbox.top/ru](https://srcbox.top/ru) |
 
-## Privacy & Security
+## Privacy Policy
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+
+The following describes these practices in detail:
 
 - All configurations, playlists, EPG caches, VOD history and skip markers are stored locally on your device
 - Network requests are only made to access user-configured M3U/EPG sources, collection sites and Douban metadata (with optional proxies), check for updates, and serve Web Remote on the local network
 - The project does not upload user configurations or viewing data to project servers; WebDAV backups only go to storage you configure yourself
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- **Authors**: CGG888 (Chao Luo) maintains the source code and has write access; authors may modify source without additional review
+- **Reviewers**: CGG888 (Chao Luo) reviews pull requests from external contributors before merge; external contributors do not have approval rights
+- **Approvers**: CGG888 (Chao Luo) manually reviews and approves every production signing request in SignPath before a production signature is released
+- Only SrcBox applications and installers built by this repository's GitHub Actions workflows are signed; third-party components are not signed with this project's SignPath allocation
+- All project members with access to the repository or the SignPath organization must enable multi-factor authentication (MFA) on both GitHub and SignPath
+
+See the [Code signing policy](./CODE_SIGNING_POLICY.md) for the full roles, signing scope and release approval process, and [.signpath/README.md](./.signpath/README.md) for the maintainer configuration.
 
 ## Screenshots
 

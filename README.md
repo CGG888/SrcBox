@@ -136,11 +136,29 @@ dotnet test .\Tests\LibmpvIptvClient.Tests.csproj
 | English | [srcbox.top/en](https://srcbox.top/en) |
 | Русский | [srcbox.top/ru](https://srcbox.top/ru) |
 
-## 隐私与安全
+## 隐私政策
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+
+本程序不会向其他联网系统传输任何信息，除非用户、安装者或操作者明确请求。以下说明具体的数据处理方式：
 
 - 所有配置、播放列表、EPG 缓存、点播历史与跳过标记均存储在用户本地设备
 - 网络请求仅用于访问用户自行配置的 M3U/EPG 源、采集站与豆瓣资料（可配置代理）、检查更新，以及局域网内的 Web 远程控制
 - 项目不会将用户配置或观看数据上传到项目服务器；WebDAV 备份仅上传到用户自行配置的存储空间
+
+## 代码签名政策（Code signing policy）
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+免费代码签名由 [SignPath.io](https://about.signpath.io) 提供，证书由 [SignPath Foundation](https://signpath.org) 颁发。
+
+- **作者**：CGG888（Chao Luo），负责维护源代码
+- **审核者**：CGG888（Chao Luo），负责审核外部贡献者的 Pull Request
+- **批准者**：CGG888（Chao Luo），每次正式发布签名均需在 SignPath 中人工审核并批准
+- 仅对由本仓库 GitHub Actions 构建的 SrcBox 应用程序与安装包签名；第三方组件保持原样，不使用本项目的 SignPath 配额签名
+- 所有具有仓库或 SignPath 组织访问权限的项目成员均须在 GitHub 与 SignPath 启用多因素认证（MFA）
+
+完整职责、签名范围和发布审批流程见 [Code signing policy](./CODE_SIGNING_POLICY.md) 与 [签名配置说明](./.signpath/README.md)。
 
 ## 截图预览
 

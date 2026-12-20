@@ -14,6 +14,8 @@
     <Version>1.1.26</Version>
     <AssemblyVersion>1.1.26.0</AssemblyVersion>
     <FileVersion>1.1.26.0</FileVersion>
+    <!-- SignPath metadata restrictions require a clean product version without source-revision suffixes. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <GenerateProgramFile>false</GenerateProgramFile>
     <DisableWinExeConsoleOutput>true</DisableWinExeConsoleOutput>
   </PropertyGroup>
