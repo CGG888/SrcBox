@@ -16,6 +16,7 @@ namespace LibmpvIptvClient
         private bool _recordingMode = false;
         private PlaybackBufferMode _bufferMode = PlaybackBufferMode.Live;
         private bool _browsePreviewMode = false;
+        private bool _browseVideoPreviewMode = false;
         private bool _browsePreviewAudioEnabled = false;
         private bool _browsePreviewAudioOnly = false;
         private bool _mpvDebugLogFileActive;

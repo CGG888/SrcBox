@@ -20,6 +20,11 @@ using Channel = LibmpvIptvClient.Models.Channel;
 using HorizontalAlignment = System.Windows.HorizontalAlignment;
 using VerticalAlignment = System.Windows.VerticalAlignment;
 using WriteableBitmap = System.Windows.Media.Imaging.WriteableBitmap;
+using WindowsFormsHost = System.Windows.Forms.Integration.WindowsFormsHost;
+using FormsPanel = System.Windows.Forms.Panel;
+using FormsColor = System.Drawing.Color;
+using FormsDockStyle = System.Windows.Forms.DockStyle;
+using FormsMouseButtons = System.Windows.Forms.MouseButtons;
 
 namespace LibmpvIptvClient.Controls.Components
 {
@@ -43,7 +48,11 @@ namespace LibmpvIptvClient.Controls.Components
             public TextBlock UnavailableText = null!;
             public Border ActiveOutline = null!;
             public WriteableBitmap? FrameBitmap;
+            public WindowsFormsHost? VideoHost;
+            public FormsPanel? VideoPanel;
             public bool HasFrame;
+            public bool IsVideoTile => VideoPanel != null;
+            public string? StatusMessage;
             public BrowseSlotState State = BrowseSlotState.Empty;
             public Channel? Channel;
             public int PlaylistIndex = -1;
@@ -91,7 +100,8 @@ namespace LibmpvIptvClient.Controls.Components
             IReadOnlyList<Channel> channels,
             BrowsePlaybackMode playbackMode,
             int dwellSeconds,
-            bool fallbackNotice = false)
+            bool fallbackNotice = false,
+            bool videoOutput = false)
         {
             TileHost.Children.Clear();
             TileHost.RowDefinitions.Clear();
@@ -114,7 +124,7 @@ namespace LibmpvIptvClient.Controls.Components
             {
                 int row = i / columns;
                 int col = i % columns;
-                var tile = BuildTile(i, channels != null && i < channels.Count ? channels[i] : null);
+                var tile = BuildTile(i, channels != null && i < channels.Count ? channels[i] : null, videoOutput);
                 if (tile.Channel != null) tile.PlaylistIndex = i;
                 tile.Button.Margin = new Thickness(col == 0 ? 0 : 4, row == 0 ? 0 : 4, col == columns - 1 ? 0 : 4, row == rows - 1 ? 0 : 4);
                 Grid.SetRow(tile.Button, row);
@@ -134,7 +144,11 @@ namespace LibmpvIptvClient.Controls.Components
         public Channel? GetChannel(int tileIndex)
             => tileIndex >= 0 && tileIndex < _tiles.Count ? _tiles[tileIndex].Channel : null;
 
-        private Tile BuildTile(int index, Channel? channel)
+        /// <summary>Native window handle that a video preview decoder renders into for the given tile.</summary>
+        public IntPtr GetVideoSurfaceHandle(int tileIndex)
+            => tileIndex >= 0 && tileIndex < _tiles.Count ? _tiles[tileIndex].VideoPanel?.Handle ?? IntPtr.Zero : IntPtr.Zero;
+
+        private Tile BuildTile(int index, Channel? channel, bool videoOutput = false)
         {
             var tile = new Tile { Index = index, Channel = channel, State = channel == null ? BrowseSlotState.Empty : BrowseSlotState.Pending };
             var image = new Image { Stretch = Stretch.Uniform, IsHitTestVisible = false };
@@ -203,8 +217,33 @@ namespace LibmpvIptvClient.Controls.Components
             footer.Child = footerGrid;
 
             var content = new Grid { ClipToBounds = true };
-            content.Children.Add(image);
-            content.Children.Add(numberBadge);
+            if (videoOutput && channel != null)
+            {
+                // Real video output renders into its own native child window. WPF overlays cannot
+                // draw above that surface, so captions live in a dedicated footer row below it.
+                content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+                content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var videoArea = new Grid { ClipToBounds = true };
+                var host = new WindowsFormsHost();
+                var panel = new FormsPanel { BackColor = FormsColor.Black, Dock = FormsDockStyle.Fill };
+                host.Child = panel;
+                panel.MouseClick += (_, args) =>
+                {
+                    if (args.Button == FormsMouseButtons.Left) TileClicked?.Invoke(index);
+                };
+                panel.MouseEnter += (_, _) => TileHoverChanged?.Invoke(index, true);
+                panel.MouseLeave += (_, _) => TileHoverChanged?.Invoke(index, false);
+                videoArea.Children.Add(host);
+                content.Children.Add(videoArea);
+                Grid.SetRow(videoArea, 0);
+                tile.VideoHost = host;
+                tile.VideoPanel = panel;
+            }
+            else
+            {
+                content.Children.Add(image);
+                content.Children.Add(numberBadge);
+            }
 
             tile.LoadingVeil = new Border
             {
@@ -250,9 +289,32 @@ namespace LibmpvIptvClient.Controls.Components
                 Text = L("Browse_UnavailableSub", "稍后会自动重试"), FontSize = 11, Foreground = MutedText, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0)
             });
             tile.UnavailableVeil.Child = unavailablePanel;
-            content.Children.Add(tile.UnavailableVeil);
 
-            content.Children.Add(footer);
+            if (tile.IsVideoTile)
+            {
+                // The native video surface covers the whole picture area, so failure details are
+                // surfaced as a dedicated caption line beneath the tile footer instead of a veil.
+                footer.VerticalAlignment = VerticalAlignment.Stretch;
+                footer.Background = FrozenBrush(Color.FromRgb(0x0B, 0x0F, 0x0D));
+                footer.Padding = new Thickness(12, 7, 12, 8);
+                tile.UnavailableText.Text = L("Browse_UnavailableFrame", "暂时无法预览");
+                tile.UnavailableText.Foreground = MutedText;
+                tile.UnavailableText.FontSize = 11;
+                tile.UnavailableText.TextTrimming = TextTrimming.CharacterEllipsis;
+                tile.UnavailableText.HorizontalAlignment = HorizontalAlignment.Left;
+                tile.UnavailableText.Visibility = Visibility.Collapsed;
+                var footerStack = new StackPanel();
+                footerStack.Children.Add(footer);
+                footerStack.Children.Add(tile.UnavailableText);
+                footerStack.Margin = new Thickness(8, 0, 8, 6);
+                Grid.SetRow(footerStack, 1);
+                content.Children.Add(footerStack);
+            }
+            else
+            {
+                content.Children.Add(tile.UnavailableVeil);
+                content.Children.Add(footer);
+            }
             tile.ButtonContent = content;
 
             var button = new Button
@@ -301,6 +363,7 @@ namespace LibmpvIptvClient.Controls.Components
                 tile.Button.IsEnabled = true;
                 tile.Button.ToolTip = F("Browse_TooltipPlay", "播放 {0}", update.Channel.Name);
                 tile.UnavailableText.Text = L("Browse_UnavailableFrame", "暂时无法预览");
+                tile.StatusMessage = null;
             }
             else if (update.PlaylistIndex >= 0 && tile.PlaylistIndex < 0)
             {
@@ -335,8 +398,16 @@ namespace LibmpvIptvClient.Controls.Components
             }
             bool stateChanged = tile.State != update.State;
             tile.State = update.State;
-            if (update.State == BrowseSlotState.Unavailable && !string.IsNullOrWhiteSpace(update.Message))
+            tile.StatusMessage = update.State == BrowseSlotState.Unavailable ? update.Message : null;
+            if (tile.IsVideoTile)
+            {
+                // Video tiles present frames straight from libmpv; only the slot state matters here.
+                if (update.State == BrowseSlotState.Live) tile.HasFrame = true;
+            }
+            else if (update.State == BrowseSlotState.Unavailable && !string.IsNullOrWhiteSpace(update.Message))
+            {
                 tile.UnavailableText.Text = update.Message!;
+            }
             // Continuous frames only repaint the bitmap; chrome updates are needed only when the
             // visual state, bound channel or frame availability actually changed.
             if (stateChanged || channelChanged || frameChanged)
@@ -421,6 +492,7 @@ namespace LibmpvIptvClient.Controls.Components
 
         private void ApplyState(Tile tile)
         {
+            bool video = tile.IsVideoTile;
             switch (tile.State)
             {
                 case BrowseSlotState.Empty:
@@ -451,9 +523,19 @@ namespace LibmpvIptvClient.Controls.Components
                     tile.StateDot.Visibility = Visibility.Visible;
                     tile.StateDot.Background = WarnText;
                     tile.StateText.Foreground = WarnText;
-                    tile.LoadingVeil.Visibility = Visibility.Visible;
-                    tile.LoadingVeil.Opacity = tile.HasFrame ? 0.55 : 1;
-                    tile.LoadingBar.IsIndeterminate = true;
+                    if (video)
+                    {
+                        // The native video surface is black until the first frame arrives; a WPF
+                        // loading veil could not be drawn above it anyway, so keep the badge only.
+                        tile.LoadingVeil.Visibility = Visibility.Collapsed;
+                        tile.LoadingBar.IsIndeterminate = false;
+                    }
+                    else
+                    {
+                        tile.LoadingVeil.Visibility = Visibility.Visible;
+                        tile.LoadingVeil.Opacity = tile.HasFrame ? 0.55 : 1;
+                        tile.LoadingBar.IsIndeterminate = true;
+                    }
                     tile.UnavailableVeil.Visibility = Visibility.Collapsed;
                     tile.Image.Opacity = 1;
                     tile.Button.BorderBrush = TileBorderIdle;
@@ -472,7 +554,7 @@ namespace LibmpvIptvClient.Controls.Components
                     tile.Button.BorderThickness = new Thickness(1);
                     break;
                 case BrowseSlotState.Frozen:
-                    tile.StateText.Text = tile.HasFrame ? L("Browse_Frozen", "已停留") : L("Browse_Waiting", "等待浏览");
+                    tile.StateText.Text = video || tile.HasFrame ? L("Browse_Frozen", "已停留") : L("Browse_Waiting", "等待浏览");
                     tile.StateDot.Visibility = Visibility.Visible;
                     tile.StateDot.Background = MutedText;
                     tile.StateText.Foreground = MutedText;
@@ -484,19 +566,34 @@ namespace LibmpvIptvClient.Controls.Components
                     tile.Button.BorderThickness = new Thickness(1);
                     break;
                 case BrowseSlotState.Unavailable:
-                    tile.StateText.Text = tile.HasFrame ? L("Browse_UnavailableKeep", "暂不可用 · 保留上次画面") : L("Browse_Unavailable", "暂不可用");
+                    tile.StateText.Text = video
+                        ? L("Browse_Unavailable", "暂不可用")
+                        : (tile.HasFrame ? L("Browse_UnavailableKeep", "暂不可用 · 保留上次画面") : L("Browse_Unavailable", "暂不可用"));
                     tile.StateDot.Visibility = Visibility.Visible;
                     tile.StateDot.Background = WarnText;
                     tile.StateText.Foreground = WarnText;
                     tile.LoadingVeil.Visibility = Visibility.Collapsed;
                     tile.LoadingBar.IsIndeterminate = false;
-                    tile.UnavailableVeil.Visibility = Visibility.Visible;
-                    tile.UnavailableVeil.Opacity = tile.HasFrame ? 0.62 : 1;
-                    tile.Image.Opacity = tile.HasFrame ? 0.9 : 0.35;
+                    if (video)
+                    {
+                        // Failure details live below the video surface because WPF cannot overlay it.
+                        tile.UnavailableVeil.Visibility = Visibility.Collapsed;
+                        tile.UnavailableText.Text = string.IsNullOrWhiteSpace(tile.StatusMessage)
+                            ? L("Browse_UnavailableFrame", "暂时无法预览")
+                            : tile.StatusMessage!;
+                    }
+                    else
+                    {
+                        tile.UnavailableVeil.Visibility = Visibility.Visible;
+                        tile.UnavailableVeil.Opacity = tile.HasFrame ? 0.62 : 1;
+                        tile.Image.Opacity = tile.HasFrame ? 0.9 : 0.35;
+                    }
                     tile.Button.BorderBrush = TileBorderUnavailable;
                     tile.Button.BorderThickness = new Thickness(1);
                     break;
             }
+            if (video)
+                tile.UnavailableText.Visibility = tile.State == BrowseSlotState.Unavailable ? Visibility.Visible : Visibility.Collapsed;
             ApplyActive(tile);
         }
 

@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
+using LibmpvIptvClient.Architecture.Application.Player;
 
 namespace LibmpvIptvClient
 {
@@ -81,8 +82,25 @@ namespace LibmpvIptvClient
             if (!audioEnabled) mpv_set_option_string(_handle, "ao", "null");
         }
 
+        /// <summary>
+        /// Configures this instance as a real video-output preview tile rendered into the supplied
+        /// tile handle. Call after Create()/SetSettings()/SetWid() and before Initialize(). The tile
+        /// keeps the normal hardware-accelerated video output and only trims decode-side costs.
+        /// </summary>
+        public void ConfigureBrowseVideoOutput(bool audioEnabled = false)
+        {
+            _browseVideoPreviewMode = true;
+            _browsePreviewAudioEnabled = audioEnabled;
+            _browsePreviewAudioOnly = false;
+        }
+
         private void ApplyBrowsePreviewOverrides()
         {
+            if (_browseVideoPreviewMode)
+            {
+                ApplyBrowseVideoTileOverrides();
+                return;
+            }
             if (!_browsePreviewMode) return;
             // Initialize() restores user playback settings; keep the preview headless and only allow
             // audio for the dedicated hover-audio decoder.
@@ -116,6 +134,55 @@ namespace LibmpvIptvClient
             }
             Diagnostics.Logger.Info($"[Browse] preview pipeline: captureWidth={BrowsePreviewCaptureWidth}px, videoDecodeThreads={decodeThreads}, deinterlace=off, scale=fast_bilinear, audioDecodeThreads={(_browsePreviewAudioEnabled ? 1 : 0)}");
         }
+
+        private void ApplyBrowseVideoTileOverrides()
+        {
+            // Video tiles keep the normal vo=gpu/d3d11 pipeline so frames are presented directly to
+            // the tile surface like normal channel playback. They must never fall back to the
+            // headless screenshot pipeline above.
+            int decodeThreads = ResolveBrowseDecodeThreads(Environment.ProcessorCount);
+            SetString("vd-lavc-threads", decodeThreads.ToString(CultureInfo.InvariantCulture));
+            // Tile pictures are small and latency matters more than perfect interlacing here.
+            SetString("deinterlace", "no");
+            SetString("vf", "");
+            if (!_browsePreviewAudioEnabled)
+            {
+                SetString("audio", "no");
+                SetFlag("mute", true);
+                SetString("ao", "null");
+            }
+            else
+            {
+                SetString("audio", "auto");
+                SetFlag("mute", false);
+                SetString("ad-lavc-threads", "1");
+            }
+            Diagnostics.Logger.Info($"[Browse] video tile pipeline: vo=gpu, gpu-api=d3d11, hwdec={(_settings?.Decoder ?? "auto")}, videoDecodeThreads={decodeThreads}, deinterlace=off, audio={(_browsePreviewAudioEnabled ? "on" : "off")}");
+        }
+
+        /// <summary>Reads live playback state for a video tile without blocking on frame capture.</summary>
+        public BrowseVideoPlaybackStatus GetBrowseVideoPlaybackStatus()
+        {
+            if (_handle == IntPtr.Zero) return default;
+            try
+            {
+                bool configured = IsMpvYes(GetString("vo-configured"));
+                int? width = GetInt("width");
+                bool hasFrame = configured && width.GetValueOrDefault() > 0;
+                bool buffering = IsMpvYes(GetString("paused-for-cache"));
+                bool ended = IsMpvYes(GetString("eof-reached"));
+                bool idle = IsMpvYes(GetString("idle-active"));
+                return new BrowseVideoPlaybackStatus(hasFrame, buffering, ended, idle);
+            }
+            catch
+            {
+                return default;
+            }
+        }
+
+        private static bool IsMpvYes(string? value)
+            => string.Equals(value, "yes", StringComparison.OrdinalIgnoreCase) || value == "1" ||
+               string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
         /// Grabs the most recently decoded video frame from this instance. Returns false while
