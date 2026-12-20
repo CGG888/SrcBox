@@ -215,6 +215,10 @@ jobs:
           if (-not (Test-Path -LiteralPath $installer)) {
             throw "Installer not found: $installer"
           }
+          pwsh -NoProfile -ExecutionPolicy Bypass -File ".signpath\strip-inno-version-padding.ps1" -Path $installer -ProductName 'SrcBox' -ProductVersion $version
+          if ($LASTEXITCODE -ne 0) {
+            throw "Installer version padding normalization failed with exit code $LASTEXITCODE"
+          }
           $info = [System.Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path -LiteralPath $installer).Path)
           Write-Host "Installer metadata: ProductName=$($info.ProductName), ProductVersion=$($info.ProductVersion)"
           if ($info.ProductName -cne 'SrcBox' -or $info.ProductVersion -cne $version) {

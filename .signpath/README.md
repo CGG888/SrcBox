@@ -32,6 +32,14 @@ Every signed PE must have the same product metadata before it is uploaded:
 - `setup.iss` sets explicit Inno Setup `VersionInfo*` values. Its
   `MyAppProductVersion` value must match the project `<Version>` and
   `MyAppVersion`.
+- Inno Setup writes its version-info strings into fixed-width UTF-16 slots and
+  pads them with spaces. SignPath checks the restricted values exactly, so the
+  workflow runs `strip-inno-version-padding.ps1` on the compiled installer
+  before upload. It replaces only the trailing padding in `ProductName` and
+  `ProductVersion` with NUL characters in place, then verifies that both
+  reported values exactly equal `SrcBox` and the requested version. Do not
+  remove this step; trimming only in the validation script would hide the
+  padding from the check but leave it in the binary sent to SignPath.
 - Do not sign a generic/unsigned artifact or an upstream third-party binary
   with SrcBox's SignPath subscription. The app, installer, and portable ZIP
   must contain the SrcBox build produced by this repository.
