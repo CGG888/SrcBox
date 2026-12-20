@@ -224,4 +224,69 @@ public class BrowseSessionTests
             "leaving a slot must keep its thumbnail untouched");
         Assert.IsFalse(updates.Any(u => u.State == BrowseSlotState.Live && u.Pixels == null));
     }
+
+    [TestMethod]
+    public async Task LiveWall_AllVisibleTilesDecodeIndependently_AndWalkTheWholePlaylist()
+    {
+        var engines = new[] { new FakeEngine(), new FakeEngine(), new FakeEngine() };
+        var channels = new[] { Ch("a"), Ch("b"), Ch("c"), Ch("d"), Ch("e") };
+        var updates = new ConcurrentQueue<BrowseSlotUpdate>();
+        using var session = new BrowseLiveWallSession(channels, 3, engines.Cast<IBrowsePreviewEngine>().ToList(),
+            ch => "http://" + ch.Name, startTimeoutMs: 300, dwellMs: 80, frameIntervalMs: 6, failureCooldownMs: 200);
+        session.Updated += u => updates.Enqueue(u);
+        using var cts = new CancellationTokenSource();
+        var task = Task.Run(() => session.RunAsync(cts.Token));
+
+        await WaitUntil(() => engines.All(e => e.Loads.Count >= 2));
+        cts.Cancel();
+        await task;
+
+        Assert.AreEqual(3, session.ActiveEngineCount);
+        CollectionAssert.AreEqual(new[] { "http://a", "http://b", "http://c" }, engines.Select(e => e.Loads.First()).ToArray(),
+            "each visible tile must start on its own channel");
+        Assert.IsTrue(engines.All(e => e.Loads.Count >= 2), "every live tile must advance independently without waiting for the others");
+        Assert.AreEqual(5, engines.SelectMany(e => e.Loads.Take(2)).Distinct().Count(), "the lanes together must cover every channel");
+        for (int slot = 0; slot < 3; slot++)
+        {
+            Assert.IsTrue(updates.Any(u => u.SlotIndex == slot && u.State == BrowseSlotState.Live && u.Pixels != null));
+            Assert.IsTrue(updates.Any(u => u.SlotIndex == slot && u.State == BrowseSlotState.Loading &&
+                u.Channel?.Name == new[] { "d", "e", "a" }[slot]),
+                $"tile {slot + 1} must advance from its own channel to the next channel on its lane");
+        }
+        Assert.IsFalse(updates.Any(u => u.State == BrowseSlotState.Frozen), "live wall tiles never freeze while rotating");
+    }
+
+    [TestMethod]
+    public void LiveWall_KeepsEmptySlots_WhenPlaylistIsSmallerThanGrid()
+    {
+        var engines = new[] { new FakeEngine(), new FakeEngine() };
+        using var session = new BrowseLiveWallSession(new[] { Ch("one"), Ch("two") }, 9, engines.Cast<IBrowsePreviewEngine>().ToList(), c => c.Name);
+        Assert.AreEqual(9, session.SlotCount);
+        Assert.AreEqual(2, session.ChannelCount);
+        Assert.AreEqual(2, session.ActiveEngineCount);
+        Assert.AreEqual("one", session.GetChannel(0)?.Name);
+        Assert.AreEqual("two", session.GetChannel(1)?.Name);
+        Assert.IsNull(session.GetChannel(2));
+        Assert.IsNull(session.GetChannel(8));
+    }
+
+    [TestMethod]
+    public async Task LiveWall_SuggestsFallbackOnce_WhenEveryTileFailsBeforeAnyFrame()
+    {
+        var engines = new[] { new FakeEngine { CanDecode = _ => false }, new FakeEngine { CanDecode = _ => false } };
+        int fallbackCalls = 0;
+        var fallback = new TaskCompletionSource<bool>();
+        using var session = new BrowseLiveWallSession(new[] { Ch("a"), Ch("b"), Ch("c") }, 2, engines.Cast<IBrowsePreviewEngine>().ToList(),
+            ch => "http://" + ch.Name, startTimeoutMs: 30, dwellMs: 30, frameIntervalMs: 5, failureCooldownMs: 500);
+        session.FallbackSuggested += () => { Interlocked.Increment(ref fallbackCalls); fallback.TrySetResult(true); };
+        using var cts = new CancellationTokenSource();
+        var task = Task.Run(() => session.RunAsync(cts.Token));
+        await fallback.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        await Task.Delay(80);
+        cts.Cancel();
+        await task;
+
+        Assert.AreEqual(1, fallbackCalls, "automatic fallback must be suggested only once");
+        Assert.IsTrue(engines.All(e => e.Stops > 0), "cancellation must stop every preview decoder");
+    }
 }

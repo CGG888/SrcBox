@@ -41,7 +41,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 }
             }
             catch { }
-            var dlg = new SettingsWindow(AppSettings.Current) { Owner = owner };
+            var browseGroups = _shell.ChannelGroups.Select(g => g.Name).ToList();
+            var dlg = new SettingsWindow(AppSettings.Current, browseGroups) { Owner = owner };
             dlg.DebugRequested += () => _window.OpenDebugWindowFromManager();
             try { dlg.Topmost = _shell.WindowStateActions.IsFullscreen; } catch { }
 
@@ -103,6 +104,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             AppSettings.Current.ChannelSwitchClick = settings.ChannelSwitchClick;
             AppSettings.Current.OverlayDisplay = settings.OverlayDisplay;
             AppSettings.Current.OverlayHideSeconds = Math.Clamp(settings.OverlayHideSeconds, 1, 60);
+            AppSettings.Current.BrowsePreviewAudio = settings.BrowsePreviewAudio;
+            AppSettings.Current.BrowsePlayback = settings.BrowsePlayback;
+            AppSettings.Current.BrowseDwellSeconds = Math.Clamp(settings.BrowseDwellSeconds, 1, 30);
+            AppSettings.Current.BrowseScopeGroup = (settings.BrowseScopeGroup ?? "").Trim();
             ApplyMemorySwitches(AppSettings.Current, settings);
             AppSettings.Current.DemuxerMaxBytesMiB = settings.DemuxerMaxBytesMiB;
             AppSettings.Current.DemuxerMaxBackBytesMiB = settings.DemuxerMaxBackBytesMiB;

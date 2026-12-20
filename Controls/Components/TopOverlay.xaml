@@ -209,6 +209,16 @@
                                    Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="5,0,0,0"/>
                     </StackPanel>
                 </Button>
+                <Button x:Name="BtnVodResources" Click="BtnVodResources_Click" Style="{StaticResource UpdateDotButtonStyle}"
+                        Height="28" Margin="8,0,0,0" VerticalAlignment="Center"
+                        ToolTip="{DynamicResource Vod_Dock_Title}" AutomationProperties.Name="{DynamicResource Vod_Entry}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE7F4;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                                   Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
+                        <TextBlock Text="{DynamicResource Vod_Entry}" FontSize="12" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="5,0,0,0"/>
+                    </StackPanel>
+                </Button>
             </StackPanel>
 
             <!-- Right: Window Buttons -->

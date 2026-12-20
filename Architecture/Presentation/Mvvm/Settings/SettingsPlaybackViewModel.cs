@@ -22,7 +22,11 @@ public sealed record SettingsPlaybackFormState(
     SeekBarStyle SeekBar,
     ChannelSwitchClickMode ChannelSwitchClick,
     OverlayDisplayMode OverlayDisplay,
-    string OverlayHideSeconds);
+    string OverlayHideSeconds,
+    bool BrowsePreviewAudio = false,
+    BrowsePlaybackMode BrowsePlayback = BrowsePlaybackMode.Thumbnails,
+    string BrowseDwellSeconds = "3",
+    string BrowseScopeGroup = "");
 
 public sealed class SettingsPlaybackViewModel : ViewModelBase
 {
@@ -47,7 +51,11 @@ public sealed class SettingsPlaybackViewModel : ViewModelBase
             settings.SeekBar,
             settings.ChannelSwitchClick,
             NormalizeOverlayDisplay(settings.OverlayDisplay),
-            Math.Clamp(settings.OverlayHideSeconds, 1, 60).ToString(CultureInfo.InvariantCulture)
+            Math.Clamp(settings.OverlayHideSeconds, 1, 60).ToString(CultureInfo.InvariantCulture),
+            settings.BrowsePreviewAudio,
+            settings.BrowsePlayback == BrowsePlaybackMode.LiveWall ? BrowsePlaybackMode.LiveWall : BrowsePlaybackMode.Thumbnails,
+            Math.Clamp(settings.BrowseDwellSeconds, 1, 30).ToString(CultureInfo.InvariantCulture),
+            (settings.BrowseScopeGroup ?? "").Trim()
         );
     }
 
@@ -97,6 +105,14 @@ public sealed class SettingsPlaybackViewModel : ViewModelBase
         settings.OverlayDisplay = NormalizeOverlayDisplay(form.OverlayDisplay);
         if (int.TryParse(form.OverlayHideSeconds, NumberStyles.Integer, CultureInfo.InvariantCulture, out var overlayHideSeconds))
             settings.OverlayHideSeconds = Math.Clamp(overlayHideSeconds, 1, 60);
+
+        settings.BrowsePreviewAudio = form.BrowsePreviewAudio;
+        settings.BrowsePlayback = form.BrowsePlayback == BrowsePlaybackMode.LiveWall
+            ? BrowsePlaybackMode.LiveWall
+            : BrowsePlaybackMode.Thumbnails;
+        if (int.TryParse(form.BrowseDwellSeconds, NumberStyles.Integer, CultureInfo.InvariantCulture, out var browseDwell))
+            settings.BrowseDwellSeconds = Math.Clamp(browseDwell, 1, 30);
+        settings.BrowseScopeGroup = (form.BrowseScopeGroup ?? "").Trim();
     }
 
     static OverlayDisplayMode NormalizeOverlayDisplay(OverlayDisplayMode mode)

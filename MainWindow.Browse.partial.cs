@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
+using LibmpvIptvClient.Architecture.Application.Player;
 using LibmpvIptvClient.Architecture.Platform.Player;
 using LibmpvIptvClient.Diagnostics;
 using LibmpvIptvClient.Helpers;
@@ -20,7 +21,7 @@ namespace LibmpvIptvClient
     /// </summary>
     public partial class MainWindow
     {
-        private BrowseSession? _browseSession;
+        private IBrowseRunSession? _browseSession;
         private CancellationTokenSource? _browseCts;
         private Task? _browseTask;
         private Task _browseCleanupTask = Task.CompletedTask;
@@ -29,6 +30,15 @@ namespace LibmpvIptvClient
         private bool _browseSavedMuted;
         private bool _browseSavedPaused;
         private Visibility _browseSavedVideoHostVisibility = Visibility.Visible;
+        private int _browseGridSize;
+        private int _browseDwellSeconds = BrowseSession.DefaultDwellSeconds;
+        private IReadOnlyList<Channel> _browseChannels = Array.Empty<Channel>();
+
+        private sealed record BrowseLaunchOptions(
+            BrowsePlaybackMode Mode,
+            int DwellSeconds,
+            bool AudioEnabled,
+            bool FallbackNotice = false);
 
         private void EnsureBrowseHooks()
         {
@@ -49,13 +59,34 @@ namespace LibmpvIptvClient
                 return;
             }
 
-            var dialog = new BrowseModeDialog { Owner = this };
+            var groups = _shell.ChannelGroups.Select(g => g.Name).ToList();
+            var dialog = new BrowseModeDialog(AppSettings.Current, groups) { Owner = this };
             if (dialog.ShowDialog() != true) return;
             int gridSize = dialog.SelectedGridSize == 6 ? 6 : 9;
-            _ = StartBrowseAsync(gridSize);
+            _ = StartBrowseAsync(gridSize, dialog.SelectedScopeGroup);
         }
 
-        private async Task StartBrowseAsync(int gridSize)
+        private List<Channel> ResolveBrowseChannels(string? scopeGroup)
+        {
+            var group = (scopeGroup ?? "").Trim();
+            // Browse follows the channel list the user sees: duplicate playlist entries with the same
+            // channel name are one channel with multiple sources, never several browse stops.
+            var listed = _shell.ChannelListActions.BuildChannelFilterResult(
+                _shell.Channels, "", group.Length > 0 ? group : null).Channels;
+            if (listed.Count > 0) return listed.Where(c => c != null).ToList();
+            if (group.Length > 0)
+            {
+                Logger.Warn($"[Browse] group '{group}' is empty or missing; falling back to all channels");
+            }
+            return _shell.ChannelListActions.BuildChannelFilterResult(_shell.Channels, "", null)
+                .Channels.Where(c => c != null).ToList();
+        }
+
+        private async Task StartBrowseAsync(
+            int gridSize,
+            string? scopeGroup = null,
+            IReadOnlyList<Channel>? presetChannels = null,
+            BrowseLaunchOptions? presetOptions = null)
         {
             try
             {
@@ -63,11 +94,7 @@ namespace LibmpvIptvClient
                 try { await _browseCleanupTask.ConfigureAwait(true); } catch { }
                 if (_isBrowsing) return;
 
-                var snapshot = (_shell.FilteredChannels is { Count: > 0 } filtered
-                        ? filtered
-                        : _shell.Channels)
-                    .Where(c => c != null)
-                    .ToList();
+                var snapshot = presetChannels?.Where(c => c != null).ToList() ?? ResolveBrowseChannels(scopeGroup);
                 if (snapshot.Count == 0)
                 {
                     ModernMessageBox.Show(this,
@@ -81,9 +108,47 @@ namespace LibmpvIptvClient
                 _browseSavedPaused = _shell.IsPaused;
                 _browseSavedVideoHostVisibility = VideoHost.Visibility;
 
-                var engine = new MpvBrowsePreviewEngine();
+                var config = AppSettings.Current ?? new PlaybackSettings();
+                var options = presetOptions ?? new BrowseLaunchOptions(
+                    config.BrowsePlayback == BrowsePlaybackMode.LiveWall ? BrowsePlaybackMode.LiveWall : BrowsePlaybackMode.Thumbnails,
+                    Math.Clamp(config.BrowseDwellSeconds, 1, 30),
+                    config.BrowsePreviewAudio);
+                bool effectiveAudio = options.Mode == BrowsePlaybackMode.Thumbnails && options.AudioEnabled;
                 var cts = new CancellationTokenSource();
-                var session = new BrowseSession(snapshot, gridSize, engine, ResolveBrowseUrl);
+                IBrowseRunSession session;
+                if (options.Mode == BrowsePlaybackMode.LiveWall)
+                {
+                    int active = Math.Min(gridSize, snapshot.Count);
+                    var engines = new List<IBrowsePreviewEngine>(active);
+                    for (int i = 0; i < active; i++)
+                        engines.Add(new MpvBrowsePreviewEngine(audioEnabled: false, logTag: $"browse-wall-{i + 1}"));
+                    session = new BrowseLiveWallSession(snapshot, gridSize, engines, ResolveBrowseUrl, dwellMs: options.DwellSeconds * 1000);
+                    if (session is BrowseLiveWallSession wall)
+                    {
+                        wall.FallbackSuggested += () =>
+                        {
+                            try
+                            {
+                                Dispatcher.BeginInvoke(new Action(async () =>
+                                {
+                                    if (!ReferenceEquals(_browseSession, session) || !_isBrowsing) return;
+                                    Logger.Warn("[Browse] live wall unavailable; falling back to silent thumbnail rotation");
+                                    int fallbackGrid = _browseGridSize;
+                                    int fallbackDwell = _browseDwellSeconds;
+                                    await ExitBrowseAsync(restorePlayback: true).ConfigureAwait(true);
+                                    await StartBrowseAsync(fallbackGrid, null, snapshot,
+                                        new BrowseLaunchOptions(BrowsePlaybackMode.Thumbnails, fallbackDwell, false, true)).ConfigureAwait(true);
+                                }));
+                            }
+                            catch { }
+                        };
+                    }
+                }
+                else
+                {
+                    var engine = new MpvBrowsePreviewEngine(effectiveAudio);
+                    session = new BrowseSession(snapshot, gridSize, engine, ResolveBrowseUrl, dwellMs: options.DwellSeconds * 1000);
+                }
                 session.Updated += update =>
                 {
                     try
@@ -110,20 +175,25 @@ namespace LibmpvIptvClient
                 _browseSession = session;
                 _browseCts = cts;
                 _isBrowsing = true;
+                _browseGridSize = gridSize;
+                _browseDwellSeconds = options.DwellSeconds;
+                _browseChannels = snapshot;
                 try
                 {
                     _overlayManager.SetInteractiveOverlaysSuppressed(true);
                     HideVideoInfoOverlay();
-                    BrowseGrid.Configure(gridSize, snapshot);
+                    BrowseGrid.Configure(gridSize, snapshot, options.Mode, options.DwellSeconds, options.FallbackNotice);
                     BrowseGrid.RefreshLocalization();
                     BrowseGrid.TileClicked -= OnBrowseTileClicked;
                     BrowseGrid.TileClicked += OnBrowseTileClicked;
                     BrowseGrid.Visibility = Visibility.Visible;
                     VideoHost.Visibility = Visibility.Collapsed;
-                    _shell.IsMuted = true;
+                    // Silence the normal player on its engine only. Toggling the shell's persisted mute
+                    // preference would leak Browse's temporary silence into normal playback/settings.
+                    _shell.PlayerEngine?.SetMute(true);
                     _shell.IsPaused = true;
                     _browseTask = Task.Run(() => session.RunAsync(cts.Token));
-                    Logger.Info($"[Browse] started grid={gridSize} channels={session.ChannelCount} dwell={BrowseSession.DefaultDwellSeconds}s");
+                    Logger.Info($"[Browse] started grid={gridSize} channels={session.ChannelCount} dwell={options.DwellSeconds}s mode={options.Mode} audio={effectiveAudio}");
                 }
                 catch
                 {
@@ -188,10 +258,9 @@ namespace LibmpvIptvClient
         private async Task ExitForExternalPlaybackAsync()
         {
             if (!_isBrowsing) return;
-            bool restoreMute = _browseSavedMuted;
             await ExitBrowseAsync(restorePlayback: false, restoreVideoHost: false).ConfigureAwait(true);
             try { VideoHost.Visibility = Visibility.Visible; } catch { }
-            _shell.IsMuted = restoreMute;
+            try { _shell.PlayerEngine?.SetMute(_browseSavedMuted); } catch { }
             if (_shell.IsPaused) _shell.IsPaused = false;
         }
 
@@ -230,22 +299,20 @@ namespace LibmpvIptvClient
                 try { VideoHost.Visibility = _browseSavedVideoHostVisibility; } catch { }
             }
 
-            if (restorePlayback)
-            {
-                _shell.IsMuted = _browseSavedMuted;
-                _shell.IsPaused = _browseSavedPaused;
-            }
-
             Logger.Info(restorePlayback ? "[Browse] stopped; playback state restored" : "[Browse] stopped for external playback");
             _browseCleanupTask = CleanupBrowseSessionAsync(session, cts, task);
             try { await _browseCleanupTask.ConfigureAwait(true); } catch { }
             if (restorePlayback)
             {
+                // Wait until every preview decoder is gone before giving the main player its audio
+                // back, so preview sound and a newly started channel can never overlap.
+                try { _shell.PlayerEngine?.SetMute(_browseSavedMuted); } catch { }
+                _shell.IsPaused = _browseSavedPaused;
                 try { UpdateVideoInfoOverlayVisibility(); } catch { }
             }
         }
 
-        private static async Task CleanupBrowseSessionAsync(BrowseSession? session, CancellationTokenSource? cts, Task? task)
+        private static async Task CleanupBrowseSessionAsync(IBrowseRunSession? session, CancellationTokenSource? cts, Task? task)
         {
             if (task != null)
             {
@@ -272,11 +339,11 @@ namespace LibmpvIptvClient
                 try { BrowseGrid.Visibility = Visibility.Collapsed; } catch { }
                 try { _overlayManager.SetInteractiveOverlaysSuppressed(false); } catch { }
                 try { VideoHost.Visibility = _browseSavedVideoHostVisibility; } catch { }
-                _shell.IsMuted = _browseSavedMuted;
-                _shell.IsPaused = _browseSavedPaused;
                 _browseCleanupTask = CleanupBrowseSessionAsync(session, cts, task);
             }
             try { _browseCleanupTask.Wait(TimeSpan.FromSeconds(3)); } catch { }
+            try { _shell.PlayerEngine?.SetMute(_browseSavedMuted); } catch { }
+            _shell.IsPaused = _browseSavedPaused;
         }
     }
 }

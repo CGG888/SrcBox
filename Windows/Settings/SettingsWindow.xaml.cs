@@ -60,9 +60,10 @@ namespace LibmpvIptvClient
         
         // private FrameworkElement? _currentDrawer;
 
-        public SettingsWindow(PlaybackSettings current)
+        public SettingsWindow(PlaybackSettings current, IEnumerable<string>? browseGroups = null)
         {
             InitializeComponent();
+            LoadBrowseScopeOptions(browseGroups, current.BrowseScopeGroup);
             try { VodSettingsControl?.LoadSettings(current?.Vod); } catch { }
             PreviewKeyDown += Settings_PreviewKeyDown;
             try
@@ -153,6 +154,10 @@ namespace LibmpvIptvClient
                 if (TbOverlayHideSeconds != null)
                     TbOverlayHideSeconds.Text = Math.Clamp(current.OverlayHideSeconds, 1, 60).ToString(CultureInfo.InvariantCulture);
                 UpdateOverlayHideDelayVisibility();
+                CbBrowseAudio.IsChecked = current.BrowsePreviewAudio;
+                SetComboByTag(CbBrowseMode, current.BrowsePlayback == BrowsePlaybackMode.LiveWall ? "LiveWall" : "Thumbnails");
+                TbBrowseDwellSeconds.Text = Math.Clamp(current.BrowseDwellSeconds, 1, 30).ToString(CultureInfo.InvariantCulture);
+                SetComboByTag(CbBrowseScope, ResolveBrowseScope(current.BrowseScopeGroup));
             }
             catch { }
 
@@ -362,7 +367,42 @@ namespace LibmpvIptvClient
                 ParseSeekBarStyle(GetComboTag(CbSeekBarStyle, "EpgTimeline")),
                 ParseChannelSwitchClick(GetComboTag(CbChannelSwitchClick, "DoubleClick")),
                 ParseOverlayDisplay(GetComboTag(CbOverlayDisplay, "Timed")),
-                TbOverlayHideSeconds?.Text ?? "2");
+                TbOverlayHideSeconds?.Text ?? "2",
+                CbBrowseAudio?.IsChecked == true,
+                string.Equals(GetComboTag(CbBrowseMode, "Thumbnails"), "LiveWall", StringComparison.OrdinalIgnoreCase)
+                    ? BrowsePlaybackMode.LiveWall
+                    : BrowsePlaybackMode.Thumbnails,
+                TbBrowseDwellSeconds?.Text ?? "3",
+                GetComboTag(CbBrowseScope, ""));
+        }
+
+        private IReadOnlyList<string> _browseGroupOptions = Array.Empty<string>();
+
+        private void LoadBrowseScopeOptions(IEnumerable<string>? groups, string? selected)
+        {
+            _browseGroupOptions = (groups ?? Array.Empty<string>())
+                .Where(g => !string.IsNullOrWhiteSpace(g))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(g => g, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            CbBrowseScope.Items.Clear();
+            CbBrowseScope.Items.Add(new ComboBoxItem
+            {
+                Content = LibmpvIptvClient.Helpers.ResxLocalizer.Get("Browse_ScopeAll", "全部频道"),
+                Tag = ""
+            });
+            foreach (var group in _browseGroupOptions)
+            {
+                CbBrowseScope.Items.Add(new ComboBoxItem { Content = group, Tag = group });
+            }
+            SetComboByTag(CbBrowseScope, ResolveBrowseScope(selected));
+        }
+
+        private string ResolveBrowseScope(string? group)
+        {
+            var name = (group ?? "").Trim();
+            if (name.Length == 0) return "";
+            return _browseGroupOptions.FirstOrDefault(g => string.Equals(g, name, StringComparison.OrdinalIgnoreCase)) ?? "";
         }
 
         /// <summary>Maps the combo tag onto the persisted enum; anything unknown keeps double click.</summary>
@@ -481,6 +521,10 @@ namespace LibmpvIptvClient
                 SetComboByTag(CbOverlayDisplay, pState.OverlayDisplay.ToString());
                 if (TbOverlayHideSeconds != null) TbOverlayHideSeconds.Text = pState.OverlayHideSeconds;
                 UpdateOverlayHideDelayVisibility();
+                CbBrowseAudio.IsChecked = pState.BrowsePreviewAudio;
+                SetComboByTag(CbBrowseMode, pState.BrowsePlayback == BrowsePlaybackMode.LiveWall ? "LiveWall" : "Thumbnails");
+                TbBrowseDwellSeconds.Text = pState.BrowseDwellSeconds;
+                SetComboByTag(CbBrowseScope, ResolveBrowseScope(pState.BrowseScopeGroup));
                 // EPG/Logo/Replay/Timeshift 控件刷新
                 _tempReplay = _replayDrawerViewModel.BuildTempConfig(s.Replay);
                 _tempTimeshift = _timeshiftDrawerViewModel.BuildTempConfig(s.Timeshift);

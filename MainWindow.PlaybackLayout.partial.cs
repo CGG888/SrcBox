@@ -236,6 +236,16 @@ namespace LibmpvIptvClient
 
         void BtnVodResources_Click(object sender, RoutedEventArgs e)
         {
+            OpenVodResourcesFromToolbar();
+        }
+
+        void BtnVodResourcesTop_Click(object sender, RoutedEventArgs e)
+        {
+            OpenVodResourcesFromToolbar();
+        }
+
+        internal void OpenVodResourcesFromToolbar()
+        {
             try
             {
                 var settings = AppSettings.Current?.Vod;

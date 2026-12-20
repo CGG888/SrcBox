@@ -24,6 +24,7 @@ namespace LibmpvIptvClient
         public event Action? OpenUpdateFlow;
         /// <summary>Raised when the browse entry in the top bar is clicked.</summary>
         public event Action? OpenBrowse;
+        public event Action? OpenVod;
         public event Action<M3uSource>? LoadM3u;
         public event Action<M3uSource>? EditM3u;
         public event Action<bool>? FccChanged;
@@ -91,6 +92,11 @@ namespace LibmpvIptvClient
         private void BtnBrowse_Click(object sender, RoutedEventArgs e)
         {
             try { OpenBrowse?.Invoke(); } catch { }
+        }
+
+        private void BtnVodResources_Click(object sender, RoutedEventArgs e)
+        {
+            try { OpenVod?.Invoke(); } catch { }
         }
 
         public void SyncWindowVisual(bool isFullscreenOwner, WindowState ownerState, bool minimalOn)

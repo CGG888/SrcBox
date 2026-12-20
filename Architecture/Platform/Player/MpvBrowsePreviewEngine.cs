@@ -7,18 +7,26 @@ namespace LibmpvIptvClient.Architecture.Platform.Player
     {
         private MpvInterop? _mpv;
         private bool _disposed;
+        private readonly bool _audioEnabled;
+        private readonly string _logTag;
+
+        public MpvBrowsePreviewEngine(bool audioEnabled = false, string? logTag = null)
+        {
+            _audioEnabled = audioEnabled;
+            _logTag = string.IsNullOrWhiteSpace(logTag) ? "browse" : logTag;
+        }
 
         private MpvInterop EnsureCreated()
         {
             if (_disposed) throw new ObjectDisposedException(nameof(MpvBrowsePreviewEngine));
             if (_mpv != null) return _mpv;
-            var mpv = new MpvInterop("browse");
+            var mpv = new MpvInterop(_logTag);
             mpv.Create();
             mpv.SetSettings(AppSettings.Current);
-            mpv.ConfigureBrowsePreview();
+            mpv.ConfigureBrowsePreview(_audioEnabled);
             mpv.Initialize();
             _mpv = mpv;
-            Diagnostics.Logger.Info("[Browse] preview decoder created");
+            Diagnostics.Logger.Info($"[Browse] preview decoder created ({_logTag}, audio={_audioEnabled})");
             return mpv;
         }
 

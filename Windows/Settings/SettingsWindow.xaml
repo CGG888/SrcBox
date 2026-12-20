@@ -425,6 +425,33 @@
                   </StackPanel>
                 </Border>
 
+                <!-- 频道浏览：声音、浏览方式、停留时间与默认范围 -->
+                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
+                  <StackPanel>
+                    <TextBlock Text="{DynamicResource UI_Browse_Title}" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                    <CheckBox x:Name="CbBrowseAudio" Content="{DynamicResource UI_Browse_Audio}"/>
+                    <TextBlock Text="{DynamicResource UI_Browse_Audio_Hint}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,10" TextWrapping="Wrap"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                      <TextBlock Text="{DynamicResource UI_Browse_Mode}" VerticalAlignment="Center" Width="112"/>
+                      <ComboBox x:Name="CbBrowseMode" Width="250" HorizontalAlignment="Left">
+                        <ComboBoxItem Content="{DynamicResource UI_Browse_Mode_Thumbnails}" Tag="Thumbnails"/>
+                        <ComboBoxItem Content="{DynamicResource UI_Browse_Mode_LiveWall}" Tag="LiveWall"/>
+                      </ComboBox>
+                    </StackPanel>
+                    <TextBlock Text="{DynamicResource UI_Browse_Mode_Hint}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,-4,0,10" TextWrapping="Wrap"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                      <TextBlock Text="{DynamicResource UI_Browse_Dwell}" VerticalAlignment="Center" Width="112"/>
+                      <TextBox x:Name="TbBrowseDwellSeconds" Width="80" Height="24" VerticalContentAlignment="Center" HorizontalContentAlignment="Center" MaxLength="2"/>
+                      <TextBlock Text="{DynamicResource UI_Browse_Dwell_Seconds}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                      <TextBlock Text="{DynamicResource UI_Browse_Scope}" VerticalAlignment="Center" Width="112"/>
+                      <ComboBox x:Name="CbBrowseScope" Width="250" HorizontalAlignment="Left"/>
+                    </StackPanel>
+                    <TextBlock Text="{DynamicResource UI_Browse_Scope_Hint}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </Border>
+
                 <!-- 记忆与恢复 -->
                 <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
                   <StackPanel>

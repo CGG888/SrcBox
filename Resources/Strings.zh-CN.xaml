@@ -885,6 +885,7 @@
   <sys:String x:Key="Vod_Settings_ErrName">请填写采集站名称</sys:String>
   <sys:String x:Key="Vod_Settings_ErrApi">接口地址必须是 http/https 链接</sys:String>
   <sys:String x:Key="Vod_Dock_Title">点播资源</sys:String>
+  <sys:String x:Key="Vod_Entry">点播</sys:String>
   <sys:String x:Key="Vod_Consent_Title">点播风险须知</sys:String>
   <sys:String x:Key="Vod_Consent_Message">点播功能仅用于播放你自行配置的合法点播接口。软件不内置任何资源站，也不提供影视资源；请确认你有权访问所添加的资源并自行承担使用责任。默认在系统浏览器中打开站点播放页；只有主动选择“内置播放器”并配置了合法来源时，才会在播放器内解析播放。是否继续？</sys:String>
   <sys:String x:Key="Vod_Consent_Agree">我已了解并继续</sys:String>
@@ -1116,7 +1117,7 @@
 
   <!-- Browse mode: rotating 6/9-tile live previews inside the player area -->
   <sys:String x:Key="Browse_Entry">浏览</sys:String>
-  <sys:String x:Key="Browse_EntryTooltip">浏览频道：以六宫格或九宫格轮转预览</sys:String>
+  <sys:String x:Key="Browse_EntryTooltip">浏览频道：轮转快照或分屏实时同看</sys:String>
   <sys:String x:Key="Browse_DialogTitle">浏览频道</sys:String>
   <sys:String x:Key="Browse_DialogSubtitle">选择宫格布局，从第 1 个频道开始依次预览</sys:String>
   <sys:String x:Key="Browse_SixTitle">六宫格</sys:String>
@@ -1142,5 +1143,26 @@
   <sys:String x:Key="Browse_UnavailableFrame">暂时无法预览</sys:String>
   <sys:String x:Key="Browse_UnavailableSub">稍后会自动重试</sys:String>
   <sys:String x:Key="Browse_TooltipPlay">播放 {0}</sys:String>
+  <sys:String x:Key="Browse_ModeThumbnails">轮转预览</sys:String>
+  <sys:String x:Key="Browse_ModeLiveWall">实时同看</sys:String>
+  <sys:String x:Key="Browse_LiveWallSummary">{0} 路实时同看 · 每格停留 {1} 秒</sys:String>
+  <sys:String x:Key="Browse_ScopeAll">全部频道</sys:String>
+  <sys:String x:Key="Browse_ScopeLabel">浏览范围</sys:String>
+  <sys:String x:Key="Browse_ModeSummary_LiveWall">多格实时同看 · 每格停留 {0} 秒 · 固定静音</sys:String>
+  <sys:String x:Key="Browse_ModeSummary_Audio">单路依次轮转 · 每格停留 {0} 秒 · 仅当前格出声</sys:String>
+  <sys:String x:Key="Browse_ModeSummary_Thumbnails">单路依次轮转 · 每格停留 {0} 秒 · 静音</sys:String>
+  <sys:String x:Key="Browse_FallbackHint">实时预览不可用，已自动回退缩略图轮转 · 点击任意画面播放</sys:String>
+  <sys:String x:Key="Browse_FallbackSummary">已回退缩略图轮转 · 共 {0} 格</sys:String>
+  <sys:String x:Key="UI_Browse_Title">频道浏览</sys:String>
+  <sys:String x:Key="UI_Browse_Audio">轮转浏览时播放当前频道声音</sys:String>
+  <sys:String x:Key="UI_Browse_Audio_Hint">默认静音。开启后，仅轮转预览中正在加载的那一格出声；实时同看固定静音。</sys:String>
+  <sys:String x:Key="UI_Browse_Mode">浏览方式</sys:String>
+  <sys:String x:Key="UI_Browse_Mode_Thumbnails">轮转预览</sys:String>
+  <sys:String x:Key="UI_Browse_Mode_LiveWall">实时同看</sys:String>
+  <sys:String x:Key="UI_Browse_Mode_Hint">轮转预览只用 1 路解码，每格加载成功后生成实时快照并依次轮转；实时同看为每个可见格单独解码，画面持续播放，更占线路和性能。</sys:String>
+  <sys:String x:Key="UI_Browse_Dwell">每格停留</sys:String>
+  <sys:String x:Key="UI_Browse_Dwell_Seconds">秒（1–30）</sys:String>
+  <sys:String x:Key="UI_Browse_Scope">默认浏览范围</sys:String>
+  <sys:String x:Key="UI_Browse_Scope_Hint">全部频道会按当前频道列表顺序循环；也可限定为某个频道分组。每次开始前仍可在浏览弹窗中临时更改。</sys:String>
 
 </ResourceDictionary>

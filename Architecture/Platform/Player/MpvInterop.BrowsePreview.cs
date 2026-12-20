@@ -47,13 +47,15 @@ namespace LibmpvIptvClient
         /// Configures this instance as a silent, windowless preview decoder. Call after Create()
         /// and before Initialize(). The preview never touches the main player or an audio device.
         /// </summary>
-        public void ConfigureBrowsePreview()
+        public void ConfigureBrowsePreview(bool audioEnabled = false)
         {
             _browsePreviewMode = true;
+            _browsePreviewAudioEnabled = audioEnabled;
             if (_handle == IntPtr.Zero) return;
             foreach (var (name, value) in new[]
             {
-                ("vo", "null"), ("ao", "null"), ("audio", "no"), ("mute", "yes"),
+                ("vo", "null"), ("ao", audioEnabled ? "auto" : "null"),
+                ("audio", audioEnabled ? "yes" : "no"), ("mute", audioEnabled ? "no" : "yes"),
                 ("hwdec", "no"), ("force-window", "no"), ("keep-open", "no")
             })
             {
@@ -64,11 +66,12 @@ namespace LibmpvIptvClient
         private void ApplyBrowsePreviewOverrides()
         {
             if (!_browsePreviewMode) return;
-            // Initialize() restores user playback settings; a preview must stay silent and headless.
-            SetString("audio", "no");
-            SetFlag("mute", true);
+            // Initialize() restores user playback settings; keep the preview headless and only allow
+            // audio when explicitly requested for the active thumbnail slot.
+            SetString("audio", _browsePreviewAudioEnabled ? "yes" : "no");
+            SetFlag("mute", !_browsePreviewAudioEnabled);
             SetString("hwdec", "no");
-            SetString("ao", "null");
+            if (!_browsePreviewAudioEnabled) SetString("ao", "null");
             SetString("force-window", "no");
         }
 
