@@ -92,6 +92,76 @@ public class BrowseSessionTests
     }
 
     [TestMethod]
+    public async Task Rotation_WalksWholePlaylist_AndRecyclesTilesInOrder()
+    {
+        var engine = new FakeEngine();
+        var channels = new[] { Ch("a"), Ch("b"), Ch("c"), Ch("d"), Ch("e") };
+        var updates = new ConcurrentQueue<BrowseSlotUpdate>();
+        var activeChanges = new ConcurrentQueue<int>();
+        using var session = new BrowseSession(channels, 3, engine, ch => "http://" + ch.Name,
+            startTimeoutMs: 300, dwellMs: 60, frameIntervalMs: 6, failureCooldownMs: 200);
+        Assert.AreEqual(3, session.SlotCount);
+        Assert.AreEqual(5, session.ChannelCount);
+        session.Updated += u => updates.Enqueue(u);
+        session.ActiveSlotChanged += i => activeChanges.Enqueue(i);
+        using var cts = new CancellationTokenSource();
+        var task = Task.Run(() => session.RunAsync(cts.Token));
+
+        await WaitUntil(() => engine.Loads.Count(l => l == "http://a") >= 2);
+        cts.Cancel();
+        await task;
+
+        CollectionAssert.AreEqual(
+            new[] { "http://a", "http://b", "http://c", "http://d", "http://e", "http://a" },
+            engine.Loads.Take(6).ToArray(),
+            "browse must advance past the visible grid to the end of the playlist before wrapping");
+        Assert.IsTrue(activeChanges.Take(6).SequenceEqual(new[] { 0, 1, 2, 0, 1, 2 }),
+            "recycled tiles must be visited in order");
+
+        var firstSixLoads = updates.Where(u => u.State == BrowseSlotState.Loading).Take(6).ToArray();
+        CollectionAssert.AreEqual(
+            new[] { "a", "b", "c", "d", "e", "a" },
+            firstSixLoads.Select(u => u.Channel?.Name).ToArray());
+        CollectionAssert.AreEqual(new[] { 0, 1, 2, 3, 4, 0 }, firstSixLoads.Select(u => u.PlaylistIndex).ToArray());
+        CollectionAssert.AreEqual(new[] { 0, 1, 2, 0, 1, 2 }, firstSixLoads.Select(u => u.SlotIndex).ToArray());
+        Assert.IsTrue(firstSixLoads.All(u => u.PlaylistCount == 5));
+
+        // The session's binding must match the latest tile mapping even after cells are reused.
+        foreach (var slot in new[] { 0, 1, 2 })
+        {
+            var latest = updates.Last(u => u.SlotIndex == slot && u.State == BrowseSlotState.Loading);
+            Assert.AreSame(latest.Channel, session.GetChannel(slot));
+        }
+    }
+
+    [TestMethod]
+    public async Task FailedChannel_KeepsCooldownAcrossRecycledTiles_WhilePlaylistContinues()
+    {
+        var engine = new FakeEngine { CanDecode = url => !url.EndsWith("/b") };
+        var channels = new[] { Ch("a"), Ch("b"), Ch("c"), Ch("d"), Ch("e") };
+        var updates = new ConcurrentQueue<BrowseSlotUpdate>();
+        using var session = new BrowseSession(channels, 3, engine, ch => "http://" + ch.Name,
+            startTimeoutMs: 35, dwellMs: 24, frameIntervalMs: 5, failureCooldownMs: 220);
+        session.Updated += u => updates.Enqueue(u);
+        using var cts = new CancellationTokenSource();
+        var task = Task.Run(() => session.RunAsync(cts.Token));
+
+        await WaitUntil(() => engine.Loads.Count(l => l == "http://b") >= 2);
+        cts.Cancel();
+        await task;
+
+        CollectionAssert.AreEqual(
+            new[] { "http://a", "http://b", "http://c", "http://d", "http://e" },
+            engine.Loads.Take(5).ToArray(),
+            "a cooling channel must be skipped without restarting the rotation");
+        Assert.IsTrue(updates.Any(u => u.Channel?.Name == "b" && u.State == BrowseSlotState.Unavailable),
+            "the failed channel must be shown as unavailable in its tile");
+        Assert.IsTrue(updates.Any(u => u.SlotIndex == 1 && u.Channel?.Name == "e" && u.State == BrowseSlotState.Loading),
+            "the same tile must later be allowed to show the next channel");
+        Assert.IsTrue(updates.Where(u => u.Channel?.Name == "b").All(u => u.State != BrowseSlotState.Live && u.Pixels == null));
+    }
+
+    [TestMethod]
     public async Task FailedSlot_KeepsUnavailableState_TimesOutAndRespectsCooldown()
     {
         var engine = new FakeEngine { CanDecode = url => !url.Contains("bad") };
