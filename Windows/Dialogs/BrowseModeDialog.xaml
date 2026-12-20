@@ -1,0 +1,131 @@
+<Window x:Class="LibmpvIptvClient.BrowseModeDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Browse channels" Width="480" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" WindowStyle="None" AllowsTransparency="True"
+        Background="Transparent" ResizeMode="NoResize" ShowInTaskbar="False"
+        Foreground="{DynamicResource TextPrimaryBrush}" KeyDown="Window_KeyDown">
+    <Window.Resources>
+        <Style x:Key="BrowseOptionStyle" TargetType="{x:Type Button}">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushCommon}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="16"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="OptionBorder" Background="#0C35C759" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="OptionBorder" Property="Background" Value="#2635C759"/>
+                                <Setter TargetName="OptionBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="OptionBorder" Property="Opacity" Value="0.8"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="BrowseDialogButtonStyle" TargetType="{x:Type Button}">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushCommon}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="18,7"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+    <Border x:Name="DialogCard" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}"
+            BorderThickness="1" CornerRadius="12" Margin="18" MouseLeftButtonDown="DialogCard_MouseLeftButtonDown">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="24" ShadowDepth="4" Opacity="0.35"/>
+        </Border.Effect>
+        <Grid Margin="24,22,24,20">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Border Width="34" Height="34" CornerRadius="8" Background="#2635C759" VerticalAlignment="Center">
+                    <Viewbox Width="18" Height="18">
+                        <Path Data="M1,2 H5 V6 H1 Z M7,2 H11 V6 H7 Z M1,8 H5 V12 H1 Z M7,8 H11 V12 H7 Z"
+                              Fill="{DynamicResource AccentBrush}"/>
+                    </Viewbox>
+                </Border>
+                <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                    <TextBlock x:Name="TxtDialogTitle" Text="浏览频道" FontSize="18" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="TxtDialogSubtitle" Text="选择宫格布局，从第 1 个频道开始依次预览"
+                               FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0"/>
+                </StackPanel>
+                <Button Grid.Column="2" x:Name="BtnCloseDialog" Content="✕" Style="{StaticResource BrowseDialogButtonStyle}"
+                        Padding="10,5" VerticalAlignment="Top" Click="BtnCancel_Click" ToolTip="Esc"/>
+            </Grid>
+
+            <Grid Grid.Row="1" Margin="0,22,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Button Grid.Column="0" x:Name="BtnSix" Style="{StaticResource BrowseOptionStyle}" Click="BtnSix_Click">
+                    <StackPanel>
+                        <Viewbox Width="48" Height="34" HorizontalAlignment="Left">
+                            <Path Data="M0,0 H13 V14 H0 Z M17,0 H30 V14 H17 Z M34,0 H47 V14 H34 Z M0,18 H13 V32 H0 Z M17,18 H30 V32 H17 Z M34,18 H47 V32 H34 Z"
+                                  Fill="{DynamicResource AccentBrush}"/>
+                        </Viewbox>
+                        <TextBlock x:Name="TxtSixTitle" Text="六宫格" FontSize="15" FontWeight="SemiBold" Margin="0,14,0,0"/>
+                        <TextBlock x:Name="TxtSixDesc" Text="2 行 × 3 列，每个画面更大" FontSize="12"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Button>
+                <Button Grid.Column="2" x:Name="BtnNine" Style="{StaticResource BrowseOptionStyle}" Click="BtnNine_Click">
+                    <StackPanel>
+                        <Viewbox Width="48" Height="34" HorizontalAlignment="Left">
+                            <Path Data="M0,0 H13 V9 H0 Z M17,0 H30 V9 H17 Z M34,0 H47 V9 H34 Z M0,12 H13 V21 H0 Z M17,12 H30 V21 H17 Z M34,12 H47 V21 H34 Z M0,24 H13 V33 H0 Z M17,24 H30 V33 H17 Z M34,24 H47 V33 H34 Z"
+                                  Fill="{DynamicResource AccentBrush}"/>
+                        </Viewbox>
+                        <TextBlock x:Name="TxtNineTitle" Text="九宫格" FontSize="15" FontWeight="SemiBold" Margin="0,14,0,0"/>
+                        <TextBlock x:Name="TxtNineDesc" Text="3 行 × 3 列，一次看更多" FontSize="12"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Button>
+            </Grid>
+
+            <Border Grid.Row="2" Height="1" Background="{DynamicResource DividerBrush}" Margin="0,20,0,14"/>
+            <Button Grid.Row="3" x:Name="BtnCancel" Content="取消" HorizontalAlignment="Right"
+                    Style="{StaticResource BrowseDialogButtonStyle}" Click="BtnCancel_Click"/>
+        </Grid>
+    </Border>
+</Window>

@@ -1117,4 +1117,33 @@
   <sys:String x:Key="Gateway_Tip_Verify">Сначала проверьте ключ</sys:String>
   <sys:String x:Key="Gateway_Title">Поиск шлюзов в локальной сети</sys:String>
 
+  <!-- Browse mode: rotating 6/9-tile live previews inside the player area -->
+  <sys:String x:Key="Browse_Entry">Обзор</sys:String>
+  <sys:String x:Key="Browse_EntryTooltip">Обзор каналов: циклический просмотр в сетке 6 или 9 плиток</sys:String>
+  <sys:String x:Key="Browse_DialogTitle">Обзор каналов</sys:String>
+  <sys:String x:Key="Browse_DialogSubtitle">Выберите сетку для просмотра каналов по порядку, начиная с первого</sys:String>
+  <sys:String x:Key="Browse_SixTitle">Сетка 6</sys:String>
+  <sys:String x:Key="Browse_SixDesc">2 строки × 3 столбца · крупнее каждый кадр</sys:String>
+  <sys:String x:Key="Browse_NineTitle">Сетка 9</sys:String>
+  <sys:String x:Key="Browse_NineDesc">3 строки × 3 столбца · больше каналов сразу</sys:String>
+  <sys:String x:Key="Browse_Cancel">Отмена</sys:String>
+  <sys:String x:Key="Browse_Ready">Подготовка</sys:String>
+  <sys:String x:Key="Browse_StartingSummary">Циклический просмотр с 1-го канала · плиток: {0}</sys:String>
+  <sys:String x:Key="Browse_RotatingSummary">Просмотр {0} / {1} · задержка {2} с</sys:String>
+  <sys:String x:Key="Browse_RetrySummary">Ожидание повтора · плиток: {0}</sys:String>
+  <sys:String x:Key="Browse_Exit">Выйти из обзора</sys:String>
+  <sys:String x:Key="Browse_ExitTooltip">Выйти из обзора и вернуться к воспроизведению</sys:String>
+  <sys:String x:Key="Browse_Hint">Нажмите на любой кадр, чтобы включить этот канал</sys:String>
+  <sys:String x:Key="Browse_NoChannel">Нет каналов</sys:String>
+  <sys:String x:Key="Browse_Waiting">Ожидание</sys:String>
+  <sys:String x:Key="Browse_Loading">Загрузка</sys:String>
+  <sys:String x:Key="Browse_Live">Просмотр в реальном времени</sys:String>
+  <sys:String x:Key="Browse_Frozen">Последний кадр</sys:String>
+  <sys:String x:Key="Browse_Unavailable">Недоступно</sys:String>
+  <sys:String x:Key="Browse_UnavailableKeep">Недоступно · показан последний кадр</sys:String>
+  <sys:String x:Key="Browse_LoadingFrame">Загрузка предпросмотра…</sys:String>
+  <sys:String x:Key="Browse_UnavailableFrame">Предпросмотр недоступен</sys:String>
+  <sys:String x:Key="Browse_UnavailableSub">Повтор будет выполнен автоматически</sys:String>
+  <sys:String x:Key="Browse_TooltipPlay">Включить {0}</sys:String>
+
 </ResourceDictionary>

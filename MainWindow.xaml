@@ -5,6 +5,7 @@
         xmlns:wfi="clr-namespace:System.Windows.Forms.Integration;assembly=WindowsFormsIntegration"
         xmlns:local="clr-namespace:LibmpvIptvClient"
         xmlns:controls="clr-namespace:LibmpvIptvClient.Controls"
+        xmlns:browse="clr-namespace:LibmpvIptvClient.Controls.Components"
         xmlns:vodctl="clr-namespace:LibmpvIptvClient.Controls.Vod"
         xmlns:helpers="clr-namespace:LibmpvIptvClient.Helpers"
         xmlns:i="http://schemas.microsoft.com/xaml/behaviors"
@@ -481,7 +482,7 @@
                         </Button.Style>
                         <Ellipse Width="9" Height="9" Fill="#E5484D" Margin="6,0,4,0" VerticalAlignment="Center"/>
                     </Button>
-                    <Button x:Name="BtnGatewayDiscovery" Click="BtnGatewayDiscovery_Click"
+                <Button x:Name="BtnGatewayDiscovery" Click="BtnGatewayDiscovery_Click"
                             Style="{StaticResource UpdateDotButtonStyle}" Height="28" Margin="8,0,0,0"
                             ToolTip="{DynamicResource Gateway_OpenTooltip}" AutomationProperties.Name="{DynamicResource Gateway_Open}">
                         <StackPanel Orientation="Horizontal">
@@ -489,6 +490,18 @@
                                   Data="M1,7 A6,6 0 1 1 13,7 A6,6 0 1 1 1,7 M4,7 A3,3 0 1 1 10,7 A3,3 0 1 1 4,7 M7,7 L11,3"
                                   Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                             <TextBlock Text="{DynamicResource Gateway_Open}" FontSize="12" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="5,0,0,0"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="BtnBrowse" Click="BtnBrowse_Click"
+                            Style="{StaticResource UpdateDotButtonStyle}" Height="28" Margin="8,0,0,0"
+                            ToolTip="{DynamicResource Browse_EntryTooltip}" AutomationProperties.Name="{DynamicResource Browse_Entry}">
+                        <StackPanel Orientation="Horizontal">
+                            <Viewbox Width="13" Height="13" Stretch="Uniform">
+                                <Path Data="M0,0 H3 V3 H0 Z M5,0 H8 V3 H5 Z M10,0 H13 V3 H10 Z M0,5 H3 V8 H0 Z M5,5 H8 V8 H5 Z M10,5 H13 V8 H10 Z M0,10 H3 V13 H0 Z M5,10 H8 V13 H5 Z M10,10 H13 V13 H10 Z"
+                                      Fill="{DynamicResource AccentBrush}"/>
+                            </Viewbox>
+                            <TextBlock Text="{DynamicResource Browse_Entry}" FontSize="12" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="5,0,0,0"/>
                         </StackPanel>
                     </Button>
@@ -987,7 +1000,10 @@
                         </StackPanel>
                     </Grid>
                 </Border>
-            </Popup>
+        </Popup>
+
+        <!-- Browse mode: rotating live previews replace the player surface while active. -->
+        <browse:BrowseGridView x:Name="BrowseGrid" Visibility="Collapsed" Panel.ZIndex="20"/>
         </Grid>
         </Grid>
 

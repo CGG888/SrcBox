@@ -1115,4 +1115,33 @@
   <sys:String x:Key="Gateway_Tip_Verify">請先驗證金鑰</sys:String>
   <sys:String x:Key="Gateway_Title">探索區域網路閘道</sys:String>
 
+  <!-- Browse mode: rotating 6/9-tile live previews inside the player area -->
+  <sys:String x:Key="Browse_Entry">瀏覽</sys:String>
+  <sys:String x:Key="Browse_EntryTooltip">瀏覽頻道：以六宮格或九宮格輪轉預覽</sys:String>
+  <sys:String x:Key="Browse_DialogTitle">瀏覽頻道</sys:String>
+  <sys:String x:Key="Browse_DialogSubtitle">選擇宮格版面，從第 1 個頻道開始依序預覽</sys:String>
+  <sys:String x:Key="Browse_SixTitle">六宮格</sys:String>
+  <sys:String x:Key="Browse_SixDesc">2 行 × 3 列，每個畫面更大</sys:String>
+  <sys:String x:Key="Browse_NineTitle">九宮格</sys:String>
+  <sys:String x:Key="Browse_NineDesc">3 行 × 3 列，一次看更多</sys:String>
+  <sys:String x:Key="Browse_Cancel">取消</sys:String>
+  <sys:String x:Key="Browse_Ready">準備開始</sys:String>
+  <sys:String x:Key="Browse_StartingSummary">從第 1 個頻道開始輪轉 · 共 {0} 格</sys:String>
+  <sys:String x:Key="Browse_RotatingSummary">正在瀏覽 {0} / {1} · 每個頻道停留 {2} 秒</sys:String>
+  <sys:String x:Key="Browse_RetrySummary">等待重試 · 共 {0} 格</sys:String>
+  <sys:String x:Key="Browse_Exit">退出瀏覽</sys:String>
+  <sys:String x:Key="Browse_ExitTooltip">退出瀏覽並返回播放</sys:String>
+  <sys:String x:Key="Browse_Hint">點選任意畫面，立即播放該頻道</sys:String>
+  <sys:String x:Key="Browse_NoChannel">暫無頻道</sys:String>
+  <sys:String x:Key="Browse_Waiting">等待瀏覽</sys:String>
+  <sys:String x:Key="Browse_Loading">載入中</sys:String>
+  <sys:String x:Key="Browse_Live">即時預覽</sys:String>
+  <sys:String x:Key="Browse_Frozen">已停留</sys:String>
+  <sys:String x:Key="Browse_Unavailable">暫時無法使用</sys:String>
+  <sys:String x:Key="Browse_UnavailableKeep">暫時無法使用 · 保留上次畫面</sys:String>
+  <sys:String x:Key="Browse_LoadingFrame">正在載入預覽…</sys:String>
+  <sys:String x:Key="Browse_UnavailableFrame">暫時無法預覽</sys:String>
+  <sys:String x:Key="Browse_UnavailableSub">稍後會自動重試</sys:String>
+  <sys:String x:Key="Browse_TooltipPlay">播放 {0}</sys:String>
+
 </ResourceDictionary>

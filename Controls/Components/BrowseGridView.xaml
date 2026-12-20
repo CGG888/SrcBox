@@ -1,0 +1,128 @@
+<UserControl x:Class="LibmpvIptvClient.Controls.Components.BrowseGridView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Name="Root"
+             Focusable="False"
+             Background="#FF080A09"
+             SnapsToDevicePixels="True"
+             UseLayoutRounding="True">
+    <UserControl.Resources>
+        <Style x:Key="BrowseTileStyle" TargetType="{x:Type Button}">
+            <Setter Property="Background" Value="#FF121513"/>
+            <Setter Property="BorderBrush" Value="#FF2A302C"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Foreground" Value="#FFF4F5F4"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="TileBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8"
+                                ClipToBounds="True">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TileBorder" Property="BorderBrush" Value="#FF35C759"/>
+                                <Setter TargetName="TileBorder" Property="Background" Value="#FF171C18"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="TileBorder" Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="BrowseActionButtonStyle" TargetType="{x:Type Button}">
+            <Setter Property="Background" Value="#FF191D1A"/>
+            <Setter Property="Foreground" Value="#FFF4F5F4"/>
+            <Setter Property="BorderBrush" Value="#FF343C36"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#FF233029"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#FF35C759"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.78"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="52"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="40"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header: identity on the left, live rotation state and exit on the right -->
+        <Border Grid.Row="0" Background="#FF111411" BorderBrush="#FF232923" BorderThickness="0,0,0,1" Padding="20,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Width="26" Height="26" CornerRadius="6" Background="#2635C759" Margin="0,0,10,0">
+                        <Viewbox Width="14" Height="14">
+                            <Path Data="M1,2 H5 V6 H1 Z M7,2 H11 V6 H7 Z M1,8 H5 V12 H1 Z M7,8 H11 V12 H7 Z"
+                                  Fill="{DynamicResource AccentBrush}"/>
+                        </Viewbox>
+                    </Border>
+                    <TextBlock x:Name="TxtTitle" Text="浏览" FontSize="16" FontWeight="SemiBold"
+                               Foreground="#FFF4F5F4" VerticalAlignment="Center"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Ellipse x:Name="LiveDot" Width="6" Height="6" Fill="{DynamicResource AccentBrush}" Margin="0,0,8,0"/>
+                    <TextBlock x:Name="TxtSummary" Text="准备开始" FontSize="12"
+                               Foreground="#FFB8C1BA" VerticalAlignment="Center"/>
+                </StackPanel>
+                <Button Grid.Column="2" x:Name="BtnExitBrowse" Style="{StaticResource BrowseActionButtonStyle}"
+                        Click="BtnExitBrowse_Click" ToolTip="退出浏览并返回播放">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="TxtExit" Text="退出浏览" Margin="0,0,8,0"/>
+                        <Border Background="#FF242B25" CornerRadius="3" Padding="5,1" VerticalAlignment="Center">
+                            <TextBlock Text="Esc" FontSize="10" Foreground="#FFAEB8B0"/>
+                        </Border>
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Border>
+
+        <Grid x:Name="TileHost" Grid.Row="1" Margin="14" Background="Transparent"/>
+
+        <Border Grid.Row="2" Background="#FF0E110F" BorderBrush="#FF202620" BorderThickness="0,1,0,0" Padding="20,0">
+            <Grid>
+                <TextBlock x:Name="TxtHint" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Text="点击任意画面，立即播放该频道" FontSize="12" Foreground="#FF9AA69D"/>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

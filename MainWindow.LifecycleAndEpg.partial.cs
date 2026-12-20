@@ -42,6 +42,7 @@ namespace LibmpvIptvClient
 
         protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
         {
+            try { StopBrowseBlocking(); } catch { }
             try
             {
                 var closeMode = AppSettings.Current.CloseMode;
@@ -501,6 +502,7 @@ namespace LibmpvIptvClient
         {
             try
             {
+                try { StopBrowseBlocking(); } catch { }
                 SaveWindowGeometry();
                 _overlayManager.Close();
                 SourceHealthService.Instance.Stop();

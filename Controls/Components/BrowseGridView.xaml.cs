@@ -1,0 +1,437 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
+using System.Windows.Shapes;
+using LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
+using LibmpvIptvClient.Helpers;
+using Button = System.Windows.Controls.Button;
+using Image = System.Windows.Controls.Image;
+using Orientation = System.Windows.Controls.Orientation;
+using ProgressBar = System.Windows.Controls.ProgressBar;
+using UserControl = System.Windows.Controls.UserControl;
+using Color = System.Windows.Media.Color;
+using Brush = System.Windows.Media.Brush;
+using Brushes = System.Windows.Media.Brushes;
+using Channel = LibmpvIptvClient.Models.Channel;
+using HorizontalAlignment = System.Windows.HorizontalAlignment;
+using VerticalAlignment = System.Windows.VerticalAlignment;
+using BitmapSource = System.Windows.Media.Imaging.BitmapSource;
+
+namespace LibmpvIptvClient.Controls.Components
+{
+    /// <summary>Presentation-only 6/9 tile grid for Browse mode. All scheduling lives in BrowseSession.</summary>
+    public partial class BrowseGridView : UserControl
+    {
+        private sealed class Tile
+        {
+            public int Index;
+            public Button Button = null!;
+            public Grid ButtonContent = null!;
+            public Image Image = null!;
+            public TextBlock ChannelName = null!;
+            public TextBlock StateText = null!;
+            public TextBlock NumberText = null!;
+            public Border StateDot = null!;
+            public Border LoadingVeil = null!;
+            public StackPanel LoadingPanel = null!;
+            public ProgressBar LoadingBar = null!;
+            public Border UnavailableVeil = null!;
+            public TextBlock UnavailableText = null!;
+            public Border ActiveOutline = null!;
+            public bool HasFrame;
+            public BrowseSlotState State = BrowseSlotState.Empty;
+            public Channel? Channel;
+        }
+
+        private readonly List<Tile> _tiles = new();
+        private int _activeIndex = -1;
+        private static string L(string key, string fallback) => Localizer.S(key, fallback);
+        private static string F(string key, string fallback, params object[] args)
+            => string.Format(CultureInfo.CurrentCulture, L(key, fallback), args);
+
+        public event Action<int>? TileClicked;
+        public event Action? ExitClicked;
+
+        public BrowseGridView()
+        {
+            InitializeComponent();
+        }
+
+        private static SolidColorBrush FrozenBrush(Color c)
+        {
+            var b = new SolidColorBrush(c);
+            b.Freeze();
+            return b;
+        }
+
+        private static readonly Brush MutedText = FrozenBrush(Color.FromRgb(0xB5, 0xBE, 0xB7));
+        private static readonly Brush LiveText = FrozenBrush(Color.FromRgb(0x5F, 0xE0, 0x7D));
+        private static readonly Brush WarnText = FrozenBrush(Color.FromRgb(0xF0, 0xA8, 0x70));
+        private static readonly Brush DimText = FrozenBrush(Color.FromRgb(0x75, 0x80, 0x78));
+        private static readonly Brush TileBorderIdle = FrozenBrush(Color.FromRgb(0x2A, 0x30, 0x2C));
+        private static readonly Brush TileBorderUnavailable = FrozenBrush(Color.FromRgb(0x56, 0x3E, 0x36));
+
+        /// <summary>Builds the full 6 or 9 cell layout. Extra cells stay visible as empty placeholders.</summary>
+        public void Configure(int gridSize, IReadOnlyList<Channel> channels)
+        {
+            TileHost.Children.Clear();
+            TileHost.RowDefinitions.Clear();
+            TileHost.ColumnDefinitions.Clear();
+            _tiles.Clear();
+            _activeIndex = -1;
+
+            int columns = 3;
+            int rows = gridSize <= 6 ? 2 : 3;
+            for (int r = 0; r < rows; r++) TileHost.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            for (int c = 0; c < columns; c++) TileHost.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            // Keep a slim visual gutter of 8px without collapsing the star rows/columns.
+            for (int c = 0; c < columns; c++) TileHost.ColumnDefinitions[c].Width = new GridLength(1, GridUnitType.Star);
+
+            for (int i = 0; i < gridSize; i++)
+            {
+                int row = i / columns;
+                int col = i % columns;
+                var tile = BuildTile(i, channels != null && i < channels.Count ? channels[i] : null);
+                tile.Button.Margin = new Thickness(col == 0 ? 0 : 4, row == 0 ? 0 : 4, col == columns - 1 ? 0 : 4, row == rows - 1 ? 0 : 4);
+                Grid.SetRow(tile.Button, row);
+                Grid.SetColumn(tile.Button, col);
+                Grid.SetRow(tile.ActiveOutline, row);
+                Grid.SetColumn(tile.ActiveOutline, col);
+                tile.ActiveOutline.Margin = tile.Button.Margin;
+                TileHost.Children.Add(tile.Button);
+                TileHost.Children.Add(tile.ActiveOutline);
+                _tiles.Add(tile);
+                ApplyState(tile);
+            }
+            TxtSummary.Text = F("Browse_StartingSummary", "从第 1 个频道开始轮转 · 共 {0} 格", gridSize);
+        }
+
+        private Tile BuildTile(int index, Channel? channel)
+        {
+            var tile = new Tile { Index = index, Channel = channel, State = channel == null ? BrowseSlotState.Empty : BrowseSlotState.Pending };
+            var image = new Image { Stretch = Stretch.Uniform, IsHitTestVisible = false };
+            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+            tile.Image = image;
+
+            var numberBadge = new Border
+            {
+                Background = FrozenBrush(Color.FromArgb(0xB8, 0x08, 0x0A, 0x09)),
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(7, 2, 7, 2),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(10),
+                IsHitTestVisible = false
+            };
+            tile.NumberText = new TextBlock
+            {
+                Text = (index + 1).ToString(),
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = Brushes.White
+            };
+            numberBadge.Child = tile.NumberText;
+
+            var footer = new Border
+            {
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Background = FrozenBrush(Color.FromArgb(0xD0, 0x05, 0x07, 0x06)),
+                Padding = new Thickness(12, 8, 12, 8),
+                IsHitTestVisible = false
+            };
+            var footerGrid = new Grid();
+            footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            tile.ChannelName = new TextBlock
+            {
+                Text = channel?.Name ?? L("Browse_NoChannel", "暂无频道"),
+                FontSize = 13,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = channel == null ? DimText : Brushes.White,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 8, 0)
+            };
+            var statePanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            tile.StateDot = new Border
+            {
+                Width = 6, Height = 6, CornerRadius = new CornerRadius(3),
+                Background = MutedText, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0)
+            };
+            tile.StateText = new TextBlock
+            {
+                FontSize = 11, Foreground = MutedText, VerticalAlignment = VerticalAlignment.Center
+            };
+            statePanel.Children.Add(tile.StateDot);
+            statePanel.Children.Add(tile.StateText);
+            footerGrid.Children.Add(tile.ChannelName);
+            footerGrid.Children.Add(statePanel);
+            Grid.SetColumn(statePanel, 1);
+            footer.Child = footerGrid;
+
+            var content = new Grid { ClipToBounds = true };
+            content.Children.Add(image);
+            content.Children.Add(numberBadge);
+
+            tile.LoadingVeil = new Border
+            {
+                Background = FrozenBrush(Color.FromArgb(0x66, 0x03, 0x04, 0x03)),
+                Visibility = Visibility.Collapsed,
+                IsHitTestVisible = false
+            };
+            tile.LoadingPanel = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+            var spinner = new ProgressBar
+            {
+                IsIndeterminate = true, Width = 96, Height = 3,
+                Foreground = FrozenBrush(Color.FromRgb(0x35, 0xC7, 0x59)),
+                Background = FrozenBrush(Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF)),
+                BorderThickness = new Thickness(0), Margin = new Thickness(0, 0, 0, 9)
+            };
+            tile.LoadingBar = spinner;
+            tile.LoadingPanel.Children.Add(spinner);
+            tile.LoadingPanel.Children.Add(new TextBlock
+            {
+                Text = L("Browse_LoadingFrame", "正在加载预览…"), FontSize = 12, Foreground = Brushes.White,
+                HorizontalAlignment = HorizontalAlignment.Center
+            });
+            tile.LoadingVeil.Child = tile.LoadingPanel;
+            content.Children.Add(tile.LoadingVeil);
+
+            tile.UnavailableVeil = new Border
+            {
+                Background = FrozenBrush(Color.FromArgb(0x7A, 0x08, 0x07, 0x06)),
+                Visibility = Visibility.Collapsed, IsHitTestVisible = false
+            };
+            var unavailablePanel = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+            unavailablePanel.Children.Add(new TextBlock
+            {
+                Text = "▣", FontSize = 24, Foreground = WarnText, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 7)
+            });
+            tile.UnavailableText = new TextBlock
+            {
+                Text = L("Browse_UnavailableFrame", "暂时无法预览"), FontSize = 12, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center
+            };
+            unavailablePanel.Children.Add(tile.UnavailableText);
+            unavailablePanel.Children.Add(new TextBlock
+            {
+                Text = L("Browse_UnavailableSub", "稍后会自动重试"), FontSize = 11, Foreground = MutedText, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0)
+            });
+            tile.UnavailableVeil.Child = unavailablePanel;
+            content.Children.Add(tile.UnavailableVeil);
+
+            content.Children.Add(footer);
+            tile.ButtonContent = content;
+
+            var button = new Button
+            {
+                Content = content,
+                Style = (Style)FindResource("BrowseTileStyle"),
+                IsEnabled = channel != null,
+                Tag = index,
+                ToolTip = channel == null ? null : F("Browse_TooltipPlay", "播放 {0}", channel.Name)
+            };
+            button.Click += (_, _) => TileClicked?.Invoke(index);
+            tile.Button = button;
+
+            tile.ActiveOutline = new Border
+            {
+                CornerRadius = new CornerRadius(8),
+                BorderThickness = new Thickness(2),
+                BorderBrush = (Brush)FindResource("AccentBrush"),
+                IsHitTestVisible = false,
+                Visibility = Visibility.Collapsed,
+                Effect = new DropShadowEffect
+                {
+                    Color = Color.FromRgb(0x35, 0xC7, 0x59),
+                    BlurRadius = 14,
+                    ShadowDepth = 0,
+                    Opacity = 0.55
+                }
+            };
+            return tile;
+        }
+
+        /// <summary>Thread-safe entry point: callers marshal to the UI thread before invoking.</summary>
+        public void ApplyUpdate(BrowseSlotUpdate update)
+        {
+            if (update.SlotIndex < 0 || update.SlotIndex >= _tiles.Count) return;
+            var tile = _tiles[update.SlotIndex];
+            if (update.Pixels != null && update.FrameWidth > 0 && update.FrameHeight > 0)
+            {
+                try
+                {
+                    var bitmap = BitmapSource.Create(update.FrameWidth, update.FrameHeight, 96, 96,
+                        PixelFormats.Bgr32, null, update.Pixels, update.FrameWidth * 4);
+                    bitmap.Freeze();
+                    tile.Image.Source = bitmap;
+                    tile.HasFrame = true;
+                }
+                catch (Exception ex)
+                {
+                    Diagnostics.Logger.Debug($"[Browse] thumbnail conversion failed: {ex.Message}");
+                }
+            }
+            tile.State = update.State;
+            if (update.State == BrowseSlotState.Unavailable && !string.IsNullOrWhiteSpace(update.Message))
+                tile.UnavailableText.Text = update.Message!;
+            ApplyState(tile);
+        }
+
+        public void SetActiveSlot(int index)
+        {
+            _activeIndex = index;
+            foreach (var tile in _tiles) ApplyActive(tile);
+            if (index >= 0 && index < _tiles.Count)
+                TxtSummary.Text = F("Browse_RotatingSummary", "正在浏览 {0} / {1} · 每个频道停留 {2} 秒",
+                    index + 1, _tiles.Count, BrowseSession.DefaultDwellSeconds);
+            else if (_tiles.Count > 0)
+                TxtSummary.Text = F("Browse_RetrySummary", "等待重试 · 共 {0} 格", _tiles.Count);
+        }
+
+        /// <summary>Re-reads localized chrome and tile captions; called whenever the UI language may have changed.</summary>
+        public void RefreshLocalization()
+        {
+            TxtTitle.Text = L("Browse_Entry", "浏览");
+            TxtHint.Text = L("Browse_Hint", "点击任意画面，立即播放该频道");
+            TxtExit.Text = L("Browse_Exit", "退出浏览");
+            BtnExitBrowse.ToolTip = L("Browse_ExitTooltip", "退出浏览并返回播放");
+            if (_tiles.Count > 0 && _activeIndex >= 0 && _activeIndex < _tiles.Count)
+                TxtSummary.Text = F("Browse_RotatingSummary", "正在浏览 {0} / {1} · 每个频道停留 {2} 秒",
+                    _activeIndex + 1, _tiles.Count, BrowseSession.DefaultDwellSeconds);
+            foreach (var tile in _tiles)
+            {
+                if (tile.Channel == null)
+                {
+                    tile.ChannelName.Text = L("Browse_NoChannel", "暂无频道");
+                    tile.Button.ToolTip = null;
+                }
+                else
+                {
+                    tile.ChannelName.Text = tile.Channel.Name;
+                    tile.Button.ToolTip = F("Browse_TooltipPlay", "播放 {0}", tile.Channel.Name);
+                }
+                tile.UnavailableText.Text = L("Browse_UnavailableFrame", "暂时无法预览");
+                ApplyState(tile);
+            }
+        }
+
+        private void ApplyState(Tile tile)
+        {
+            switch (tile.State)
+            {
+                case BrowseSlotState.Empty:
+                    tile.StateText.Text = "";
+                    tile.StateDot.Visibility = Visibility.Collapsed;
+                    tile.StateText.Foreground = DimText;
+                    tile.LoadingVeil.Visibility = Visibility.Collapsed;
+                    tile.LoadingBar.IsIndeterminate = false;
+                    tile.UnavailableVeil.Visibility = Visibility.Collapsed;
+                    tile.Image.Opacity = 0.32;
+                    tile.Button.BorderBrush = TileBorderIdle;
+                    tile.Button.BorderThickness = new Thickness(1);
+                    break;
+                case BrowseSlotState.Pending:
+                    tile.StateText.Text = L("Browse_Waiting", "等待浏览");
+                    tile.StateDot.Visibility = Visibility.Visible;
+                    tile.StateDot.Background = MutedText;
+                    tile.StateText.Foreground = MutedText;
+                    tile.LoadingVeil.Visibility = Visibility.Collapsed;
+                    tile.LoadingBar.IsIndeterminate = false;
+                    tile.UnavailableVeil.Visibility = Visibility.Collapsed;
+                    tile.Image.Opacity = 0.5;
+                    tile.Button.BorderBrush = TileBorderIdle;
+                    tile.Button.BorderThickness = new Thickness(1);
+                    break;
+                case BrowseSlotState.Loading:
+                    tile.StateText.Text = L("Browse_Loading", "加载中");
+                    tile.StateDot.Visibility = Visibility.Visible;
+                    tile.StateDot.Background = WarnText;
+                    tile.StateText.Foreground = WarnText;
+                    tile.LoadingVeil.Visibility = Visibility.Visible;
+                    tile.LoadingVeil.Opacity = tile.HasFrame ? 0.55 : 1;
+                    tile.LoadingBar.IsIndeterminate = true;
+                    tile.UnavailableVeil.Visibility = Visibility.Collapsed;
+                    tile.Image.Opacity = 1;
+                    tile.Button.BorderBrush = TileBorderIdle;
+                    tile.Button.BorderThickness = new Thickness(1);
+                    break;
+                case BrowseSlotState.Live:
+                    tile.StateText.Text = L("Browse_Live", "实时预览");
+                    tile.StateDot.Visibility = Visibility.Visible;
+                    tile.StateDot.Background = LiveText;
+                    tile.StateText.Foreground = LiveText;
+                    tile.LoadingVeil.Visibility = Visibility.Collapsed;
+                    tile.LoadingBar.IsIndeterminate = false;
+                    tile.UnavailableVeil.Visibility = Visibility.Collapsed;
+                    tile.Image.Opacity = 1;
+                    tile.Button.BorderBrush = TileBorderIdle;
+                    tile.Button.BorderThickness = new Thickness(1);
+                    break;
+                case BrowseSlotState.Frozen:
+                    tile.StateText.Text = tile.HasFrame ? L("Browse_Frozen", "已停留") : L("Browse_Waiting", "等待浏览");
+                    tile.StateDot.Visibility = Visibility.Visible;
+                    tile.StateDot.Background = MutedText;
+                    tile.StateText.Foreground = MutedText;
+                    tile.LoadingVeil.Visibility = Visibility.Collapsed;
+                    tile.LoadingBar.IsIndeterminate = false;
+                    tile.UnavailableVeil.Visibility = Visibility.Collapsed;
+                    tile.Image.Opacity = tile.HasFrame ? 1 : 0.5;
+                    tile.Button.BorderBrush = TileBorderIdle;
+                    tile.Button.BorderThickness = new Thickness(1);
+                    break;
+                case BrowseSlotState.Unavailable:
+                    tile.StateText.Text = tile.HasFrame ? L("Browse_UnavailableKeep", "暂不可用 · 保留上次画面") : L("Browse_Unavailable", "暂不可用");
+                    tile.StateDot.Visibility = Visibility.Visible;
+                    tile.StateDot.Background = WarnText;
+                    tile.StateText.Foreground = WarnText;
+                    tile.LoadingVeil.Visibility = Visibility.Collapsed;
+                    tile.LoadingBar.IsIndeterminate = false;
+                    tile.UnavailableVeil.Visibility = Visibility.Visible;
+                    tile.UnavailableVeil.Opacity = tile.HasFrame ? 0.62 : 1;
+                    tile.Image.Opacity = tile.HasFrame ? 0.9 : 0.35;
+                    tile.Button.BorderBrush = TileBorderUnavailable;
+                    tile.Button.BorderThickness = new Thickness(1);
+                    break;
+            }
+            ApplyActive(tile);
+        }
+
+        private void ApplyActive(Tile tile)
+        {
+            bool active = tile.Index == _activeIndex && tile.Channel != null &&
+                          (tile.State == BrowseSlotState.Live || tile.State == BrowseSlotState.Loading || tile.State == BrowseSlotState.Unavailable);
+            if (active)
+            {
+                tile.ActiveOutline.Visibility = Visibility.Visible;
+                tile.ActiveOutline.BeginAnimation(OpacityProperty, null);
+                tile.ActiveOutline.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation
+                {
+                    From = 0.55, To = 1.0, Duration = TimeSpan.FromMilliseconds(900),
+                    AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever,
+                    EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+                });
+                // Frame is the primary cue; the amber loading state must not look like a live green badge.
+                if (tile.State == BrowseSlotState.Loading)
+                    tile.ActiveOutline.BorderBrush = (Brush)FindResource("AccentBrush");
+            }
+            else
+            {
+                tile.ActiveOutline.BeginAnimation(UIElement.OpacityProperty, null);
+                tile.ActiveOutline.Opacity = 1;
+                tile.ActiveOutline.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private void BtnExitBrowse_Click(object sender, RoutedEventArgs e)
+        {
+            ExitClicked?.Invoke();
+        }
+    }
+
+}

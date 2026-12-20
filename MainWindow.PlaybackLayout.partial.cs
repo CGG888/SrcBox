@@ -115,7 +115,8 @@ namespace LibmpvIptvClient
             try
             {
                 var mode = NormalizeOverlayDisplayMode(AppSettings.Current?.OverlayDisplay ?? OverlayDisplayMode.Timed);
-                if (mode == OverlayDisplayMode.AlwaysHide ||
+                if (_isBrowsing ||
+                    mode == OverlayDisplayMode.AlwaysHide ||
                     !_shell.PlaybackInfoVisible ||
                     _shell.IsMinimalMode ||
                     _shell.WindowStateActions.IsFullscreen ||

@@ -1115,4 +1115,33 @@
   <sys:String x:Key="Gateway_Tip_Verify">Verify the key first</sys:String>
   <sys:String x:Key="Gateway_Title">Discover LAN Gateways</sys:String>
 
+  <!-- Browse mode: rotating 6/9-tile live previews inside the player area -->
+  <sys:String x:Key="Browse_Entry">Browse</sys:String>
+  <sys:String x:Key="Browse_EntryTooltip">Browse channels in a rotating 6- or 9-tile preview</sys:String>
+  <sys:String x:Key="Browse_DialogTitle">Browse channels</sys:String>
+  <sys:String x:Key="Browse_DialogSubtitle">Choose a grid layout to preview channels in order, starting from channel 1</sys:String>
+  <sys:String x:Key="Browse_SixTitle">6-up grid</sys:String>
+  <sys:String x:Key="Browse_SixDesc">2 rows × 3 columns · larger previews</sys:String>
+  <sys:String x:Key="Browse_NineTitle">9-up grid</sys:String>
+  <sys:String x:Key="Browse_NineDesc">3 rows × 3 columns · see more at once</sys:String>
+  <sys:String x:Key="Browse_Cancel">Cancel</sys:String>
+  <sys:String x:Key="Browse_Ready">Getting ready</sys:String>
+  <sys:String x:Key="Browse_StartingSummary">Rotating from channel 1 · {0} tiles</sys:String>
+  <sys:String x:Key="Browse_RotatingSummary">Viewing {0} / {1} · {2}s per channel</sys:String>
+  <sys:String x:Key="Browse_RetrySummary">Waiting to retry · {0} tiles</sys:String>
+  <sys:String x:Key="Browse_Exit">Exit Browse</sys:String>
+  <sys:String x:Key="Browse_ExitTooltip">Exit browse and return to playback</sys:String>
+  <sys:String x:Key="Browse_Hint">Click any picture to play that channel</sys:String>
+  <sys:String x:Key="Browse_NoChannel">No channel</sys:String>
+  <sys:String x:Key="Browse_Waiting">Waiting</sys:String>
+  <sys:String x:Key="Browse_Loading">Loading</sys:String>
+  <sys:String x:Key="Browse_Live">Live preview</sys:String>
+  <sys:String x:Key="Browse_Frozen">Snapshot</sys:String>
+  <sys:String x:Key="Browse_Unavailable">Unavailable</sys:String>
+  <sys:String x:Key="Browse_UnavailableKeep">Unavailable · showing last frame</sys:String>
+  <sys:String x:Key="Browse_LoadingFrame">Loading preview…</sys:String>
+  <sys:String x:Key="Browse_UnavailableFrame">Preview unavailable</sys:String>
+  <sys:String x:Key="Browse_UnavailableSub">Will retry automatically</sys:String>
+  <sys:String x:Key="Browse_TooltipPlay">Play {0}</sys:String>
+
 </ResourceDictionary>

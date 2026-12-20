@@ -53,6 +53,21 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         public OverlayControls? OverlayWpf => _overlayWpf;
 
         /// <summary>
+        /// While the in-player channel browser owns the video surface, floating playback chrome
+        /// (top/bottom overlays and the channel-number toast) must not cover the preview grid.
+        /// </summary>
+        public bool SuppressInteractiveOverlays { get; private set; }
+
+        public void SetInteractiveOverlaysSuppressed(bool suppressed)
+        {
+            SuppressInteractiveOverlays = suppressed;
+            if (!suppressed) return;
+            try { _overlayWpf?.Hide(); } catch { }
+            try { _shell.WindowStateActions.TopOverlay?.Hide(); } catch { }
+            try { _channelNumberWpf?.Hide(); } catch { }
+        }
+
+        /// <summary>
         /// Height (in DIPs) of the floating bottom navigation bar. The fullscreen EPG / drawer stop above
         /// it so it never covers them; falls back to the design height while the bar is not laid out yet.
         /// </summary>
@@ -531,6 +546,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         /// top bar from the cursor hot zones.</summary>
         public void ShowOverlayWithDelay()
         {
+            if (SuppressInteractiveOverlays)
+            {
+                try { if (_overlayWpf?.IsVisible == true) _overlayWpf.Hide(); } catch { }
+                try { if (_shell.WindowStateActions.TopOverlay?.IsVisible == true) _shell.WindowStateActions.TopOverlay.Hide(); } catch { }
+                return;
+            }
             if (!_shell.WindowStateActions.IsFullscreen)
             {
                 // Leaving fullscreen must always bring the pointer back.
