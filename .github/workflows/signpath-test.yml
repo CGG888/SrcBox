@@ -20,6 +20,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Validate SignPath configuration
+        shell: pwsh
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:SIGNPATH_API_TOKEN)) {
+            throw 'Missing GitHub Actions repository secret SIGNPATH_API_TOKEN. Add the SignPath CI user API token under Settings > Secrets and variables > Actions > Repository secrets.'
+          }
+
       - name: Extract and validate version
         id: version
         shell: pwsh
