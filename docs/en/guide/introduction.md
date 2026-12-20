@@ -107,3 +107,5 @@ This project is open source under the [MIT License](https://opensource.org/licen
 - [ModernWpf](https://github.com/AngelMunoz/ModernWpf) - Modern WPF control library
 - [VitePress](https://vitepress.dev/) - Static documentation site generator
 - [Downloader](https://github.com/avgp/ngx-downloader) - Segment download library
+- [OmniIPTV Engine](https://github.com/CGG888/OmniIPTV_Engine) - LAN IPTV gateway and playlist service (optional gateway discovery and import)
+- [SignPath Foundation](https://signpath.org/) and [SignPath.io](https://about.signpath.io/) - Code signing certificates and hosted code signing services for open-source projects

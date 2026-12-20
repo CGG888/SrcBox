@@ -183,7 +183,7 @@ The MIT License applies only to this project's own code and does not grant any r
 
 ## Acknowledgments
 
-Thanks to the following open-source projects and tools (see [THIRD-PARTY-NOTICES.txt](./THIRD-PARTY-NOTICES.txt) for full third-party notices):
+Thanks to the following open-source projects, tools, and organizations (see [THIRD-PARTY-NOTICES.txt](./THIRD-PARTY-NOTICES.txt) for full third-party notices):
 
 - [libmpv](https://mpv.io/) - Powerful cross-platform media playback engine
 - [ModernWpf](https://github.com/AngelSoyoso/ModernWpf) - Modern WPF UI library
@@ -195,3 +195,5 @@ Thanks to the following open-source projects and tools (see [THIRD-PARTY-NOTICES
 - [ManySpeech](https://github.com/manyeyes/ManySpeech) - Offline speech recognition (AliParaformer)
 - [Inno Setup](https://jrsoftware.org/isinfo.php) - Windows installer authoring
 - [rtp2httpd](https://github.com/stackia/rtp2httpd) - HTTP snapshot service required for channel preview (optional)
+- [OmniIPTV Engine](https://github.com/CGG888/OmniIPTV_Engine) - LAN IPTV gateway and playlist service (optional gateway discovery and import)
+- [SignPath Foundation](https://signpath.org/) and [SignPath.io](https://about.signpath.io/) - Code signing certificates and hosted code signing services for open-source projects
