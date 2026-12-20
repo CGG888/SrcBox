@@ -55,7 +55,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
     {
         public const int DefaultStartTimeoutSeconds = 6;
         public const int DefaultDwellSeconds = 3;
-        public const int DefaultFrameIntervalMilliseconds = 250;
+        /// <summary>
+        /// Preview capture cadence. 250 ms capped the grid at about 3 fps and made every tile look
+        /// stuttery; preview decoders now capture scaled frames cheaply, so ~10 fps is affordable.
+        /// </summary>
+        public const int DefaultFrameIntervalMilliseconds = 80;
         public const int DefaultFailureCooldownSeconds = 30;
 
         private readonly Channel?[] _channels;

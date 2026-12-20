@@ -5,8 +5,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
-using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
 using LibmpvIptvClient.Helpers;
@@ -21,7 +19,7 @@ using Brushes = System.Windows.Media.Brushes;
 using Channel = LibmpvIptvClient.Models.Channel;
 using HorizontalAlignment = System.Windows.HorizontalAlignment;
 using VerticalAlignment = System.Windows.VerticalAlignment;
-using BitmapSource = System.Windows.Media.Imaging.BitmapSource;
+using WriteableBitmap = System.Windows.Media.Imaging.WriteableBitmap;
 
 namespace LibmpvIptvClient.Controls.Components
 {
@@ -44,6 +42,7 @@ namespace LibmpvIptvClient.Controls.Components
             public Border UnavailableVeil = null!;
             public TextBlock UnavailableText = null!;
             public Border ActiveOutline = null!;
+            public WriteableBitmap? FrameBitmap;
             public bool HasFrame;
             public BrowseSlotState State = BrowseSlotState.Empty;
             public Channel? Channel;
@@ -139,7 +138,9 @@ namespace LibmpvIptvClient.Controls.Components
         {
             var tile = new Tile { Index = index, Channel = channel, State = channel == null ? BrowseSlotState.Empty : BrowseSlotState.Pending };
             var image = new Image { Stretch = Stretch.Uniform, IsHitTestVisible = false };
-            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+            // Captured preview frames are already small; linear scaling avoids the expensive
+            // HighQuality resampling on every frame update.
+            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.Linear);
             tile.Image = image;
 
             var numberBadge = new Border
@@ -273,14 +274,7 @@ namespace LibmpvIptvClient.Controls.Components
                 BorderThickness = new Thickness(2),
                 BorderBrush = (Brush)FindResource("AccentBrush"),
                 IsHitTestVisible = false,
-                Visibility = Visibility.Collapsed,
-                Effect = new DropShadowEffect
-                {
-                    Color = Color.FromRgb(0x35, 0xC7, 0x59),
-                    BlurRadius = 14,
-                    ShadowDepth = 0,
-                    Opacity = 0.55
-                }
+                Visibility = Visibility.Collapsed
             };
             return tile;
         }
@@ -290,14 +284,17 @@ namespace LibmpvIptvClient.Controls.Components
         {
             if (update.SlotIndex < 0 || update.SlotIndex >= _tiles.Count) return;
             var tile = _tiles[update.SlotIndex];
+            bool channelChanged = false;
             if (update.Channel != null &&
                 (!ReferenceEquals(tile.Channel, update.Channel) || tile.PlaylistIndex != update.PlaylistIndex))
             {
                 // A recycled tile now belongs to a different channel. Drop the previous channel's
                 // snapshot and captions together so a failure can never expose a mislabeled frame.
+                channelChanged = true;
                 tile.Channel = update.Channel;
                 tile.PlaylistIndex = update.PlaylistIndex;
                 tile.Image.Source = null;
+                tile.FrameBitmap = null;
                 tile.HasFrame = false;
                 tile.ChannelName.Text = update.Channel.Name;
                 tile.ChannelName.Foreground = Brushes.White;
@@ -310,14 +307,25 @@ namespace LibmpvIptvClient.Controls.Components
                 tile.PlaylistIndex = update.PlaylistIndex;
             }
             if (update.PlaylistCount > 0) _playlistCount = update.PlaylistCount;
-            if (update.Pixels != null && update.FrameWidth > 0 && update.FrameHeight > 0)
+            var pixels = update.Pixels;
+            bool frameChanged = false;
+            if (pixels != null && update.FrameWidth > 0 && update.FrameHeight > 0)
             {
                 try
                 {
-                    var bitmap = BitmapSource.Create(update.FrameWidth, update.FrameHeight, 96, 96,
-                        PixelFormats.Bgr32, null, update.Pixels, update.FrameWidth * 4);
-                    bitmap.Freeze();
-                    tile.Image.Source = bitmap;
+                    // Reuse one WriteableBitmap per tile and copy frames into it. This avoids creating
+                    // (and finalizing) a new frozen bitmap for every preview frame.
+                    var bitmap = tile.FrameBitmap;
+                    if (bitmap == null || bitmap.PixelWidth != update.FrameWidth || bitmap.PixelHeight != update.FrameHeight)
+                    {
+                        bitmap = new WriteableBitmap(update.FrameWidth, update.FrameHeight, 96, 96, PixelFormats.Bgr32, null);
+                        tile.FrameBitmap = bitmap;
+                        tile.Image.Source = bitmap;
+                    }
+                    bitmap.WritePixels(
+                        new Int32Rect(0, 0, update.FrameWidth, update.FrameHeight),
+                        pixels, update.FrameWidth * 4, 0, 0);
+                    frameChanged = !tile.HasFrame;
                     tile.HasFrame = true;
                 }
                 catch (Exception ex)
@@ -325,11 +333,17 @@ namespace LibmpvIptvClient.Controls.Components
                     Diagnostics.Logger.Debug($"[Browse] thumbnail conversion failed: {ex.Message}");
                 }
             }
+            bool stateChanged = tile.State != update.State;
             tile.State = update.State;
             if (update.State == BrowseSlotState.Unavailable && !string.IsNullOrWhiteSpace(update.Message))
                 tile.UnavailableText.Text = update.Message!;
-            ApplyState(tile);
-            if (tile.Index == _activeIndex) UpdateSummary();
+            // Continuous frames only repaint the bitmap; chrome updates are needed only when the
+            // visual state, bound channel or frame availability actually changed.
+            if (stateChanged || channelChanged || frameChanged)
+            {
+                ApplyState(tile);
+                if (tile.Index == _activeIndex) UpdateSummary();
+            }
         }
 
         public void SetActiveSlot(int index)
@@ -493,20 +507,13 @@ namespace LibmpvIptvClient.Controls.Components
             if (active)
             {
                 tile.ActiveOutline.Visibility = Visibility.Visible;
-                tile.ActiveOutline.BeginAnimation(OpacityProperty, null);
-                tile.ActiveOutline.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation
-                {
-                    From = 0.55, To = 1.0, Duration = TimeSpan.FromMilliseconds(900),
-                    AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever,
-                    EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
-                });
+                tile.ActiveOutline.Opacity = 1;
                 // Frame is the primary cue; the amber loading state must not look like a live green badge.
                 if (tile.State == BrowseSlotState.Loading)
                     tile.ActiveOutline.BorderBrush = (Brush)FindResource("AccentBrush");
             }
             else
             {
-                tile.ActiveOutline.BeginAnimation(UIElement.OpacityProperty, null);
                 tile.ActiveOutline.Opacity = 1;
                 tile.ActiveOutline.Visibility = Visibility.Collapsed;
             }
