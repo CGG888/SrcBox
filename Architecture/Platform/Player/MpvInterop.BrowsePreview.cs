@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -15,6 +16,16 @@ namespace LibmpvIptvClient
 
     public partial class MpvInterop
     {
+        internal const int BrowsePreviewCaptureWidth = 480;
+        internal const string BrowsePreviewVideoFilter = "scale=w=480:h=-2:flags=fast_bilinear";
+
+        /// <summary>
+        /// Software decode threads for one preview lane. Browse can own up to nine preview decoders,
+        /// so each lane is capped to keep the wall from oversubscribing the CPU used by playback.
+        /// </summary>
+        internal static int ResolveBrowseDecodeThreads(int processorCount)
+            => Math.Clamp(processorCount / 8, 2, 4);
+
         [StructLayout(LayoutKind.Sequential)]
         private struct MpvNode
         {
@@ -82,6 +93,28 @@ namespace LibmpvIptvClient
             SetString("hwdec", "no");
             if (!_browsePreviewAudioEnabled) SetString("ao", "null");
             SetString("force-window", "no");
+
+            if (_browsePreviewAudioOnly)
+            {
+                // Hover audio decodes sound only; it never produces a frame to convert or render.
+                SetString("ad-lavc-threads", "1");
+                Diagnostics.Logger.Info("[Browse] preview pipeline: audio-only, audioDecodeThreads=1, video=off");
+                return;
+            }
+
+            // Previews are small, silent-or-audible snapshots. Initialize() applied the full-quality
+            // playback pipeline (yadif deinterlace, source-resolution screenshot, many decode threads);
+            // replace it with a cheap preview pipeline: progressive software decode, fast scaling to
+            // thumbnail size inside libmpv, and a bounded thread budget per lane.
+            int decodeThreads = ResolveBrowseDecodeThreads(Environment.ProcessorCount);
+            SetString("deinterlace", "no");
+            SetString("vf", BrowsePreviewVideoFilter);
+            SetString("vd-lavc-threads", decodeThreads.ToString(CultureInfo.InvariantCulture));
+            if (_browsePreviewAudioEnabled)
+            {
+                SetString("ad-lavc-threads", "1");
+            }
+            Diagnostics.Logger.Info($"[Browse] preview pipeline: captureWidth={BrowsePreviewCaptureWidth}px, videoDecodeThreads={decodeThreads}, deinterlace=off, scale=fast_bilinear, audioDecodeThreads={(_browsePreviewAudioEnabled ? 1 : 0)}");
         }
 
         /// <summary>
@@ -165,8 +198,23 @@ namespace LibmpvIptvClient
             long dataLength = checked((long)(ulong)data.size);
             if (stride < checked(width * 3) || dataLength < (long)stride * height) return false;
 
-            // libmpv's native byte order is little-endian on Windows. Normalize the pixel
-            // layouts screenshot-raw is known to return into one WPF-friendly Bgr32 buffer.
+            var pixels = PackFrameToBgr32(data.data, width, height, stride, pixelFormat);
+            if (pixels == null)
+            {
+                Diagnostics.Logger.Debug($"[Browse] unsupported raw frame format {pixelFormat}");
+                return false;
+            }
+            frame = new MpvRawFrame { Pixels = pixels, Width = width, Height = height, Stride = width * 4 };
+            return true;
+        }
+
+        /// <summary>
+        /// Packs libmpv's raw screenshot payload into a tightly packed BGRX-compatible Bgr32 buffer.
+        /// libmpv's native byte order is little-endian on Windows. Returns null for unknown formats.
+        /// </summary>
+        internal static byte[]? PackFrameToBgr32(IntPtr data, int width, int height, int stride, string pixelFormat)
+        {
+            if (data == IntPtr.Zero || width <= 0 || height <= 0 || stride <= 0) return null;
             int bpp;
             switch (pixelFormat)
             {
@@ -181,16 +229,28 @@ namespace LibmpvIptvClient
                     bpp = 3;
                     break;
                 default:
-                    Diagnostics.Logger.Debug($"[Browse] unsupported raw frame format {pixelFormat}");
-                    return false;
+                    return null;
             }
+            if (stride < checked(width * bpp)) return null;
 
             var pixels = new byte[checked(width * height * 4)];
-            var row = new byte[checked(width * bpp)];
             bool sourceIsRgb = pixelFormat.StartsWith("rgb", StringComparison.Ordinal);
+            if (!sourceIsRgb && bpp == 4)
+            {
+                // Bgr0/Bgrx is already in the Bgra32/Bgr32 byte order WPF expects; only strip the
+                // source stride. WPF's Bgr32 ignores the fourth byte, so its padding value is irrelevant.
+                int rowBytes = checked(width * 4);
+                for (int y = 0; y < height; y++)
+                {
+                    Marshal.Copy(data + y * stride, pixels, y * rowBytes, rowBytes);
+                }
+                return pixels;
+            }
+
+            var row = new byte[checked(width * bpp)];
             for (int y = 0; y < height; y++)
             {
-                Marshal.Copy(data.data + y * stride, row, 0, row.Length);
+                Marshal.Copy(data + y * stride, row, 0, row.Length);
                 int dst = y * width * 4;
                 for (int x = 0; x < width; x++)
                 {
@@ -211,8 +271,7 @@ namespace LibmpvIptvClient
                     }
                 }
             }
-            frame = new MpvRawFrame { Pixels = pixels, Width = width, Height = height, Stride = width * 4 };
-            return true;
+            return pixels;
         }
     }
 }
