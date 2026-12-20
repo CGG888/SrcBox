@@ -1152,13 +1152,14 @@
   <sys:String x:Key="Browse_ScopeAll">Все каналы</sys:String>
   <sys:String x:Key="Browse_ScopeLabel">Область обзора</sys:String>
   <sys:String x:Key="Browse_ModeSummary_LiveWall">Живая стена · {0} с на канал · без звука</sys:String>
-  <sys:String x:Key="Browse_ModeSummary_Audio">Ротация на одном декодере · {0} с на канал · звук только активной плитки</sys:String>
+  <sys:String x:Key="Browse_ModeSummary_LiveWallAudio">Живая стена · {0} с на канал · звук при наведении</sys:String>
+  <sys:String x:Key="Browse_ModeSummary_Audio">Ротация на одном декодере · {0} с на канал · звук при наведении</sys:String>
   <sys:String x:Key="Browse_ModeSummary_Thumbnails">Ротация на одном декодере · {0} с на канал · без звука</sys:String>
   <sys:String x:Key="Browse_FallbackHint">Живая стена недоступна. Включена ротация снимков · Нажмите на любой кадр, чтобы включить канал</sys:String>
   <sys:String x:Key="Browse_FallbackSummary">Ротация снимков · плиток: {0}</sys:String>
   <sys:String x:Key="UI_Browse_Title">Настройки обзора каналов</sys:String>
-  <sys:String x:Key="UI_Browse_Audio">Воспроизводить звук текущего канала при ротации</sys:String>
-  <sys:String x:Key="UI_Browse_Audio_Hint">По умолчанию звук выключен. При включении звучит только плитка, которая сейчас загружается; в режиме живой стены звук всегда отключён.</sys:String>
+  <sys:String x:Key="UI_Browse_Audio">Воспроизводить звук канала при наведении на плитку</sys:String>
+  <sys:String x:Key="UI_Browse_Audio_Hint">По умолчанию звук выключен. При включении наведение на любую плитку воспроизводит звук этого канала; звук прекращается при уходе курсора или выходе из обзора. Работает и в ротации снимков, и в режиме живой стены.</sys:String>
   <sys:String x:Key="UI_Browse_Mode">Режим обзора</sys:String>
   <sys:String x:Key="UI_Browse_Mode_Thumbnails">Ротация снимков</sys:String>
   <sys:String x:Key="UI_Browse_Mode_LiveWall">Живая стена</sys:String>

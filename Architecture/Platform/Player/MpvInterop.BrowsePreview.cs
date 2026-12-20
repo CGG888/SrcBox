@@ -44,18 +44,21 @@ namespace LibmpvIptvClient
         private static extern void mpv_free_node_contents(ref MpvNode node);
 
         /// <summary>
-        /// Configures this instance as a silent, windowless preview decoder. Call after Create()
-        /// and before Initialize(). The preview never touches the main player or an audio device.
+        /// Configures this instance as a windowless preview decoder. Call after Create() and before
+        /// Initialize(). Thumbnail decoders stay silent; the dedicated hover-audio decoder requests
+        /// audio only and leaves video decoding disabled.
         /// </summary>
-        public void ConfigureBrowsePreview(bool audioEnabled = false)
+        public void ConfigureBrowsePreview(bool audioEnabled = false, bool audioOnly = false)
         {
             _browsePreviewMode = true;
             _browsePreviewAudioEnabled = audioEnabled;
+            _browsePreviewAudioOnly = audioEnabled && audioOnly;
             if (_handle == IntPtr.Zero) return;
             foreach (var (name, value) in new[]
             {
                 ("vo", "null"), ("ao", audioEnabled ? "auto" : "null"),
                 ("audio", audioEnabled ? "yes" : "no"), ("mute", audioEnabled ? "no" : "yes"),
+                ("vid", _browsePreviewAudioOnly ? "no" : "auto"),
                 ("hwdec", "no"), ("force-window", "no"), ("keep-open", "no")
             })
             {
@@ -67,9 +70,10 @@ namespace LibmpvIptvClient
         {
             if (!_browsePreviewMode) return;
             // Initialize() restores user playback settings; keep the preview headless and only allow
-            // audio when explicitly requested for the active thumbnail slot.
+            // audio for the dedicated hover-audio decoder.
             SetString("audio", _browsePreviewAudioEnabled ? "yes" : "no");
             SetFlag("mute", !_browsePreviewAudioEnabled);
+            if (_browsePreviewAudioOnly) SetString("vid", "no");
             SetString("hwdec", "no");
             if (!_browsePreviewAudioEnabled) SetString("ao", "null");
             SetString("force-window", "no");
