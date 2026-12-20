@@ -39,7 +39,8 @@ namespace LibmpvIptvClient
             BrowsePlaybackMode Mode,
             int DwellSeconds,
             BrowseAudioPlan Audio,
-            bool FallbackNotice = false);
+            bool FallbackNotice = false,
+            bool LegacyPreview = false);
 
         private void EnsureBrowseHooks()
         {
@@ -121,7 +122,51 @@ namespace LibmpvIptvClient
                 var audio = options.Audio;
                 var cts = new CancellationTokenSource();
                 IBrowseRunSession session;
-                if (options.Mode == BrowsePlaybackMode.LiveWall)
+                bool useVideoOutput = !options.LegacyPreview;
+                if (useVideoOutput)
+                {
+                    // Configure first so every visible tile owns a native surface handle before its
+                    // decoder is created. The video engines then draw straight into those handles.
+                    _overlayManager.SetInteractiveOverlaysSuppressed(true);
+                    HideVideoInfoOverlay();
+                    BrowseGrid.Configure(gridSize, snapshot, options.Mode, options.DwellSeconds, options.FallbackNotice, videoOutput: true);
+                    int engineCount = Math.Min(gridSize, snapshot.Count);
+                    var engines = new List<IBrowseVideoPreviewEngine>(engineCount);
+                    bool rotationAudio = options.Mode == BrowsePlaybackMode.Thumbnails && audio.RotationAudible;
+                    for (int i = 0; i < engineCount; i++)
+                    {
+                        IntPtr surface = BrowseGrid.GetVideoSurfaceHandle(i);
+                        engines.Add(new MpvVideoPreviewEngine(
+                            surface,
+                            audioEnabled: rotationAudio,
+                            logTag: $"browse-video-{i + 1}",
+                            volume: rotationAudio ? audio.RotationVolume : 0));
+                    }
+                    var videoSession = new BrowseVideoSession(
+                        snapshot, gridSize, engines, ResolveBrowseUrl, options.Mode,
+                        dwellMs: options.DwellSeconds * 1000);
+                    videoSession.FallbackSuggested += () =>
+                    {
+                        try
+                        {
+                            Dispatcher.BeginInvoke(new Action(async () =>
+                            {
+                                if (!ReferenceEquals(_browseSession, videoSession) || !_isBrowsing) return;
+                                int fallbackGrid = _browseGridSize;
+                                int fallbackDwell = _browseDwellSeconds;
+                                Logger.Warn("[Browse] video preview unavailable on every tile; falling back to screenshot previews");
+                                await ExitBrowseAsync(restorePlayback: true).ConfigureAwait(true);
+                                var fallbackConfig = AppSettings.Current ?? new PlaybackSettings();
+                                await StartBrowseAsync(fallbackGrid, null, snapshot,
+                                    new BrowseLaunchOptions(BrowsePlaybackMode.Thumbnails, fallbackDwell,
+                                        BrowseAudioPlan.For(fallbackConfig, BrowsePlaybackMode.Thumbnails), true, LegacyPreview: true)).ConfigureAwait(true);
+                            }));
+                        }
+                        catch { }
+                    };
+                    session = videoSession;
+                }
+                else if (options.Mode == BrowsePlaybackMode.LiveWall)
                 {
                     int active = Math.Min(gridSize, snapshot.Count);
                     var engines = new List<IBrowsePreviewEngine>(active);
@@ -205,7 +250,8 @@ namespace LibmpvIptvClient
                 {
                     _overlayManager.SetInteractiveOverlaysSuppressed(true);
                     HideVideoInfoOverlay();
-                    BrowseGrid.Configure(gridSize, snapshot, options.Mode, options.DwellSeconds, options.FallbackNotice);
+                    if (!useVideoOutput)
+                        BrowseGrid.Configure(gridSize, snapshot, options.Mode, options.DwellSeconds, options.FallbackNotice);
                     BrowseGrid.RefreshLocalization();
                     BrowseGrid.TileClicked -= OnBrowseTileClicked;
                     BrowseGrid.TileClicked += OnBrowseTileClicked;
@@ -219,7 +265,7 @@ namespace LibmpvIptvClient
                     string audioLog = options.Mode == BrowsePlaybackMode.LiveWall
                         ? $"hoverAudio={audio.HoverAudible} hoverVolume={(audio.HoverAudible ? audio.HoverVolume : 0)}"
                         : $"rotationAudio={audio.RotationAudible} rotationVolume={(audio.RotationAudible ? audio.RotationVolume : 0)}";
-                    Logger.Info($"[Browse] started grid={gridSize} channels={session.ChannelCount} dwell={options.DwellSeconds}s mode={options.Mode} {audioLog}");
+                    Logger.Info($"[Browse] started grid={gridSize} channels={session.ChannelCount} dwell={options.DwellSeconds}s mode={options.Mode} preview={(useVideoOutput ? "video-output" : "screenshot")} {audioLog}");
                 }
                 catch
                 {
