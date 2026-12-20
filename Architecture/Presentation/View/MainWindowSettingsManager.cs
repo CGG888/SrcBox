@@ -105,6 +105,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             AppSettings.Current.OverlayDisplay = settings.OverlayDisplay;
             AppSettings.Current.OverlayHideSeconds = Math.Clamp(settings.OverlayHideSeconds, 1, 60);
             AppSettings.Current.BrowsePreviewAudio = settings.BrowsePreviewAudio;
+            AppSettings.Current.BrowseAudioVolume = Math.Clamp(settings.BrowseAudioVolume, 0, 100);
             AppSettings.Current.BrowsePlayback = settings.BrowsePlayback;
             AppSettings.Current.BrowseDwellSeconds = Math.Clamp(settings.BrowseDwellSeconds, 1, 30);
             AppSettings.Current.BrowseScopeGroup = (settings.BrowseScopeGroup ?? "").Trim();

@@ -69,11 +69,11 @@ public sealed class MainWindowShortcutActionsViewModel : ViewModelBase
 
     public MainWindowShortcutAction ResolveAction(Key key, ModifierKeys modifiers)
     {
-        bool isArchivePlayback = IsArchivePlayback(_shell);
+        bool usesArrowKeysForSeeking = UsesArrowKeysForSeeking(_shell);
         bool isCtrlPressed = (modifiers & ModifierKeys.Control) == ModifierKeys.Control;
         bool isShiftPressed = (modifiers & ModifierKeys.Shift) == ModifierKeys.Shift;
 
-        if (isArchivePlayback && isCtrlPressed)
+        if (usesArrowKeysForSeeking && isCtrlPressed)
         {
             return key switch
             {
@@ -87,8 +87,8 @@ public sealed class MainWindowShortcutActionsViewModel : ViewModelBase
         {
             Key.Space => MainWindowShortcutAction.TogglePlayPause,
             Key.S => MainWindowShortcutAction.Stop,
-            Key.Left => isArchivePlayback ? MainWindowShortcutAction.SeekBackward : MainWindowShortcutAction.PreviousSource,
-            Key.Right => isArchivePlayback ? MainWindowShortcutAction.SeekForward : MainWindowShortcutAction.NextSource,
+            Key.Left => usesArrowKeysForSeeking ? MainWindowShortcutAction.SeekBackward : MainWindowShortcutAction.PreviousSource,
+            Key.Right => usesArrowKeysForSeeking ? MainWindowShortcutAction.SeekForward : MainWindowShortcutAction.NextSource,
             Key.Up => MainWindowShortcutAction.PreviousChannel,
             Key.Down => MainWindowShortcutAction.NextChannel,
             Key.M => isCtrlPressed ? MainWindowShortcutAction.ManageM3u : MainWindowShortcutAction.ToggleMute,
@@ -326,17 +326,16 @@ public sealed class MainWindowShortcutActionsViewModel : ViewModelBase
 
     const int SeekStepSeconds = 10;
 
-    // Archive playback only. A known EPG program is intentionally NOT part of this check: live
-    // playback also carries the currently airing program, and treating that as an archive stream
-    // is what made the arrow keys do nothing during live TV.
-    static bool IsArchivePlayback(MainShellViewModel shell) =>
-        shell.PlaybackMode is PlaybackMode.Replay or PlaybackMode.Timeshift
+    // Seekable playback modes reuse the same 10-second arrow seek as timeshift/replay. Live TV
+    // keeps source cycling; a known EPG program does not make a live stream seekable.
+    static bool UsesArrowKeysForSeeking(MainShellViewModel shell) =>
+        shell.PlaybackMode is PlaybackMode.Replay or PlaybackMode.Timeshift or PlaybackMode.Vod
         || shell.IsTimeshiftActive;
 
     /// <summary>
     /// Single entry point for every seek command (keys, buttons, menu, fullscreen, web remote).
     /// Archive streams are re-requested with a new start time because the upstream is not
-    /// seekable; seekable sources (local files, recordings) still use mpv directly.
+    /// seekable; VOD and other seekable sources use mpv directly.
     /// </summary>
     public void SeekBySeconds(int seconds)
     {

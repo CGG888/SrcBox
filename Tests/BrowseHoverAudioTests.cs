@@ -43,6 +43,9 @@ public class BrowseHoverAudioTests
             Interlocked.Increment(ref Disposed);
             Events.Enqueue("dispose");
         }
+
+        public void SetVolume(int volume) { }
+        public void SetMuted(bool muted) { }
     }
 
     private static Channel Ch(string name) => new() { Id = name, Name = name };
@@ -192,5 +195,34 @@ public class BrowseHoverAudioTests
         Assert.AreEqual(1, Volatile.Read(ref engine.Disposed), "dispose must release the dedicated audio decoder");
         Assert.AreEqual(1, Volatile.Read(ref engine.Disposed), "double dispose must be harmless");
         CollectionAssert.AreEqual(new[] { "http://B" }, engine.Loads.ToArray());
+    }
+
+    [TestMethod]
+    public async Task HoverAudio_DucksRotationBeforeLoad_AndRestoresItAfterLeaving()
+    {
+        var engine = new FakeAudioEngine();
+        using var controller = new BrowseHoverAudioController(engine,
+            ch => "http://" + ch.Name, 2, debounceMs: 0,
+            onAudibleChanged: audible => engine.Events.Enqueue(audible ? "rotation-muted" : "rotation-unmuted"));
+        controller.UpdateChannel(0, Ch("A"));
+        controller.UpdateChannel(1, Ch("B"));
+
+        await Task.Delay(30);
+        Assert.AreEqual(0, engine.Events.Count, "the rotation must stay audible until a hover decoder really loads");
+
+        controller.SetHoveredSlot(1);
+        await WaitUntil(() => engine.Loads.Count == 1);
+        CollectionAssert.AreEqual(new[] { "rotation-muted", "load:http://B" }, engine.Events.ToArray(),
+            "the rotation decoder must be ducked before the hover channel starts");
+
+        controller.ClearHoveredSlot(1);
+        await WaitUntil(() => engine.Events.Contains("rotation-unmuted"));
+        var events = engine.Events.ToArray();
+        Assert.IsTrue(Array.IndexOf(events, "stop") < Array.IndexOf(events, "rotation-unmuted"),
+            "hover sound must stop before the rotation channel becomes audible again");
+
+        controller.ClearHoveredSlot(1);
+        await Task.Delay(30);
+        Assert.AreEqual(1, engine.Events.Count(e => e == "rotation-unmuted"), "duplicate leave events must not toggle volume repeatedly");
     }
 }

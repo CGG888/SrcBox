@@ -125,9 +125,9 @@ namespace LibmpvIptvClient
             SetString("vd-lavc-threads", threads.ToString(System.Globalization.CultureInfo.InvariantCulture));
             // 确保音频输出正常
             SetString("mute", "no");
-            SetString("audio", "yes");
+            SetString("audio", "auto");
             SetString("audio-device", "auto");
-            SetString("ad-lavc-threads", threads.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            SetString("ad-lavc-threads", Math.Min(16, threads).ToString(System.Globalization.CultureInfo.InvariantCulture));
             SetString("audio-channels", "stereo");
             // 注：5.1→stereo 的下混由上面的 audio-channels=stereo 完成；本版 libmpv-2.dll 的
             // audio-normalize-downmix 默认为 no（实测下混不会额外衰减），无需再设 ad-lavc-downmix。

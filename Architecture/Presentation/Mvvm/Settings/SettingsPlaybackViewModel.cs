@@ -26,7 +26,8 @@ public sealed record SettingsPlaybackFormState(
     bool BrowsePreviewAudio = false,
     BrowsePlaybackMode BrowsePlayback = BrowsePlaybackMode.Thumbnails,
     string BrowseDwellSeconds = "3",
-    string BrowseScopeGroup = "");
+    string BrowseScopeGroup = "",
+    int BrowseAudioVolume = 50);
 
 public sealed class SettingsPlaybackViewModel : ViewModelBase
 {
@@ -55,7 +56,8 @@ public sealed class SettingsPlaybackViewModel : ViewModelBase
             settings.BrowsePreviewAudio,
             settings.BrowsePlayback == BrowsePlaybackMode.LiveWall ? BrowsePlaybackMode.LiveWall : BrowsePlaybackMode.Thumbnails,
             Math.Clamp(settings.BrowseDwellSeconds, 1, 30).ToString(CultureInfo.InvariantCulture),
-            (settings.BrowseScopeGroup ?? "").Trim()
+            (settings.BrowseScopeGroup ?? "").Trim(),
+            Math.Clamp(settings.BrowseAudioVolume, 0, 100)
         );
     }
 
@@ -113,6 +115,7 @@ public sealed class SettingsPlaybackViewModel : ViewModelBase
         if (int.TryParse(form.BrowseDwellSeconds, NumberStyles.Integer, CultureInfo.InvariantCulture, out var browseDwell))
             settings.BrowseDwellSeconds = Math.Clamp(browseDwell, 1, 30);
         settings.BrowseScopeGroup = (form.BrowseScopeGroup ?? "").Trim();
+        settings.BrowseAudioVolume = Math.Clamp(form.BrowseAudioVolume, 0, 100);
     }
 
     static OverlayDisplayMode NormalizeOverlayDisplay(OverlayDisplayMode mode)

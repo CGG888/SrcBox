@@ -56,14 +56,18 @@ namespace LibmpvIptvClient
             if (_handle == IntPtr.Zero) return;
             foreach (var (name, value) in new[]
             {
-                ("vo", "null"), ("ao", audioEnabled ? "auto" : "null"),
-                ("audio", audioEnabled ? "yes" : "no"), ("mute", audioEnabled ? "no" : "yes"),
+                ("vo", "null"),
+                ("audio", audioEnabled ? "auto" : "no"), ("mute", audioEnabled ? "no" : "yes"),
                 ("vid", _browsePreviewAudioOnly ? "no" : "auto"),
                 ("hwdec", "no"), ("force-window", "no"), ("keep-open", "no")
             })
             {
                 mpv_set_option_string(_handle, name, value);
             }
+            // libmpv treats ao=auto as a literal driver name on Windows. When audio is wanted,
+            // leave the option untouched so it picks the platform default (WASAPI); silent
+            // previews explicitly use the null sink.
+            if (!audioEnabled) mpv_set_option_string(_handle, "ao", "null");
         }
 
         private void ApplyBrowsePreviewOverrides()
@@ -71,7 +75,8 @@ namespace LibmpvIptvClient
             if (!_browsePreviewMode) return;
             // Initialize() restores user playback settings; keep the preview headless and only allow
             // audio for the dedicated hover-audio decoder.
-            SetString("audio", _browsePreviewAudioEnabled ? "yes" : "no");
+            // The ao option is intentionally left to libmpv when audio is enabled.
+            SetString("audio", _browsePreviewAudioEnabled ? "auto" : "no");
             SetFlag("mute", !_browsePreviewAudioEnabled);
             if (_browsePreviewAudioOnly) SetString("vid", "no");
             SetString("hwdec", "no");
