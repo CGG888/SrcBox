@@ -40,8 +40,7 @@ jobs:
           $hasWhitespace = [bool]($token -match '\s')
           $hasNonAscii = [bool]($token -match '[^\x20-\x7E]')
           $hasOuterWhitespace = $token -ne $token.Trim()
-          $hasTokenShape = $token -cmatch '^spat_[0-9a-f]{32}$'
-          Write-Host "SignPath token diagnostics: length=$($token.Length), hasOuterWhitespace=$hasOuterWhitespace, hasWhitespace=$hasWhitespace, hasNonAscii=$hasNonAscii, hasTokenShape=$hasTokenShape"
+          Write-Host "SignPath token diagnostics: length=$($token.Length), hasOuterWhitespace=$hasOuterWhitespace, hasWhitespace=$hasWhitespace, hasNonAscii=$hasNonAscii"
 
           $uri = 'https://app.signpath.io/Api/v1/609c3b62-afdd-499e-a652-3779b4ab317a/Users/Me'
           $response = Invoke-WebRequest -Method Get -Uri $uri -Headers @{
