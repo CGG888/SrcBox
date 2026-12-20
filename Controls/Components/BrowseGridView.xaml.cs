@@ -61,6 +61,7 @@ namespace LibmpvIptvClient.Controls.Components
             => string.Format(CultureInfo.CurrentCulture, L(key, fallback), args);
 
         public event Action<int>? TileClicked;
+        public event Action<int, bool>? TileHoverChanged;
         public event Action? ExitClicked;
 
         public BrowseGridView()
@@ -262,6 +263,8 @@ namespace LibmpvIptvClient.Controls.Components
                 ToolTip = channel == null ? null : F("Browse_TooltipPlay", "播放 {0}", channel.Name)
             };
             button.Click += (_, _) => TileClicked?.Invoke(index);
+            button.MouseEnter += (_, _) => TileHoverChanged?.Invoke(index, true);
+            button.MouseLeave += (_, _) => TileHoverChanged?.Invoke(index, false);
             tile.Button = button;
 
             tile.ActiveOutline = new Border

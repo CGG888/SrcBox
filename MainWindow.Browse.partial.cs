@@ -33,6 +33,7 @@ namespace LibmpvIptvClient
         private int _browseGridSize;
         private int _browseDwellSeconds = BrowseSession.DefaultDwellSeconds;
         private IReadOnlyList<Channel> _browseChannels = Array.Empty<Channel>();
+        private BrowseHoverAudioController? _browseHoverAudio;
 
         private sealed record BrowseLaunchOptions(
             BrowsePlaybackMode Mode,
@@ -45,6 +46,7 @@ namespace LibmpvIptvClient
             if (_browseHooksAttached) return;
             _browseHooksAttached = true;
             BrowseGrid.ExitClicked += OnBrowseExitClicked;
+            BrowseGrid.TileHoverChanged += OnBrowseTileHoverChanged;
             _shell.ChannelPlaybackActions.PlaybackStarting += OnBrowseExternalPlaybackStarting;
         }
 
@@ -113,7 +115,9 @@ namespace LibmpvIptvClient
                     config.BrowsePlayback == BrowsePlaybackMode.LiveWall ? BrowsePlaybackMode.LiveWall : BrowsePlaybackMode.Thumbnails,
                     Math.Clamp(config.BrowseDwellSeconds, 1, 30),
                     config.BrowsePreviewAudio);
-                bool effectiveAudio = options.Mode == BrowsePlaybackMode.Thumbnails && options.AudioEnabled;
+                // Hover audio is an independent, audio-only decoder shared by both browse styles.
+                // Every thumbnail / live-wall decoder stays silent.
+                bool effectiveAudio = options.AudioEnabled;
                 var cts = new CancellationTokenSource();
                 IBrowseRunSession session;
                 if (options.Mode == BrowsePlaybackMode.LiveWall)
@@ -132,12 +136,12 @@ namespace LibmpvIptvClient
                                 Dispatcher.BeginInvoke(new Action(async () =>
                                 {
                                     if (!ReferenceEquals(_browseSession, session) || !_isBrowsing) return;
-                                    Logger.Warn("[Browse] live wall unavailable; falling back to silent thumbnail rotation");
+                                    Logger.Warn("[Browse] live wall unavailable; falling back to thumbnail rotation");
                                     int fallbackGrid = _browseGridSize;
                                     int fallbackDwell = _browseDwellSeconds;
                                     await ExitBrowseAsync(restorePlayback: true).ConfigureAwait(true);
                                     await StartBrowseAsync(fallbackGrid, null, snapshot,
-                                        new BrowseLaunchOptions(BrowsePlaybackMode.Thumbnails, fallbackDwell, false, true)).ConfigureAwait(true);
+                                        new BrowseLaunchOptions(BrowsePlaybackMode.Thumbnails, fallbackDwell, options.AudioEnabled, true)).ConfigureAwait(true);
                                 }));
                             }
                             catch { }
@@ -146,7 +150,7 @@ namespace LibmpvIptvClient
                 }
                 else
                 {
-                    var engine = new MpvBrowsePreviewEngine(effectiveAudio);
+                    var engine = new MpvBrowsePreviewEngine(audioEnabled: false, logTag: "browse");
                     session = new BrowseSession(snapshot, gridSize, engine, ResolveBrowseUrl, dwellMs: options.DwellSeconds * 1000);
                 }
                 session.Updated += update =>
@@ -155,7 +159,9 @@ namespace LibmpvIptvClient
                     {
                         Dispatcher.BeginInvoke(new Action(() =>
                         {
-                            if (ReferenceEquals(_browseSession, session)) BrowseGrid.ApplyUpdate(update);
+                            if (!ReferenceEquals(_browseSession, session)) return;
+                            BrowseGrid.ApplyUpdate(update);
+                            _browseHoverAudio?.UpdateChannel(update.SlotIndex, update.Channel);
                         }));
                     }
                     catch { }
@@ -178,6 +184,13 @@ namespace LibmpvIptvClient
                 _browseGridSize = gridSize;
                 _browseDwellSeconds = options.DwellSeconds;
                 _browseChannels = snapshot;
+                if (effectiveAudio)
+                {
+                    var hoverEngine = new MpvBrowsePreviewEngine(audioEnabled: true, logTag: "browse-hover-audio", audioOnly: true);
+                    _browseHoverAudio = new BrowseHoverAudioController(hoverEngine, ResolveBrowseUrl, gridSize);
+                    for (int i = 0; i < gridSize; i++)
+                        _browseHoverAudio.UpdateChannel(i, session.GetChannel(i));
+                }
                 try
                 {
                     _overlayManager.SetInteractiveOverlaysSuppressed(true);
@@ -227,6 +240,13 @@ namespace LibmpvIptvClient
         private void OnBrowseExitClicked()
         {
             if (_isBrowsing) _ = ExitBrowseAsync();
+        }
+
+        private void OnBrowseTileHoverChanged(int index, bool isHovered)
+        {
+            if (!_isBrowsing) return;
+            if (isHovered) _browseHoverAudio?.SetHoveredSlot(index);
+            else _browseHoverAudio?.ClearHoveredSlot(index);
         }
 
         private async void OnBrowseTileClicked(int index)
@@ -287,10 +307,13 @@ namespace LibmpvIptvClient
             var session = _browseSession;
             var cts = _browseCts;
             var task = _browseTask;
+            var hoverAudio = _browseHoverAudio;
             _browseSession = null;
             _browseCts = null;
             _browseTask = null;
+            _browseHoverAudio = null;
             try { cts?.Cancel(); } catch { }
+            try { hoverAudio?.ClearHover(); } catch { }
             try { BrowseGrid.TileClicked -= OnBrowseTileClicked; } catch { }
             try { BrowseGrid.Visibility = Visibility.Collapsed; } catch { }
             try { _overlayManager.SetInteractiveOverlaysSuppressed(false); } catch { }
@@ -300,7 +323,7 @@ namespace LibmpvIptvClient
             }
 
             Logger.Info(restorePlayback ? "[Browse] stopped; playback state restored" : "[Browse] stopped for external playback");
-            _browseCleanupTask = CleanupBrowseSessionAsync(session, cts, task);
+            _browseCleanupTask = CleanupBrowseSessionAsync(session, cts, task, hoverAudio);
             try { await _browseCleanupTask.ConfigureAwait(true); } catch { }
             if (restorePlayback)
             {
@@ -312,7 +335,11 @@ namespace LibmpvIptvClient
             }
         }
 
-        private static async Task CleanupBrowseSessionAsync(IBrowseRunSession? session, CancellationTokenSource? cts, Task? task)
+        private static async Task CleanupBrowseSessionAsync(
+            IBrowseRunSession? session,
+            CancellationTokenSource? cts,
+            Task? task,
+            BrowseHoverAudioController? hoverAudio)
         {
             if (task != null)
             {
@@ -320,6 +347,7 @@ namespace LibmpvIptvClient
             }
             try { cts?.Dispose(); } catch { }
             try { session?.Dispose(); } catch (Exception ex) { Logger.Debug($"[Browse] dispose: {ex.Message}"); }
+            try { hoverAudio?.Dispose(); } catch (Exception ex) { Logger.Debug($"[Browse] hover audio dispose: {ex.Message}"); }
         }
 
         /// <summary>Closing/tray path: no UI continuation may be awaited while the window is going away.</summary>
@@ -331,15 +359,18 @@ namespace LibmpvIptvClient
                 var session = _browseSession;
                 var cts = _browseCts;
                 var task = _browseTask;
+                var hoverAudio = _browseHoverAudio;
                 _browseSession = null;
                 _browseCts = null;
                 _browseTask = null;
+                _browseHoverAudio = null;
                 try { cts?.Cancel(); } catch { }
+                try { hoverAudio?.ClearHover(); } catch { }
                 try { BrowseGrid.TileClicked -= OnBrowseTileClicked; } catch { }
                 try { BrowseGrid.Visibility = Visibility.Collapsed; } catch { }
                 try { _overlayManager.SetInteractiveOverlaysSuppressed(false); } catch { }
                 try { VideoHost.Visibility = _browseSavedVideoHostVisibility; } catch { }
-                _browseCleanupTask = CleanupBrowseSessionAsync(session, cts, task);
+                _browseCleanupTask = CleanupBrowseSessionAsync(session, cts, task, hoverAudio);
             }
             try { _browseCleanupTask.Wait(TimeSpan.FromSeconds(3)); } catch { }
             try { _shell.PlayerEngine?.SetMute(_browseSavedMuted); } catch { }

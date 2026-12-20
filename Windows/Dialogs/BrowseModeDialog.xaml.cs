@@ -26,12 +26,14 @@ namespace LibmpvIptvClient
             TxtNineDesc.Text = S("Browse_NineDesc", "3 行 × 3 列，一次看更多");
             BtnCancel.Content = S("Browse_Cancel", "取消");
             TxtScopeLabel.Text = S("Browse_ScopeLabel", "浏览范围");
-            TxtModeSummary.Text = current.BrowsePlayback == BrowsePlaybackMode.LiveWall
-                ? string.Format(S("Browse_ModeSummary_LiveWall", "多格实时同看 · 每格停留 {0} 秒 · 固定静音"), Math.Clamp(current.BrowseDwellSeconds, 1, 30))
-                : string.Format(current.BrowsePreviewAudio
-                        ? S("Browse_ModeSummary_Audio", "单路依次轮转 · 每格停留 {0} 秒 · 仅当前格出声")
-                        : S("Browse_ModeSummary_Thumbnails", "单路依次轮转 · 每格停留 {0} 秒 · 静音"),
-                    Math.Clamp(current.BrowseDwellSeconds, 1, 30));
+            string modeSummary = current.BrowsePlayback == BrowsePlaybackMode.LiveWall
+                ? (current.BrowsePreviewAudio
+                    ? S("Browse_ModeSummary_LiveWallAudio", "多格实时同看 · 每格停留 {0} 秒 · 悬停出声")
+                    : S("Browse_ModeSummary_LiveWall", "多格实时同看 · 每格停留 {0} 秒 · 固定静音"))
+                : (current.BrowsePreviewAudio
+                    ? S("Browse_ModeSummary_Audio", "单路依次轮转 · 每格停留 {0} 秒 · 悬停出声")
+                    : S("Browse_ModeSummary_Thumbnails", "单路依次轮转 · 每格停留 {0} 秒 · 静音"));
+            TxtModeSummary.Text = string.Format(modeSummary, Math.Clamp(current.BrowseDwellSeconds, 1, 30));
             CbScope.Items.Add(new System.Windows.Controls.ComboBoxItem { Content = S("Browse_ScopeAll", "全部频道"), Tag = "" });
             foreach (var group in groups ?? System.Array.Empty<string>())
             {

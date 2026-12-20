@@ -1150,13 +1150,14 @@
   <sys:String x:Key="Browse_ScopeAll">All channels</sys:String>
   <sys:String x:Key="Browse_ScopeLabel">Channel scope</sys:String>
   <sys:String x:Key="Browse_ModeSummary_LiveWall">Live wall · {0}s per channel · muted</sys:String>
-  <sys:String x:Key="Browse_ModeSummary_Audio">Single-decoder rotation · {0}s per channel · active tile only</sys:String>
+  <sys:String x:Key="Browse_ModeSummary_LiveWallAudio">Live wall · {0}s per channel · sound on hover</sys:String>
+  <sys:String x:Key="Browse_ModeSummary_Audio">Single-decoder rotation · {0}s per channel · sound on hover</sys:String>
   <sys:String x:Key="Browse_ModeSummary_Thumbnails">Single-decoder rotation · {0}s per channel · muted</sys:String>
   <sys:String x:Key="Browse_FallbackHint">Live wall unavailable. Falling back to snapshot rotation · Click any picture to play</sys:String>
   <sys:String x:Key="Browse_FallbackSummary">Snapshot rotation fallback · {0} tiles</sys:String>
   <sys:String x:Key="UI_Browse_Title">Channel browsing</sys:String>
-  <sys:String x:Key="UI_Browse_Audio">Play the active channel while rotating</sys:String>
-  <sys:String x:Key="UI_Browse_Audio_Hint">Muted by default. When enabled, only the thumbnail currently being tuned is audible; Live wall is always muted.</sys:String>
+  <sys:String x:Key="UI_Browse_Audio">Play a channel's sound when hovering its tile</sys:String>
+  <sys:String x:Key="UI_Browse_Audio_Hint">Muted by default. When enabled, pointing at any tile plays that channel's sound; moving away or leaving Browse stops it. Works in both snapshot rotation and Live wall.</sys:String>
   <sys:String x:Key="UI_Browse_Mode">Browse style</sys:String>
   <sys:String x:Key="UI_Browse_Mode_Thumbnails">Snapshot rotation</sys:String>
   <sys:String x:Key="UI_Browse_Mode_LiveWall">Live wall</sys:String>
