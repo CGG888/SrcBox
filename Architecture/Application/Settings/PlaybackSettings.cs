@@ -294,8 +294,10 @@ namespace LibmpvIptvClient
         /// </summary>
         public int OverlayHideSeconds { get; set; } = 2;
 
-        // Channel browsing preferences. Audio is opt-in and only applies to the single-decoder thumbnail rotation.
+        // Channel browsing preferences. Thumbnail rotation plays the active channel at BrowseAudioVolume.
+        // Hover audio is opt-in and uses the same volume through an independent audio-only decoder.
         public bool BrowsePreviewAudio { get; set; } = false;
+        public int BrowseAudioVolume { get; set; } = 50;
         public BrowsePlaybackMode BrowsePlayback { get; set; } = BrowsePlaybackMode.Thumbnails;
         public int BrowseDwellSeconds { get; set; } = 3;
         // Empty means all channels; otherwise a channel group name.

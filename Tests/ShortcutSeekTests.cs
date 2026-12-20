@@ -7,8 +7,8 @@ namespace LibmpvIptvClient.Tests
     [TestClass]
     public class ShortcutSeekTests
     {
-        // Left/Right must only seek while an archive (replay/timeshift) stream is playing; during
-        // live playback they keep cycling the sources of the current channel.
+        // Left/Right seek in archive and VOD playback; during live playback they keep cycling
+        // the sources of the current channel.
         [TestMethod]
         public void LeftRightKeys_SeekOnlyInArchivePlayback()
         {
@@ -25,6 +25,26 @@ namespace LibmpvIptvClient.Tests
 
             shell.PlaybackMode = PlaybackMode.Timeshift;
             Assert.AreEqual(MainWindowShortcutAction.SeekBackward, vm.ResolveAction(Key.Left, ModifierKeys.None));
+
+            shell.PlaybackMode = PlaybackMode.Vod;
+            Assert.AreEqual(MainWindowShortcutAction.SeekBackward, vm.ResolveAction(Key.Left, ModifierKeys.None));
+            Assert.AreEqual(MainWindowShortcutAction.SeekForward, vm.ResolveAction(Key.Right, ModifierKeys.None));
+        }
+
+        [TestMethod]
+        public void VodPlayback_LeftRightKeys_SeekRelativeThroughPlayer()
+        {
+            var shell = new MainShellViewModel();
+            var engine = new FakePlayerEngine();
+            shell.InjectServices(new LibmpvIptvClient.Services.EpgService(), engine, null!);
+            shell.PlaybackMode = PlaybackMode.Vod;
+            var vm = shell.ShortcutActions;
+
+            vm.ExecuteAction(vm.ResolveAction(Key.Left, ModifierKeys.None));
+            vm.ExecuteAction(vm.ResolveAction(Key.Right, ModifierKeys.None));
+
+            CollectionAssert.AreEqual(new[] { -10d, 10d }, engine.RelativeSeeks);
+            Assert.AreEqual(0, engine.AbsoluteSeeks.Count, "VOD seeks should stay relative to the current playback position");
         }
 
         // Live playback also carries the currently airing EPG program; that must not turn the

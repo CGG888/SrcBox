@@ -33,7 +33,10 @@ namespace LibmpvIptvClient
                 : (current.BrowsePreviewAudio
                     ? S("Browse_ModeSummary_Audio", "单路依次轮转 · 每格停留 {0} 秒 · 悬停出声")
                     : S("Browse_ModeSummary_Thumbnails", "单路依次轮转 · 每格停留 {0} 秒 · 静音"));
-            TxtModeSummary.Text = string.Format(modeSummary, Math.Clamp(current.BrowseDwellSeconds, 1, 30));
+            TxtModeSummary.Text = string.Format(
+                modeSummary,
+                Math.Clamp(current.BrowseDwellSeconds, 1, 30),
+                Math.Clamp(current.BrowseAudioVolume, 0, 100));
             CbScope.Items.Add(new System.Windows.Controls.ComboBoxItem { Content = S("Browse_ScopeAll", "全部频道"), Tag = "" });
             foreach (var group in groups ?? System.Array.Empty<string>())
             {

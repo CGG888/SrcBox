@@ -47,6 +47,8 @@ public class BrowseSessionTests
 
         public void Stop() => Interlocked.Increment(ref Stops);
         public void Dispose() => Interlocked.Increment(ref Disposed);
+        public void SetVolume(int volume) { }
+        public void SetMuted(bool muted) { }
     }
 
     private static Channel Ch(string name) => new() { Id = name, Name = name };

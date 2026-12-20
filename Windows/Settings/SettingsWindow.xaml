@@ -429,6 +429,11 @@
                 <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
                   <StackPanel>
                     <TextBlock Text="{DynamicResource UI_Browse_Title}" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                      <TextBlock Text="{DynamicResource UI_Browse_Volume}" VerticalAlignment="Center" Width="112"/>
+                      <Slider x:Name="SliderBrowseVolume" Width="250" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="SliderBrowseVolume_ValueChanged"/>
+                      <TextBlock x:Name="TxtBrowseVolume" Text="50%" VerticalAlignment="Center" Margin="12,0,0,0" MinWidth="48"/>
+                    </StackPanel>
                     <CheckBox x:Name="CbBrowseAudio" Content="{DynamicResource UI_Browse_Audio}"/>
                     <TextBlock Text="{DynamicResource UI_Browse_Audio_Hint}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,10" TextWrapping="Wrap"/>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10">

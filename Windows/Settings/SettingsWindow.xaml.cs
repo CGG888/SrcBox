@@ -154,6 +154,8 @@ namespace LibmpvIptvClient
                 if (TbOverlayHideSeconds != null)
                     TbOverlayHideSeconds.Text = Math.Clamp(current.OverlayHideSeconds, 1, 60).ToString(CultureInfo.InvariantCulture);
                 UpdateOverlayHideDelayVisibility();
+                SliderBrowseVolume.Value = Math.Clamp(current.BrowseAudioVolume, 0, 100);
+                TxtBrowseVolume.Text = $"{Math.Clamp(current.BrowseAudioVolume, 0, 100)}%";
                 CbBrowseAudio.IsChecked = current.BrowsePreviewAudio;
                 SetComboByTag(CbBrowseMode, current.BrowsePlayback == BrowsePlaybackMode.LiveWall ? "LiveWall" : "Thumbnails");
                 TbBrowseDwellSeconds.Text = Math.Clamp(current.BrowseDwellSeconds, 1, 30).ToString(CultureInfo.InvariantCulture);
@@ -373,7 +375,8 @@ namespace LibmpvIptvClient
                     ? BrowsePlaybackMode.LiveWall
                     : BrowsePlaybackMode.Thumbnails,
                 TbBrowseDwellSeconds?.Text ?? "3",
-                GetComboTag(CbBrowseScope, ""));
+                GetComboTag(CbBrowseScope, ""),
+                Math.Clamp((int)Math.Round(SliderBrowseVolume?.Value ?? 50), 0, 100));
         }
 
         private IReadOnlyList<string> _browseGroupOptions = Array.Empty<string>();
@@ -521,6 +524,7 @@ namespace LibmpvIptvClient
                 SetComboByTag(CbOverlayDisplay, pState.OverlayDisplay.ToString());
                 if (TbOverlayHideSeconds != null) TbOverlayHideSeconds.Text = pState.OverlayHideSeconds;
                 UpdateOverlayHideDelayVisibility();
+                SliderBrowseVolume.Value = pState.BrowseAudioVolume;
                 CbBrowseAudio.IsChecked = pState.BrowsePreviewAudio;
                 SetComboByTag(CbBrowseMode, pState.BrowsePlayback == BrowsePlaybackMode.LiveWall ? "LiveWall" : "Thumbnails");
                 TbBrowseDwellSeconds.Text = pState.BrowseDwellSeconds;
@@ -1912,6 +1916,12 @@ namespace LibmpvIptvClient
         {
             if (TxtAudioDelay == null) return;
             TxtAudioDelay.Text = $"{e.NewValue:0.0} s";
+        }
+
+        private void SliderBrowseVolume_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (TxtBrowseVolume == null) return;
+            TxtBrowseVolume.Text = $"{e.NewValue:0}%";
         }
 
         // 预览引擎引用（由 MainWindow 在打开设置时注入，避免循环依赖）
