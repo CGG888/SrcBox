@@ -93,16 +93,17 @@ After enabling VOD and adding your own lawful AppleCMS APIs (JSON / XML) under S
 - **Speed & skipping**: VOD supports 0.5x–5.0x speed; intro/outro skipping can be toggled, markers set/cleared from the speed menu and saved per series
 - **Consent & safe defaults**: VOD is off by default and enabling it requires acknowledging the risk notice. After enabling, the default is "Open site page in browser"; built-in direct playback (mpv m3u8 extraction) is an explicit opt-in, and auto-next episode / showing primary-site latest on empty search are off by default. Collection sites are configured by users; this project does not bundle, provide or recommend any site. RSS collection sites are not supported yet
 
-## Recent Updates (v1.1.25)
+## Recent Updates (v1.1.26)
 
-- 🔎 **LAN gateway discovery** - a new Discover entry in the title bar finds rtp2httpd and OmniIPTV_Engine gateways on the local private LAN, covering default and common non-default ports (including 8089), plus manual `host:port` input
-- 📺 **Protocol detection and verification** - fast TCP prechecks followed by health and valid-M3U verification; results stream in progressively and scans can be stopped, restarted or ignored; unverified gateways cannot be imported
-- 🔐 **rtp2httpd token protection** - enter and verify `r2h-token` per gateway when required; imported tokens are encrypted with Windows DPAPI, attached automatically for playback, catch-up and refresh requests, and redacted from logs
-- 🛡️ **Safe OmniIPTV integration** - reads the declared EPG and channel count without requesting, storing or adding admin tokens to playback URLs
-- 📥 **Standard M3U source import** - name and import a verified gateway through the normal channel loader, with re-verification, rollback on failure and duplicate detection
-- 🌍 **Four-language UI** - discovery dialog, status and error strings are available in Simplified Chinese, Traditional Chinese, English and Russian
+- 🧭 **In-player channel browser** - a new Browse entry in the title bar opens a 6-tile or 9-tile grid directly in the player area; click any picture to switch the main player to that channel, or press Esc / Exit Browse to return to the previous playback
+- 🔄 **Rotating previews** - one decoder follows the full channel list in order, filling tiles with live snapshots and recycling them until the whole list has been browsed, not just the first screen; per-channel dwell is configurable from 1 to 30 seconds
+- 🎥 **Live wall** - each visible tile decodes its own continuous live stream, while rotating previews use one decoder; if every active live tile fails without producing a frame, the grid falls back to snapshot rotation
+- 🔊 **Rotation audio** - enabled by default and audible only for the channel currently rotating; its own Rotation preview volume slider is independent, and mouse hover does not change rotation sound
+- 🎧 **Live wall hover audio** - optional (off by default); hovering a tile starts a dedicated audio-only decoder for that channel and stops immediately on leaving the tile, moving to an empty tile or exiting browse; rapid movement only loads the last hovered tile, with its own volume slider
+- ⚙️ **Browse settings** - configure the default browse mode, per-channel dwell time and scope (all channels or a selected group), while grid size and scope can still be changed in the dialog before each start
+- ✏️ **Other improvements** - the top-bar VOD entry is now labelled “点播”, VOD playback supports left/right arrow seeking, and browse dialogs, settings and hints are localized in Simplified Chinese, Traditional Chinese, English and Russian
 
-[v1.1.25 release notes →](https://srcbox.top/releases/v1.1.25) | [View All Updates →](https://github.com/CGG888/SrcBox/releases)
+[v1.1.26 release notes →](https://srcbox.top/releases/v1.1.26) | [View All Updates →](https://github.com/CGG888/SrcBox/releases)
 
 ## Architecture
 
