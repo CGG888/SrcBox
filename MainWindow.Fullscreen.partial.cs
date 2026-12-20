@@ -95,7 +95,8 @@ namespace LibmpvIptvClient
                                 }
                                 return false;
                             },
-                            OpenUpdateFlow: () => OpenSettings(0, triggerUpdateCheck: true)
+                            OpenUpdateFlow: () => OpenSettings(0, triggerUpdateCheck: true),
+                            OpenBrowse: OpenBrowse
                         ));
                         try { _shell.WindowStateActions.TopOverlay.SyncWindowVisual(true, WindowState.Maximized, _shell.IsMinimalMode); } catch { }
                         SyncUpdateBadgeToTopOverlay();

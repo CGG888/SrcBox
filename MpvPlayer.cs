@@ -8,12 +8,13 @@ using System.Globalization;
 
 namespace LibmpvIptvClient
 {
-    public class MpvInterop : IDisposable
+    public partial class MpvInterop : IDisposable
     {
         IntPtr _handle = IntPtr.Zero;
         PlaybackSettings _settings = AppSettings.Current;
         private bool _recordingMode = false;
         private bool _vodMode = false;
+        private bool _browsePreviewMode = false;
         private bool _mpvDebugLogFileActive;
 
         /// <summary>Labels this instance's debug log; a playback log can then be told apart from a test/probe one.</summary>
@@ -179,6 +180,7 @@ namespace LibmpvIptvClient
 
             var initDiMode = string.IsNullOrWhiteSpace(_settings.Deinterlace) ? "no" : _settings.Deinterlace;
             Logger.Debug($"[mpv] init alang={_settings.Alang} slang={_settings.Slang} di={initDiMode} gain={VolumeMath.GainDb(_settings.VolumeGain, _settings.VolumeMax).ToString("0.00", CultureInfo.InvariantCulture)}dB");
+            ApplyBrowsePreviewOverrides();
         }
 
         /// <summary>

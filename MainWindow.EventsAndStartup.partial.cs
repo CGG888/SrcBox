@@ -232,6 +232,13 @@ namespace LibmpvIptvClient
             {
                 var key = LibmpvIptvClient.Helpers.WpfKeyInput.NormalizeKey(e);
 
+                if (_isBrowsing && key == Key.Escape)
+                {
+                    e.Handled = true;
+                    _ = ExitBrowseAsync();
+                    return;
+                }
+
                 if (_shell.IsMinimalMode && key == Key.Escape)
                 {
                     _shell.IsMinimalMode = false;
@@ -282,6 +289,11 @@ namespace LibmpvIptvClient
             {
                 // Persist what the user just set; a drag fires dozens of changes, so the write is debounced.
                 ScheduleAudioSettingsSave();
+            }
+            else if (e.PropertyName == nameof(MainShellViewModel.Channels)
+                     || e.PropertyName == nameof(MainShellViewModel.FilteredChannels))
+            {
+                OnBrowseChannelListChanged();
             }
         }
 
@@ -965,8 +977,9 @@ namespace LibmpvIptvClient
                                     }
                                     return false;
                                 },
-                                OpenUpdateFlow: () => OpenSettings(0, triggerUpdateCheck: true)
-                            ));
+                            OpenUpdateFlow: () => OpenSettings(0, triggerUpdateCheck: true),
+                            OpenBrowse: OpenBrowse
+                        ));
                             try { _shell.WindowStateActions.TopOverlay.Height = 28; } catch { }
                             try { _shell.WindowStateActions.TopOverlay.Show(); } catch { }
                             try { _overlayManager.PositionTopOverlay(); } catch { }

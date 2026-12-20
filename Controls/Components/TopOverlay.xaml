@@ -197,6 +197,18 @@
                         ToolTip="{DynamicResource Update_NewVersionBadge}" VerticalAlignment="Center">
                     <Ellipse Width="9" Height="9" Fill="#E5484D" Margin="6,0,4,0" VerticalAlignment="Center"/>
                 </Button>
+                <Button x:Name="BtnBrowse" Click="BtnBrowse_Click" Style="{StaticResource UpdateDotButtonStyle}"
+                        Height="28" Margin="8,0,0,0" VerticalAlignment="Center"
+                        ToolTip="{DynamicResource Browse_EntryTooltip}" AutomationProperties.Name="{DynamicResource Browse_Entry}">
+                    <StackPanel Orientation="Horizontal">
+                        <Viewbox Width="13" Height="13" Stretch="Uniform">
+                            <Path Data="M0,0 H3 V3 H0 Z M5,0 H8 V3 H5 Z M10,0 H13 V3 H10 Z M0,5 H3 V8 H0 Z M5,5 H8 V8 H5 Z M10,5 H13 V8 H10 Z M0,10 H3 V13 H0 Z M5,10 H8 V13 H5 Z M10,10 H13 V13 H10 Z"
+                                  Fill="{DynamicResource AccentBrush}"/>
+                        </Viewbox>
+                        <TextBlock Text="{DynamicResource Browse_Entry}" FontSize="12" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="5,0,0,0"/>
+                    </StackPanel>
+                </Button>
             </StackPanel>
 
             <!-- Right: Window Buttons -->

@@ -52,7 +52,8 @@ public sealed record TopOverlayBindingContext(
     Func<string>? GetCurrentAspectRatio,
     Func<double>? GetCurrentSpeed,
     Func<System.Windows.Input.Key, System.Windows.Input.ModifierKeys, bool>? ShortcutKeyPressed,
-    Action? OpenUpdateFlow);
+    Action? OpenUpdateFlow,
+    Action? OpenBrowse = null);
 
 public sealed class MainWindowOverlayBindingActionsViewModel : ViewModelBase
 {
@@ -107,5 +108,6 @@ public sealed class MainWindowOverlayBindingActionsViewModel : ViewModelBase
         if (context.SpeedChanged != null) topOverlay.SpeedChanged += context.SpeedChanged;
         if (context.ShortcutKeyPressed != null) topOverlay.ShortcutKeyPressed += context.ShortcutKeyPressed;
         if (context.OpenUpdateFlow != null) topOverlay.OpenUpdateFlow += context.OpenUpdateFlow;
+        if (context.OpenBrowse != null) topOverlay.OpenBrowse += context.OpenBrowse;
     }
 }

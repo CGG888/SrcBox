@@ -22,6 +22,8 @@ namespace LibmpvIptvClient
         public event Action? ExitApp;
         /// <summary>Raised when the new-release dot is clicked.</summary>
         public event Action? OpenUpdateFlow;
+        /// <summary>Raised when the browse entry in the top bar is clicked.</summary>
+        public event Action? OpenBrowse;
         public event Action<M3uSource>? LoadM3u;
         public event Action<M3uSource>? EditM3u;
         public event Action<bool>? FccChanged;
@@ -84,6 +86,11 @@ namespace LibmpvIptvClient
         private void BtnUpdateBadge_Click(object sender, RoutedEventArgs e)
         {
             try { OpenUpdateFlow?.Invoke(); } catch { }
+        }
+
+        private void BtnBrowse_Click(object sender, RoutedEventArgs e)
+        {
+            try { OpenBrowse?.Invoke(); } catch { }
         }
 
         public void SyncWindowVisual(bool isFullscreenOwner, WindowState ownerState, bool minimalOn)
