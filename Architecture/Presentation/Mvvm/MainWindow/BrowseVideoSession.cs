@@ -10,9 +10,10 @@ using LibmpvIptvClient.Models;
 namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 {
     /// <summary>
-    /// Browse scheduling backed by real video-output preview engines. Each visible tile owns a
-    /// libmpv instance rendering into its own window handle, so frames are presented by the GPU at
-    /// full playback cadence instead of being polled as screenshots.
+    /// Browse scheduling backed by real video-output preview engines. Rotation keeps a single live
+    /// decoder on the active tile and freezes finished tiles as snapshots so no channel stays
+    /// connected after its turn; the live wall runs one decoder per tile for true simultaneous
+    /// playback.
     /// </summary>
     public interface IBrowseVideoRunSession : IBrowseRunSession
     {
@@ -28,7 +29,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         public const int DefaultFailureCooldownSeconds = 30;
 
         private readonly Channel?[] _channels;
-        private readonly IReadOnlyList<IBrowseVideoPreviewEngine> _engines;
+        private readonly Func<int, IBrowseVideoPreviewEngine> _createEngine;
+        private readonly List<IBrowseVideoPreviewEngine> _createdEngines = new();
+        private readonly object _enginesSync = new();
         private readonly Channel?[] _slotChannels;
         private readonly int[] _slotPlaylistIndices;
         private readonly Func<Channel, string?> _resolveUrl;
@@ -65,7 +68,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         public BrowseVideoSession(
             IReadOnlyList<Channel> channels,
             int gridSize,
-            IReadOnlyList<IBrowseVideoPreviewEngine> engines,
+            Func<int, IBrowseVideoPreviewEngine> createEngine,
             Func<Channel, string?> resolveUrl,
             BrowsePlaybackMode mode = BrowsePlaybackMode.Thumbnails,
             int startTimeoutMs = DefaultStartTimeoutSeconds * 1000,
@@ -78,13 +81,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             if (dwellMs < 0) throw new ArgumentOutOfRangeException(nameof(dwellMs));
             if (pollIntervalMs <= 0) throw new ArgumentOutOfRangeException(nameof(pollIntervalMs));
             if (failureCooldownMs < 0) throw new ArgumentOutOfRangeException(nameof(failureCooldownMs));
-            _engines = engines ?? throw new ArgumentNullException(nameof(engines));
+            _createEngine = createEngine ?? throw new ArgumentNullException(nameof(createEngine));
             _resolveUrl = resolveUrl ?? throw new ArgumentNullException(nameof(resolveUrl));
             _mode = mode == BrowsePlaybackMode.LiveWall ? BrowsePlaybackMode.LiveWall : BrowsePlaybackMode.Thumbnails;
             ChannelCount = channels?.Count ?? 0;
             int expectedEngines = Math.Min(gridSize, ChannelCount);
-            if (_engines.Count < expectedEngines)
-                throw new ArgumentException("A video preview engine is required for every visible tile.", nameof(engines));
 
             _channels = new Channel?[ChannelCount];
             for (int i = 0; i < ChannelCount; i++) _channels[i] = channels![i];
@@ -122,7 +123,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
         public Task RunAsync(CancellationToken cancellationToken)
         {
-            if (ChannelCount == 0 || _engines.Count == 0) return Task.CompletedTask;
+            if (ChannelCount == 0) return Task.CompletedTask;
             return _mode == BrowsePlaybackMode.LiveWall
                 ? RunLiveWallAsync(cancellationToken)
                 : RunRotationAsync(cancellationToken);
@@ -145,18 +146,15 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             {
                 // Normal exit path.
             }
-            finally
-            {
-                StopAllEngines();
-            }
         }
 
         private async Task RunLiveWallSlotAsync(int slot, CancellationToken cancellationToken)
         {
-            var engine = _engines[slot];
+            IBrowseVideoPreviewEngine? engine = null;
             int playlistIndex = slot;
             try
             {
+                engine = CreateEngineForSlot(slot);
                 while (!cancellationToken.IsCancellationRequested)
                 {
                     playlistIndex = await FindReadyChannelAsync(playlistIndex, cancellationToken).ConfigureAwait(false);
@@ -193,7 +191,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             }
             finally
             {
-                try { engine.Stop(); } catch { }
+                if (engine != null) ReleaseEngine(engine);
             }
         }
 
@@ -233,8 +231,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                         index = slotCursor;
                         slotCursor = (slotCursor + 1) % SlotCount;
                     }
-                    if (index >= _engines.Count) continue;
-                    var engine = _engines[index];
+                    if (index < 0 || index >= SlotCount) continue;
                     BindSlot(index, playlistIndex, channel);
                     SetActive(index);
                     Publish(index, BrowseSlotState.Loading, null);
@@ -249,14 +246,28 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                         continue;
                     }
 
-                    if (!await LoadAndWaitForFirstFrameAsync(index, engine, playlistIndex, channel, url!, cancellationToken).ConfigureAwait(false))
+                    // Single-window rotation: only the active tile owns a decoder. It is created for
+                    // this channel, plays for the dwell, then is snapshotted and released before the
+                    // next channel loads, so the backend never sees more than one preview connection
+                    // from this window and finished channels are never kept connected.
+                    IBrowseVideoPreviewEngine? engine = null;
+                    try
                     {
-                        if (cancellationToken.IsCancellationRequested) break;
-                        MarkUnavailable(index, playlistIndex, null);
-                        continue;
-                    }
+                        engine = CreateEngineForSlot(index);
+                        if (!await LoadAndWaitForFirstFrameAsync(index, engine, playlistIndex, channel, url!, cancellationToken).ConfigureAwait(false))
+                        {
+                            if (cancellationToken.IsCancellationRequested) break;
+                            MarkUnavailable(index, playlistIndex, null);
+                            continue;
+                        }
 
-                    await WaitDwellAsync(engine, cancellationToken).ConfigureAwait(false);
+                        await WaitDwellAsync(engine, cancellationToken).ConfigureAwait(false);
+                        FreezeTileWithSnapshot(index, engine);
+                    }
+                    finally
+                    {
+                        if (engine != null) ReleaseEngine(engine);
+                    }
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -266,7 +277,52 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             finally
             {
                 SetActive(-1);
-                StopAllEngines();
+            }
+        }
+
+        private IBrowseVideoPreviewEngine CreateEngineForSlot(int slot)
+        {
+            if (_disposed) throw new ObjectDisposedException(nameof(BrowseVideoSession));
+            var engine = _createEngine(slot)
+                ?? throw new InvalidOperationException("The video preview engine factory returned null.");
+            lock (_enginesSync) _createdEngines.Add(engine);
+            return engine;
+        }
+
+        private void ReleaseEngine(IBrowseVideoPreviewEngine engine)
+        {
+            lock (_enginesSync) _createdEngines.Remove(engine);
+            try { engine.Stop(); } catch { }
+            try { engine.Dispose(); } catch { }
+        }
+
+        /// <summary>
+        /// Captures the leaving tile's last rendered frame and publishes it as the tile's frozen
+        /// picture. The decoder is released by the caller right afterwards, so the snapshot is the
+        /// only thing left on the tile once its backend connection is closed.
+        /// </summary>
+        private void FreezeTileWithSnapshot(int slot, IBrowseVideoPreviewEngine engine)
+        {
+            MpvRawFrame? frame = null;
+            try
+            {
+                if (!engine.TryCaptureFrame(out frame) || frame == null || frame.Pixels == null || frame.Pixels.Length == 0)
+                    frame = null;
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Debug($"[Browse] video tile {slot + 1} snapshot failed: {ex.Message}");
+                frame = null;
+            }
+            if (frame != null)
+            {
+                Diagnostics.Logger.Info($"[Browse] video tile {slot + 1} frozen with snapshot {frame.Width}x{frame.Height}");
+                Publish(slot, BrowseSlotState.Frozen, null, frame);
+            }
+            else
+            {
+                Diagnostics.Logger.Warn($"[Browse] video tile {slot + 1} did not provide a snapshot; frozen tile has no picture after release");
+                Publish(slot, BrowseSlotState.Frozen, null);
             }
         }
 
@@ -421,34 +477,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         private void SetActive(int index)
         {
             if (_activeIndex == index) return;
-            int previous = _activeIndex;
             Volatile.Write(ref _activeIndex, index);
-            if (previous >= 0 && previous < _engines.Count &&
-                (_states[previous] == BrowseSlotState.Live || _states[previous] == BrowseSlotState.Loading))
-            {
-                // Keep the last rendered frame visible on the tile. Pausing mpv freezes the video
-                // surface in place, exactly like pausing normal playback.
-                var previousEngine = _engines[previous];
-                try
-                {
-                    if (_states[previous] == BrowseSlotState.Live) previousEngine.Pause();
-                    else previousEngine.Stop();
-                }
-                catch { }
-                Publish(previous, BrowseSlotState.Frozen, null);
-            }
             try { ActiveSlotChanged?.Invoke(index); } catch { }
         }
 
-        private void StopAllEngines()
-        {
-            foreach (var engine in _engines)
-            {
-                try { engine.Stop(); } catch { }
-            }
-        }
-
-        private void Publish(int index, BrowseSlotState state, string? message)
+        private void Publish(int index, BrowseSlotState state, string? message, MpvRawFrame? frame = null)
         {
             _states[index] = state;
             var update = new BrowseSlotUpdate
@@ -458,9 +491,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 Channel = _slotChannels[index],
                 PlaylistIndex = _slotPlaylistIndices[index],
                 PlaylistCount = ChannelCount,
-                Pixels = null,
-                FrameWidth = 0,
-                FrameHeight = 0,
+                Pixels = frame?.Pixels,
+                FrameWidth = frame?.Width ?? 0,
+                FrameHeight = frame?.Height ?? 0,
                 Message = message,
                 Revision = Interlocked.Increment(ref _revision)
             };
@@ -482,7 +515,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         {
             if (_disposed) return;
             _disposed = true;
-            foreach (var engine in _engines)
+            List<IBrowseVideoPreviewEngine> engines;
+            lock (_enginesSync)
+            {
+                engines = new List<IBrowseVideoPreviewEngine>(_createdEngines);
+                _createdEngines.Clear();
+            }
+            foreach (var engine in engines)
             {
                 try { engine.Stop(); } catch { }
                 try { engine.Dispose(); } catch { }

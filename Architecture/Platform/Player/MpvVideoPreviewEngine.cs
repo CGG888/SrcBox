@@ -4,24 +4,28 @@ using LibmpvIptvClient.Architecture.Application.Player;
 namespace LibmpvIptvClient.Architecture.Platform.Player
 {
     /// <summary>
-    /// Real video-output libmpv instance bound to one browse tile handle. Unlike the screenshot
-    /// preview decoder this keeps the normal GPU presentation pipeline, so the tile plays as
-    /// smoothly as the main player. Pausing leaves the last rendered frame visible on the tile.
+    /// Real video-output libmpv instance bound to one browse tile handle. Single-tile rotation
+    /// creates one engine for the active tile and keeps the full playback pipeline, so it plays as
+    /// smoothly as the main player; the frame is captured for the tile snapshot before the engine
+    /// is disposed, which also closes the backend connection. The live wall reuses one engine per
+    /// tile concurrently with trimmed decode costs.
     /// </summary>
     public sealed class MpvVideoPreviewEngine : IBrowseVideoPreviewEngine
     {
         private readonly IntPtr _hwnd;
         private readonly bool _audioEnabled;
+        private readonly bool _playbackQuality;
         private readonly string _logTag;
         private readonly int _volume;
         private readonly object _stateSync = new();
         private MpvInterop? _mpv;
         private bool _disposed;
 
-        public MpvVideoPreviewEngine(IntPtr hwnd, bool audioEnabled = false, string? logTag = null, int volume = 100)
+        public MpvVideoPreviewEngine(IntPtr hwnd, bool audioEnabled = false, string? logTag = null, int volume = 100, bool playbackQuality = false)
         {
             _hwnd = hwnd;
             _audioEnabled = audioEnabled;
+            _playbackQuality = playbackQuality;
             _logTag = string.IsNullOrWhiteSpace(logTag) ? "browse-tile" : logTag;
             _volume = Math.Max(0, Math.Min(100, volume));
         }
@@ -37,11 +41,11 @@ namespace LibmpvIptvClient.Architecture.Platform.Player
                 mpv.Create();
                 mpv.SetSettings(AppSettings.Current);
                 mpv.SetWid(_hwnd);
-                mpv.ConfigureBrowseVideoOutput(_audioEnabled);
+                mpv.ConfigureBrowseVideoOutput(_audioEnabled, _playbackQuality);
                 mpv.Initialize();
                 if (_audioEnabled) mpv.SetVolume(_volume);
                 _mpv = mpv;
-                Diagnostics.Logger.Info($"[Browse] video tile decoder created ({_logTag}, audio={_audioEnabled}, volume={(_audioEnabled ? _volume : 0)})");
+                Diagnostics.Logger.Info($"[Browse] video tile decoder created ({_logTag}, playbackQuality={_playbackQuality}, audio={_audioEnabled}, volume={(_audioEnabled ? _volume : 0)})");
                 return mpv;
             }
         }
@@ -51,11 +55,18 @@ namespace LibmpvIptvClient.Architecture.Platform.Player
             EnsureCreated().LoadFile(url);
         }
 
-        /// <summary>Video tiles render themselves; screenshot capture is never used on this path.</summary>
+        /// <summary>
+        /// Grabs the last rendered frame as a BGRA buffer so a rotation tile can keep its picture
+        /// after the decoder (and its backend connection) is released.
+        /// </summary>
         public bool TryCaptureFrame(out MpvRawFrame? frame)
         {
             frame = null;
-            return false;
+            if (_disposed) return false;
+            var mpv = _mpv;
+            if (mpv == null) return false;
+            try { return mpv.TryCaptureRawFrame(out frame); }
+            catch { frame = null; return false; }
         }
 
         public void Pause()

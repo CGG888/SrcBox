@@ -84,12 +84,15 @@ namespace LibmpvIptvClient
 
         /// <summary>
         /// Configures this instance as a real video-output preview tile rendered into the supplied
-        /// tile handle. Call after Create()/SetSettings()/SetWid() and before Initialize(). The tile
-        /// keeps the normal hardware-accelerated video output and only trims decode-side costs.
+        /// tile handle. Call after Create()/SetSettings()/SetWid() and before Initialize(). When
+        /// <paramref name="playbackQuality"/> is true (single-tile rotation), the full playback
+        /// pipeline configured by Initialize() is kept so the active tile is as smooth as the main
+        /// player; otherwise the tile trims decode-side costs for the simultaneous live wall.
         /// </summary>
-        public void ConfigureBrowseVideoOutput(bool audioEnabled = false)
+        public void ConfigureBrowseVideoOutput(bool audioEnabled = false, bool playbackQuality = false)
         {
             _browseVideoPreviewMode = true;
+            _browseVideoPlaybackQuality = playbackQuality;
             _browsePreviewAudioEnabled = audioEnabled;
             _browsePreviewAudioOnly = false;
         }
@@ -137,6 +140,21 @@ namespace LibmpvIptvClient
 
         private void ApplyBrowseVideoTileOverrides()
         {
+            if (_browseVideoPlaybackQuality)
+            {
+                // Rotation only ever has one live decoder. Keep the exact playback pipeline that
+                // Initialize() configured for the main player (hardware decode, automatic hardware
+                // deinterlacing, default threading and scalers) so the active tile runs at the same
+                // cadence as normal channel playback; only the audio path is silenced on request.
+                if (!_browsePreviewAudioEnabled)
+                {
+                    SetString("audio", "no");
+                    SetFlag("mute", true);
+                    SetString("ao", "null");
+                }
+                Diagnostics.Logger.Info($"[Browse] rotation video pipeline: playback quality, hwdec={(_settings?.Decoder ?? "auto")}, deinterlace={(_settings?.Deinterlace ?? "auto")}, audio={(_browsePreviewAudioEnabled ? "on" : "off")}");
+                return;
+            }
             // Video tiles keep the normal vo=gpu/d3d11 pipeline so frames are presented directly to
             // the tile surface like normal channel playback. They must never fall back to the
             // headless screenshot pipeline above.
@@ -191,7 +209,7 @@ namespace LibmpvIptvClient
         public bool TryCaptureRawFrame(out MpvRawFrame? frame)
         {
             frame = null;
-            if (_handle == IntPtr.Zero || !_browsePreviewMode) return false;
+            if (_handle == IntPtr.Zero || (!_browsePreviewMode && !_browseVideoPreviewMode)) return false;
 
             var args = new[] { "screenshot-raw", "video" };
             var ptrs = new IntPtr[args.Length + 1];
