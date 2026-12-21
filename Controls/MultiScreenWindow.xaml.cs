@@ -8,6 +8,8 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Forms;
 using System.Windows.Forms.Integration;
+using LibmpvIptvClient.Architecture.Application.Player;
+using LibmpvIptvClient.Diagnostics;
 using LibmpvIptvClient.Models;
 using LibmpvIptvClient.Services;
 using WF = System.Windows.Forms;
@@ -36,8 +38,11 @@ namespace LibmpvIptvClient.Controls
         private int[] _sourceIndexes;
         // Reconnection support
         private System.Windows.Threading.DispatcherTimer? _reconnectTimer;
+        private System.Windows.Threading.DispatcherTimer?[] _reconnectTimers;
         private int[] _reconnectAttempts;
         private bool[] _reconnecting;
+        private bool[] _playRequested;
+        private MultiScreenPlaybackMonitor[] _healthMonitors;
 
         public MultiScreenWindow(int screenCount, Func<IReadOnlyList<Channel>>? getChannelsCallback, List<ChannelGroupData>? channelGroups = null)
         {
@@ -52,8 +57,15 @@ namespace LibmpvIptvClient.Controls
             _screenNumbers = new System.Windows.Controls.TextBlock[screenCount];
             _numberLabels = new WF.Label[screenCount];
             _sourceIndexes = new int[screenCount];
+            _reconnectTimers = new System.Windows.Threading.DispatcherTimer?[screenCount];
             _reconnectAttempts = new int[screenCount];
             _reconnecting = new bool[screenCount];
+            _playRequested = new bool[screenCount];
+            _healthMonitors = new MultiScreenPlaybackMonitor[screenCount];
+            for (int i = 0; i < screenCount; i++)
+            {
+                _healthMonitors[i] = new MultiScreenPlaybackMonitor();
+            }
 
             // Set dynamic title based on screen count using localized format string
             var titleFormat = System.Windows.Application.Current.FindResource("MultiScreen_TitleFormat")?.ToString() ?? "多屏播放-{0}屏";
@@ -63,7 +75,6 @@ namespace LibmpvIptvClient.Controls
 
             SetupGrid();
             Loaded += OnLoaded;
-            Activated += OnActivated;
             MouseMove += OnMouseMove;
         }
 
@@ -125,16 +136,14 @@ namespace LibmpvIptvClient.Controls
             }
         }
 
-        private void OnActivated(object? sender, EventArgs e)
-        {
-            Focus();
-        }
-
         private void OnLoaded(object? sender, RoutedEventArgs e)
         {
             CreatePlayers();
             SetFocus(0);  // Auto-select first screen so keyboard shortcuts work immediately
-            Focus();
+            // Do not re-issue Focus() from Activated: a re-entrant focus change during activation
+            // made WPF's text-services bridge throw InvalidCastException on some systems. The window
+            // still receives KeyDown at window level; the guarded call here only primes initial focus.
+            try { Focus(); } catch { }
             StartReconnectTimer();
         }
         private void StartReconnectTimer()
@@ -147,22 +156,26 @@ namespace LibmpvIptvClient.Controls
 
         private void CheckPlayerHealth()
         {
+            var now = DateTime.UtcNow;
             for (int i = 0; i < _screenCount; i++)
             {
-                if (_reconnecting[i] || _channels[i] == null) continue;
-
-                // Check if player is still playing by verifying it has a channel
-                // If the player needs reconnection, mpv will report idle or error state
                 var player = _players[i];
-                if (player != null)
+                if (_reconnecting[i] || player == null || _channels[i] == null || !_playRequested[i]) continue;
+
+                var monitor = _healthMonitors[i];
+                var condition = monitor.Observe(now, player.GetMultiScreenPlaybackSnapshot());
+                if (condition == MultiScreenPlaybackCondition.Healthy)
                 {
-                    var idle = player.GetString("idle");
-                    // If player reports idle (not playing) but we have a channel assigned, try to reconnect
-                    if (string.Equals(idle, "yes", StringComparison.OrdinalIgnoreCase))
+                    if (monitor.IsStable(now))
                     {
-                        ScheduleReconnect(i);
+                        _reconnectAttempts[i] = 0;
                     }
+                    continue;
                 }
+
+                var reason = condition == MultiScreenPlaybackCondition.Ended ? "stream ended" : "playback stalled";
+                Logger.Info($"[MultiScreen] screen={i + 1} needs reload ({reason}), attempts={_reconnectAttempts[i]}");
+                ScheduleReconnect(i);
             }
         }
 
@@ -170,25 +183,44 @@ namespace LibmpvIptvClient.Controls
         {
             if (screenIndex < 0 || screenIndex >= _screenCount) return;
             if (_reconnecting[screenIndex]) return; // Already reconnecting
-            if (_reconnectAttempts[screenIndex] > 5) return; // Max attempts reached
+            if (!_playRequested[screenIndex] || _channels[screenIndex] == null) return;
 
             _reconnecting[screenIndex] = true;
-            // Use longer delay to avoid加重服务器负担 when it's under pressure
-            var delay = Math.Min(2000 * (1 << _reconnectAttempts[screenIndex]), 60000); // 2s, 4s, 8s... max 60s
-            _reconnectAttempts[screenIndex]++;
+            // Exponential back-off is capped, not abandoned: a live wall should keep recovering
+            // after a longer upstream outage instead of giving up permanently after a few tries.
+            var attempt = _reconnectAttempts[screenIndex];
+            var delay = Math.Min(2000 * (1 << Math.Min(attempt, 5)), 60000); // 2s, 4s, 8s ... max 60s
+            _reconnectAttempts[screenIndex] = Math.Min(attempt + 1, 30);
 
             var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(delay) };
+            _reconnectTimers[screenIndex]?.Stop();
+            _reconnectTimers[screenIndex] = timer;
             timer.Tick += (s, e) => {
                 timer.Stop();
-                if (_channels[screenIndex] != null)
+                if (_reconnectTimers[screenIndex] == timer) _reconnectTimers[screenIndex] = null;
+                try
                 {
-                    // Reconnect using the SAME source index that was selected before disconnect
-                    var savedSourceIndex = _sourceIndexes[screenIndex];
-                    ReconnectChannel(screenIndex, _channels[screenIndex], savedSourceIndex);
+                    if (_playRequested[screenIndex] && _channels[screenIndex] != null)
+                    {
+                        // Reconnect using the SAME source index that was selected before disconnect
+                        var savedSourceIndex = _sourceIndexes[screenIndex];
+                        ReconnectChannel(screenIndex, _channels[screenIndex], savedSourceIndex);
+                    }
                 }
-                _reconnecting[screenIndex] = false;
+                finally
+                {
+                    _reconnecting[screenIndex] = false;
+                }
             };
             timer.Start();
+        }
+
+        private void CancelPendingReconnect(int screenIndex)
+        {
+            _reconnecting[screenIndex] = false;
+            var timer = _reconnectTimers[screenIndex];
+            _reconnectTimers[screenIndex] = null;
+            try { timer?.Stop(); } catch { }
         }
 
         private void ReconnectChannel(int screenIndex, Channel channel, int sourceIndex)
@@ -201,6 +233,8 @@ namespace LibmpvIptvClient.Controls
             var url = ResolveProtectedPlaybackUrl(channel, channel.Sources[sourceIndex].Url);
             if (url != null)
             {
+                _playRequested[screenIndex] = true;
+                _healthMonitors[screenIndex].OnLoadStarted(DateTime.UtcNow);
                 _players[screenIndex]?.LoadFile(url);
             }
 
@@ -510,6 +544,7 @@ namespace LibmpvIptvClient.Controls
                 var mpv = new MpvInterop($"multi{i + 1}");
                 mpv.Create();
                 mpv.SetSettings(AppSettings.Current);
+                mpv.ConfigureMultiScreen();
                 mpv.SetWid(_panels[i].Handle);
                 mpv.Initialize();
                 // Multi-screen uses larger cache for stability when network is stressed
@@ -529,10 +564,19 @@ namespace LibmpvIptvClient.Controls
 
             _channels[screenIndex] = channel;
             _sourceIndexes[screenIndex] = 0;
+            CancelPendingReconnect(screenIndex);
+            _reconnectAttempts[screenIndex] = 0;
             var url = channel.Sources.Count > 0 ? ResolveProtectedPlaybackUrl(channel, channel.Sources[0].Url) : null;
             if (url != null)
             {
+                _playRequested[screenIndex] = true;
+                _healthMonitors[screenIndex].OnLoadStarted(DateTime.UtcNow);
                 _players[screenIndex]?.LoadFile(url);
+            }
+            else
+            {
+                _playRequested[screenIndex] = false;
+                _healthMonitors[screenIndex].Reset();
             }
 
             if (_numberLabels[screenIndex] != null)
@@ -549,12 +593,19 @@ namespace LibmpvIptvClient.Controls
         private void TogglePlayPause(int screenIndex)
         {
             if (screenIndex < 0 || screenIndex >= _screenCount) return;
-            _players[screenIndex]?.Pause(false);
+            var player = _players[screenIndex];
+            if (player == null) return;
+            var paused = player.GetMultiScreenPlaybackSnapshot().Paused;
+            player.Pause(!paused);
         }
 
         private void Stop(int screenIndex)
         {
             if (screenIndex < 0 || screenIndex >= _screenCount) return;
+            // A user-requested stop must not be undone by the health monitor's auto-reconnect.
+            CancelPendingReconnect(screenIndex);
+            _playRequested[screenIndex] = false;
+            _healthMonitors[screenIndex].Reset();
             _players[screenIndex]?.Stop();
         }
 
@@ -631,10 +682,19 @@ namespace LibmpvIptvClient.Controls
             if (sourceIndex < 0 || sourceIndex >= channel.Sources.Count) return;
 
             _sourceIndexes[screenIndex] = sourceIndex;
+            CancelPendingReconnect(screenIndex);
+            _reconnectAttempts[screenIndex] = 0;
             var url = ResolveProtectedPlaybackUrl(channel, channel.Sources[sourceIndex].Url);
             if (url != null)
             {
+                _playRequested[screenIndex] = true;
+                _healthMonitors[screenIndex].OnLoadStarted(DateTime.UtcNow);
                 _players[screenIndex]?.LoadFile(url);
+            }
+            else
+            {
+                _playRequested[screenIndex] = false;
+                _healthMonitors[screenIndex].Reset();
             }
         }
 
@@ -649,6 +709,9 @@ namespace LibmpvIptvClient.Controls
         private void CloseScreen(int screenIndex)
         {
             if (screenIndex < 0 || screenIndex >= _screenCount) return;
+            CancelPendingReconnect(screenIndex);
+            _playRequested[screenIndex] = false;
+            _healthMonitors[screenIndex].Reset();
             _players[screenIndex]?.Stop();
             _players[screenIndex]?.Mute(true);
             _channels[screenIndex] = null;
@@ -662,6 +725,9 @@ namespace LibmpvIptvClient.Controls
         {
             for (int i = 0; i < _screenCount; i++)
             {
+                CancelPendingReconnect(i);
+                _playRequested[i] = false;
+                _healthMonitors[i].Reset();
                 _players[i]?.Stop();
                 _channels[i] = null;
                 if (_numberLabels[i] != null)
@@ -891,6 +957,7 @@ namespace LibmpvIptvClient.Controls
 
             for (int i = 0; i < _screenCount; i++)
             {
+                CancelPendingReconnect(i);
                 try { _players[i]?.Dispose(); } catch { }
                 _players[i] = null;
             }

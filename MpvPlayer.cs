@@ -22,6 +22,7 @@ namespace LibmpvIptvClient
         private bool _browseVideoPreviewMode = false;
         private bool _browsePreviewAudioEnabled = false;
         private bool _browsePreviewAudioOnly = false;
+        private bool _multiScreenMode = false;
         private bool _mpvDebugLogFileActive;
 
         /// <summary>Labels this instance's debug log; a playback log can then be told apart from a test/probe one.</summary>
@@ -194,6 +195,7 @@ namespace LibmpvIptvClient
             var initDiMode = string.IsNullOrWhiteSpace(_settings.Deinterlace) ? "no" : _settings.Deinterlace;
             Logger.Debug($"[mpv] init alang={_settings.Alang} slang={_settings.Slang} di={initDiMode} gain={VolumeMath.GainDb(_settings.VolumeGain, _settings.VolumeMax).ToString("0.00", CultureInfo.InvariantCulture)}dB");
             ApplyBrowsePreviewOverrides();
+            ApplyMultiScreenOverrides();
         }
 
         /// <summary>
