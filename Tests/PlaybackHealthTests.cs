@@ -87,6 +87,48 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void PausedForCache_StaysBufferingWhilePositionStillTrickles()
+        {
+            var watchdog = new PlaybackStallWatchdog();
+            watchdog.Observe(T0, Frozen(100));
+            var buffering = watchdog.Observe(T0.AddMilliseconds(500),
+                new PlaybackStreamSignals(100.3, false, false, true, false, false));
+
+            Assert.AreEqual(PlaybackStallState.Buffering, buffering.State,
+                "mpv's cache pause is authoritative even if the last decoded frame advanced time-pos");
+        }
+
+        [TestMethod]
+        public void PausedForCache_Cleared_RecoversBeforeTimePosAdvances()
+        {
+            var watchdog = new PlaybackStallWatchdog();
+            watchdog.Observe(T0, new PlaybackStreamSignals(100, false, false, true, false, false));
+            Assert.AreEqual(PlaybackStallState.Buffering, watchdog.State);
+
+            // mpv released the cache pause between ticks; time-pos still reports the old position.
+            var resumed = watchdog.Observe(T0.AddMilliseconds(500), Frozen(100));
+            Assert.AreEqual(PlaybackStallState.Healthy, resumed.State);
+            Assert.AreEqual(0, resumed.StalledSeconds);
+
+            // Without paused-for-cache, a genuinely frozen stream still triggers the grace period.
+            var frozenAgain = watchdog.Observe(T0.AddSeconds(2.0), Frozen(100));
+            Assert.AreEqual(PlaybackStallState.Buffering, frozenAgain.State);
+        }
+
+        [TestMethod]
+        public void Reset_ClearsPendingCachePauseHandoff()
+        {
+            var watchdog = new PlaybackStallWatchdog();
+            watchdog.Observe(T0, new PlaybackStreamSignals(100, false, false, true, false, false));
+
+            watchdog.Reset();
+
+            var healthy = watchdog.Observe(T0.AddMilliseconds(500), Frozen(100));
+            Assert.AreEqual(PlaybackStallState.Healthy, healthy.State);
+            Assert.AreEqual(PlaybackStallState.Healthy, watchdog.State);
+        }
+
+        [TestMethod]
         public void UserPauseEofAndIdle_AreNeverTreatedAsStalls()
         {
             var watchdog = new PlaybackStallWatchdog();
@@ -515,6 +557,44 @@ namespace LibmpvIptvClient.Tests
             Assert.IsFalse(shell.PlaybackNoticeVisible);
             Assert.AreEqual(PlaybackNoticeKind.None, shell.PlaybackNoticeKind);
             Assert.AreEqual(PlaybackBufferMode.Vod, engine.BufferMode);
+        }
+
+        [TestMethod]
+        public void CachePauseCleared_HidesBufferingBeforePositionMoves()
+        {
+            var engine = new FakePlayerEngine();
+            engine.Properties["paused-for-cache"] = true;
+            var shell = MakeShell(engine);
+
+            shell.ObservePlaybackHealth(100, T0);
+            Assert.IsTrue(shell.PlaybackNoticeVisible);
+            Assert.AreEqual(PlaybackNoticeKind.Buffering, shell.PlaybackNoticeKind);
+
+            // The engine resumes internally first; the next position sample follows on a later tick.
+            engine.Properties["paused-for-cache"] = false;
+            shell.ObservePlaybackHealth(100, T0.AddMilliseconds(500));
+
+            Assert.IsFalse(shell.PlaybackNoticeVisible, "the notice must track mpv's actual buffering state");
+            Assert.AreEqual(PlaybackNoticeKind.None, shell.PlaybackNoticeKind);
+        }
+
+        [TestMethod]
+        public void PlaybackNoticeInputPolicy_OnlyBufferingIsClickThrough()
+        {
+            Assert.IsTrue(PlaybackNoticeInputPolicy.IsClickThrough(PlaybackNoticeKind.Buffering));
+            Assert.IsFalse(PlaybackNoticeInputPolicy.ShowsRetryAction(PlaybackNoticeKind.Buffering));
+
+            foreach (var kind in new[]
+                     {
+                         PlaybackNoticeKind.Unresponsive,
+                         PlaybackNoticeKind.UpstreamOffline,
+                         PlaybackNoticeKind.SourceSilent,
+                         PlaybackNoticeKind.ProbeInconclusive,
+                     })
+            {
+                Assert.IsFalse(PlaybackNoticeInputPolicy.IsClickThrough(kind), $"{kind} keeps its retry action");
+                Assert.IsTrue(PlaybackNoticeInputPolicy.ShowsRetryAction(kind));
+            }
         }
     }
 

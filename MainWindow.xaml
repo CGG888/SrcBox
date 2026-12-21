@@ -1017,7 +1017,7 @@
         <Popup x:Name="PlaybackNoticePopup" Placement="Relative" PlacementTarget="{Binding ElementName=VideoArea}"
                HorizontalOffset="0" VerticalOffset="0" StaysOpen="True" AllowsTransparency="True"
                PopupAnimation="None" Focusable="False">
-            <Border x:Name="PlaybackNoticeOverlay" Background="#D9000000"
+            <Border x:Name="PlaybackNoticeOverlay" Background="#D9000000" IsHitTestVisible="False"
                     Width="{Binding ActualWidth, ElementName=VideoArea}"
                     Height="{Binding ActualHeight, ElementName=VideoArea}">
                 <Border HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="560" Margin="24">
@@ -1045,7 +1045,19 @@
                                    TextWrapping="Wrap" LineHeight="20"/>
                         <Button Content="{DynamicResource PlaybackNotice_Retry}" Command="{Binding RetryPlaybackCommand}"
                                 Margin="0,20,0,0" HorizontalAlignment="Center" MinWidth="112" Height="34"
-                                Padding="18,0" FontSize="13" Style="{StaticResource InfoActionButton}"/>
+                                Padding="18,0" FontSize="13">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource InfoActionButton}">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                    <Style.Triggers>
+                                        <!-- Buffering needs no action; its layer is click-through. -->
+                                        <DataTrigger Binding="{Binding PlaybackNoticeKind}" Value="Buffering">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
                     </StackPanel>
                 </Border>
             </Border>
