@@ -984,7 +984,8 @@ namespace LibmpvIptvClient
                                     return false;
                                 },
                             OpenUpdateFlow: () => OpenSettings(0, triggerUpdateCheck: true),
-                            OpenBrowse: OpenBrowse
+                            OpenBrowse: OpenBrowse,
+                            OpenMultiScreen: (count) => OpenMultiScreen(count)
                         ));
                             try { _shell.WindowStateActions.TopOverlay.Height = 28; } catch { }
                             try { _shell.WindowStateActions.TopOverlay.Show(); } catch { }

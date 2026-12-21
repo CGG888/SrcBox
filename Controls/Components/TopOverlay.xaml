@@ -10,7 +10,8 @@
         Background="Transparent"
         ShowInTaskbar="False"
         ResizeMode="NoResize"
-        ShowActivated="False">
+        ShowActivated="False"
+        MouseRightButtonUp="TopOverlay_MouseRightButtonUp">
     
     <Window.Resources>
         <Style x:Key="TopBtnStyle" TargetType="ButtonBase">

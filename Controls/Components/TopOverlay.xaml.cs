@@ -25,6 +25,7 @@ namespace LibmpvIptvClient
         /// <summary>Raised when the browse entry in the top bar is clicked.</summary>
         public event Action? OpenBrowse;
         public event Action? OpenVod;
+        public event Action<int>? OpenMultiScreen;
         public event Action<M3uSource>? LoadM3u;
         public event Action<M3uSource>? EditM3u;
         public event Action<bool>? FccChanged;
@@ -145,7 +146,15 @@ namespace LibmpvIptvClient
         private void BtnPin_Click(object sender, RoutedEventArgs e) => TopmostChanged?.Invoke(BtnPin.IsChecked == true);
         private void BtnMinimal_Click(object sender, RoutedEventArgs e) => MinimalModeChanged?.Invoke(BtnMinimal.IsChecked == true);
 
-        private void BtnTitle_Click(object sender, RoutedEventArgs e)
+        private void BtnTitle_Click(object sender, RoutedEventArgs e) => ShowTitleMenu();
+
+        private void TopOverlay_MouseRightButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            ShowTitleMenu();
+            e.Handled = true;
+        }
+
+        private void ShowTitleMenu()
         {
             var cm = _menuViewModel.BuildMenu(
                 openFile: OpenFile,
@@ -193,7 +202,8 @@ namespace LibmpvIptvClient
                 currentAspectRatio: GetCurrentAspectRatio?.Invoke() ?? "default",
                 ratioChanged: (val) => { RatioChanged?.Invoke(val); },
                 currentSpeed: GetCurrentSpeed?.Invoke() ?? 1.0,
-                speedChanged: (sp) => { SpeedChanged?.Invoke(sp); });
+                speedChanged: (sp) => { SpeedChanged?.Invoke(sp); },
+                openMultiScreen: OpenMultiScreen);
 
             BtnTitle.ContextMenu = cm;
             BtnTitle.ContextMenu.PlacementTarget = BtnTitle;
