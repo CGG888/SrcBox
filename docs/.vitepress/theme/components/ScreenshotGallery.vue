@@ -6,7 +6,7 @@ import { getHomeCopy, type GalleryItem, type HomeLocale } from './homeCopy'
 const props = withDefaults(defineProps<{ locale?: HomeLocale }>(), { locale: 'zh' })
 const copy = computed(() => getHomeCopy(props.locale))
 
-// Two balanced editorial columns keep every screenshot at its native aspect ratio.
+// Two editorial columns keep every screenshot at its native aspect ratio.
 const columns = computed<{ item: GalleryItem; index: number }[][]>(() => {
   const entries = copy.value.gallery.items.map((item, index) => ({ item, index }))
   return [entries.filter((_, index) => index % 2 === 0), entries.filter((_, index) => index % 2 === 1)]
@@ -78,7 +78,12 @@ onUnmounted(() => {
 
       <div class="gallery-columns">
         <div v-for="(column, columnIndex) in columns" :key="columnIndex" class="gallery-column">
-          <figure v-for="{ item, index } in column" :key="item.id" class="gallery-card">
+          <figure
+            v-for="{ item, index } in column"
+            :key="item.id"
+            class="gallery-card"
+            :style="{ order: index + 1 }"
+          >
             <button
               type="button"
               class="gallery-media"
@@ -88,8 +93,8 @@ onUnmounted(() => {
               <img
                 :src="item.src"
                 :alt="item.alt"
-                :width="1600"
-                :height="1000"
+                :width="item.width"
+                :height="item.height"
                 loading="lazy"
                 decoding="async"
               />
@@ -528,23 +533,6 @@ onUnmounted(() => {
 
   .gallery-column {
     display: contents;
-  }
-
-  /* Flatten the two desktop columns so the mobile reading order is 01 → 04. */
-  .gallery-column:first-child .gallery-card:first-child {
-    order: 1;
-  }
-
-  .gallery-column:last-child .gallery-card:first-child {
-    order: 2;
-  }
-
-  .gallery-column:first-child .gallery-card:last-child {
-    order: 3;
-  }
-
-  .gallery-column:last-child .gallery-card:last-child {
-    order: 4;
   }
 
   .gallery-card h3 {

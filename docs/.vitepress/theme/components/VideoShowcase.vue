@@ -6,6 +6,7 @@ import { getHomeCopy, guideHref, type HomeLocale } from './homeCopy'
 const props = withDefaults(defineProps<{ locale?: HomeLocale }>(), { locale: 'zh' })
 const copy = computed(() => getHomeCopy(props.locale))
 const items = computed(() => copy.value.demo.items)
+const totalLabel = computed(() => String(items.value.length).padStart(2, '0'))
 
 const activeId = ref(items.value[0].id)
 const activeIndex = computed(() => items.value.findIndex((item) => item.id === activeId.value))
@@ -123,7 +124,7 @@ function handlePause() {
             :aria-labelledby="`demo-tab-${active.id}`"
             :key="active.id"
           >
-            <span class="detail-count">0{{ activeIndex + 1 }} <i>/ 03</i></span>
+            <span class="detail-count">0{{ activeIndex + 1 }} <i>/ {{ totalLabel }}</i></span>
             <h3>{{ active.title }}</h3>
             <p>{{ active.description }}</p>
             <ul class="detail-points">
@@ -300,9 +301,9 @@ function handlePause() {
 }
 
 .demo-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
   padding-bottom: 24px;
   border-bottom: 1px solid rgba(145, 178, 220, 0.11);
 }
@@ -310,6 +311,8 @@ function handlePause() {
 .demo-tab {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-start;
+  min-width: 0;
   gap: 7px;
   padding: 7px 12px 7px 9px;
   border: 1px solid rgba(149, 178, 218, 0.15);
