@@ -203,6 +203,10 @@ namespace LibmpvIptvClient
             try
             {
                 var gain = VolumeMath.GainDb(_settings.VolumeGain, _settings.VolumeMax);
+                // libmpv defaults to volume-gain -96..+12 dB and rejects values outside that range.
+                // Widen the runtime range first so every value permitted by the UI is actually applied.
+                SetString("volume-gain-max", VolumeMath.MpvGainMaxDb.ToString(CultureInfo.InvariantCulture));
+                SetString("volume-gain-min", VolumeMath.MpvGainMinDb.ToString(CultureInfo.InvariantCulture));
                 SetString("volume-gain", gain.ToString(CultureInfo.InvariantCulture));
                 // volume-max: 最大音量 (%), 100 ~ 1000
                 var volMax = Math.Max(100, Math.Min(1000, _settings.VolumeMax));

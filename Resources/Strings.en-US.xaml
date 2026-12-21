@@ -612,7 +612,7 @@
   <sys:String x:Key="UI_Audio_Section">Audio Settings</sys:String>
   <sys:String x:Key="UI_Audio_VolumeGain">Volume Gain</sys:String>
   <sys:String x:Key="UI_Audio_VolumeMax">Max Volume</sys:String>
-  <sys:String x:Key="UI_Audio_VolumeMax_Hint">Loudness reached when the volume slider sits at 100: 100% keeps the source level, only values above 100% boost it, up to +12 dB.</sys:String>
+  <sys:String x:Key="UI_Audio_VolumeMax_Hint">Volume Gain adjusts the output in dB. Max Volume sets the extra gain available when the main volume slider is at 100: 100% adds none, while 1000% adds +20 dB. They are combined; excessive gain can cause clipping.</sys:String>
   <sys:String x:Key="UI_Audio_Delay">Audio Delay</sys:String>
 
   <!-- User-facing Logs -->

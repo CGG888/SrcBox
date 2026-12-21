@@ -16,6 +16,7 @@ using LibmpvIptvClient.Architecture.Application.Shared;
 using LibmpvIptvClient.Architecture.Core;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings;
 using LibmpvIptvClient.Diagnostics;
+using LibmpvIptvClient.Helpers;
 using LibmpvIptvClient.Services.WebRemote;
 using LibmpvIptvClient.Services.WebRemote.Voice;
 namespace LibmpvIptvClient
@@ -128,10 +129,10 @@ namespace LibmpvIptvClient
             // 音频设置
             try
             {
-                SliderVolumeGain.Value = current.VolumeGain;
+                SliderVolumeGain.Value = VolumeMath.ClampUserGainDb(current.VolumeGain);
                 SliderVolumeMax.Value = current.VolumeMax;
                 SliderAudioDelay.Value = current.AudioDelay;
-                TxtVolumeGain.Text = $"{current.VolumeGain:0} dB";
+                TxtVolumeGain.Text = $"{SliderVolumeGain.Value:0} dB";
                 TxtVolumeMax.Text = $"{current.VolumeMax:0}%";
                 TxtAudioDelay.Text = $"{current.AudioDelay:0.0} s";
             }
@@ -632,7 +633,7 @@ namespace LibmpvIptvClient
                 SetComboByTag(CbDeinterlaceMode, string.IsNullOrWhiteSpace(s.Deinterlace) ? "auto" : s.Deinterlace);
                 SetComboByTag(CbDeinterlaceAlgo, string.IsNullOrWhiteSpace(s.DeinterlaceAlgorithm) ? "yadif" : s.DeinterlaceAlgorithm);
 
-                if (SliderVolumeGain != null) SliderVolumeGain.Value = s.VolumeGain;
+                if (SliderVolumeGain != null) SliderVolumeGain.Value = VolumeMath.ClampUserGainDb(s.VolumeGain);
                 if (SliderVolumeMax != null) SliderVolumeMax.Value = s.VolumeMax;
                 if (SliderAudioDelay != null) SliderAudioDelay.Value = s.AudioDelay;
 

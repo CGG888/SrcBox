@@ -4,8 +4,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace LibmpvIptvClient.Tests
 {
     /// <summary>
-    /// mpv keeps "volume" at 100 = unity, so the loudness ceiling configured in the settings has to become
-    /// extra gain. These tests pin that mapping (and its cap) down.
+    /// mpv keeps "volume" at 100 = unity, so the configured user gain and loudness ceiling both become
+    /// extra "volume-gain". These tests pin that mapping and its full supported range down.
     /// </summary>
     [TestClass]
     public class VolumeMathTests
@@ -26,10 +26,11 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
-        public void CeilingGain_IsCappedAtTwelveDb()
+        public void CeilingGain_UsesFullRangeUpToMaxVolume()
         {
-            Assert.AreEqual(VolumeMath.MaxHeadroomDb, VolumeMath.CeilingGainDb(400), Tolerance);
-            Assert.AreEqual(VolumeMath.MaxHeadroomDb, VolumeMath.CeilingGainDb(1000), Tolerance);
+            Assert.AreEqual(12.0412, VolumeMath.CeilingGainDb(400), Tolerance);
+            Assert.AreEqual(20.0, VolumeMath.CeilingGainDb(1000), Tolerance);
+            Assert.AreEqual(20.0, VolumeMath.CeilingGainDb(1500), Tolerance, "values above the UI range clamp to 1000%");
         }
 
         [TestMethod]
@@ -45,13 +46,19 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual(6.0, VolumeMath.GainDb(6, 100), Tolerance);
             Assert.AreEqual(6.02, VolumeMath.GainDb(0, 200), Tolerance);
             Assert.AreEqual(-3.72, VolumeMath.GainDb(-6, 130), Tolerance);
+            Assert.AreEqual(36.0206, VolumeMath.GainDb(30, 200), Tolerance);
         }
 
         [TestMethod]
-        public void Gain_StaysInsideTheRangeMpvAccepts()
+        public void Gain_UsesTheFullRangeConfiguredInMpv()
         {
-            Assert.AreEqual(60.0, VolumeMath.GainDb(60, 400), Tolerance, "mpv rejects volume-gain above +60 dB");
-            Assert.AreEqual(-193.98, VolumeMath.GainDb(-250, 200), Tolerance, "the user gain is floored first, then the ceiling boost is added (still inside -200..60)");
+            Assert.AreEqual(60.0, VolumeMath.GainDb(60, 100), Tolerance);
+            Assert.AreEqual(72.0412, VolumeMath.GainDb(60, 400), Tolerance);
+            Assert.AreEqual(80.0, VolumeMath.GainDb(60, 1000), Tolerance);
+            Assert.AreEqual(-150.0, VolumeMath.GainDb(-150, 100), Tolerance);
+            Assert.AreEqual(-143.9794, VolumeMath.GainDb(-180, 200), Tolerance, "the user gain is floored first, then the ceiling boost is added");
+            Assert.AreEqual(-150.0, VolumeMath.MpvGainMinDb, Tolerance);
+            Assert.AreEqual(80.0, VolumeMath.MpvGainMaxDb, Tolerance);
         }
     }
 }
