@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading.Tasks;
@@ -96,6 +97,26 @@ namespace LibmpvIptvClient.Tests
 
             Assert.AreEqual(PlaybackStallState.Buffering, buffering.State,
                 "mpv's cache pause is authoritative even if the last decoded frame advanced time-pos");
+        }
+
+        [TestMethod]
+        public void PausedForCache_CreepingPositionDoesNotResetBufferingAge()
+        {
+            var watchdog = new PlaybackStallWatchdog();
+            var first = watchdog.Observe(T0.AddMilliseconds(300),
+                new PlaybackStreamSignals(100.3, false, false, true, false, false));
+            Assert.AreEqual(PlaybackStallState.Buffering, first.State);
+            Assert.AreEqual(0, first.StalledSeconds, 0.001);
+
+            // While mpv waits for cache, its last decoded frame can keep reporting small advances.
+            // Those samples must not restart the stall anchor or buffering would never reach the
+            // probe / retry thresholds.
+            var later = watchdog.Observe(T0.AddSeconds(2),
+                new PlaybackStreamSignals(100.8, false, false, true, false, false));
+
+            Assert.AreEqual(PlaybackStallState.Buffering, later.State);
+            Assert.AreEqual(1.7, later.StalledSeconds, 0.001,
+                "buffering age is measured from when the cache pause began");
         }
 
         [TestMethod]
@@ -544,6 +565,46 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void Retry_InVod_DelegatesToResumeAwareHostHandler()
+        {
+            var engine = new FakePlayerEngine();
+            var shell = MakeShell(engine);
+            shell.PlaybackMode = PlaybackMode.Vod;
+            shell.CurrentUrl = "http://upstream.test/movie.m3u8";
+            var calls = 0;
+            shell.RetryVodPlaybackRequested += () => { calls++; return true; };
+
+            shell.ObservePlaybackHealth(10, T0);
+            shell.ObservePlaybackHealth(10, T0.AddSeconds(7.0));
+            Assert.IsTrue(shell.PlaybackNoticeVisible);
+
+            shell.RetryPlaybackCommand.Execute(null);
+
+            Assert.AreEqual(1, calls, "the host reloads through its resume-aware VOD pipeline");
+            Assert.AreEqual(0, engine.Loads.Count,
+                "the generic raw reload would restart the episode at zero and must not run");
+            Assert.IsFalse(shell.PlaybackNoticeVisible);
+            Assert.AreEqual(PlaybackNoticeKind.None, shell.PlaybackNoticeKind);
+        }
+
+        [TestMethod]
+        public void Retry_InVod_FallsBackToRawReloadWhenHostDoesNotHandleIt()
+        {
+            var engine = new FakePlayerEngine();
+            var shell = MakeShell(engine);
+            shell.PlaybackMode = PlaybackMode.Vod;
+            shell.CurrentUrl = "http://upstream.test/movie.m3u8";
+            shell.RetryVodPlaybackRequested += () => false;
+
+            shell.ObservePlaybackHealth(10, T0);
+            shell.ObservePlaybackHealth(10, T0.AddSeconds(7.0));
+            shell.RetryPlaybackCommand.Execute(null);
+
+            Assert.AreEqual(1, engine.Loads.Count);
+            Assert.AreEqual(PlaybackBufferMode.Vod, engine.Loads[0].Mode);
+        }
+
+        [TestMethod]
         public void NewPlaybackGeneration_ClearsNoticeAndResetsWatchdog()
         {
             var engine = new FakePlayerEngine();
@@ -579,10 +640,18 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
-        public void PlaybackNoticeInputPolicy_OnlyBufferingIsClickThrough()
+        public void PlaybackNoticeInputPolicy_NeverInterceptsInputAndFailuresRetryFromSurface()
         {
-            Assert.IsTrue(PlaybackNoticeInputPolicy.IsClickThrough(PlaybackNoticeKind.Buffering));
             Assert.IsFalse(PlaybackNoticeInputPolicy.ShowsRetryAction(PlaybackNoticeKind.Buffering));
+            Assert.IsFalse(PlaybackNoticeInputPolicy.ShowsRetryAction(PlaybackNoticeKind.None));
+            Assert.IsFalse(PlaybackNoticeInputPolicy.ShouldRetryOnSurfaceClick(true, PlaybackNoticeKind.Buffering));
+            Assert.IsFalse(PlaybackNoticeInputPolicy.ShouldRetryOnSurfaceClick(false, PlaybackNoticeKind.Unresponsive));
+
+            foreach (var kind in Enum.GetValues(typeof(PlaybackNoticeKind)).Cast<PlaybackNoticeKind>())
+            {
+                Assert.IsTrue(PlaybackNoticeInputPolicy.IsClickThrough(kind),
+                    $"{kind} must never intercept clicks, hold capture or take foreground");
+            }
 
             foreach (var kind in new[]
                      {
@@ -592,8 +661,9 @@ namespace LibmpvIptvClient.Tests
                          PlaybackNoticeKind.ProbeInconclusive,
                      })
             {
-                Assert.IsFalse(PlaybackNoticeInputPolicy.IsClickThrough(kind), $"{kind} keeps its retry action");
                 Assert.IsTrue(PlaybackNoticeInputPolicy.ShowsRetryAction(kind));
+                Assert.IsTrue(PlaybackNoticeInputPolicy.ShouldRetryOnSurfaceClick(true, kind),
+                    $"{kind} consumes a click reaching the video surface as retry");
             }
         }
     }

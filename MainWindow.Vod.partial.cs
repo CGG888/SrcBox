@@ -115,6 +115,7 @@ namespace LibmpvIptvClient
             };
 
             _shell.VodPlaybackTick += OnVodPlaybackTick;
+            _shell.RetryVodPlaybackRequested += RetryVodPlayback;
             _shell.PropertyChanged += OnShellPropertyChangedForVod;
 
             // Some exit paths (web remote, updater, startup failure) shut the application down without
@@ -430,6 +431,61 @@ namespace LibmpvIptvClient
         void StartVodPlaybackAgain()
         {
             if (string.IsNullOrWhiteSpace(_lastVodMediaUrl) || _currentVodItem == null) return;
+            RestartVodStreamAtCurrentPosition();
+        }
+
+        /// <summary>
+        /// Shell retry hook for VOD. Reloading the raw URL would reset mpv to zero, so a retry always
+        /// goes through the resume-aware reload instead of the generic player restart path.
+        /// </summary>
+        bool RetryVodPlayback()
+        {
+            if (_shell.PlaybackMode != PlaybackMode.Vod ||
+                _currentVodItem == null || string.IsNullOrWhiteSpace(_lastVodMediaUrl))
+                return false;
+            try
+            {
+                // A manual retry starts a fresh recovery chain if the fresh attempt stalls as well.
+                _vodRecoveryStage = 0;
+                RestartVodStreamAtCurrentPosition();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Warn($"[Vod] retry failed: {ex.Message}");
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Reconnects the current VOD media URL while preserving the playback position. The reload
+        /// starts a fresh startup watchdog, and the first advancing tick after frames arrive seeks
+        /// back to the remembered position exactly like a history resume.
+        /// </summary>
+        void RestartVodStreamAtCurrentPosition()
+        {
+            if (string.IsNullOrWhiteSpace(_lastVodMediaUrl) || _currentVodItem == null) return;
+
+            var target = ResolveVodFinalSeconds();
+            if (!double.IsFinite(target) || target < 0) target = 0;
+
+            _vodStarted = false;
+            _vodStartWatchdogFired = false;
+            _vodEndHandled = false;
+            _vodIntroSeekApplied = target > 0;
+            _vodPrevTickPos = -1;
+            _vodLastTickPos = -1;
+            _vodLatestTickPos = -1;
+            _vodPendingJumpTarget = -1;
+            _vodStallHintVisible = false;
+            _vodResumeSeekSeconds = target;
+            _vodResumeSeekApplied = false;
+            _vodLastSavedPos = -1;
+            _vodLastSavedUtc = DateTime.MinValue;
+            if (target > 0) SaveVodProgress(target);
+
+            Diagnostics.Logger.Info(
+                $"[Vod] reconnect at {target:0.###}s - {_currentVodItem.Title} #{_currentVodEpisode}");
             _shell.ChannelPlaybackActions.PlayVodUrl(_lastVodMediaUrl!, _currentVodItem.Title, _currentVodEpisode);
             BeginVodStartupWatchdog();
         }

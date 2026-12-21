@@ -80,11 +80,15 @@ namespace LibmpvIptvClient.Architecture.Application.Player
             // before waiting for the first advancing time-pos sample, so the notice disappears as
             // soon as playback is allowed to continue instead of lingering for an extra tick.
             var cachePauseReleased = _cachePaused && !signals.PausedForCache;
+            var cachePauseStarted = !_cachePaused && signals.PausedForCache;
             _cachePaused = signals.PausedForCache;
 
             if (signals.PausedForCache)
             {
-                if (moved || !_hasAnchor || (pos.HasValue && double.IsNaN(_anchorPos)))
+                // paused-for-cache is authoritative even if time-pos still creeps forward while the
+                // core is waiting for data. Only the start of the cache underrun establishes the
+                // anchor; subsequent samples must not keep resetting the elapsed buffer time.
+                if (cachePauseStarted || !_hasAnchor || (pos.HasValue && double.IsNaN(_anchorPos)))
                 {
                     Anchor(nowUtc, pos ?? double.NaN);
                 }
