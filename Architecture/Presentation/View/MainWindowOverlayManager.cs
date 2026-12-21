@@ -124,6 +124,24 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             catch { }
         }
 
+        /// <summary>
+        /// Keeps every floating player overlay attached to the main window's z-order. The overlays
+        /// are owned windows, so they stay above the player while it is active without covering
+        /// other applications that sit in front of it.
+        /// </summary>
+        public void SyncOverlayWindowTopmost()
+        {
+            try { if (_overlayWpf != null) _overlayWpf.Topmost = _window.Topmost; } catch { }
+            try { if (_shell.WindowStateActions.TopOverlay != null) _shell.WindowStateActions.TopOverlay.Topmost = _window.Topmost; } catch { }
+            try { if (_channelNumberWpf != null) _channelNumberWpf.Topmost = _window.Topmost; } catch { }
+        }
+
+        void HideInteractiveOverlays()
+        {
+            try { if (_overlayWpf?.IsVisible == true) _overlayWpf.Hide(); } catch { }
+            try { if (_shell.WindowStateActions.TopOverlay?.IsVisible == true) _shell.WindowStateActions.TopOverlay.Hide(); } catch { }
+        }
+
         public void SetOverlayAspectRatio(string ratio)
         {
             try
@@ -153,7 +171,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             // the video area (fullscreen already repositions itself from the 120 ms overlay poll).
             try { _overlayWpf.SizeChanged += (s, e) => PositionOverlay(); } catch { }
             
-            _overlayWpf.Topmost = true;
+            SyncOverlayWindowTopmost();
             try { _overlayWpf.CurrentAspect = _shell.CurrentAspect; } catch { }
             
             try 
@@ -199,7 +217,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
 
             // The bar keeps the handlers it was built with. Re-binding here would subscribe them a second
             // time (BindOverlay uses +=), so a single click would fire the action twice.
-            try { _overlayWpf.Topmost = true; } catch { }
+            try { SyncOverlayWindowTopmost(); } catch { }
             try { _overlayWpf.SetDrawerVisible(!_shell.IsDrawerCollapsed); } catch { }
             try { _overlayWpf.SetEpgVisible(_window.CbEpg.IsChecked == true); } catch { }
             
@@ -507,6 +525,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 }
 
                 _channelNumberWpf.SetNumber(number);
+                _channelNumberWpf.Topmost = _window.Topmost;
                 _channelNumberWpf.Show();
                 // SizeToContent needs a layout pass before the badge has a size to align against.
                 _channelNumberWpf.UpdateLayout();
@@ -548,14 +567,20 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         {
             if (SuppressInteractiveOverlays)
             {
-                try { if (_overlayWpf?.IsVisible == true) _overlayWpf.Hide(); } catch { }
-                try { if (_shell.WindowStateActions.TopOverlay?.IsVisible == true) _shell.WindowStateActions.TopOverlay.Hide(); } catch { }
+                HideInteractiveOverlays();
                 return;
             }
             if (!_shell.WindowStateActions.IsFullscreen)
             {
                 // Leaving fullscreen must always bring the pointer back.
                 UpdateFullscreenCursor(false);
+                // Hovering the area where the hidden player sits must not wake overlays while
+                // another application is in front of the player.
+                if (PlayerOverlayGuard.IsForegroundOwnedByOtherProcess())
+                {
+                    HideInteractiveOverlays();
+                    return;
+                }
                 if (_shell.IsMinimalMode)
                 {
                     try
@@ -582,7 +607,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                                 if (_shell.WindowStateActions.TopOverlay != null && !_shell.WindowStateActions.TopOverlay.IsVisible)
                                 {
                                     _shell.WindowStateActions.TopOverlay.Show();
-                                    _shell.WindowStateActions.TopOverlay.Topmost = true;
+                                    _shell.WindowStateActions.TopOverlay.Topmost = _window.Topmost;
                                     _shell.WindowStateActions.TopOverlay.Activate();
                                 }
                                 _overlayHideTimer.Stop();
@@ -610,6 +635,18 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 return;
             }
             
+            // Fullscreen puts the player above other windows, but only while the player itself is
+            // the active application. A cursor parked over another application must not pull the
+            // player or its overlays in front of that application.
+            try
+            {
+                if (PlayerOverlayGuard.IsForegroundOwnedByOtherProcess())
+                {
+                    HideInteractiveOverlays();
+                    return;
+                }
+            }
+            catch { }
             // While fullscreen the main window (and with it the video host) must stay above everything else.
             try
             {
@@ -716,7 +753,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     if (_shell.WindowStateActions.TopOverlay != null && !_shell.WindowStateActions.TopOverlay.IsVisible)
                     {
                         _shell.WindowStateActions.TopOverlay.Show();
-                        _shell.WindowStateActions.TopOverlay.Topmost = true;
+                        _shell.WindowStateActions.TopOverlay.Topmost = _window.Topmost;
                         _shell.WindowStateActions.TopOverlay.Activate();
                     }
                     if (_shell.WindowStateActions.TopOverlay != null && _shell.WindowStateActions.TopOverlay.IsVisible)

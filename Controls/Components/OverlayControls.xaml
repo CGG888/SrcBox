@@ -9,7 +9,6 @@
         Background="Transparent"
         WindowStyle="None"
         ShowInTaskbar="False"
-        Topmost="True"
         ResizeMode="NoResize"
         Width="900" Height="80"
         ShowActivated="False"

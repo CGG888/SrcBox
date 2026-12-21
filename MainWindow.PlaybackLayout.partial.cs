@@ -81,6 +81,7 @@ namespace LibmpvIptvClient
             LocationChanged += (_, __) => HideVideoInfoOverlay();
             SizeChanged += (_, __) => HideVideoInfoOverlay();
             Deactivated += (_, __) => HideVideoInfoOverlay();
+            Activated += (_, __) => UpdateVideoInfoOverlayVisibility();
             Closed += (_, __) => HideVideoInfoOverlay();
             try { VideoInfoOverlayPopup.PlacementTarget = VideoArea; } catch { }
             VodDockHost.SizeChanged += (_, __) => ApplyWindowHeightForVodPanel();
@@ -122,7 +123,9 @@ namespace LibmpvIptvClient
                     _shell.IsMinimalMode ||
                     _shell.WindowStateActions.IsFullscreen ||
                     WindowState == WindowState.Minimized ||
-                    !IsVisible)
+                    !IsVisible ||
+                    !IsActive ||
+                    IsVideoInfoOverlayCoveredByOtherApp())
                 {
                     _videoInfoHideTimer.Stop();
                     HideVideoInfoOverlay();
@@ -142,6 +145,29 @@ namespace LibmpvIptvClient
                 }
             }
             catch { }
+        }
+
+        /// <summary>
+        /// The info overlay is hosted in a WPF Popup, whose native window is always top-most.
+        /// Only show it while the player itself is the window at the overlay's position.
+        /// </summary>
+        bool IsVideoInfoOverlayCoveredByOtherApp()
+        {
+            try
+            {
+                var width = VideoArea.ActualWidth;
+                var height = VideoArea.ActualHeight;
+                if (width <= 0 || height <= 0 || !VideoArea.IsVisible) return false;
+                return Helpers.PlayerOverlayGuard.IsAnyPointCoveredByOtherProcess(
+                    this,
+                    VideoArea.PointToScreen(new System.Windows.Point(width * 0.1, 16)),
+                    VideoArea.PointToScreen(new System.Windows.Point(width * 0.5, 16)),
+                    VideoArea.PointToScreen(new System.Windows.Point(width * 0.9, 16)));
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         void ShowVideoInfoOverlay()
