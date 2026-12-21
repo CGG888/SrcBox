@@ -1201,4 +1201,12 @@
   <sys:String x:Key="PlaybackNotice_Inconclusive_Title">Playback interrupted</sys:String>
   <sys:String x:Key="PlaybackNotice_Inconclusive_Message">No audio or video data has arrived for a long time. The upstream network may be down or the source may be failing. Check your connection and retry.</sys:String>
   <sys:String x:Key="PlaybackNotice_Retry">Retry</sys:String>
+  <sys:String x:Key="Vod_Settings_PlaybackProxy">VOD playback proxy</sys:String>
+  <sys:String x:Key="Vod_Settings_PlaybackProxyEnable">HTTP proxy</sys:String>
+  <sys:String x:Key="Vod_Settings_PlaybackProxyOnlyVod">Use only for VOD playback</sys:String>
+  <sys:String x:Key="Vod_Settings_PlaybackProxyUrl">Proxy address</sys:String>
+  <sys:String x:Key="Vod_Settings_PlaybackProxyExample">Examples: http://127.0.0.1:7890 or http://user:password@host:port</sys:String>
+  <sys:String x:Key="Vod_Settings_PlaybackProxyHint">Accepts an HTTP proxy address with optional credentials (http:// may be omitted for host:port). Only VOD playback uses this proxy; live TV, replay, timeshift and recording stay direct. Changes take effect on the next VOD playback or retry.</sys:String>
+  <sys:String x:Key="Vod_Settings_ErrPlaybackProxy">Enter a valid HTTP proxy address, for example http://127.0.0.1:7890</sys:String>
+  <sys:String x:Key="Vod_Menu_PlaybackProxySettings">VOD proxy settings…</sys:String>
 </ResourceDictionary>

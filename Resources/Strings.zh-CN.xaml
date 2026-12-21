@@ -1200,4 +1200,12 @@
   <sys:String x:Key="PlaybackNotice_Inconclusive_Title">播放中断</sys:String>
   <sys:String x:Key="PlaybackNotice_Inconclusive_Message">长时间没有收到音视频数据，可能是上游网络中断或源站异常。请检查网络连接后重试。</sys:String>
   <sys:String x:Key="PlaybackNotice_Retry">重试</sys:String>
+  <sys:String x:Key="Vod_Settings_PlaybackProxy">点播播放代理</sys:String>
+  <sys:String x:Key="Vod_Settings_PlaybackProxyEnable">HTTP 代理</sys:String>
+  <sys:String x:Key="Vod_Settings_PlaybackProxyOnlyVod">仅点播视频走此代理</sys:String>
+  <sys:String x:Key="Vod_Settings_PlaybackProxyUrl">代理地址</sys:String>
+  <sys:String x:Key="Vod_Settings_PlaybackProxyExample">示例：http://127.0.0.1:7890 或 http://用户名:密码@主机:端口</sys:String>
+  <sys:String x:Key="Vod_Settings_PlaybackProxyHint">支持 HTTP 代理，可带用户名和密码（输入 主机:端口 时可省略 http://）。仅点播视频播放使用此代理；直播、回看、时移与录制仍保持直连。修改后在下一次点播播放或重试时生效。</sys:String>
+  <sys:String x:Key="Vod_Settings_ErrPlaybackProxy">请填写有效的 HTTP 代理地址，例如 http://127.0.0.1:7890</sys:String>
+  <sys:String x:Key="Vod_Menu_PlaybackProxySettings">点播代理设置…</sys:String>
 </ResourceDictionary>

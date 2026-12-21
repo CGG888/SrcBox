@@ -816,6 +816,7 @@ namespace LibmpvIptvClient
             _shell.VodDock.PropertyChanged += OnVodDrawerVisibleChanged;
             // The dock's footer link belongs to the VOD settings section, not the first tab.
             _shell.VodDock.ManageSitesRequested += () => OpenSettings(SettingsWindow.VodTabIndex);
+            _shell.VodDock.PlaybackProxySettingsRequested += () => OpenSettings(SettingsWindow.VodTabIndex);
             _shell.ShortcutActions.RequestSearchVod += () => { try { VodDock.FocusSearch(); } catch { } };
             InitVodPlayback();
             _shell.UpdateBadge.RequestOpenUpdateFlow += () => OpenSettings(0, triggerUpdateCheck: true);

@@ -351,6 +351,33 @@
                  Style="{StaticResource VodHint}" VerticalAlignment="Center" TextWrapping="Wrap"/>
     </Grid>
 
+    <!-- VOD-only playback proxy -->
+    <TextBlock Text="{DynamicResource Vod_Settings_PlaybackProxy}" Style="{StaticResource VodSectionTitle}" Margin="0,20,0,8"/>
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="180"/>
+        <ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+
+      <TextBlock Grid.Row="0" Text="{DynamicResource Vod_Settings_PlaybackProxyEnable}" Style="{StaticResource VodLabel}"/>
+      <CheckBox Grid.Row="0" Grid.Column="1" IsChecked="{Binding PlaybackProxyEnabled, Mode=TwoWay}"
+                Style="{StaticResource VodCheckBox}" Content="{DynamicResource Vod_Settings_PlaybackProxyOnlyVod}"/>
+
+      <TextBlock Grid.Row="1" Text="{DynamicResource Vod_Settings_PlaybackProxyUrl}" Style="{StaticResource VodLabel}" Margin="0,8,0,0"/>
+      <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource VodFieldText}" Margin="0,8,0,0"
+               IsEnabled="{Binding PlaybackProxyEnabled}"
+               Text="{Binding PlaybackProxyUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+               ToolTip="{DynamicResource Vod_Settings_PlaybackProxyExample}"/>
+
+      <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Margin="0,8,0,0" Style="{StaticResource VodHint}"
+                 Text="{DynamicResource Vod_Settings_PlaybackProxyHint}"/>
+    </Grid>
+
     <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}"
             BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,18,0,0">
       <StackPanel>

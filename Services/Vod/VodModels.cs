@@ -138,6 +138,12 @@ public sealed class VodSettings
     /// <summary>Prefix/template for <see cref="DoubanImageProxy.Custom"/>.</summary>
     public string DoubanImageProxyUrl { get; set; } = "";
 
+    /// <summary>Route only VOD media playback through an HTTP proxy. Off by default.</summary>
+    public bool PlaybackProxyEnabled { get; set; }
+
+    /// <summary>HTTP proxy address (http://[user:password@]host:port) for VOD playback only.</summary>
+    public string PlaybackProxyUrl { get; set; } = "";
+
     public List<VodSite> Sites { get; set; } = new();
 
     [JsonIgnore]
@@ -170,6 +176,8 @@ public sealed class VodSettings
         DoubanDataProxyUrl = DoubanDataProxyUrl,
         DoubanImageProxy = DoubanImageProxy,
         DoubanImageProxyUrl = DoubanImageProxyUrl,
+        PlaybackProxyEnabled = PlaybackProxyEnabled,
+        PlaybackProxyUrl = PlaybackProxyUrl,
         Sites = Sites.Select(s => s.Clone()).ToList()
     };
 
@@ -190,6 +198,7 @@ public sealed class VodSettings
             DoubanImageProxy = DoubanImageProxy.Direct;
         DoubanDataProxyUrl = (DoubanDataProxyUrl ?? "").Trim();
         DoubanImageProxyUrl = (DoubanImageProxyUrl ?? "").Trim();
+        PlaybackProxyUrl = (PlaybackProxyUrl ?? "").Trim();
         Sites ??= new List<VodSite>();
 
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
