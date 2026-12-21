@@ -375,6 +375,10 @@ namespace LibmpvIptvClient
 
         void VideoPanel_MouseClick(object? sender, System.Windows.Forms.MouseEventArgs e)
         {
+            // The playback notice popup is input-transparent, so clicks land on the video surface.
+            // An actionable failure notice uses that click as its retry action.
+            if (e.Button == System.Windows.Forms.MouseButtons.Left && TryRetryFromPlaybackNotice())
+                return;
             _menuManager?.VideoPanel_MouseClick(sender, e);
         }
         void VideoPanel_MouseDown(object? sender, System.Windows.Forms.MouseEventArgs e)

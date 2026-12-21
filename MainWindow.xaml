@@ -1050,7 +1050,8 @@
                                 <Style TargetType="Button" BasedOn="{StaticResource InfoActionButton}">
                                     <Setter Property="Visibility" Value="Visible"/>
                                     <Style.Triggers>
-                                        <!-- Buffering needs no action; its layer is click-through. -->
+                                        <!-- Buffering needs no action. The whole notice is input-transparent;
+                                             failure retries arrive through a click on the video surface below. -->
                                         <DataTrigger Binding="{Binding PlaybackNoticeKind}" Value="Buffering">
                                             <Setter Property="Visibility" Value="Collapsed"/>
                                         </DataTrigger>

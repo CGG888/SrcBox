@@ -56,6 +56,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         /// </summary>
         public event Action<PlaybackStallProbeRequest>? PlaybackStallProbeRequested;
 
+        /// <summary>
+        /// Lets the host reload the active VOD episode through its own resume-aware pipeline.
+        /// Returns true when the host took ownership of the retry.
+        /// </summary>
+        public event Func<bool>? RetryVodPlaybackRequested;
+
         // Sub-ViewModels
         public MainWindowMenuActionsViewModel MenuActions { get; }
         public MainWindowChannelPlaybackActionsViewModel ChannelPlaybackActions { get; }
@@ -1704,7 +1710,6 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             var observation = _playbackStallWatchdog.Observe(now, signals);
             var state = observation.State;
             var channel = NoticeChannelName();
-
             if (state == PlaybackStallState.Healthy)
             {
                 if (_lastStallState != PlaybackStallState.Healthy || IsStallNotice(_playbackNoticeKind))
@@ -1887,6 +1892,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
             try
             {
+                if (mode == PlaybackMode.Vod)
+                {
+                    var retryVod = RetryVodPlaybackRequested;
+                    if (retryVod != null && retryVod()) return;
+                }
+
                 if (mode == PlaybackMode.Live && CurrentChannel != null)
                 {
                     ChannelPlaybackActions.PlayChannel(CurrentChannel);

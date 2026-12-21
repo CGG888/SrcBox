@@ -2,7 +2,6 @@ using System;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
-using System.Windows.Media;
 using LibmpvIptvClient.Architecture.Application.Player;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
 
@@ -10,12 +9,11 @@ namespace LibmpvIptvClient
 {
     public partial class MainWindow
     {
-        const int WmMove = 0x0003;
-        const int WmSize = 0x0005;
+        const int WmMouseActivate = 0x0021;
         const int WmWindowPosChanged = 0x0047;
-        const int WmMoving = 0x0216;
         const int WmEnterSizeMove = 0x0231;
         const int WmExitSizeMove = 0x0232;
+        const int MaNoActivate = 3;
         const uint SwpNoSize = 0x0001;
         const uint SwpNoMove = 0x0002;
         const uint SwpNoZOrder = 0x0004;
@@ -23,18 +21,8 @@ namespace LibmpvIptvClient
         const uint SwpFrameChanged = 0x0020;
         const int GwlExStyle = -20;
         const int WsExTransparent = 0x00000020;
-
-        [StructLayout(LayoutKind.Sequential)]
-        struct NativeRect
-        {
-            public int Left;
-            public int Top;
-            public int Right;
-            public int Bottom;
-        }
-
-        [DllImport("user32.dll")]
-        static extern bool GetWindowRect(IntPtr hWnd, out NativeRect rect);
+        const int WsExToolWindow = 0x00000080;
+        const int WsExNoActivate = 0x08000000;
 
         [DllImport("user32.dll")]
         static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
@@ -47,8 +35,9 @@ namespace LibmpvIptvClient
 
         bool _playbackNoticeLayoutHooked;
         bool _playbackNoticeMoveHooked;
-        bool _playbackNoticeFollowRendering;
+        bool _playbackNoticeMoveLoopActive;
         HwndSource? _playbackNoticeWindowSource;
+        HwndSource? _playbackNoticePopupWindowSource;
 
         // Hosts the shell's playback health notice above the WinForms video surface.
         internal void InitPlaybackNoticeOverlay()
@@ -62,7 +51,10 @@ namespace LibmpvIptvClient
                     e.PropertyName == nameof(MainShellViewModel.PlaybackNoticeKind))
                     UpdatePlaybackNoticePopup();
             };
-            LocationChanged += (_, __) => RepositionPlaybackNoticePopup();
+            LocationChanged += (_, __) =>
+            {
+                if (!_playbackNoticeMoveLoopActive) RepositionPlaybackNoticePopup();
+            };
             SizeChanged += (_, __) => RepositionPlaybackNoticePopup();
             StateChanged += (_, __) => UpdatePlaybackNoticePopup();
             IsVisibleChanged += (_, __) => UpdatePlaybackNoticePopup();
@@ -70,8 +62,8 @@ namespace LibmpvIptvClient
             Deactivated += (_, __) => HidePlaybackNoticePopup();
             Closed += (_, __) =>
             {
-                StopTrackingPlaybackNoticeWithRendering();
                 DetachPlaybackNoticeMoveHook();
+                DetachPlaybackNoticePopupHook();
                 HidePlaybackNoticePopup();
             };
             try { PlaybackNoticePopup.PlacementTarget = VideoArea; } catch { }
@@ -107,57 +99,33 @@ namespace LibmpvIptvClient
         }
 
         /// <summary>
-        /// A WPF Popup is a separate native window. Windows does not move it together with its
-        /// placement target, and WPF only re-places it on the next layout pass, which is why a
-        /// buffering overlay used to lag behind a dragged player or stay at the old position.
-        /// Follow the move synchronously: WM_MOVING carries the proposed window rect, and the
-        /// rendering pass is used as a safety net while the user is still dragging/resizing.
+        /// A WPF Popup is a separate top-level window. Repositioning it from inside the native
+        /// modal move/size loop stalls Windows' move loop: the player stops following the
+        /// pointer and keeps mouse capture after release. Keep the transient notice out of that
+        /// loop and only refresh it once the interactive drag/resize has finished.
         /// </summary>
         IntPtr PlaybackNoticeWindowProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
             try
             {
-                if (msg == WmMoving && PlaybackNoticePopup.IsOpen)
+                if (msg == WmEnterSizeMove)
                 {
-                    var proposed = Marshal.PtrToStructure<NativeRect>(lParam);
-                    MovePlaybackNoticePopup(proposed.Left, proposed.Top);
-                }
-                else if (msg == WmEnterSizeMove)
-                {
-                    StartTrackingPlaybackNoticeWithRendering();
+                    _playbackNoticeMoveLoopActive = true;
+                    HidePlaybackNoticePopup();
                 }
                 else if (msg == WmExitSizeMove)
                 {
-                    StopTrackingPlaybackNoticeWithRendering();
-                    if (PlaybackNoticePopup.IsOpen) MovePlaybackNoticePopup();
+                    _playbackNoticeMoveLoopActive = false;
+                    Dispatcher.BeginInvoke(new Action(UpdatePlaybackNoticePopup),
+                        System.Windows.Threading.DispatcherPriority.Background);
                 }
-                else if ((msg == WmMove || msg == WmSize || msg == WmWindowPosChanged) &&
-                         PlaybackNoticePopup.IsOpen)
+                else if (msg == WmWindowPosChanged && !_playbackNoticeMoveLoopActive)
                 {
-                    MovePlaybackNoticePopup();
+                    if (PlaybackNoticePopup.IsOpen) MovePlaybackNoticePopup();
                 }
             }
             catch { }
             return IntPtr.Zero;
-        }
-
-        void StartTrackingPlaybackNoticeWithRendering()
-        {
-            if (_playbackNoticeFollowRendering) return;
-            _playbackNoticeFollowRendering = true;
-            CompositionTarget.Rendering += OnPlaybackNoticeRendering;
-        }
-
-        void StopTrackingPlaybackNoticeWithRendering()
-        {
-            if (!_playbackNoticeFollowRendering) return;
-            _playbackNoticeFollowRendering = false;
-            CompositionTarget.Rendering -= OnPlaybackNoticeRendering;
-        }
-
-        void OnPlaybackNoticeRendering(object? sender, EventArgs e)
-        {
-            if (PlaybackNoticePopup.IsOpen) MovePlaybackNoticePopup();
         }
 
         IntPtr GetPlaybackNoticePopupHandle()
@@ -176,11 +144,9 @@ namespace LibmpvIptvClient
 
         /// <summary>
         /// Moves the popup root natively to the video area's current screen position.
-        /// When a proposed move rect is supplied, the delta is applied to the current video
-        /// position so the overlay is already at its destination before Windows finishes moving
-        /// the player window.
+        /// Call this only outside Windows' interactive move/size loop.
         /// </summary>
-        void MovePlaybackNoticePopup(int? proposedWindowLeft = null, int? proposedWindowTop = null)
+        void MovePlaybackNoticePopup()
         {
             try
             {
@@ -192,18 +158,12 @@ namespace LibmpvIptvClient
                 }
                 var popupHandle = GetPlaybackNoticePopupHandle();
                 if (popupHandle == IntPtr.Zero) return;
+                // WPF may re-apply its own window styles on later layout passes. Enforce the
+                // non-interactive native window style on every position sync as well.
+                EnforcePlaybackNoticePassThrough(popupHandle);
                 var origin = VideoArea.PointToScreen(new System.Windows.Point(0, 0));
                 double left = origin.X;
                 double top = origin.Y;
-                if (proposedWindowLeft.HasValue && proposedWindowTop.HasValue)
-                {
-                    var windowHandle = new WindowInteropHelper(this).Handle;
-                    if (windowHandle != IntPtr.Zero && GetWindowRect(windowHandle, out var windowRect))
-                    {
-                        left += proposedWindowLeft.Value - windowRect.Left;
-                        top += proposedWindowTop.Value - windowRect.Top;
-                    }
-                }
                 SetWindowPos(popupHandle, IntPtr.Zero, (int)Math.Round(left), (int)Math.Round(top),
                     0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
             }
@@ -255,6 +215,7 @@ namespace LibmpvIptvClient
         {
             try
             {
+                if (_playbackNoticeMoveLoopActive) return;
                 if (!CanShowPlaybackNoticePopup())
                 {
                     HidePlaybackNoticePopup();
@@ -264,8 +225,20 @@ namespace LibmpvIptvClient
                 PlaybackNoticePopup.Width = VideoArea.ActualWidth;
                 PlaybackNoticePopup.Height = VideoArea.ActualHeight;
                 if (!PlaybackNoticePopup.IsOpen) PlaybackNoticePopup.IsOpen = true;
-                ApplyPlaybackNoticeInputMode(PlaybackNoticeInputPolicy.IsClickThrough(_shell.PlaybackNoticeKind));
+                ApplyPlaybackNoticePassThrough();
                 MovePlaybackNoticePopup();
+                // The popup HWND can be created asynchronously on the first open. Re-assert the
+                // mode after the dispatcher has finished attaching the child and its native window.
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    try
+                    {
+                        if (!PlaybackNoticePopup.IsOpen) return;
+                        ApplyPlaybackNoticePassThrough();
+                        MovePlaybackNoticePopup();
+                    }
+                    catch { }
+                }), System.Windows.Threading.DispatcherPriority.Loaded);
             }
             catch { }
         }
@@ -275,39 +248,114 @@ namespace LibmpvIptvClient
             try
             {
                 if (!PlaybackNoticePopup.IsOpen) return;
-                ApplyPlaybackNoticeInputMode(false);
                 PlaybackNoticePopup.IsOpen = false;
             }
             catch { }
         }
 
         /// <summary>
-        /// A buffering notice is decoration only. WPF hit testing and the native window style are
-        /// both switched to pass-through, otherwise the popup's top-level HWND swallows every
-        /// click meant for the video surface and the rest of the player. Failure notices restore
-        /// normal hit testing so their retry button remains usable.
+        /// The notice is decoration only, for every <see cref="PlaybackNoticeKind"/>. WPF hit
+        /// testing, window activation and native hit testing are all disabled: the top-level
+        /// popup must never swallow pointer input, take foreground activation or hold mouse
+        /// capture away from the player. Failure notices still draw their retry affordance; the
+        /// click reaches the WinForms video surface underneath and is handled there.
         /// </summary>
-        void ApplyPlaybackNoticeInputMode(bool clickThrough)
+        void ApplyPlaybackNoticePassThrough()
         {
             try
             {
-                PlaybackNoticeOverlay.IsHitTestVisible = !clickThrough;
+                PlaybackNoticeOverlay.IsHitTestVisible = false;
                 var popupHandle = GetPlaybackNoticePopupHandle();
                 if (popupHandle == IntPtr.Zero) return;
+                AttachPlaybackNoticePopupHook(popupHandle);
+                EnforcePlaybackNoticePassThrough(popupHandle);
+            }
+            catch (Exception ex)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn(
+                    $"[Playback] 更新缓冲浮层输入模式失败: {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+
+        void AttachPlaybackNoticePopupHook(IntPtr popupHandle)
+        {
+            try
+            {
+                var source = HwndSource.FromHwnd(popupHandle);
+                if (source == null || ReferenceEquals(source, _playbackNoticePopupWindowSource)) return;
+                DetachPlaybackNoticePopupHook();
+                _playbackNoticePopupWindowSource = source;
+                source.AddHook(PlaybackNoticePopupWindowProc);
+            }
+            catch { }
+        }
+
+        void DetachPlaybackNoticePopupHook()
+        {
+            try
+            {
+                if (_playbackNoticePopupWindowSource != null)
+                    _playbackNoticePopupWindowSource.RemoveHook(PlaybackNoticePopupWindowProc);
+            }
+            catch { }
+            _playbackNoticePopupWindowSource = null;
+        }
+
+        IntPtr PlaybackNoticePopupWindowProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (msg == WmMouseActivate)
+            {
+                // WS_EX_NOACTIVATE already prevents activation; answer explicitly as well so a
+                // click that races the style update can never move foreground away from the player.
+                handled = true;
+                return new IntPtr(MaNoActivate);
+            }
+            return IntPtr.Zero;
+        }
+
+        void EnforcePlaybackNoticePassThrough(IntPtr popupHandle)
+        {
+            try
+            {
                 var style = GetWindowLong(popupHandle, GwlExStyle);
-                var wanted = clickThrough ? (style | WsExTransparent) : (style & ~WsExTransparent);
+                var wanted = style | WsExTransparent | WsExNoActivate | WsExToolWindow;
                 if (wanted == style) return;
                 SetWindowLong(popupHandle, GwlExStyle, wanted);
                 SetWindowPos(popupHandle, IntPtr.Zero, 0, 0, 0, 0,
                     SwpNoMove | SwpNoSize | SwpNoZOrder | SwpNoActivate | SwpFrameChanged);
+                var verified = GetWindowLong(popupHandle, GwlExStyle);
+                LibmpvIptvClient.Diagnostics.Logger.Info(
+                    $"[Playback] 浮层直通模式 - hwnd=0x{popupHandle.ToInt64():X}, style=0x{verified:X8}");
             }
             catch { }
+        }
+
+        /// <summary>
+        /// The notice no longer receives pointer input, so a left click on the video surface is
+        /// forwarded here by <see cref="VideoPanel_MouseClick"/>. Only actionable failure notices
+        /// consume the click; buffering and healthy playback leave the click untouched.
+        /// </summary>
+        internal bool TryRetryFromPlaybackNotice()
+        {
+            try
+            {
+                if (!PlaybackNoticeInputPolicy.ShouldRetryOnSurfaceClick(
+                        _shell.PlaybackNoticeVisible, _shell.PlaybackNoticeKind))
+                    return false;
+                _shell.RetryPlaybackCommand.Execute(null);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         void RepositionPlaybackNoticePopup()
         {
             try
             {
+                if (_playbackNoticeMoveLoopActive) return;
                 if (!PlaybackNoticePopup.IsOpen) return;
                 if (!CanShowPlaybackNoticePopup())
                 {

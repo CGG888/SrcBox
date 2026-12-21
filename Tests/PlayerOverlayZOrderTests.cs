@@ -56,39 +56,56 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
-        public void PlaybackNoticePopup_FollowsThePlayerWindowSynchronously()
+        public void PlaybackNoticePopup_StaysOutOfNativeMoveLoopAndRecoversAfter()
         {
             var root = RepoRoot();
             var notice = File.ReadAllText(Path.Combine(root, "MainWindow.PlaybackNotice.partial.cs"));
 
-            // The buffering notice is a separate native window; it must follow the owner through
-            // WM_MOVING / WM_SIZE and the per-frame fallback instead of waiting for a WPF layout
-            // pass after the move has already been painted.
-            StringAssert.Contains(notice, "WmMoving = 0x0216");
+            // Repositioning a separate native popup from inside Windows' modal move/size loop
+            // stalls the loop and leaves mouse capture held after the pointer is released. Keep
+            // the transient notice hidden while the loop is active and refresh it afterwards.
             StringAssert.Contains(notice, "WmEnterSizeMove = 0x0231");
             StringAssert.Contains(notice, "WmExitSizeMove = 0x0232");
-            StringAssert.Contains(notice, "CompositionTarget.Rendering += OnPlaybackNoticeRendering");
-            StringAssert.Contains(notice, "CompositionTarget.Rendering -= OnPlaybackNoticeRendering");
+            StringAssert.Contains(notice, "_playbackNoticeMoveLoopActive = true;");
+            StringAssert.Contains(notice, "HidePlaybackNoticePopup();");
+            StringAssert.Contains(notice, "_playbackNoticeMoveLoopActive = false;");
+            StringAssert.Contains(notice, "Dispatcher.BeginInvoke(new Action(UpdatePlaybackNoticePopup)");
+            StringAssert.Contains(notice, "if (!_playbackNoticeMoveLoopActive) RepositionPlaybackNoticePopup();");
+            StringAssert.Contains(notice, "else if (msg == WmWindowPosChanged && !_playbackNoticeMoveLoopActive)");
+            StringAssert.Contains(notice, "if (_playbackNoticeMoveLoopActive) return;");
             StringAssert.Contains(notice, "SetWindowPos(popupHandle, IntPtr.Zero");
             StringAssert.Contains(notice, "SwpNoSize | SwpNoZOrder | SwpNoActivate");
-            StringAssert.Contains(notice, "MovePlaybackNoticePopup(proposed.Left, proposed.Top)");
+            Assert.AreEqual(0, CountOccurrences(notice, "CompositionTarget.Rendering"),
+                "per-frame native repositioning inside the move loop keeps the mouse captured");
+            Assert.AreEqual(0, CountOccurrences(notice, "MovePlaybackNoticePopup(proposed"),
+                "the notice must not be moved synchronously from WM_MOVING");
             Assert.AreEqual(0, CountOccurrences(notice, "PlaybackNoticePopup.PlacementTarget = null"),
                 "re-anchoring the popup while the window moves makes the buffering layer lag behind");
         }
 
         [TestMethod]
-        public void BufferingNotice_IsClickThroughWhileFailuresRemainInteractive()
+        public void PlaybackNotice_NeverInterceptsInput_AndFailuresRetryViaSurface()
         {
             var root = RepoRoot();
             var notice = File.ReadAllText(Path.Combine(root, "MainWindow.PlaybackNotice.partial.cs"));
             var xaml = File.ReadAllText(Path.Combine(root, "MainWindow.xaml"));
+            var events = File.ReadAllText(Path.Combine(root, "MainWindow.EventsAndStartup.partial.cs"));
 
-            StringAssert.Contains(notice, "PlaybackNoticeInputPolicy.IsClickThrough(_shell.PlaybackNoticeKind)");
-            StringAssert.Contains(notice, "PlaybackNoticeOverlay.IsHitTestVisible = !clickThrough");
+            StringAssert.Contains(notice, "PlaybackNoticeOverlay.IsHitTestVisible = false;");
             StringAssert.Contains(notice, "WsExTransparent");
+            StringAssert.Contains(notice, "WsExNoActivate");
+            StringAssert.Contains(notice, "WsExToolWindow");
+            StringAssert.Contains(notice, "WmMouseActivate = 0x0021");
+            StringAssert.Contains(notice, "MaNoActivate = 3");
+            StringAssert.Contains(notice, "source.AddHook(PlaybackNoticePopupWindowProc)");
             StringAssert.Contains(notice, "SetWindowLong(popupHandle, GwlExStyle, wanted)");
-            StringAssert.Contains(notice, "ApplyPlaybackNoticeInputMode(false)");
+            StringAssert.Contains(notice, "ApplyPlaybackNoticePassThrough()");
+            StringAssert.Contains(notice, "PlaybackNoticeInputPolicy.ShouldRetryOnSurfaceClick(");
+            Assert.AreEqual(0, CountOccurrences(notice, "IsHitTestVisible = !clickThrough"));
+            Assert.AreEqual(0, CountOccurrences(notice, "ApplyPlaybackNoticeInputMode(false)"),
+                "hiding the notice must never restore interactive styles that stall the player");
             StringAssert.Contains(notice, "e.PropertyName == nameof(MainShellViewModel.PlaybackNoticeKind)");
+            StringAssert.Contains(events, "TryRetryFromPlaybackNotice()");
             StringAssert.Contains(xaml, "x:Name=\"PlaybackNoticeOverlay\" Background=\"#D9000000\" IsHitTestVisible=\"False\"");
             StringAssert.Contains(xaml, "<DataTrigger Binding=\"{Binding PlaybackNoticeKind}\" Value=\"Buffering\">");
             StringAssert.Contains(xaml, "<Setter Property=\"Visibility\" Value=\"Collapsed\"/>");
