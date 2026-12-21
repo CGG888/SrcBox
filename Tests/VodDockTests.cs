@@ -119,7 +119,7 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
-        public void Dock_DrawerMode_SearchTextOpensPanelAndPlayingClosesIt()
+        public void Dock_DrawerMode_SearchTextOpensPanelAndPlayingKeepsItOpen()
         {
             var settings = Settings(new[] { Site("a", primary: true) });
             settings.DockPosition = VodDockPosition.Drawer;
@@ -130,15 +130,22 @@ namespace LibmpvIptvClient.Tests
             Assert.IsTrue(vm.DrawerVisible);
 
             vm.SetNowPlaying(Item(Site("a", primary: true), "星际穿越", "2014"), 1, "巨量资源站");
-            Assert.IsFalse(vm.IsExpanded, "starting playback collapses the resource area");
-            Assert.IsFalse(vm.DrawerVisible);
+            Assert.IsTrue(vm.IsExpanded, "starting playback must not collapse the resource area");
+            Assert.IsTrue(vm.DrawerVisible);
+            Assert.IsTrue(vm.IsBrowsingWhilePlaying);
             Assert.IsTrue(vm.IsVodPlaying);
             Assert.AreEqual(0d, vm.DockHeight, "drawer mode keeps no bottom state bar while playing");
 
             vm.ResourceCommand.Execute(null);
-            Assert.IsTrue(vm.DrawerVisible, "the toolbar button can reopen the drawer while playing");
+            Assert.IsFalse(vm.IsExpanded, "the toolbar button still closes the drawer on demand while playing");
+            Assert.IsFalse(vm.DrawerVisible);
+            Assert.IsFalse(vm.IsBrowsingWhilePlaying);
             Assert.IsFalse(vm.ShowBottomDock);
             Assert.AreEqual(0d, vm.DockHeight);
+
+            vm.ResourceCommand.Execute(null);
+            Assert.IsTrue(vm.DrawerVisible, "the toolbar button can reopen the drawer while playing");
+            Assert.IsTrue(vm.IsVodPlaying);
         }
 
         [TestMethod]

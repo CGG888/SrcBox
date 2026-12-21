@@ -130,6 +130,10 @@ public sealed class MainWindowShortcutActionsViewModel : ViewModelBase
                 if (_shell.PlaybackActions.TryStop(_shell.PlayerEngine))
                 {
                     _shell.IsPaused = false;
+                    // VOD keeps its dock/history state until the playback mode leaves VOD; stopping
+                    // the engine directly must still end the session and flush its resume position.
+                    if (_shell.PlaybackMode == PlaybackMode.Vod)
+                        _shell.DispatchPlaybackEvent(new StopPlayback(false));
                 }
                 break;
             case MainWindowShortcutAction.SeekBackward:

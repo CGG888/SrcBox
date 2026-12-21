@@ -49,6 +49,8 @@
                         Tag="{Binding IsHistoryView}" Command="{Binding ShowHistoryCommand}"/>
                 <Button Content="{DynamicResource Vod_Dock_TabCategory}" Style="{StaticResource VodTabButton}"
                         Tag="{Binding IsCategoryView}" Command="{Binding ShowCategoryCommand}"/>
+                <Button Content="{DynamicResource Vod_Dock_TabFavorites}" Style="{StaticResource VodTabButton}"
+                        Tag="{Binding IsFavoritesView}" Command="{Binding ShowFavoritesCommand}"/>
             </StackPanel>
 
             <!-- Search field -->
@@ -224,6 +226,9 @@
                                 <DataTrigger Binding="{Binding IsHistoryView}" Value="True">
                                     <Setter Property="Visibility" Value="Collapsed"/>
                                 </DataTrigger>
+                                <DataTrigger Binding="{Binding IsFavoritesView}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </ScrollViewer.Style>
@@ -305,6 +310,37 @@
                                 </Style>
                             </StackPanel.Style>
                             <TextBlock Text="{DynamicResource Vod_History_Empty}" Style="{StaticResource VodEmptyHint}"/>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <ScrollViewer x:Name="DrawerFavoritesScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ScrollViewer.Style>
+                        <Style TargetType="ScrollViewer">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsFavoritesView}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ScrollViewer.Style>
+                    <StackPanel Margin="0,4,0,8">
+                        <ItemsControl ItemsSource="{Binding FavoriteCards}" ItemTemplate="{StaticResource VodSearchRow}"/>
+
+                        <StackPanel Margin="6,18,6,0">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ShowFavoritesEmpty}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <TextBlock Text="{DynamicResource Vod_Favorites_Empty}" Style="{StaticResource VodEmptyTitle}"/>
+                            <TextBlock Text="{DynamicResource Vod_Favorites_EmptyHint}" Style="{StaticResource VodEmptyHint}"/>
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>

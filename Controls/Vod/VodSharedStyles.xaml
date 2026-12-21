@@ -192,6 +192,51 @@
         </Setter>
     </Style>
 
+    <!-- Favorite star overlay. Sits on top of a poster so it never competes with the rating/remarks badges
+         (rating is top-right, remarks top-left). The glyph and its color track IsFavorite directly. -->
+    <Style x:Key="VodFavoriteButton" TargetType="Button">
+        <Setter Property="Width" Value="24"/>
+        <Setter Property="Height" Value="24"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="BorderBrush" Value="#33FFFFFF"/>
+        <Setter Property="Background" Value="#A6000000"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Command" Value="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"/>
+        <Setter Property="CommandParameter" Value="{Binding}"/>
+        <Setter Property="ToolTip" Value="{Binding FavoriteToolTip}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" CornerRadius="12"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            SnapsToDevicePixels="True">
+                        <TextBlock x:Name="Glyph" Text="&#xE734;" FontFamily="{StaticResource VodIconFont}"
+                                   FontSize="12" Foreground="#F0FFFFFF"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,1"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsFavorite}" Value="True">
+                            <Setter TargetName="Glyph" Property="Text" Value="&#xE735;"/>
+                            <Setter TargetName="Glyph" Property="Foreground" Value="#FFD166"/>
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#66FFD166"/>
+                        </DataTrigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="#E6000000"/>
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#80FFFFFF"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.75"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- One search result row: large poster matching the bottom cards, title/meta/badges, chevron. -->
     <DataTemplate x:Key="VodSearchRow">
         <Button Style="{StaticResource VodRowButton}"
@@ -226,6 +271,8 @@
                             <TextBlock Text="{Binding RatingText}" FontSize="10" FontWeight="SemiBold"
                                        Foreground="#FFD166"/>
                         </Border>
+                        <Button Style="{StaticResource VodFavoriteButton}"
+                                HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,5,5"/>
                     </Grid>
                 </Border>
 
@@ -290,6 +337,8 @@
                         <TextBlock Text="{Binding PosterInitial}" FontSize="34" Opacity="0.16"
                                    Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         <Image Source="{Binding PosterImage}" Stretch="Uniform"/>
+                        <Button Style="{StaticResource VodFavoriteButton}"
+                                HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,5,5"/>
                     </Grid>
                 </Border>
 
@@ -386,6 +435,8 @@
                             <TextBlock Text="{Binding Remarks}" FontSize="10" Foreground="#E6FFFFFF"
                                        MaxWidth="80" TextTrimming="CharacterEllipsis"/>
                         </Border>
+                        <Button Style="{StaticResource VodFavoriteButton}"
+                                HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,5,5"/>
                     </Grid>
                 </Border>
 
@@ -413,6 +464,79 @@
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                TextTrimming="CharacterEllipsis"/>
                 </Grid>
+            </Grid>
+        </Button>
+    </DataTemplate>
+
+    <!-- Favorites tab card: same geometry as history cards, opens the title and unstars in place. -->
+    <DataTemplate x:Key="VodFavoritesCard">
+        <Button Style="{StaticResource VodCardButton}" Width="118" Margin="0,0,10,0" VerticalAlignment="Top"
+                Command="{Binding DataContext.OpenCardCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                CommandParameter="{Binding}"
+                ToolTip="{Binding ToolTipText}">
+            <Grid Width="116">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="174"/>
+                    <RowDefinition Height="26"/>
+                    <RowDefinition Height="18"/>
+                    <RowDefinition Height="28"/>
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0" CornerRadius="6,6,0,0" Background="{StaticResource VodPosterBrush}"
+                        ClipToBounds="True">
+                    <Grid>
+                        <TextBlock Text="{Binding PosterInitial}" FontSize="34" Opacity="0.16"
+                                   Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Image Source="{Binding PosterImage}" Stretch="Uniform"/>
+                        <Border Background="#B0000000" CornerRadius="3" Padding="5,1"
+                                HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasRemarks}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock Text="{Binding Remarks}" FontSize="10" Foreground="#E6FFFFFF"
+                                       MaxWidth="80" TextTrimming="CharacterEllipsis"/>
+                        </Border>
+                        <Button Style="{StaticResource VodFavoriteButton}"
+                                HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,5,5"/>
+                    </Grid>
+                </Border>
+
+                <TextBlock Grid.Row="1" Text="{Binding Title}" Margin="7,0,7,0" FontSize="12.5" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
+
+                <TextBlock Grid.Row="2" Text="{Binding MetaLine}" Margin="7,0,7,0" FontSize="10.5"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"/>
+
+                <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="7,0,7,2" VerticalAlignment="Center">
+                    <Border Background="{DynamicResource AccentBrush}" CornerRadius="3"
+                            Padding="4,1" Margin="0,0,4,0">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsPrimary}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <TextBlock Text="{DynamicResource Vod_Dock_PrimaryBadge}" FontSize="9.5" Foreground="White"/>
+                    </Border>
+                    <TextBlock Text="{Binding SourceCountText}" FontSize="9.5" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
             </Grid>
         </Button>
     </DataTemplate>

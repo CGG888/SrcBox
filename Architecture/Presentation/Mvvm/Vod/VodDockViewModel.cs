@@ -24,6 +24,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         readonly Func<VodSettings?> _settingsProvider;
         readonly VodAggregator _aggregator;
         readonly IDoubanClient? _douban;
+        readonly VodFavoriteStore _favorites;
         readonly TimeSpan _debounce;
 
         readonly object _searchGate = new object();
@@ -60,17 +61,23 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         {
         }
 
-        public VodDockViewModel(Func<VodSettings?> settingsProvider, VodAggregator aggregator, TimeSpan? debounce = null, IDoubanClient? douban = null)
+        public VodDockViewModel(Func<VodSettings?> settingsProvider, VodAggregator aggregator, TimeSpan? debounce = null, IDoubanClient? douban = null, VodFavoriteStore? favorites = null)
         {
             _settingsProvider = settingsProvider ?? throw new ArgumentNullException(nameof(settingsProvider));
             _aggregator = aggregator ?? throw new ArgumentNullException(nameof(aggregator));
             _douban = douban;
+            _favorites = favorites ?? new VodFavoriteStore();
             _debounce = debounce ?? TimeSpan.FromMilliseconds(320);
 
             Cards.CollectionChanged += (_, _) =>
             {
                 OnPropertyChanged(nameof(HasResults));
                 OnPropertyChanged(nameof(ShowEmpty));
+            };
+            FavoriteCards.CollectionChanged += (_, _) =>
+            {
+                OnPropertyChanged(nameof(HasFavorites));
+                OnPropertyChanged(nameof(ShowFavoritesEmpty));
             };
 
             ExpandCommand = new RelayCommand(Expand, () => IsVisible);            CollapseCommand = new RelayCommand(Collapse);
@@ -104,12 +111,18 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             ShowSearchCommand = new RelayCommand(ShowSearch);
             ShowHistoryCommand = new RelayCommand(ShowHistory);
             ShowCategoryCommand = new RelayCommand(ShowCategory);
+            ShowFavoritesCommand = new RelayCommand(ShowFavorites);
+            ToggleFavoriteCommand = new RelayCommand<object?>(ToggleFavorite);
             SelectCategoryCommand = new RelayCommand<string?>(SelectCategory);
             SelectSecondaryCommand = new RelayCommand<string?>(SelectSecondary);
             LoadMoreCommand = new RelayCommand(LoadMore, () => CanLoadMore);
             HistoryOpenCommand = new RelayCommand<VodHistoryItem?>(item =>
             {
                 if (item != null) HistoryOpenRequested?.Invoke(item);
+            });
+            RemoveHistoryCommand = new RelayCommand<VodHistoryItem?>(item =>
+            {
+                if (item != null) HistoryRemoveRequested?.Invoke(item);
             });
 
             // "全部" + the last six years + "更早"; the tokens are what the aggregator filters on.
@@ -181,6 +194,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         /// <summary>Raised when a history row is clicked; the host reopens that title at the saved episode.</summary>
         public event Action<VodHistoryItem>? HistoryOpenRequested;
 
+        /// <summary>Raised when the user asks to forget one history row; the host owns the resume store.</summary>
+        public event Action<VodHistoryItem>? HistoryRemoveRequested;
+
         /// <summary>Raised when the active list context changes and result scroll offset should reset.</summary>
         public event Action? ScrollResetRequested;
 
@@ -224,10 +240,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         public ICommand ShowSearchCommand { get; }
         public ICommand ShowHistoryCommand { get; }
         public ICommand ShowCategoryCommand { get; }
+        public ICommand ShowFavoritesCommand { get; }
+        public ICommand ToggleFavoriteCommand { get; }
         public ICommand SelectCategoryCommand { get; }
         public ICommand SelectSecondaryCommand { get; }
         public ICommand LoadMoreCommand { get; }
         public ICommand HistoryOpenCommand { get; }
+        public ICommand RemoveHistoryCommand { get; }
 
         // ---- watch history tab (sibling of the search view inside the expanded dock) ----
 
@@ -235,7 +254,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         {
             Search,
             History,
-            Category
+            Category,
+            Favorites
         }
 
         DockView _view = DockView.Search;
@@ -280,6 +300,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
         public ObservableCollection<VodHistoryItem> HistoryItems { get; } = new();
 
+        /// <summary>Favourites newest first, rendered with the same poster-card language as the other tabs.</summary>
+        public ObservableCollection<VodDockCard> FavoriteCards { get; } = new();
+
         /// <summary>True when the dock body shows watch history instead of search results.</summary>
         public bool IsHistoryView
         {
@@ -291,9 +314,15 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         /// <summary>True when the dock body shows the aggregated category page.</summary>
         public bool IsCategoryView => _view == DockView.Category;
 
+        public bool IsFavoritesView => _view == DockView.Favorites;
+
         public bool HasHistory => HistoryItems.Count > 0;
 
         public bool ShowHistoryEmpty => IsHistoryView && HistoryItems.Count == 0;
+
+        public bool HasFavorites => FavoriteCards.Count > 0;
+
+        public bool ShowFavoritesEmpty => IsFavoritesView && FavoriteCards.Count == 0;
 
         public void SetHistory(IEnumerable<VodResumeEntry> entries)
         {
@@ -316,11 +345,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 if (existing.TryGetValue(key, out var row))
                 {
                     row.Update(entry);
+                    row.IsFavorite = _favorites.IsFavorite(entry.Title);
                     next.Add(row);
                 }
                 else
                 {
-                    next.Add(new VodHistoryItem(entry));
+                    next.Add(new VodHistoryItem(entry) { IsFavorite = _favorites.IsFavorite(entry.Title) });
                 }
             }
 
@@ -365,6 +395,90 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         {
             SetView(DockView.History);
             HistoryRefreshRequested?.Invoke();
+        }
+
+        void ShowFavorites()
+        {
+            SetView(DockView.Favorites);
+            RefreshFavorites();
+        }
+
+        /// <summary>Rebuilds the favourites tab from the store; called on tab entry and after each toggle.</summary>
+        void RefreshFavorites()
+        {
+            var entries = _favorites.All();
+            FavoriteCards.Clear();
+            foreach (var entry in entries)
+            {
+                var card = new VodDockCard(VodFavoriteStore.ToItem(entry)) { IsFavorite = true };
+                FavoriteCards.Add(card);
+                _ = card.LoadPosterAsync();
+            }
+            OnPropertyChanged(nameof(HasFavorites));
+            OnPropertyChanged(nameof(ShowFavoritesEmpty));
+            SetDisplayedStatus(string.Format(
+                Localize("Vod_Dock_FavoritesCount", "已收藏 {0} 部"),
+                FavoriteCards.Count));
+        }
+
+        /// <summary>
+        /// Stars or unstars a title from a result card or a history row. The sidecar is written
+        /// before any UI state changes, so a failed save leaves every star exactly as it was.
+        /// </summary>
+        void ToggleFavorite(object? parameter)
+        {
+            var item = parameter switch
+            {
+                VodDockCard card => card.Item,
+                VodHistoryItem history => BuildItem(history),
+                _ => null
+            };
+            if (item == null || string.IsNullOrWhiteSpace(item.Title)) return;
+
+            var wasFavorite = _favorites.IsFavorite(item.Title);
+            var saved = wasFavorite ? _favorites.Remove(item.Title) : _favorites.Add(item);
+            if (!saved)
+            {
+                SetDisplayedStatus(Localize("Vod_Favorite_SaveFailed", "收藏保存失败，请检查写入权限"));
+                return;
+            }
+
+            foreach (var card in Cards) card.IsFavorite = _favorites.IsFavorite(card.Title);
+            foreach (var row in HistoryItems) row.IsFavorite = _favorites.IsFavorite(row.Title);
+            foreach (var fav in FavoriteCards) fav.IsFavorite = true;
+            if (IsFavoritesView) RefreshFavorites();
+        }
+
+        static VodItem BuildItem(VodHistoryItem row)
+        {
+            var entry = row.Entry;
+            return new VodItem
+            {
+                SiteId = entry.SiteId ?? string.Empty,
+                SiteName = entry.SiteName ?? string.Empty,
+                SiteOrder = 0,
+                IsPrimarySite = true,
+                VodId = entry.VodId ?? string.Empty,
+                Title = entry.Title ?? string.Empty,
+                Year = entry.Year ?? string.Empty,
+                TypeName = entry.TypeName ?? string.Empty,
+                Remarks = entry.Remarks ?? string.Empty,
+                Description = entry.Description ?? string.Empty,
+                Pic = entry.PosterUrl ?? string.Empty,
+                DetailApiUrl = entry.DetailApiUrl ?? string.Empty,
+                SourceCount = 1,
+                Sources = new[]
+                {
+                    new VodSourceRef
+                    {
+                        SiteId = entry.SiteId ?? string.Empty,
+                        SiteName = entry.SiteName ?? string.Empty,
+                        VodId = entry.VodId ?? string.Empty,
+                        DetailApiUrl = entry.DetailApiUrl ?? string.Empty,
+                        IsPrimarySite = true
+                    }
+                }
+            };
         }
 
         void ShowCategory()
@@ -455,7 +569,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             OnPropertyChanged(nameof(IsSearchView));
             OnPropertyChanged(nameof(IsHistoryView));
             OnPropertyChanged(nameof(IsCategoryView));
+            OnPropertyChanged(nameof(IsFavoritesView));
+            OnPropertyChanged(nameof(HasFavorites));
             OnPropertyChanged(nameof(ShowHistoryEmpty));
+            OnPropertyChanged(nameof(ShowFavoritesEmpty));
             OnPropertyChanged(nameof(CanLoadMore));
             (LoadMoreCommand as RelayCommand)?.RaiseCanExecuteChanged();
             RequestScrollReset();
@@ -539,6 +656,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             set
             {
                 if (!SetProperty(ref _isExpanded, value)) return;
+                if (IsVodPlaying) IsBrowsingWhilePlaying = value;
                 OnPropertyChanged(nameof(DockHeight));
                 OnPropertyChanged(nameof(ShowDock));
                 OnPropertyChanged(nameof(ShowBottomDock));
@@ -933,7 +1051,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             foreach (var item in items)
             {
                 if (item == null || !known.Add(item.MergeKey)) continue;
-                var card = new VodDockCard(item);
+                var card = new VodDockCard(item) { IsFavorite = _favorites.IsFavorite(item.Title) };
                 Cards.Add(card);
                 added.Add(card);
                 _ = card.LoadPosterAsync();
@@ -1075,6 +1193,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                     foreach (var subject in subjects)
                     {
                         var card = BuildTop250Card(subject);
+                        card.IsFavorite = _favorites.IsFavorite(card.Title);
                         Cards.Add(card);
                         newCards.Add(card);
                         _ = card.LoadPosterAsync();
@@ -1300,6 +1419,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
         void Refresh()
         {
+            if (IsFavoritesView)
+            {
+                RefreshFavorites();
+                return;
+            }
             _aggregator.ClearCache();
             if (IsCategoryView) _ = LoadCategoryAsync(0, true);
             else _ = SearchNowAsync();
@@ -1376,7 +1500,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         string _nowMeta = string.Empty;
         string _nowSourceName = string.Empty;
 
-        /// <summary>True while a VOD episode owns the dock; the search UI is replaced by the strip.</summary>
+        /// <summary>True while a VOD episode owns the dock. Presentation state alone never collapses it.</summary>
         public bool IsVodPlaying
         {
             get => _isVodPlaying;
@@ -1388,10 +1512,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             }
         }
 
-        /// <summary>
-        /// True when the user expanded the dock while a VOD episode is playing, so playback keeps
-        /// running while the aggregation stays browsable (dock grows to 56 + 316).
-        /// </summary>
+        /// <summary>True while the resource area is expanded during VOD playback (browsing never stops playback).</summary>
         public bool IsBrowsingWhilePlaying
         {
             get => _isBrowsingWhilePlaying;
@@ -1467,7 +1588,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
         public int NowPlayingEpisode { get; private set; }
 
-        /// <summary>Updates the strip and collapses the search UI; the host does not close the dock.</summary>
+        /// <summary>
+        /// Updates the now-playing metadata without touching the expanded state: a resource panel the
+        /// user opened before pressing play stays open, in both the bottom dock and the right drawer.
+        /// </summary>
         public void SetNowPlaying(VodItem item, int episodeNumber, string sourceName)
         {
             if (item == null) return;
@@ -1479,18 +1603,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 Localize("Vod_Dock_NowMeta", "第 {0} 集 · {1}"),
                 episodeNumber,
                 NowSourceName);
-            // Starting playback belongs to the player, not to a search the user typed before.
-            // Invalidate any pending debounce so it cannot reopen the resource panel afterwards.
-            lock (_searchGate)
-            {
-                CancelDebounce();
-                _searchGeneration++;
-                IsSearching = false;
-            }
             IsVisible = _settingsProvider()?.HasLegalConsent == true;
-            IsExpanded = false;
-            IsBrowsingWhilePlaying = false;
             IsVodPlaying = true;
+            IsBrowsingWhilePlaying = IsExpanded;
         }
 
         /// <summary>Leaves the VOD strip and returns to the normal collapsed dock.</summary>
@@ -1522,6 +1637,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
     {
         string _metaLine;
         string _toolTipText;
+        bool _isFavorite;
         DoubanSubject? _douban;
 
         public VodDockCard(VodItem item)
@@ -1587,6 +1703,21 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         }
 
         public bool HasPoster => _posterImage != null;
+
+        /// <summary>True when the title is in the favourite sidecar; drives the star glyph on every surface.</summary>
+        public bool IsFavorite
+        {
+            get => _isFavorite;
+            set
+            {
+                if (!SetProperty(ref _isFavorite, value)) return;
+                OnPropertyChanged(nameof(FavoriteToolTip));
+            }
+        }
+
+        public string FavoriteToolTip => IsFavorite
+            ? ResxLocalizer.Get("Vod_Menu_FavoriteRemove", "取消收藏")
+            : ResxLocalizer.Get("Vod_Menu_FavoriteAdd", "收藏");
 
         /// <summary>Applies best-effort Douban metadata; source title/remarks remain intact.</summary>
         public void ApplyDouban(DoubanSubject? subject)
@@ -1710,6 +1841,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
     {
         ImageSource? _posterImage;
         string? _posterUrlRequested;
+        bool _isFavorite;
 
         public VodHistoryItem(VodResumeEntry entry)
         {
@@ -1721,6 +1853,22 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         public string PosterInitial => string.IsNullOrEmpty(Title) ? "?" : Title.Substring(0, 1);
         public string Remarks => Entry.Remarks ?? string.Empty;
         public bool HasRemarks => !string.IsNullOrWhiteSpace(Entry.Remarks);
+
+        /// <summary>Mirrors the favourite sidecar so the history row and its context menu agree.</summary>
+        public bool IsFavorite
+        {
+            get => _isFavorite;
+            set
+            {
+                if (!SetProperty(ref _isFavorite, value)) return;
+                OnPropertyChanged(nameof(FavoriteToolTip));
+            }
+        }
+
+        public string FavoriteToolTip => IsFavorite
+            ? ResxLocalizer.Get("Vod_Menu_FavoriteRemove", "取消收藏")
+            : ResxLocalizer.Get("Vod_Menu_FavoriteAdd", "收藏");
+
         public string Synopsis
         {
             get
