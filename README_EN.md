@@ -104,7 +104,7 @@ After enabling VOD and adding your own lawful AppleCMS APIs (JSON / XML) under S
 - 🔊 **Audio gain fixed** - widened mpv's runtime gain range so the full -150 to +60 dB gain and 100%–1000% max volume (0 to +20 dB headroom) actually apply; previously ignored high gain/volume settings now take effect (start low to avoid clipping)
 - 📚 **Other improvements** - complete third-party notices and acknowledgments, community code of conduct, contribution and security guides, refreshed localized roadmaps, screenshots and demo videos; SignPath test-signing and release metadata groundwork
 
-[v1.1.27 release notes →](https://srcbox.top/releases/v1.1.27) | [View All Updates →](https://github.com/CGG888/SrcBox/releases)
+[v1.1.27 release notes →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.27) | [View All Updates →](https://github.com/CGG888/SrcBox/releases)
 
 ## Architecture
 

@@ -104,7 +104,7 @@
 - 🔊 **音量增益修复** - 扩展 mpv 运行时增益范围，支持 -150~+60 dB 增益与 100%~1000% 最大音量（0~+20 dB 额外增益），此前被静默忽略的高增益/最大音量设置将真正生效（请先调低试听，避免削波）
 - 📚 **其他改进** - 补齐第三方法务声明与致谢、社区行为准则/贡献/安全指南，刷新四语言路线图、截图与演示视频；完善 SignPath 测试签名与发布元数据准备
 
-[v1.1.27 更新说明 →](https://srcbox.top/releases/v1.1.27) ｜ [查看全部更新 →](https://github.com/CGG888/SrcBox/releases)
+[v1.1.27 更新说明 →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.27) ｜ [查看全部更新 →](https://github.com/CGG888/SrcBox/releases)
 
 ## 技术架构
 
