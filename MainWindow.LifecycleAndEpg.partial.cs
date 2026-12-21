@@ -34,6 +34,8 @@ namespace LibmpvIptvClient
         /// </summary>
         void ShutdownPlaybackForExit()
         {
+            // Flush the VOD resume position before the player engine and timers are torn down.
+            try { SaveVodProgressOnExit(); } catch { }
             StopAllTimers();
             try { _shell.DetachPlayerEngine(); } catch { }
             try { _mpv?.Dispose(); } catch { }
@@ -42,6 +44,9 @@ namespace LibmpvIptvClient
 
         protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
         {
+            // Save the final minute for every close path; the window may still minimise to the tray
+            // below, in which case playback keeps running and later writes simply supersede this one.
+            try { SaveVodProgressOnExit(); } catch { }
             try { StopBrowseBlocking(); } catch { }
             try
             {
@@ -502,6 +507,7 @@ namespace LibmpvIptvClient
         {
             try
             {
+                try { SaveVodProgressOnExit(); } catch { }
                 try { StopBrowseBlocking(); } catch { }
                 SaveWindowGeometry();
                 _overlayManager.Close();

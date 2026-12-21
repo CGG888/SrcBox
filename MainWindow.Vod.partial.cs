@@ -48,8 +48,14 @@ namespace LibmpvIptvClient
         // advancing (seeking, stalling network) instead of only during the startup window.
         double _vodLastTickPos = -1;
         double _vodPrevTickPos = -1;
+        // Freshest clock reported while the VOD episode is active, including paused ticks. The final
+        // history write uses this instead of the stall-observation clock.
+        double _vodLatestTickPos = -1;
+        // Target of a seek that mpv has not reflected in time-pos yet (resume minute or intro skip).
+        double _vodPendingJumpTarget = -1;
         DateTime _vodLastProgressUtc;
         bool _vodStallHintVisible;
+        bool _vodExitHookInstalled;
 
         // Resume bookkeeping: the store is keyed by title, so the episode/minute survives a switch to
         // another collection site. Saves are throttled to one write every few seconds.
@@ -95,8 +101,42 @@ namespace LibmpvIptvClient
             {
                 try { Dispatcher.InvokeAsync(() => OpenVodDetailFromHistory(historyItem)); } catch { }
             };
+            _shell.VodDock.HistoryRemoveRequested += historyItem =>
+            {
+                try
+                {
+                    Dispatcher.InvokeAsync(() =>
+                    {
+                        _vodResumeStore.Clear(historyItem.Title);
+                        _shell.VodDock.SetHistory(_vodResumeStore.All());
+                    });
+                }
+                catch { }
+            };
 
             _shell.VodPlaybackTick += OnVodPlaybackTick;
+            _shell.PropertyChanged += OnShellPropertyChangedForVod;
+
+            // Some exit paths (web remote, updater, startup failure) shut the application down without
+            // going through the window's close handlers. Write the last VOD position there as well.
+            if (!_vodExitHookInstalled)
+            {
+                _vodExitHookInstalled = true;
+                try
+                {
+                    if (System.Windows.Application.Current != null)
+                        System.Windows.Application.Current.Exit += (_, _) => SaveVodProgressOnExit();
+                }
+                catch { }
+            }
+        }
+
+        void OnShellPropertyChangedForVod(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName != nameof(MainShellViewModel.PlaybackMode)) return;
+            if (_shell.PlaybackMode == PlaybackMode.Vod) return;
+            if (_currentVodItem == null && !_shell.VodDock.IsVodPlaying) return;
+            FinalizeVodSession();
         }
 
         /// <summary>
@@ -108,7 +148,17 @@ namespace LibmpvIptvClient
         {
             try
             {
+                if (_shell.PlaybackMode != PlaybackMode.Vod) return;
                 if (!_shell.VodDock.IsVodPlaying || _currentVodItem == null) return;
+
+                // Remember every valid clock report before any pause/buffering/seek gating below.
+                // Pausing or switching channels can end the session before the next tick arrives.
+                var latestTick = timePos ?? 0;
+                if (double.IsFinite(latestTick) && latestTick >= 0)
+                {
+                    _vodLatestTickPos = latestTick;
+                    _vodPendingJumpTarget = VodProgressRules.AdvancePendingJumpTarget(_vodPendingJumpTarget, latestTick);
+                }
 
                 // First tick with a moving clock means the first frames arrived: drop the buffering UI.
                 if (!_vodStarted && (timePos ?? 0) > 0.2 && (duration ?? 0) > 0)
@@ -126,7 +176,8 @@ namespace LibmpvIptvClient
                     _vodResumeSeekSeconds = 0;
                     if ((timePos ?? 0) < target - 3)
                     {
-                        try { _shell.PlayerEngine?.SeekAbsolute(target); } catch { }
+                        _vodPendingJumpTarget = target;
+                        try { _shell.PlayerEngine?.SeekAbsolute(target); } catch { _vodPendingJumpTarget = -1; }
                     }
                 }
 
@@ -154,7 +205,8 @@ namespace LibmpvIptvClient
                 if (introTarget.HasValue)
                 {
                     _vodIntroSeekApplied = true;
-                    try { _shell.PlayerEngine?.SeekAbsolute(introTarget.Value); } catch { }
+                    _vodPendingJumpTarget = introTarget.Value;
+                    try { _shell.PlayerEngine?.SeekAbsolute(introTarget.Value); } catch { _vodPendingJumpTarget = -1; }
                     return;
                 }
 
@@ -384,7 +436,9 @@ namespace LibmpvIptvClient
 
         void FailVodStartup()
         {
+            var page = _lastVodPageUrl;
             EndVodStartupWatchdog();
+            FinalizeVodSession();
             try { _shell.PlayerEngine?.Stop(); } catch { }
             try
             {
@@ -392,14 +446,13 @@ namespace LibmpvIptvClient
                 VideoHost.Visibility = Visibility.Collapsed;
             }
             catch { }
-            _shell.VodDock.ClearNowPlaying();
             _shell.VodDock.Notify(Localize("Vod_Playback_StartFailed", "点播启动失败，请换一个源或稍后重试"));
-            OpenVodPageInBrowser();
+            OpenVodPageInBrowser(page);
         }
 
-        void OpenVodPageInBrowser()
+        void OpenVodPageInBrowser(string? pageOverride = null)
         {
-            var page = _lastVodPageUrl;
+            var page = pageOverride ?? _lastVodPageUrl;
             if (string.IsNullOrWhiteSpace(page)) return;
             try
             {
@@ -522,9 +575,79 @@ namespace LibmpvIptvClient
         void SaveVodProgressIfDue(double pos)
         {
             if (!_vodStarted || pos < 1) return;
+            if (VodProgressRules.ShouldDeferPeriodicSave(_vodResumeSeekSeconds, _vodResumeSeekApplied, _vodPendingJumpTarget))
+                return;
             if (Math.Abs(pos - _vodLastSavedPos) < 3) return;
             if (DateTime.UtcNow - _vodLastSavedUtc < TimeSpan.FromSeconds(8)) return;
             SaveVodProgress(pos);
+        }
+
+        double ResolveVodFinalSeconds()
+        {
+            return VodProgressRules.ResolveFinalSeconds(
+                _vodLatestTickPos,
+                _vodResumeSeekSeconds,
+                _vodResumeSeekApplied,
+                _vodPendingJumpTarget);
+        }
+
+        /// <summary>
+        /// Writes the last known VOD position without tearing the session down. Exit paths may call
+        /// this more than once; writing the same position again is harmless.
+        /// </summary>
+        void SaveVodProgressOnExit()
+        {
+            try
+            {
+                if (_currentVodItem == null || _currentVodSource == null) return;
+                SaveVodProgress(ResolveVodFinalSeconds());
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Warn($"[Vod] final progress save failed: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Ends the VOD session after writing its final position: used whenever playback leaves VOD
+        /// (another channel, replay/timeshift/recording, stop, or a failed startup). Does not start
+        /// any other playback itself.
+        /// </summary>
+        void FinalizeVodSession()
+        {
+            try
+            {
+                if (_currentVodItem != null && _currentVodSource != null)
+                    SaveVodProgress(ResolveVodFinalSeconds());
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Warn($"[Vod] final progress save failed: {ex.Message}");
+            }
+
+            try { EndVodStartupWatchdog(); } catch { }
+            _vodStarted = false;
+            _vodStartWatchdogFired = false;
+            _vodRecovering = false;
+            _vodRecoveryStage = 0;
+            _lastVodMediaUrl = null;
+            _lastVodPageUrl = null;
+            _vodStallHintVisible = false;
+            _vodLastTickPos = -1;
+            _vodPrevTickPos = -1;
+            _vodLatestTickPos = -1;
+            _vodPendingJumpTarget = -1;
+            _vodResumeSeekSeconds = 0;
+            _vodResumeSeekApplied = false;
+            _vodLastSavedPos = -1;
+            _vodLastSavedUtc = DateTime.MinValue;
+            _vodEpisodeCount = 0;
+            _vodIntroSeekApplied = false;
+            _vodEndHandled = false;
+            _currentVodItem = null;
+            _currentVodSource = null;
+            _lastLiveChannelBeforeVod = null;
+            _shell.VodDock.ClearNowPlaying();
         }
 
         async Task PlayVodRequestAsync(VodPlaybackRequest request)
@@ -567,6 +690,13 @@ namespace LibmpvIptvClient
 
         void StartVodPlayback(VodPlaybackResult result)
         {
+            // A new episode or title replaces the session below: first persist the last position of
+            // the episode that was actually playing so switching titles never loses its history.
+            if (_currentVodItem != null && _shell.PlaybackMode == PlaybackMode.Vod)
+            {
+                try { SaveVodProgress(ResolveVodFinalSeconds()); } catch { }
+            }
+
             // Keep the live channel from before the first episode only: switching episodes must not
             // overwrite it with null once the live selection has been cleared.
             if (!_shell.VodDock.IsVodPlaying) _lastLiveChannelBeforeVod = _shell.CurrentChannel;
@@ -578,6 +708,8 @@ namespace LibmpvIptvClient
             _vodEndHandled = false;
             _vodPrevTickPos = -1;
             _vodLastTickPos = -1;
+            _vodLatestTickPos = -1;
+            _vodPendingJumpTarget = -1;
             _vodStallHintVisible = false;
 
             var resume = _vodResumeStore.Find(result.Detail.Title);
@@ -655,27 +787,8 @@ namespace LibmpvIptvClient
 
         void BackToLiveFromVod()
         {
-            if (_vodStarted) SaveVodProgress(Math.Max(0, _vodLastTickPos));
-            EndVodStartupWatchdog();
-            _vodStarted = false;
-            _vodStartWatchdogFired = false;
-            _vodRecovering = false;
-            _vodRecoveryStage = 0;
-            _lastVodMediaUrl = null;
-            _lastVodPageUrl = null;
-            _vodStallHintVisible = false;
-            _vodLastTickPos = -1;
-
-            _currentVodItem = null;
-            _currentVodSource = null;
-            _vodEpisodeCount = 0;
-            _vodIntroSeekApplied = false;
-            _vodEndHandled = false;
-            _vodPrevTickPos = -1;
-            _shell.VodDock.ClearNowPlaying();
-
             var channel = _lastLiveChannelBeforeVod ?? _shell.CurrentChannel;
-            _lastLiveChannelBeforeVod = null;
+            FinalizeVodSession();
             if (channel != null)
             {
                 try { PlayChannel(channel); } catch (Exception ex) { Diagnostics.Logger.Warn($"[Vod] back to live failed: {ex.Message}"); }

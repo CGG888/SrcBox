@@ -19,6 +19,7 @@ namespace LibmpvIptvClient.Controls.Vod
         {
             InitializeComponent();
             DataContextChanged += OnDataContextChanged;
+            PreviewMouseRightButtonUp += OnPreviewMouseRightButtonUp;
         }
 
         void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -37,11 +38,13 @@ namespace LibmpvIptvClient.Controls.Vod
         {
             ScrollToStart(CardsScroll);
             ScrollToStart(HistoryScroll);
+            ScrollToStart(FavoritesScroll);
             ScrollToStart(SiteFiltersScroll);
             ScrollToStart(CategoryOptionsScroll);
             ScrollToStart(SecondaryOptionsScroll);
             UpdateCardsArrows();
             UpdateHistoryArrows();
+            UpdateFavoritesArrows();
             UpdateChipArrows(SiteFiltersScroll);
             UpdateChipArrows(CategoryOptionsScroll);
             UpdateChipArrows(SecondaryOptionsScroll);
@@ -68,6 +71,13 @@ namespace LibmpvIptvClient.Controls.Vod
             }
         }
 
+        void OnPreviewMouseRightButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            if (DataContext is not VodDockViewModel vm) return;
+            if (VodContextMenuBuilder.TryOpen(this, e.OriginalSource as DependencyObject, vm))
+                e.Handled = true;
+        }
+
         void OnCardsScrollChanged(object sender, ScrollChangedEventArgs e) => UpdateCardsArrows();
 
         void OnCardsSizeChanged(object sender, SizeChangedEventArgs e) => UpdateCardsArrows();
@@ -75,6 +85,10 @@ namespace LibmpvIptvClient.Controls.Vod
         void OnHistoryScrollChanged(object sender, ScrollChangedEventArgs e) => UpdateHistoryArrows();
 
         void OnHistorySizeChanged(object sender, SizeChangedEventArgs e) => UpdateHistoryArrows();
+
+        void OnFavoritesScrollChanged(object sender, ScrollChangedEventArgs e) => UpdateFavoritesArrows();
+
+        void OnFavoritesSizeChanged(object sender, SizeChangedEventArgs e) => UpdateFavoritesArrows();
 
         /// <summary>
         /// Shows the edge handles only while the row can actually scroll in that direction. The card
@@ -84,6 +98,8 @@ namespace LibmpvIptvClient.Controls.Vod
         void UpdateCardsArrows() => UpdateRowArrows(CardsScroll, CardsScrollLeft, CardsScrollRight);
 
         void UpdateHistoryArrows() => UpdateRowArrows(HistoryScroll, HistoryScrollLeft, HistoryScrollRight);
+
+        void UpdateFavoritesArrows() => UpdateRowArrows(FavoritesScroll, FavoritesScrollLeft, FavoritesScrollRight);
 
         static void UpdateRowArrows(
             ScrollViewer? viewport,
@@ -108,6 +124,10 @@ namespace LibmpvIptvClient.Controls.Vod
         void OnHistoryScrollLeftClick(object sender, RoutedEventArgs e) => ScrollRow(HistoryScroll, -1);
 
         void OnHistoryScrollRightClick(object sender, RoutedEventArgs e) => ScrollRow(HistoryScroll, 1);
+
+        void OnFavoritesScrollLeftClick(object sender, RoutedEventArgs e) => ScrollRow(FavoritesScroll, -1);
+
+        void OnFavoritesScrollRightClick(object sender, RoutedEventArgs e) => ScrollRow(FavoritesScroll, 1);
 
         void OnChipScrollChanged(object sender, ScrollChangedEventArgs e)
         {

@@ -193,6 +193,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     e.Handled = true;
                     return;
                 }
+                // The VOD dock/drawer owns its right-click menus (result cards, history, search box
+                // and empty areas). Never let the player's menu swallow them.
+                if (IsInsideVodArea(e.OriginalSource as DependencyObject))
+                {
+                    e.Handled = true;
+                    return;
+                }
                 var cm = CreateAppMenu();
                 cm.IsOpen = true;
                 e.Handled = true;
@@ -221,6 +228,37 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                         }
                     }
                     d = VisualTreeHelper.GetParent(d);
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        private bool IsInsideVodArea(DependencyObject? d)
+        {
+            try
+            {
+                while (d != null)
+                {
+                    if (d is FrameworkElement fe)
+                    {
+                        if (fe is LibmpvIptvClient.Controls.Vod.VodDockView
+                            || fe is LibmpvIptvClient.Controls.Vod.VodDrawerPanel)
+                            return true;
+                        var name = fe.Name ?? "";
+                        if (string.Equals(name, "VodDockHost", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(name, "VodDock", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(name, "VodDrawer", StringComparison.OrdinalIgnoreCase))
+                            return true;
+                        d = VisualTreeHelper.GetParent(d) ?? LogicalTreeHelper.GetParent(d);
+                    }
+                    else
+                    {
+                        d = LogicalTreeHelper.GetParent(d)
+                            ?? (d is System.Windows.ContentElement ce
+                                ? System.Windows.ContentOperations.GetParent(ce)
+                                : null);
+                    }
                 }
             }
             catch { }

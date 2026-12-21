@@ -207,6 +207,8 @@ namespace LibmpvIptvClient.Services.WebRemote
                 if (_shell?.PlayerEngine != null)
                 {
                     _shell.PlaybackActions.TryStop(_shell.PlayerEngine);
+                    if (_shell.PlaybackMode == PlaybackMode.Vod)
+                        _shell.DispatchPlaybackEvent(new StopPlayback(false));
                 }
             });
         }

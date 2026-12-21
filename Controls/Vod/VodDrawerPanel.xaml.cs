@@ -20,6 +20,7 @@ public partial class VodDrawerPanel : System.Windows.Controls.UserControl
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
+        PreviewMouseRightButtonUp += OnPreviewMouseRightButtonUp;
     }
 
     void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -27,6 +28,13 @@ public partial class VodDrawerPanel : System.Windows.Controls.UserControl
         if (_vm != null) _vm.ScrollResetRequested -= OnScrollResetRequested;
         _vm = DataContext as VodDockViewModel;
         if (_vm != null) _vm.ScrollResetRequested += OnScrollResetRequested;
+    }
+
+    void OnPreviewMouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (DataContext is not VodDockViewModel vm) return;
+        if (VodContextMenuBuilder.TryOpen(this, e.OriginalSource as DependencyObject, vm))
+            e.Handled = true;
     }
 
     void OnScrollResetRequested()
@@ -38,6 +46,7 @@ public partial class VodDrawerPanel : System.Windows.Controls.UserControl
     {
         ScrollToStart(DrawerResultsScroll);
         ScrollToStart(DrawerHistoryScroll);
+        ScrollToStart(DrawerFavoritesScroll);
         UpdateChipArrows(DrawerSiteScroll);
         UpdateChipArrows(DrawerCategoryScroll);
         UpdateChipArrows(DrawerSecondaryScroll);
