@@ -189,6 +189,18 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 
 ---
 
+## 参与贡献
+
+欢迎报告问题、改进文档、完善翻译或提交代码。参与前请阅读：
+
+- [贡献指南](./CONTRIBUTING.md)：开发环境、编码约定、测试要求与 Pull Request 流程
+- [行为准则](./CODE_OF_CONDUCT.md)：我们期待的社区行为与私密举报方式
+- [安全政策](./SECURITY.md)：支持的版本、报告范围与安全的漏洞报告渠道
+
+发现安全漏洞时请不要公开提交细节，按照安全政策私密报告。
+
+---
+
 ## 开源许可
 
 本项目基于 [MIT License](./LICENSE.txt) 开源，您可以自由使用、修改和分发，但需保留原始版权声明。
