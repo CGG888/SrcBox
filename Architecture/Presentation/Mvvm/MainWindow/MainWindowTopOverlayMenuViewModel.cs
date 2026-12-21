@@ -42,7 +42,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
         string currentAspectRatio = "default",
         Action<string>? ratioChanged = null,
         double currentSpeed = 1.0,
-        Action<double>? speedChanged = null)
+        Action<double>? speedChanged = null,
+        Action<int>? openMultiScreen = null)
     {
         LibmpvIptvClient.Helpers.MenuBuilder.SetCurrentAspectRatio(currentAspectRatio);
         if (ratioChanged != null)
@@ -82,6 +83,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
             toggleTopmost: toggleTopmost,
             openDebug: openDebug,
             showShortcuts: showShortcuts,
-            isTopmostChecked: isTopmostChecked);
+            isTopmostChecked: isTopmostChecked,
+            openMultiScreen: openMultiScreen);
     }
 }
