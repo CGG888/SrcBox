@@ -16,6 +16,11 @@ namespace LibmpvIptvClient.Architecture.Platform.Player
             _mpv.LoadFile(url);
         }
 
+        public void PlayVod(string url, string? proxyUrl)
+        {
+            _mpv.LoadVodFile(url, proxyUrl);
+        }
+
         public void Stop()
         {
             _mpv.Stop();

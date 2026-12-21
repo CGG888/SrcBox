@@ -72,6 +72,8 @@ public sealed class SettingsVodViewModel : ViewModelBase
     private string _doubanDataProxyUrl = "";
     private int _doubanImageProxyIndex;
     private string _doubanImageProxyUrl = "";
+    private bool _playbackProxyEnabled;
+    private string _playbackProxyUrl = "";
     private bool _legalConsentAccepted;
     private string _statusText = "";
     private bool _isTesting;
@@ -106,6 +108,8 @@ public sealed class SettingsVodViewModel : ViewModelBase
     public string DoubanDataProxyUrl { get => _doubanDataProxyUrl; set => SetProperty(ref _doubanDataProxyUrl, value ?? ""); }
     public int DoubanImageProxyIndex { get => _doubanImageProxyIndex; set => SetProperty(ref _doubanImageProxyIndex, value); }
     public string DoubanImageProxyUrl { get => _doubanImageProxyUrl; set => SetProperty(ref _doubanImageProxyUrl, value ?? ""); }
+    public bool PlaybackProxyEnabled { get => _playbackProxyEnabled; set => SetProperty(ref _playbackProxyEnabled, value); }
+    public string PlaybackProxyUrl { get => _playbackProxyUrl; set => SetProperty(ref _playbackProxyUrl, value ?? ""); }
     public bool LegalConsentAccepted { get => _legalConsentAccepted; set => SetProperty(ref _legalConsentAccepted, value); }
     public string StatusText { get => _statusText; set => SetProperty(ref _statusText, value); }
     public bool IsTesting { get => _isTesting; set => SetProperty(ref _isTesting, value); }
@@ -135,6 +139,8 @@ public sealed class SettingsVodViewModel : ViewModelBase
         DoubanDataProxyUrl = source.DoubanDataProxyUrl;
         DoubanImageProxyIndex = source.DoubanImageProxy == DoubanImageProxy.Custom ? 1 : 0;
         DoubanImageProxyUrl = source.DoubanImageProxyUrl;
+        PlaybackProxyEnabled = source.PlaybackProxyEnabled;
+        PlaybackProxyUrl = source.PlaybackProxyUrl;
         LegalConsentAccepted = source.HasLegalConsent;
         StatusText = "";
     }
@@ -158,7 +164,11 @@ public sealed class SettingsVodViewModel : ViewModelBase
             DoubanDataProxy = Math.Clamp(DoubanDataProxyIndex, 0, 1) == 1 ? DoubanDataProxy.Custom : DoubanDataProxy.Direct,
             DoubanDataProxyUrl = (DoubanDataProxyUrl ?? "").Trim(),
             DoubanImageProxy = Math.Clamp(DoubanImageProxyIndex, 0, 1) == 1 ? DoubanImageProxy.Custom : DoubanImageProxy.Direct,
-            DoubanImageProxyUrl = (DoubanImageProxyUrl ?? "").Trim()
+            DoubanImageProxyUrl = (DoubanImageProxyUrl ?? "").Trim(),
+            PlaybackProxyEnabled = PlaybackProxyEnabled,
+            PlaybackProxyUrl = VodPlaybackProxy.TryNormalize(PlaybackProxyUrl, out var normalizedProxy)
+                ? normalizedProxy
+                : (PlaybackProxyUrl ?? "").Trim()
         };
 
         for (int i = 0; i < Sites.Count; i++) settings.Sites.Add(Sites[i].ToSite(i));
@@ -222,6 +232,8 @@ public sealed class SettingsVodViewModel : ViewModelBase
         if (Math.Clamp(DoubanImageProxyIndex, 0, 1) == 1
             && !DoubanProxyResolver.IsValidCustomProxyUrl(DoubanImageProxyUrl))
             return Localizer.S("Vod_Settings_ErrDoubanImageProxy", "自定义豆瓣图片代理地址必须是 http/https 链接");
+        if (PlaybackProxyEnabled && !VodPlaybackProxy.TryNormalize(PlaybackProxyUrl, out _))
+            return Localizer.S("Vod_Settings_ErrPlaybackProxy", "请填写有效的 HTTP 代理地址，例如 http://127.0.0.1:7890");
         return null;
     }
 

@@ -12,6 +12,8 @@ namespace LibmpvIptvClient.Tests
         public List<string> Played { get; } = new List<string>();
         /// <summary>Every load request together with the buffering family active at that moment.</summary>
         public List<(string Url, PlaybackBufferMode Mode)> Loads { get; } = new List<(string Url, PlaybackBufferMode Mode)>();
+        /// <summary>VOD loads together with the proxy address the view model resolved for them.</summary>
+        public List<(string Url, string? ProxyUrl)> VodLoads { get; } = new List<(string Url, string? ProxyUrl)>();
         public List<double> RelativeSeeks { get; } = new List<double>();
         public List<double> AbsoluteSeeks { get; } = new List<double>();
         public double TimePos { get; set; }
@@ -26,6 +28,12 @@ namespace LibmpvIptvClient.Tests
         {
             Played.Add(url);
             Loads.Add((url, BufferMode));
+        }
+        public void PlayVod(string url, string? proxyUrl)
+        {
+            Played.Add(url);
+            Loads.Add((url, BufferMode));
+            VodLoads.Add((url, proxyUrl));
         }
         public void Stop() { }
         public void Pause(bool paused) { }

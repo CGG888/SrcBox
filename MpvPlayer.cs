@@ -5,6 +5,7 @@ using System.Text;
 using LibmpvIptvClient.Diagnostics;
 using LibmpvIptvClient.Helpers;
 using LibmpvIptvClient.Architecture.Application.Player;
+using LibmpvIptvClient.Services.Vod;
 using System.Globalization;
 
 namespace LibmpvIptvClient
@@ -15,6 +16,8 @@ namespace LibmpvIptvClient
         PlaybackSettings _settings = AppSettings.Current;
         private bool _recordingMode = false;
         private PlaybackBufferMode _bufferMode = PlaybackBufferMode.Live;
+        // Last successfully applied http-proxy value; empty means direct playback.
+        private string _activePlaybackProxy = "";
         private bool _browsePreviewMode = false;
         private bool _browseVideoPreviewMode = false;
         private bool _browsePreviewAudioEnabled = false;
@@ -460,6 +463,52 @@ namespace LibmpvIptvClient
         }
 
         /// <summary>
+        /// Applies mpv's HTTP proxy for one VOD-only load. Every other load clears it, so a previous
+        /// VOD episode can never leak its proxy settings into live, replay, timeshift or recordings.
+        /// </summary>
+        void ApplyPlaybackProxy(string? proxyUrl)
+        {
+            var value = "";
+            if (!string.IsNullOrWhiteSpace(proxyUrl))
+            {
+                if (VodPlaybackProxy.TryNormalize(proxyUrl, out var normalized))
+                    value = normalized;
+                else
+                    Logger.Warn("[VodProxy] 点播代理地址格式无效，仅支持 http://[用户名:密码@]主机:端口");
+            }
+
+            if (value.Length == 0)
+            {
+                if (_activePlaybackProxy.Length == 0) return;
+                var clearRc = mpv_set_property_string(_handle, "http-proxy", "");
+                if (clearRc < 0)
+                {
+                    Logger.Warn($"[VodProxy] 无法关闭点播代理 (rc={clearRc})");
+                    return;
+                }
+                _activePlaybackProxy = "";
+                Logger.Info("[VodProxy] 当前播放直连（点播代理未启用）");
+                return;
+            }
+
+            if (string.Equals(_activePlaybackProxy, value, StringComparison.Ordinal)) return;
+            var display = VodPlaybackProxy.Describe(value);
+            var rc = mpv_set_property_string(_handle, "http-proxy", value);
+            if (rc < 0)
+            {
+                Logger.Warn($"[VodProxy] 无法启用点播代理 {display} (rc={rc})");
+                if (_activePlaybackProxy.Length > 0)
+                {
+                    mpv_set_property_string(_handle, "http-proxy", "");
+                    _activePlaybackProxy = "";
+                }
+                return;
+            }
+            _activePlaybackProxy = value;
+            Logger.Info($"[VodProxy] 点播播放代理已启用: {display}");
+        }
+
+        /// <summary>
         /// Applies the resolved cache profile for the active <see cref="_bufferMode"/>. This runs after
         /// <see cref="SetupProtocolOptions"/> so the profile's cache budget wins over the legacy
         /// protocol branches, while protocol-only tuning (headers, HLS readahead) is preserved.
@@ -502,11 +551,16 @@ namespace LibmpvIptvClient
         /// mpv's own log-file bypasses the managed logger. Before a credentialed URL reaches mpv,
         /// stop that raw sink for this instance so request query strings cannot be persisted there.
         /// </summary>
-        bool DisableRawDebugLogForCredentialedUrl(string? url)
+        bool DisableRawDebugLogForCredentialedUrl(string? url, string? playbackProxy = null)
         {
-            if (!_mpvDebugLogFileActive || string.IsNullOrEmpty(url)) return true;
-            if (!url.Contains("r2h-token=", StringComparison.OrdinalIgnoreCase) &&
-                !url.Contains("admin_token=", StringComparison.OrdinalIgnoreCase)) return true;
+            if (!_mpvDebugLogFileActive) return true;
+            var proxyHasCredentials = VodPlaybackProxy.TryNormalize(playbackProxy, out var normalizedProxy) &&
+                Uri.TryCreate(normalizedProxy, UriKind.Absolute, out var proxyUri) &&
+                !string.IsNullOrEmpty(proxyUri.UserInfo);
+            var urlHasCredentials = !string.IsNullOrEmpty(url) &&
+                (url.Contains("r2h-token=", StringComparison.OrdinalIgnoreCase) ||
+                 url.Contains("admin_token=", StringComparison.OrdinalIgnoreCase));
+            if (!proxyHasCredentials && !urlHasCredentials) return true;
             try
             {
                 // "no" is a relative file name to mpv, not a disable switch. Only empty clears log-file.
@@ -514,7 +568,9 @@ namespace LibmpvIptvClient
                 if (rc < 0 || !string.IsNullOrEmpty(GetString("log-file")))
                     throw new InvalidOperationException("mpv did not clear log-file");
                 _mpvDebugLogFileActive = false;
-                Logger.Info("[mpv] 凭据播放 URL 已改用脱敏日志，mpv 原始调试日志已关闭");
+                Logger.Info(proxyHasCredentials
+                    ? "[mpv] 点播代理凭据已改用脱敏日志，mpv 原始调试日志已关闭"
+                    : "[mpv] 凭据播放 URL 已改用脱敏日志，mpv 原始调试日志已关闭");
                 return true;
             }
             catch (Exception ex)
@@ -526,10 +582,22 @@ namespace LibmpvIptvClient
 
         public void LoadFile(string url)
         {
-            if (!DisableRawDebugLogForCredentialedUrl(url)) return;
+            LoadFileCore(url, null);
+        }
+
+        /// <summary>Loads a VOD episode with an optional HTTP proxy. Passing null keeps it direct.</summary>
+        public void LoadVodFile(string url, string? proxyUrl)
+        {
+            LoadFileCore(url, proxyUrl);
+        }
+
+        void LoadFileCore(string url, string? proxyUrl)
+        {
+            if (!DisableRawDebugLogForCredentialedUrl(url, proxyUrl)) return;
             ResetBufferingOverrides();
             SetupProtocolOptions(url);
             ApplyCacheProfileForLoad(log: true);
+            ApplyPlaybackProxy(proxyUrl);
             // Clear the playlist before loading: a bare "loadfile" keeps the previous entry around,
             // so zapping between two streams that share an upstream port left the old socket alive
             // and the new demuxer often received nothing (issue #50). "replace" makes mpv tear the
@@ -554,6 +622,7 @@ namespace LibmpvIptvClient
             ResetBufferingOverrides();
             SetupProtocolOptions(url);
             ApplyCacheProfileForLoad(log: true);
+            ApplyPlaybackProxy(null);
             Command("loadfile", ToMpvUrlWithAuth(url), "replace");
             if (!string.IsNullOrWhiteSpace(nextUrl))
             {
@@ -578,6 +647,7 @@ namespace LibmpvIptvClient
             ResetBufferingOverrides();
             SetupProtocolOptions(url);
             ApplyCacheProfileForLoad(log: true);
+            ApplyPlaybackProxy(null);
             Command("loadfile", ToMpvUrlWithAuth(url), "replace");
             string? firstNext = null;
             foreach (var n in entries)

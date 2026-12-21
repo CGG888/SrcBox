@@ -2,6 +2,7 @@ using LibmpvIptvClient.Architecture.Presentation.Mvvm;
 using LibmpvIptvClient.Architecture.Application.Player;
 using LibmpvIptvClient.Models;
 using LibmpvIptvClient.Services;
+using LibmpvIptvClient.Services.Vod;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -877,7 +878,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             // new episode really starts instead of waiting for the user to press pause/play.
             _shell.PlayerEngine.SetPlaybackBufferMode(PlaybackBufferMode.Vod);
             _shell.PlayerEngine.EnsureReadyForLoad();
-            _shell.PlayerEngine.Play(url);
+            string? playbackProxy = null;
+            if (VodPlaybackProxy.TryResolve(AppSettings.Current.Vod, out var proxyUrl))
+                playbackProxy = proxyUrl;
+            _shell.PlayerEngine.PlayVod(url, playbackProxy);
             _shell.CurrentUrl = url;
             _shell.CurrentPlayingProgram = null;
             _shell.IsPaused = false;

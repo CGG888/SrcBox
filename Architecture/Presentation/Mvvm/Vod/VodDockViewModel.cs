@@ -84,6 +84,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             ClearSearchCommand = new RelayCommand(ClearSearch);
             SearchNowCommand = new RelayCommand(() => _ = SearchNowAsync());
             ManageSitesCommand = new RelayCommand(() => ManageSitesRequested?.Invoke());
+            OpenPlaybackProxySettingsCommand = new RelayCommand(() => PlaybackProxySettingsRequested?.Invoke());
             SelectSiteCommand = new RelayCommand<string?>(SelectSite);
             RefreshCommand = new RelayCommand(Refresh);
             OpenCardCommand = new RelayCommand<VodDockCard?>(card =>
@@ -176,6 +177,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         /// <summary>Raised when the footer link is clicked; the host opens Settings → VOD.</summary>
         public event Action? ManageSitesRequested;
 
+        /// <summary>Raised from the VOD-only menu; the host opens Settings → VOD, where playback proxy lives.</summary>
+        public event Action? PlaybackProxySettingsRequested;
+
         /// <summary>Raised when a result card is clicked; the host opens the detail dialog.</summary>
         public event Action<VodDockCard>? OpenDetailRequested;
 
@@ -209,6 +213,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         public ICommand ClearSearchCommand { get; }
         public ICommand SearchNowCommand { get; }
         public ICommand ManageSitesCommand { get; }
+        public ICommand OpenPlaybackProxySettingsCommand { get; }
         public ICommand SelectSiteCommand { get; }
         public ICommand RefreshCommand { get; }
         public ICommand OpenCardCommand { get; }

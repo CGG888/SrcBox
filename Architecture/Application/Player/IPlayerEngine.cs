@@ -3,6 +3,11 @@ namespace LibmpvIptvClient.Architecture.Application.Player
     public interface IPlayerEngine
     {
         void Play(string url);
+        /// <summary>
+        /// Loads a VOD episode. Only this entry point may enable the per-load HTTP playback proxy;
+        /// every other load must remain direct.
+        /// </summary>
+        void PlayVod(string url, string? proxyUrl);
         void Stop();
         void Pause(bool paused);
         void SeekAbsolute(double seconds);

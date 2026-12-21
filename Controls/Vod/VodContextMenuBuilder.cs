@@ -231,6 +231,10 @@ namespace LibmpvIptvClient.Controls.Vod
                 ResxLocalizer.Get("Vod_Dock_Manage", "管理采集站"),
                 "\uE713",
                 () => vm.ManageSitesCommand.Execute(null)));
+            menu.Items.Add(Item(
+                ResxLocalizer.Get("Vod_Menu_PlaybackProxySettings", "点播代理设置…"),
+                "\uE774",
+                () => vm.OpenPlaybackProxySettingsCommand.Execute(null)));
             menu.Items.Add(new Separator());
             menu.Items.Add(Item(
                 ResxLocalizer.Get("Vod_Menu_Collapse", "收起面板"),

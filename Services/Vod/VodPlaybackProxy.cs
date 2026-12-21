@@ -1,0 +1,48 @@
+namespace LibmpvIptvClient.Services.Vod;
+
+/// <summary>
+/// Validates and resolves the HTTP proxy used exclusively for VOD media playback.
+/// libmpv forwards HTTP(S) media requests through an HTTP proxy (including CONNECT tunnels);
+/// SOCKS schemes are not supported by the bundled player and are rejected here.
+/// </summary>
+public static class VodPlaybackProxy
+{
+    public const string Scheme = "http";
+
+    /// <summary>Normalizes a user-entered proxy address. A missing scheme defaults to http://.</summary>
+    public static bool TryNormalize(string? input, out string normalized)
+    {
+        normalized = "";
+        var raw = (input ?? "").Trim();
+        if (raw.Length == 0) return false;
+        if (!raw.Contains("://", StringComparison.Ordinal)) raw = Scheme + "://" + raw;
+        if (!Uri.TryCreate(raw, UriKind.Absolute, out var uri)) return false;
+        if (!string.Equals(uri.Scheme, Scheme, StringComparison.OrdinalIgnoreCase)) return false;
+        if (string.IsNullOrWhiteSpace(uri.Host)) return false;
+        if (uri.Port <= 0 || uri.Port > 65535) return false;
+        // A proxy endpoint is scheme://[userinfo@]host[:port]; do not silently drop a path, query or fragment.
+        if (uri.AbsolutePath.Length > 1) return false;
+        if (!string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment)) return false;
+        if (!string.IsNullOrEmpty(uri.UserInfo) && uri.UserInfo.IndexOf('@') >= 0) return false;
+        normalized = raw;
+        return true;
+    }
+
+    /// <summary>Returns the proxy URL when playback proxying is enabled and configured correctly.</summary>
+    public static bool TryResolve(VodSettings? settings, out string proxyUrl)
+    {
+        proxyUrl = "";
+        if (settings == null || !settings.PlaybackProxyEnabled) return false;
+        return TryNormalize(settings.PlaybackProxyUrl, out proxyUrl);
+    }
+
+    /// <summary>Address for logs/UI: hides credentials so passwords never reach diagnostic output.</summary>
+    public static string Describe(string? input)
+    {
+        if (!TryNormalize(input, out var normalized)) return "";
+        if (!Uri.TryCreate(normalized, UriKind.Absolute, out var uri)) return "";
+        var host = uri.HostNameType == UriHostNameType.IPv6 ? "[" + uri.Host + "]" : uri.Host;
+        var credentials = string.IsNullOrEmpty(uri.UserInfo) ? "" : "***@";
+        return $"{uri.Scheme}://{credentials}{host}:{uri.Port}";
+    }
+}

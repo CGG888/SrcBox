@@ -1203,4 +1203,12 @@
   <sys:String x:Key="PlaybackNotice_Inconclusive_Title">Воспроизведение прервано</sys:String>
   <sys:String x:Key="PlaybackNotice_Inconclusive_Message">Долго не поступают аудио- и видеоданные. Возможно, сеть источника отключена или источник неисправен. Проверьте подключение и повторите попытку.</sys:String>
   <sys:String x:Key="PlaybackNotice_Retry">Повторить</sys:String>
+  <sys:String x:Key="Vod_Settings_PlaybackProxy">Прокси для воспроизведения VOD</sys:String>
+  <sys:String x:Key="Vod_Settings_PlaybackProxyEnable">HTTP-прокси</sys:String>
+  <sys:String x:Key="Vod_Settings_PlaybackProxyOnlyVod">Только для воспроизведения VOD</sys:String>
+  <sys:String x:Key="Vod_Settings_PlaybackProxyUrl">Адрес прокси</sys:String>
+  <sys:String x:Key="Vod_Settings_PlaybackProxyExample">Примеры: http://127.0.0.1:7890 или http://пользователь:пароль@хост:порт</sys:String>
+  <sys:String x:Key="Vod_Settings_PlaybackProxyHint">Укажите адрес HTTP-прокси; для host:port можно опустить http://. Прокси используется только при воспроизведении VOD — эфирное ТВ, архив, сдвиг во времени и запись остаются прямыми. Изменения вступят в силу при следующем воспроизведении или повторе VOD.</sys:String>
+  <sys:String x:Key="Vod_Settings_ErrPlaybackProxy">Укажите корректный адрес HTTP-прокси, например http://127.0.0.1:7890</sys:String>
+  <sys:String x:Key="Vod_Menu_PlaybackProxySettings">Настройки прокси для VOD…</sys:String>
 </ResourceDictionary>
