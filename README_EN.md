@@ -187,6 +187,18 @@ See the [Code signing policy](./CODE_SIGNING_POLICY.md) for the full roles, sign
 
 ---
 
+## Contributing
+
+Contributions are welcome, including bug reports, documentation improvements, translations and code. Before participating, please read:
+
+- [Contributing Guide](./CONTRIBUTING.md): development setup, coding conventions, testing and pull request process
+- [Code of Conduct](./CODE_OF_CONDUCT.md): expected community behavior and private reporting
+- [Security Policy](./SECURITY.md): supported versions, scope and confidential vulnerability reporting
+
+Please do not disclose security vulnerability details publicly; report them privately according to the Security Policy.
+
+---
+
 ## License
 
 This project is open source under the [MIT License](./LICENSE.txt). You are free to use, modify, and distribute it, provided the original copyright notice is retained.
