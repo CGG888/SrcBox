@@ -38,6 +38,7 @@ namespace LibmpvIptvClient.Architecture.Application.Player
         private double _anchorPos;
         private DateTime _anchorUtc;
         private DateTime _lastProbeUtc = DateTime.MinValue;
+        private bool _cachePaused;
 
         public PlaybackStallState State { get; private set; } = PlaybackStallState.Healthy;
         public double StalledSeconds { get; private set; }
@@ -48,6 +49,7 @@ namespace LibmpvIptvClient.Architecture.Application.Player
             _anchorPos = 0;
             _anchorUtc = default;
             _lastProbeUtc = DateTime.MinValue;
+            _cachePaused = false;
             State = PlaybackStallState.Healthy;
             StalledSeconds = 0;
         }
@@ -63,6 +65,7 @@ namespace LibmpvIptvClient.Architecture.Application.Player
             // A user pause, a finished archive or an idle core are not network stalls.
             if (signals.UserPaused || signals.EofReached || signals.IdleActive)
             {
+                _cachePaused = false;
                 Anchor(nowUtc, double.NaN);
                 State = PlaybackStallState.Healthy;
                 StalledSeconds = 0;
@@ -72,6 +75,44 @@ namespace LibmpvIptvClient.Architecture.Application.Player
             var pos = signals.TimePos;
             var moved = pos.HasValue && _hasAnchor && !double.IsNaN(_anchorPos)
                 && Math.Abs(pos.Value - _anchorPos) > PositionEpsilonSeconds;
+
+            // mpv's paused-for-cache is the authoritative "not playable yet" signal. Release it
+            // before waiting for the first advancing time-pos sample, so the notice disappears as
+            // soon as playback is allowed to continue instead of lingering for an extra tick.
+            var cachePauseReleased = _cachePaused && !signals.PausedForCache;
+            _cachePaused = signals.PausedForCache;
+
+            if (signals.PausedForCache)
+            {
+                if (moved || !_hasAnchor || (pos.HasValue && double.IsNaN(_anchorPos)))
+                {
+                    Anchor(nowUtc, pos ?? double.NaN);
+                }
+
+                var cacheStalled = Math.Max(0, (nowUtc - _anchorUtc).TotalSeconds);
+                StalledSeconds = cacheStalled;
+                if (cacheStalled < ProbeThresholdSeconds)
+                {
+                    State = PlaybackStallState.Buffering;
+                    return new PlaybackStallObservation(PlaybackStallState.Buffering, cacheStalled, false);
+                }
+
+                State = PlaybackStallState.Unresponsive;
+                var shouldProbeCache = (nowUtc - _lastProbeUtc).TotalSeconds >= ProbeIntervalSeconds;
+                if (shouldProbeCache) _lastProbeUtc = nowUtc;
+                return new PlaybackStallObservation(PlaybackStallState.Unresponsive, cacheStalled, shouldProbeCache);
+            }
+
+            if (cachePauseReleased)
+            {
+                // The cache underrun is over. Start a fresh grace period even if time-pos still
+                // reports the previous frame on this tick.
+                Anchor(nowUtc, pos ?? double.NaN);
+                State = PlaybackStallState.Healthy;
+                StalledSeconds = 0;
+                return new PlaybackStallObservation(PlaybackStallState.Healthy, 0, false);
+            }
+
             if (moved)
             {
                 Anchor(nowUtc, pos!.Value);
@@ -90,9 +131,7 @@ namespace LibmpvIptvClient.Architecture.Application.Player
 
             var stalled = Math.Max(0, (nowUtc - _anchorUtc).TotalSeconds);
             StalledSeconds = stalled;
-            // mpv reports paused-for-cache as soon as the demuxer cache underruns; surface it
-            // immediately instead of waiting for the grace period.
-            if (stalled < BufferingThresholdSeconds && !signals.PausedForCache)
+            if (stalled < BufferingThresholdSeconds)
             {
                 State = PlaybackStallState.Healthy;
                 return new PlaybackStallObservation(PlaybackStallState.Healthy, stalled, false);

@@ -77,6 +77,24 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void BufferingNotice_IsClickThroughWhileFailuresRemainInteractive()
+        {
+            var root = RepoRoot();
+            var notice = File.ReadAllText(Path.Combine(root, "MainWindow.PlaybackNotice.partial.cs"));
+            var xaml = File.ReadAllText(Path.Combine(root, "MainWindow.xaml"));
+
+            StringAssert.Contains(notice, "PlaybackNoticeInputPolicy.IsClickThrough(_shell.PlaybackNoticeKind)");
+            StringAssert.Contains(notice, "PlaybackNoticeOverlay.IsHitTestVisible = !clickThrough");
+            StringAssert.Contains(notice, "WsExTransparent");
+            StringAssert.Contains(notice, "SetWindowLong(popupHandle, GwlExStyle, wanted)");
+            StringAssert.Contains(notice, "ApplyPlaybackNoticeInputMode(false)");
+            StringAssert.Contains(notice, "e.PropertyName == nameof(MainShellViewModel.PlaybackNoticeKind)");
+            StringAssert.Contains(xaml, "x:Name=\"PlaybackNoticeOverlay\" Background=\"#D9000000\" IsHitTestVisible=\"False\"");
+            StringAssert.Contains(xaml, "<DataTrigger Binding=\"{Binding PlaybackNoticeKind}\" Value=\"Buffering\">");
+            StringAssert.Contains(xaml, "<Setter Property=\"Visibility\" Value=\"Collapsed\"/>");
+        }
+
+        [TestMethod]
         public void OverlayGuard_IgnoresMissingOwnerOrPoints()
         {
             Assert.IsFalse(PlayerOverlayGuard.IsAnyPointCoveredByOtherProcess(null!, new Point(10, 10)));

@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using LibmpvIptvClient.Architecture.Application.Player;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
 
 namespace LibmpvIptvClient
@@ -16,8 +17,12 @@ namespace LibmpvIptvClient
         const int WmEnterSizeMove = 0x0231;
         const int WmExitSizeMove = 0x0232;
         const uint SwpNoSize = 0x0001;
+        const uint SwpNoMove = 0x0002;
         const uint SwpNoZOrder = 0x0004;
         const uint SwpNoActivate = 0x0010;
+        const uint SwpFrameChanged = 0x0020;
+        const int GwlExStyle = -20;
+        const int WsExTransparent = 0x00000020;
 
         [StructLayout(LayoutKind.Sequential)]
         struct NativeRect
@@ -34,6 +39,12 @@ namespace LibmpvIptvClient
         [DllImport("user32.dll")]
         static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
 
+        [DllImport("user32.dll", SetLastError = true)]
+        static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+
         bool _playbackNoticeLayoutHooked;
         bool _playbackNoticeMoveHooked;
         bool _playbackNoticeFollowRendering;
@@ -47,7 +58,8 @@ namespace LibmpvIptvClient
 
             _shell.PropertyChanged += (_, e) =>
             {
-                if (e.PropertyName == nameof(MainShellViewModel.PlaybackNoticeVisible))
+                if (e.PropertyName == nameof(MainShellViewModel.PlaybackNoticeVisible) ||
+                    e.PropertyName == nameof(MainShellViewModel.PlaybackNoticeKind))
                     UpdatePlaybackNoticePopup();
             };
             LocationChanged += (_, __) => RepositionPlaybackNoticePopup();
@@ -252,6 +264,7 @@ namespace LibmpvIptvClient
                 PlaybackNoticePopup.Width = VideoArea.ActualWidth;
                 PlaybackNoticePopup.Height = VideoArea.ActualHeight;
                 if (!PlaybackNoticePopup.IsOpen) PlaybackNoticePopup.IsOpen = true;
+                ApplyPlaybackNoticeInputMode(PlaybackNoticeInputPolicy.IsClickThrough(_shell.PlaybackNoticeKind));
                 MovePlaybackNoticePopup();
             }
             catch { }
@@ -261,7 +274,32 @@ namespace LibmpvIptvClient
         {
             try
             {
-                if (PlaybackNoticePopup.IsOpen) PlaybackNoticePopup.IsOpen = false;
+                if (!PlaybackNoticePopup.IsOpen) return;
+                ApplyPlaybackNoticeInputMode(false);
+                PlaybackNoticePopup.IsOpen = false;
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// A buffering notice is decoration only. WPF hit testing and the native window style are
+        /// both switched to pass-through, otherwise the popup's top-level HWND swallows every
+        /// click meant for the video surface and the rest of the player. Failure notices restore
+        /// normal hit testing so their retry button remains usable.
+        /// </summary>
+        void ApplyPlaybackNoticeInputMode(bool clickThrough)
+        {
+            try
+            {
+                PlaybackNoticeOverlay.IsHitTestVisible = !clickThrough;
+                var popupHandle = GetPlaybackNoticePopupHandle();
+                if (popupHandle == IntPtr.Zero) return;
+                var style = GetWindowLong(popupHandle, GwlExStyle);
+                var wanted = clickThrough ? (style | WsExTransparent) : (style & ~WsExTransparent);
+                if (wanted == style) return;
+                SetWindowLong(popupHandle, GwlExStyle, wanted);
+                SetWindowPos(popupHandle, IntPtr.Zero, 0, 0, 0, 0,
+                    SwpNoMove | SwpNoSize | SwpNoZOrder | SwpNoActivate | SwpFrameChanged);
             }
             catch { }
         }
