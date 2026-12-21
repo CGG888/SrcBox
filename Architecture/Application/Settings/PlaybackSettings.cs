@@ -261,7 +261,7 @@ namespace LibmpvIptvClient
             public int MpvNetworkTimeoutSec { get; set; } = 0;
 
             // 音频设置
-            // 音量增益 (dB): -200 ~ +60 dB，默认 0
+            // 音量增益 (dB): -150 ~ +60 dB，默认 0
             public double VolumeGain { get; set; } = 0;
             // 最大音量 (%): 100 ~ 1000，默认 130
             public int VolumeMax { get; set; } = 130;

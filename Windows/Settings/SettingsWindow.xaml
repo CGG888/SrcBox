@@ -348,7 +348,7 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                       </Grid.ColumnDefinitions>
-                      <Slider x:Name="SliderVolumeGain" Grid.Column="0" Minimum="-200" Maximum="60" Value="0" TickFrequency="10" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="SliderVolumeGain_ValueChanged"/>
+                      <Slider x:Name="SliderVolumeGain" Grid.Column="0" Minimum="-150" Maximum="60" Value="0" TickFrequency="10" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="SliderVolumeGain_ValueChanged"/>
                       <TextBlock Grid.Column="1" x:Name="TxtVolumeGain" Text="0 dB" VerticalAlignment="Center" Margin="12,0,0,0" MinWidth="60"/>
                     </Grid>
                     <TextBlock Text="{DynamicResource UI_Audio_VolumeMax}" Margin="0,0,0,8"/>

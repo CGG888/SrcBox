@@ -5,29 +5,42 @@ namespace LibmpvIptvClient.Helpers
     /// <summary>
     /// Maps the UI volume onto the gain mpv should apply.
     ///
-    /// mpv's own "volume" property already means unity at 100 (below that it follows a cubic curve), so the
-    /// player could never be louder than the source level: the volume slider tops out at 100 and the
-    /// "最大音量" (volume-max) slider used to be a dead knob. That value is now the ceiling reached when the
-    /// slider sits at 100, expressed as extra gain above unity and capped at +12 dB to keep clipping sane.
+    /// mpv's own "volume" property already means unity at 100 (below that it follows a cubic curve).
+    /// The user's gain is expressed in dB, while the "最大音量" (volume-max) slider is a linear amplitude
+    /// ceiling above unity. Their sum is applied through "volume-gain". libmpv's default gain range is
+    /// narrower than these settings, so MpvInterop must raise volume-gain-min/max before applying it.
     /// </summary>
     public static class VolumeMath
     {
-        /// <summary>Hard cap for the boost taken from the volume ceiling (400% = +12.04 dB).</summary>
-        public const double MaxHeadroomDb = 12.0;
+        /// <summary>Lowest user gain supported by the settings slider (also mpv's configurable minimum).</summary>
+        public const double MinUserGainDb = -150.0;
+
+        /// <summary>Highest user gain supported by the settings slider.</summary>
+        public const double MaxUserGainDb = 60.0;
+
+        /// <summary>Boost at the 1000% volume ceiling (20 * log10(1000 / 100) = +20 dB).</summary>
+        public const double MaxHeadroomDb = 20.0;
+
+        /// <summary>Full runtime range that MpvInterop allows for "volume-gain".</summary>
+        public const double MpvGainMinDb = MinUserGainDb;
+        public const double MpvGainMaxDb = MaxUserGainDb + MaxHeadroomDb;
+
+        /// <summary>Clamp a saved or UI gain to the supported user range.</summary>
+        public static double ClampUserGainDb(double userGainDb)
+            => Math.Clamp(userGainDb, MinUserGainDb, MaxUserGainDb);
 
         /// <summary>Extra gain, in dB, that the configured volume ceiling (percent) unlocks.</summary>
         public static double CeilingGainDb(double volumeMaxPercent)
         {
-            var percent = Math.Max(100.0, Math.Min(1000.0, volumeMaxPercent));
-            var db = 20.0 * Math.Log10(percent / 100.0);
-            return Math.Max(0.0, Math.Min(MaxHeadroomDb, db));
+            var percent = Math.Clamp(volumeMaxPercent, 100.0, 1000.0);
+            return 20.0 * Math.Log10(percent / 100.0);
         }
 
-        /// <summary>Total "volume-gain" for the current settings, clamped to what mpv accepts (-200..60).</summary>
+        /// <summary>Total "volume-gain" for the current settings, within the range configured in mpv.</summary>
         public static double GainDb(double userGainDb, double volumeMaxPercent)
         {
-            var gain = Math.Max(-200.0, Math.Min(60.0, userGainDb)) + CeilingGainDb(volumeMaxPercent);
-            return Math.Max(-200.0, Math.Min(60.0, gain));
+            var gain = ClampUserGainDb(userGainDb) + CeilingGainDb(volumeMaxPercent);
+            return Math.Clamp(gain, MpvGainMinDb, MpvGainMaxDb);
         }
     }
 }

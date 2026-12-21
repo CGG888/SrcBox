@@ -519,7 +519,7 @@
   <sys:String x:Key="UI_Audio_Section">音訊設定</sys:String>
   <sys:String x:Key="UI_Audio_VolumeGain">音量增益</sys:String>
   <sys:String x:Key="UI_Audio_VolumeMax">最大音量</sys:String>
-  <sys:String x:Key="UI_Audio_VolumeMax_Hint">音量滑桿推到 100 時達到該響度：100% 為原始音量，超過 100% 才提升響度，最高 +12 dB。</sys:String>
+  <sys:String x:Key="UI_Audio_VolumeMax_Hint">音量增益以 dB 調整。最大音量決定主音量滑桿在 100 時可獲得的額外增益：100% 不提升，1000% 為 +20 dB。兩者會疊加，增益過高可能造成削波失真。</sys:String>
   <sys:String x:Key="UI_Audio_Delay">音訊延遲</sys:String>
 
   <!-- User-facing Logs -->

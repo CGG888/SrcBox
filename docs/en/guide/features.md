@@ -4,7 +4,7 @@
 
 - **Playback Control**: Play/Pause, Stop, Fast Forward/Rewind, Seek
 - **Volume Control**: Slider adjustment + Mute (0-100)
-- **Audio Settings**: Volume Gain (-200dB~+60dB), Max Volume (100%~1000%), Audio Delay (-100s~+100s)
+- **Audio Settings**: Volume Gain (-150dB~+60dB), Max Volume (100%~1000%), Audio Delay (-100s~+100s)
 - **Status Indicators**: Live/Replay/Timeshift status displayed in overlay
 - **Speed Control**: Timeshift/Replay mode supports 0.5×~5.0× speed with pitch correction
 
