@@ -938,6 +938,7 @@ namespace LibmpvIptvClient
                             catch { }
                             var topOverlay = new TopOverlay();
                             topOverlay.Owner = this;
+                            topOverlay.Topmost = Topmost;
                             _shell.WindowStateActions.TopOverlay = topOverlay;
                             _shell.OverlayBindingActions.BindTopOverlay(topOverlay, new TopOverlayBindingContext(
                                 Minimize: () => BtnMin_Click(this, new RoutedEventArgs()),
@@ -958,7 +959,7 @@ namespace LibmpvIptvClient
                                 DrawerToggled: (visible) => SetDrawerCollapsed(!visible),
                                 MinimalModeChanged: (val) => _shell.MenuActions.ToggleMinimalMode(val),
                                 DeinterlaceChanged: (val) => _shell.MenuActions.ToggleDeinterlace(val),
-                                TopmostChanged: (val) => { Topmost = val; if (_shell.WindowStateActions.TopOverlay != null) _shell.WindowStateActions.TopOverlay.Topmost = true; },
+                                TopmostChanged: (val) => { Topmost = val; _overlayManager.SyncOverlayWindowTopmost(); },
                                 IsUdpEnabled: () => AppSettings.Current.EnableUdpOptimization,
                                 IsTopmost: () => Topmost,
                                 IsEpgVisible: () => CbEpg.IsChecked == true,

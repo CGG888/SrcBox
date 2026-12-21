@@ -51,6 +51,7 @@ namespace LibmpvIptvClient
                         catch { }
                         var topOverlay = new TopOverlay();
                         topOverlay.Owner = this;
+                        topOverlay.Topmost = Topmost;
                         _shell.WindowStateActions.TopOverlay = topOverlay;
 
                         _shell.OverlayBindingActions.BindTopOverlay(topOverlay, new TopOverlayBindingContext(
@@ -75,7 +76,7 @@ namespace LibmpvIptvClient
                             TopmostChanged: (val) =>
                             {
                                 Topmost = val;
-                                if (_shell.WindowStateActions.TopOverlay != null) _shell.WindowStateActions.TopOverlay.Topmost = true;
+                                _overlayManager.SyncOverlayWindowTopmost();
                             },
                             IsUdpEnabled: () => AppSettings.Current.EnableUdpOptimization,
                             IsTopmost: () => Topmost,

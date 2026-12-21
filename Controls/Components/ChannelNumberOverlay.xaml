@@ -7,7 +7,6 @@
         WindowStyle="None"
         ShowInTaskbar="False"
         ShowActivated="False"
-        Topmost="True"
         ResizeMode="NoResize"
         SizeToContent="WidthAndHeight"
         IsHitTestVisible="False"
