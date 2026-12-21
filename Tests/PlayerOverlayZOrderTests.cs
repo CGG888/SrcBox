@@ -56,6 +56,27 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void PlaybackNoticePopup_FollowsThePlayerWindowSynchronously()
+        {
+            var root = RepoRoot();
+            var notice = File.ReadAllText(Path.Combine(root, "MainWindow.PlaybackNotice.partial.cs"));
+
+            // The buffering notice is a separate native window; it must follow the owner through
+            // WM_MOVING / WM_SIZE and the per-frame fallback instead of waiting for a WPF layout
+            // pass after the move has already been painted.
+            StringAssert.Contains(notice, "WmMoving = 0x0216");
+            StringAssert.Contains(notice, "WmEnterSizeMove = 0x0231");
+            StringAssert.Contains(notice, "WmExitSizeMove = 0x0232");
+            StringAssert.Contains(notice, "CompositionTarget.Rendering += OnPlaybackNoticeRendering");
+            StringAssert.Contains(notice, "CompositionTarget.Rendering -= OnPlaybackNoticeRendering");
+            StringAssert.Contains(notice, "SetWindowPos(popupHandle, IntPtr.Zero");
+            StringAssert.Contains(notice, "SwpNoSize | SwpNoZOrder | SwpNoActivate");
+            StringAssert.Contains(notice, "MovePlaybackNoticePopup(proposed.Left, proposed.Top)");
+            Assert.AreEqual(0, CountOccurrences(notice, "PlaybackNoticePopup.PlacementTarget = null"),
+                "re-anchoring the popup while the window moves makes the buffering layer lag behind");
+        }
+
+        [TestMethod]
         public void OverlayGuard_IgnoresMissingOwnerOrPoints()
         {
             Assert.IsFalse(PlayerOverlayGuard.IsAnyPointCoveredByOtherProcess(null!, new Point(10, 10)));
