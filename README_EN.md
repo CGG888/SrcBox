@@ -163,11 +163,23 @@ See the [Code signing policy](./CODE_SIGNING_POLICY.md) for the full roles, sign
 - Main Interface  
   ![main](docs/screenshots/main.png)
 
-- Multi-Screen  
-  ![multi-screen](docs/screenshots/multiscreen.png)
+- EPG guide  
+  ![epg](docs/screenshots/epg.png)
+
+- Channel browsing · Snapshot rotation  
+  ![browse-rotate](docs/screenshots/browse-rotate.png)
+
+- Channel browsing · Live wall  
+  ![browse-live](docs/screenshots/browse-live.png)
 
 - Settings  
   ![settings](docs/screenshots/settings.png)
+
+- Discover LAN gateways  
+  ![discover](docs/screenshots/discover.png)
+
+- Channel snapshot preview  
+  ![videosnapshot](docs/screenshots/videosnapshot.png)
 
 - Web Remote (standard pad · dark / full interface · dark)  
   ![remote-pad-dark](docs/screenshots/web-remote-pad-dark.png)

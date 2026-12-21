@@ -74,8 +74,8 @@ const guideLink = computed(() => (props.locale === 'zh' ? '/guide/' : `/${props.
             <div class="shot-main">
               <img
                 src="/screenshots/demo-catchup.jpg"
-                width="1600"
-                height="944"
+                width="1536"
+                height="801"
                 :alt="copy.hero.caption"
                 decoding="async"
                 fetchpriority="high"
@@ -84,9 +84,9 @@ const guideLink = computed(() => (props.locale === 'zh' ? '/guide/' : `/${props.
 
             <div class="shot-float" aria-hidden="true">
               <img
-                src="/screenshots/videosnapshot.png"
-                width="1618"
-                height="798"
+                src="/screenshots/browse-rotate.png"
+                width="1441"
+                height="972"
                 alt=""
                 loading="lazy"
                 decoding="async"
@@ -341,7 +341,7 @@ const guideLink = computed(() => (props.locale === 'zh' ? '/guide/' : `/${props.
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 1600 / 944;
+  aspect-ratio: 1536 / 801;
   object-fit: cover;
 }
 
@@ -372,7 +372,7 @@ const guideLink = computed(() => (props.locale === 'zh' ? '/guide/' : `/${props.
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 1618 / 798;
+  aspect-ratio: 1441 / 972;
   object-fit: cover;
 }
 

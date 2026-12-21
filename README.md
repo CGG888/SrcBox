@@ -165,11 +165,23 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 - 主界面  
   ![main](docs/screenshots/main.png)
 
-- 多屏播放  
-  ![multi-screen](docs/screenshots/multiscreen.png)
+- EPG 电子节目单  
+  ![epg](docs/screenshots/epg.png)
+
+- 频道浏览 · 轮转预览  
+  ![browse-rotate](docs/screenshots/browse-rotate.png)
+
+- 频道浏览 · 实时同看  
+  ![browse-live](docs/screenshots/browse-live.png)
 
 - 设置窗口  
   ![settings](docs/screenshots/settings.png)
+
+- 发现局域网网关  
+  ![discover](docs/screenshots/discover.png)
+
+- 频道快照预览  
+  ![videosnapshot](docs/screenshots/videosnapshot.png)
 
 - Web 远程控制（标准遥控 · 深色 / 完整界面 · 深色）  
   ![remote-pad-dark](docs/screenshots/web-remote-pad-dark.png)
