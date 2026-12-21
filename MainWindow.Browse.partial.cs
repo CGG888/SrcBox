@@ -130,20 +130,27 @@ namespace LibmpvIptvClient
                     _overlayManager.SetInteractiveOverlaysSuppressed(true);
                     HideVideoInfoOverlay();
                     BrowseGrid.Configure(gridSize, snapshot, options.Mode, options.DwellSeconds, options.FallbackNotice, videoOutput: true);
-                    int engineCount = Math.Min(gridSize, snapshot.Count);
-                    var engines = new List<IBrowseVideoPreviewEngine>(engineCount);
                     bool rotationAudio = options.Mode == BrowsePlaybackMode.Thumbnails && audio.RotationAudible;
-                    for (int i = 0; i < engineCount; i++)
-                    {
-                        IntPtr surface = BrowseGrid.GetVideoSurfaceHandle(i);
-                        engines.Add(new MpvVideoPreviewEngine(
-                            surface,
-                            audioEnabled: rotationAudio,
-                            logTag: $"browse-video-{i + 1}",
-                            volume: rotationAudio ? audio.RotationVolume : 0));
-                    }
+                    bool playbackQuality = options.Mode == BrowsePlaybackMode.Thumbnails;
+                    // Surface handles are captured on the UI thread once; the session asks the factory
+                    // for an engine only when a tile actually plays. Rotation therefore creates one
+                    // decoder per channel turn and disposes it right after the snapshot is taken.
+                    var surfaces = new IntPtr[gridSize];
+                    for (int i = 0; i < gridSize; i++)
+                        surfaces[i] = BrowseGrid.GetVideoSurfaceHandle(i);
                     var videoSession = new BrowseVideoSession(
-                        snapshot, gridSize, engines, ResolveBrowseUrl, options.Mode,
+                        snapshot, gridSize,
+                        slot =>
+                        {
+                            IntPtr surface = slot >= 0 && slot < surfaces.Length ? surfaces[slot] : IntPtr.Zero;
+                            return new MpvVideoPreviewEngine(
+                                surface,
+                                audioEnabled: rotationAudio,
+                                logTag: $"browse-video-{slot + 1}",
+                                volume: rotationAudio ? audio.RotationVolume : 0,
+                                playbackQuality: playbackQuality);
+                        },
+                        ResolveBrowseUrl, options.Mode,
                         dwellMs: options.DwellSeconds * 1000);
                     videoSession.FallbackSuggested += () =>
                     {

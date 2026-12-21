@@ -233,6 +233,11 @@ namespace LibmpvIptvClient.Controls.Components
                 };
                 panel.MouseEnter += (_, _) => TileHoverChanged?.Invoke(index, true);
                 panel.MouseLeave += (_, _) => TileHoverChanged?.Invoke(index, false);
+                // Rotation freezes a tile by hiding this native host and showing a WPF snapshot in
+                // its place. The image and badge sit behind the host so the live surface stays on
+                // top while it is visible, and they become the visible picture once it is collapsed.
+                videoArea.Children.Add(image);
+                videoArea.Children.Add(numberBadge);
                 videoArea.Children.Add(host);
                 content.Children.Add(videoArea);
                 Grid.SetRow(videoArea, 0);
@@ -595,8 +600,24 @@ namespace LibmpvIptvClient.Controls.Components
                     break;
             }
             if (video)
+            {
+                ApplyVideoSurface(tile);
                 tile.UnavailableText.Visibility = tile.State == BrowseSlotState.Unavailable ? Visibility.Visible : Visibility.Collapsed;
+            }
             ApplyActive(tile);
+        }
+
+        /// <summary>
+        /// Native video output is an airspace surface: no WPF element can be drawn above it. A tile
+        /// therefore shows either the native host (loading or live playback) or the WPF snapshot, never both.
+        /// </summary>
+        private static void ApplyVideoSurface(Tile tile)
+        {
+            if (!tile.IsVideoTile || tile.VideoHost == null) return;
+            bool showNative = tile.State == BrowseSlotState.Loading || tile.State == BrowseSlotState.Live;
+            bool showSnapshot = !showNative && tile.HasFrame;
+            tile.VideoHost.Visibility = showNative ? Visibility.Visible : Visibility.Collapsed;
+            tile.Image.Visibility = showSnapshot ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void ApplyActive(Tile tile)

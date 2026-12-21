@@ -20,6 +20,7 @@ namespace LibmpvIptvClient
         private string _activePlaybackProxy = "";
         private bool _browsePreviewMode = false;
         private bool _browseVideoPreviewMode = false;
+        private bool _browseVideoPlaybackQuality = false;
         private bool _browsePreviewAudioEnabled = false;
         private bool _browsePreviewAudioOnly = false;
         private bool _multiScreenMode = false;
