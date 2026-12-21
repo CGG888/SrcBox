@@ -93,17 +93,18 @@ After enabling VOD and adding your own lawful AppleCMS APIs (JSON / XML) under S
 - **Speed & skipping**: VOD supports 0.5x–5.0x speed; intro/outro skipping can be toggled, markers set/cleared from the speed menu and saved per series
 - **Consent & safe defaults**: VOD is off by default and enabling it requires acknowledging the risk notice. After enabling, the default is "Open site page in browser"; built-in direct playback (mpv m3u8 extraction) is an explicit opt-in, and auto-next episode / showing primary-site latest on empty search are off by default. Collection sites are configured by users; this project does not bundle, provide or recommend any site. RSS collection sites are not supported yet
 
-## Recent Updates (v1.1.26)
+## Recent Updates (v1.1.27)
 
-- 🧭 **In-player channel browser** - a new Browse entry in the title bar opens a 6-tile or 9-tile grid directly in the player area; click any picture to switch the main player to that channel, or press Esc / Exit Browse to return to the previous playback
-- 🔄 **Rotating previews** - one decoder follows the full channel list in order, filling tiles with live snapshots and recycling them until the whole list has been browsed, not just the first screen; per-channel dwell is configurable from 1 to 30 seconds
-- 🎥 **Live wall** - each visible tile decodes its own continuous live stream, while rotating previews use one decoder; if every active live tile fails without producing a frame, the grid falls back to snapshot rotation
-- 🔊 **Rotation audio** - enabled by default and audible only for the channel currently rotating; its own Rotation preview volume slider is independent, and mouse hover does not change rotation sound
-- 🎧 **Live wall hover audio** - optional (off by default); hovering a tile starts a dedicated audio-only decoder for that channel and stops immediately on leaving the tile, moving to an empty tile or exiting browse; rapid movement only loads the last hovered tile, with its own volume slider
-- ⚙️ **Browse settings** - configure the default browse mode, per-channel dwell time and scope (all channels or a selected group), while grid size and scope can still be changed in the dialog before each start
-- ✏️ **Other improvements** - the top-bar VOD entry is now labelled “点播”, VOD playback supports left/right arrow seeking, and browse dialogs, settings and hints are localized in Simplified Chinese, Traditional Chinese, English and Russian
+- 🖥️ **Multi-screen playback rebuilt** - fixed normal playback being mistaken for a dropped stream and repeatedly reloaded; each screen now uses a dedicated lightweight pipeline (software decoding + automatic deinterlacing + bilinear scaling + bounded threads), with 4/6/9-screen probes holding a steady 50 fps at 0 dropped frames; the pause button and the Play → Multi-Screen entry in the minimal/fullscreen title bar are fixed too
+- 📺 **Faster, steadier channel browsing** - live wall and rotating previews now render through native video output with bounded preview decoder threads and frames scaled to 480 px inside libmpv; fixed 6/9-grid browse failing to open
+- 🛟 **Upstream stall detection & retry** - buffering notice after 1.5 s, automatic upstream probes from 6 s, distinct reasons for offline network / silent source / interrupted playback, and click-to-retry; playback notices are click-through, no longer freeze window dragging, and overlays no longer force themselves above other apps
+- ⚡ **Per-scenario cache profiles** - every load applies the cache profile for its playback family (replay ≥30 s, timeshift ≥60 s, VOD ≥120 s, recording ≥60 s), keeping earlier playback options from leaking into the next load; debug logs now include first-frame media details
+- ⭐ **VOD favorites & context menus** - new “My Favorites” tab with star buttons on every card; dedicated VOD context menus (favorite, view details, continue watching, copy title, remove from history, refresh, collapse panel) and search-box editing; the resource dock stays open during playback and progress survives every exit path
+- 🌐 **VOD-only HTTP proxy** - configure an opt-in HTTP proxy in VOD settings or the VOD context menu (optional credentials, masked in logs) used only for VOD playback; live, replay, timeshift and recording stay direct
+- 🔊 **Audio gain fixed** - widened mpv's runtime gain range so the full -150 to +60 dB gain and 100%–1000% max volume (0 to +20 dB headroom) actually apply; previously ignored high gain/volume settings now take effect (start low to avoid clipping)
+- 📚 **Other improvements** - complete third-party notices and acknowledgments, community code of conduct, contribution and security guides, refreshed localized roadmaps, screenshots and demo videos; SignPath test-signing and release metadata groundwork
 
-[v1.1.26 release notes →](https://srcbox.top/releases/v1.1.26) | [View All Updates →](https://github.com/CGG888/SrcBox/releases)
+[v1.1.27 release notes →](https://srcbox.top/releases/v1.1.27) | [View All Updates →](https://github.com/CGG888/SrcBox/releases)
 
 ## Architecture
 
