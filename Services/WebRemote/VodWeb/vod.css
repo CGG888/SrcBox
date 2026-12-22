@@ -224,9 +224,10 @@ img { max-width: 100%; }
 #featured:not(:empty) + .poster-grid { margin-top: 34px; }
 .poster-card { appearance: none; -webkit-appearance: none; display: flex; flex-direction: column; align-items: stretch; width: 100%; padding: 0; border: 0; background: transparent; text-align: left; color: var(--ink); cursor: pointer; min-width: 0; }
 .poster-wrap { position: relative; display: block; aspect-ratio: 2 / 3; overflow: hidden; border-radius: 18px; background: linear-gradient(150deg, var(--surface-2), var(--surface-3)); box-shadow: var(--shadow-card); isolation: isolate; transform: translateZ(0); }
-.poster-wrap img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .38s ease, transform .55s cubic-bezier(.2, .7, .2, 1); }
+.poster-wrap img { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .38s ease, transform .55s cubic-bezier(.2, .7, .2, 1); }
 .poster-wrap img.is-loaded { opacity: 1; }
-.poster-fallback { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; text-align: center; color: var(--muted); font-size: 14px; font-weight: 700; line-height: 1.55; overflow: hidden; word-break: break-word; }
+.poster-fallback { position: absolute; inset: 0; z-index: 0; display: flex; align-items: center; justify-content: center; padding: 16px; text-align: center; color: var(--muted); font-size: 14px; font-weight: 700; line-height: 1.55; overflow: hidden; word-break: break-word; }
+.poster-wrap.is-loaded .poster-fallback { opacity: 0; visibility: hidden; }
 .is-failed .poster-fallback { color: var(--ink-2); }
 .poster-badge { position: absolute; z-index: 2; top: 9px; left: 9px; max-width: calc(100% - 18px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 8px; border-radius: 8px; color: #fff7eb; background: rgba(42, 31, 23, .76); font-size: 10.5px; font-weight: 700; line-height: 1.4; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .poster-badge.count { top: auto; bottom: 9px; color: var(--accent-ink); background: var(--surface); box-shadow: 0 3px 9px rgba(52, 29, 12, .15); }

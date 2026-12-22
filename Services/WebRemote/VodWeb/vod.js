@@ -516,9 +516,18 @@
   function skeletonHtmlRefs(count) { return skeletonHtml(count); }
   function hydratePosters(root) {
     root.querySelectorAll('img[data-poster]').forEach(function (img) {
-      img.addEventListener('load', function () { img.classList.add('is-loaded'); });
-      img.addEventListener('error', function () { var wrap = img.closest('.poster-wrap'); if (wrap) wrap.classList.add('is-failed'); });
-      if (img.complete && img.naturalWidth > 0) img.classList.add('is-loaded');
+      var wrap = img.closest('.poster-wrap');
+      function loaded() {
+        img.classList.add('is-loaded');
+        if (wrap) { wrap.classList.remove('is-failed'); wrap.classList.add('is-loaded'); }
+      }
+      function failed() {
+        img.classList.remove('is-loaded');
+        if (wrap) { wrap.classList.remove('is-loaded'); wrap.classList.add('is-failed'); }
+      }
+      img.addEventListener('load', loaded);
+      img.addEventListener('error', failed);
+      if (img.complete) { if (img.naturalWidth > 0) loaded(); else failed(); }
     });
   }
   function posterImage(url, eager) {
@@ -766,12 +775,13 @@
     refs.detailEyebrow.textContent = state.detailOrigin === 'dock' ? '正在 SrcBox 播放' : '影片详情';
     refs.detailTitle.textContent = d.title || '未命名影片'; refs.detailFallback.textContent = d.title || '暂无封面';
     var img = refs.detailPoster, wrap = img.closest('.poster-wrap');
-    img.onload = null; img.onerror = null; wrap.classList.remove('is-failed'); img.classList.remove('is-loaded'); img.alt = '';
+    img.onload = null; img.onerror = null; wrap.classList.remove('is-failed', 'is-loaded'); img.classList.remove('is-loaded'); img.alt = '';
     var poster = safePoster(d.poster);
     if (poster) {
-      img.onload = function () { img.classList.add('is-loaded'); };
-      img.onerror = function () { wrap.classList.add('is-failed'); };
-      img.src = poster; if (img.complete && img.naturalWidth > 0) img.classList.add('is-loaded');
+      img.onload = function () { img.classList.add('is-loaded'); wrap.classList.remove('is-failed'); wrap.classList.add('is-loaded'); };
+      img.onerror = function () { img.classList.remove('is-loaded'); wrap.classList.remove('is-loaded'); wrap.classList.add('is-failed'); };
+      img.src = poster;
+      if (img.complete && img.naturalWidth > 0) { img.classList.add('is-loaded'); wrap.classList.add('is-loaded'); }
     } else { img.removeAttribute('src'); wrap.classList.add('is-failed'); }
     var tags = [];
     if (clean(d.year)) tags.push(['', d.year]); if (clean(d.typeName)) tags.push(['accent', d.typeName]);
