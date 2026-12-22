@@ -81,5 +81,8 @@
     <!-- gh-proxy mirrors used when api.github.com is blocked or rate limited. The copy under docs/public
          is only published to the documentation site, it never reached an installed build. -->
     <EmbeddedResource Include="docs\public\screenshots\cdn.md" LogicalName="SrcBox.CdnMirrors.md" />
+    <EmbeddedResource Include="Services\WebRemote\VodWeb\vod.html" LogicalName="SrcBox.VodWeb.vod.html" />
+    <EmbeddedResource Include="Services\WebRemote\VodWeb\vod.css" LogicalName="SrcBox.VodWeb.vod.css" />
+    <EmbeddedResource Include="Services\WebRemote\VodWeb\vod.js" LogicalName="SrcBox.VodWeb.vod.js" />
   </ItemGroup>
 </Project>

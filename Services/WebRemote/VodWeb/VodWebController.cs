@@ -1,0 +1,811 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Text.Json;
+using LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod;
+using LibmpvIptvClient.Services.Vod;
+
+namespace LibmpvIptvClient.Services.WebRemote.VodWeb
+{
+    public sealed record VodWebReply(bool Ok, object? Data = null, string? Code = null);
+
+    /// <summary>
+    /// Authenticated business API behind the separate /vod page. It only reads the normal VOD
+    /// settings and uses the existing aggregator/resolver, so configured sites, merging, extraction and
+    /// resume data stay owned by the VOD subsystem rather than being duplicated in the remote.
+    /// </summary>
+    public sealed class VodWebController
+    {
+        static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+        static readonly TimeSpan SessionTtl = TimeSpan.FromHours(2);
+        static readonly TimeSpan KnownTtl = TimeSpan.FromMinutes(30);
+
+        readonly Func<VodSettings?> _settingsProvider;
+        readonly VodAggregator _aggregator;
+        readonly VodPlaybackCoordinator _coordinator;
+        readonly IVodDesktopHost _host;
+        readonly VodPosterProxy _poster;
+        readonly VodResumeStore _resume;
+        readonly VodFavoriteStore _favorites;
+        readonly IDoubanClient _douban;
+        readonly ConcurrentDictionary<string, WebSession> _sessions = new(StringComparer.Ordinal);
+        readonly ConcurrentDictionary<string, KnownItem> _known = new(StringComparer.Ordinal);
+        readonly SemaphoreSlim _queryGate = new(1, 1);
+        readonly SemaphoreSlim _playGate = new(1, 1);
+        readonly object _nowGate = new();
+        string _nowId = "";
+        string _nowKey = "";
+
+        sealed class WebSession
+        {
+            public string Id = "";
+            public VodItem Detail = new();
+            public IReadOnlyList<VodSourceRef> Sources = Array.Empty<VodSourceRef>();
+            public VodSourceRef Source = new();
+            public int LineIndex;
+            public int EpisodeIndex;
+            public long Version;
+            public DateTime TouchedUtc;
+            public bool BrowserPlaying;
+        }
+
+        sealed record KnownItem(VodItem Item, DateTime ExpiresUtc);
+
+        public VodWebController(
+            Func<VodSettings?> settingsProvider,
+            VodAggregator? aggregator = null,
+            VodPlaybackCoordinator? coordinator = null,
+            IVodDesktopHost? host = null,
+            VodPosterProxy? poster = null,
+            VodResumeStore? resumeStore = null,
+            VodFavoriteStore? favoritesStore = null,
+            IDoubanClient? douban = null)
+        {
+            _settingsProvider = settingsProvider ?? (() => AppSettings.Current?.Vod);
+            _aggregator = aggregator ?? VodAggregator.Instance;
+            _resume = resumeStore ?? new VodResumeStore();
+            _favorites = favoritesStore ?? new VodFavoriteStore();
+            _coordinator = coordinator ?? new VodPlaybackCoordinator(_aggregator, _resume, _settingsProvider);
+            _host = host ?? new InactiveDesktopHost();
+            _poster = poster ?? new VodPosterProxy();
+            _douban = douban ?? DoubanClient.Instance;
+        }
+
+        public VodPosterProxy Poster => _poster;
+
+        public async Task<VodWebReply> HandleAsync(JsonElement json, CancellationToken ct)
+        {
+            var action = ReadString(json, "action", 64);
+            if (!action.StartsWith("vod", StringComparison.Ordinal)) return Fail("unknown_action");
+            try
+            {
+                switch (action)
+                {
+                    case "vodConfig": return Config();
+                    case "vodCatalog": return Catalog();
+                    case "vodHome": return await HomeAsync(json, ct).ConfigureAwait(false);
+                    case "vodSearch": return await SearchAsync(json, ct).ConfigureAwait(false);
+                    case "vodCategory": return await CategoryAsync(json, ct).ConfigureAwait(false);
+                    case "vodRank": return await RankAsync(json, ct).ConfigureAwait(false);
+                    case "vodLibrary": return Library();
+                    case "vodFavorite": return ToggleFavorite(json);
+                    case "vodRemoveHistory": return RemoveHistory(json);
+                    case "vodProgress": return SaveBrowserProgress(json);
+                    case "vodOpen": return await OpenAsync(json, ct).ConfigureAwait(false);
+                    case "vodSource": return await SwitchSourceAsync(json, ct).ConfigureAwait(false);
+                    case "vodPlay": return await PlayAsync(json, ct).ConfigureAwait(false);
+                    case "vodState": return State();
+                    case "vodPause": return Control(() => _host.Pause());
+                    case "vodResume": return Control(() => _host.Resume());
+                    case "vodStop": return Control(() => _host.Stop());
+                    case "vodFullscreen": return Control(() => _host.ToggleFullscreen());
+                    case "vodVolume": return Volume(json);
+                    case "vodMute": return Control(() => _host.ToggleMute());
+                    case "vodStep": return await StepAsync(json, ct).ConfigureAwait(false);
+                    case "vodSeek": return Seek(json);
+                    default: return Fail("unknown_action");
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Warn($"[VodWeb] {action} failed: {ex.GetType().Name}: {ex.Message}");
+                return Fail("internal_error");
+            }
+        }
+
+        VodWebReply Config()
+        {
+            var settings = _settingsProvider();
+            string? reason = settings == null || !settings.Enabled ? "disabled"
+                : !settings.HasLegalConsent ? "consent"
+                : !settings.HasEnabledSites ? "sites"
+                : null;
+            return Ok(new
+            {
+                enabled = reason == null,
+                reason,
+                primarySiteId = settings?.PrimarySiteId ?? ""
+            });
+        }
+
+        VodWebReply Catalog()
+        {
+            var settings = _settingsProvider();
+            if (!Available(settings)) return Fail("vod_disabled");
+            var categories = VodCategoryCatalog.All.Select(c => new { key = c.Key, name = c.Name }).ToList();
+            var sources = settings!.GetEnabledSites().Select(s => new
+            {
+                id = s.Id,
+                name = string.IsNullOrWhiteSpace(s.Name) ? DisplayHost(s.Api) : s.Name,
+                primary = s.Primary
+            }).ToList();
+            return Ok(new { categories, sources });
+        }
+
+        async Task<VodWebReply> HomeAsync(JsonElement json, CancellationToken ct)
+        {
+            var settings = _settingsProvider();
+            if (!Available(settings)) return Fail("vod_disabled");
+            await _queryGate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                var siteId = ReadString(json, "siteId", 128);
+                if (siteId.Length == 0) siteId = settings!.PrimarySiteId;
+                if (siteId.Length > 0 && settings!.GetEnabledSites().All(s => !string.Equals(s.Id, siteId, StringComparison.Ordinal)))
+                    return Fail("source_unavailable");
+                var page = Math.Clamp(ReadInt(json, "page", 1), 1, 20);
+                var result = await _aggregator.LoadLatestAsync(settings!, siteId.Length == 0 ? null : siteId, ct, page).ConfigureAwait(false);
+                return Ok(new
+                {
+                    items = result.Items.Select(MapCard).ToList(),
+                    statuses = MapStatuses(result.Statuses),
+                    hasMore = result.HasMore,
+                    page
+                });
+            }
+            finally { _queryGate.Release(); }
+        }
+
+        async Task<VodWebReply> SearchAsync(JsonElement json, CancellationToken ct)
+        {
+            var settings = _settingsProvider();
+            if (!Available(settings)) return Fail("vod_disabled");
+            var q = ReadString(json, "q", 80);
+            if (q.Length == 0) return Fail("empty_query");
+            var requestedSites = ReadStringArray(json, "siteIds", 24);
+            List<string>? siteIds = null;
+            if (requestedSites is { Count: > 0 })
+            {
+                var enabled = settings!.GetEnabledSites().Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+                siteIds = requestedSites.Where(enabled.Contains).Distinct(StringComparer.Ordinal).ToList();
+                if (siteIds.Count == 0) return Fail("source_unavailable");
+            }
+            var page = Math.Clamp(ReadInt(json, "page", 1), 1, 20);
+            await _queryGate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                var result = await _aggregator.SearchAsync(settings!, q, settings!.OnlyPrimary, ct, siteIds, null, page).ConfigureAwait(false);
+                return Ok(new
+                {
+                    keyword = result.Keyword,
+                    items = result.Items.Select(MapCard).ToList(),
+                    statuses = MapStatuses(result.Statuses),
+                    hasMore = result.HasMore,
+                    fromCache = result.FromCache,
+                    page
+                });
+            }
+            finally { _queryGate.Release(); }
+        }
+
+        async Task<VodWebReply> CategoryAsync(JsonElement json, CancellationToken ct)
+        {
+            var settings = _settingsProvider();
+            if (!Available(settings)) return Fail("vod_disabled");
+            var key = ReadString(json, "key", 32);
+            var canonical = VodCategoryCatalog.All.FirstOrDefault(c => string.Equals(c.Key, key, StringComparison.Ordinal));
+            if (canonical == null) return Fail("unknown_category");
+            var secondary = ReadString(json, "secondaryKey", 80);
+            var page = Math.Clamp(ReadInt(json, "page", 1), 1, 20);
+            await _queryGate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                var result = await _aggregator.LoadCategoryAsync(settings!, canonical.Key, page, ct, secondary.Length == 0 ? null : secondary).ConfigureAwait(false);
+                return Ok(new
+                {
+                    key = canonical.Key,
+                    items = result.Items.Select(MapCard).ToList(),
+                    statuses = MapStatuses(result.Statuses),
+                    subCategories = result.SubCategories.Select(s => new { key = s.Key, name = s.Name }).ToList(),
+                    hasMore = result.HasMore,
+                    page
+                });
+            }
+            finally { _queryGate.Release(); }
+        }
+
+        async Task<VodWebReply> RankAsync(JsonElement json, CancellationToken ct)
+        {
+            var settings = _settingsProvider();
+            if (!Available(settings)) return Fail("vod_disabled");
+            var page = Math.Clamp(ReadInt(json, "page", 1), 1, 13);
+            await _queryGate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                var subjects = await _douban.LoadTop250Async(
+                    settings!, (page - 1) * 20, 20, Math.Min(settings!.TimeoutSeconds, 8), ct).ConfigureAwait(false);
+                var items = subjects.Select(subject =>
+                {
+                    var item = new VodItem
+                    {
+                        SiteId = VodCategoryCatalog.DoubanTop250Key,
+                        SiteName = "豆瓣",
+                        SiteOrder = 0,
+                        IsPrimarySite = false,
+                        Format = VodSiteFormat.Json,
+                        VodId = subject.Id,
+                        Title = subject.Title,
+                        Year = subject.Year,
+                        TypeName = subject.Type,
+                        Pic = subject.Poster,
+                        Remarks = subject.Rank > 0 ? "No." + subject.Rank : "",
+                        Area = subject.Area,
+                        Actor = subject.Actors,
+                        Director = subject.Directors,
+                        Description = subject.Summary
+                    };
+                    return new
+                    {
+                        id = Remember(item),
+                        title = subject.Title,
+                        // Route ranking artwork through the same Douban image proxy the desktop app uses.
+                        poster = _poster.Issue(DoubanProxyResolver.ResolveImageUrl(subject.Poster, settings)),
+                        year = subject.Year,
+                        typeName = subject.Type,
+                        rating = subject.Rating,
+                        rank = subject.Rank,
+                        genres = subject.Genres,
+                        area = subject.Area
+                    };
+                }).ToList();
+                return Ok(new { items, page, hasMore = subjects.Count >= 20 && page < 13 });
+            }
+            finally { _queryGate.Release(); }
+        }
+
+        VodWebReply Library()
+        {
+            var history = _resume.All().Select(entry =>
+            {
+                var item = HistoryItem(entry);
+                return new
+                {
+                    id = Remember(item),
+                    title = entry.Title,
+                    poster = _poster.Issue(entry.PosterUrl),
+                    year = entry.Year,
+                    typeName = entry.TypeName,
+                    remarks = entry.Remarks,
+                    siteName = entry.SiteName,
+                    lineIndex = entry.LineIndex,
+                    episodeIndex = entry.EpisodeIndex,
+                    seconds = entry.Seconds,
+                    updatedAt = entry.UpdatedAt
+                };
+            }).ToList();
+            var favorites = _favorites.All().Select(entry => MapCard(VodFavoriteStore.ToItem(entry))).ToList();
+            return Ok(new { history, favorites });
+        }
+
+        static VodItem HistoryItem(VodResumeEntry entry) => new()
+        {
+            SiteId = entry.SiteId,
+            SiteName = entry.SiteName,
+            SiteOrder = 0,
+            IsPrimarySite = false,
+            Format = VodSiteFormat.Json,
+            VodId = entry.VodId,
+            DetailApiUrl = entry.DetailApiUrl,
+            Title = entry.Title,
+            Year = entry.Year,
+            TypeName = entry.TypeName,
+            Remarks = entry.Remarks,
+            Description = entry.Description,
+            Pic = entry.PosterUrl
+        };
+
+        VodWebReply ToggleFavorite(JsonElement json)
+        {
+            var id = ReadString(json, "id", 96);
+            if (!_known.TryGetValue(id, out var known) || known.ExpiresUtc <= DateTime.UtcNow) return Fail("item_expired");
+            var wasFavorite = _favorites.IsFavorite(known.Item.Title);
+            var changed = wasFavorite ? _favorites.Remove(known.Item.Title) : _favorites.Add(known.Item);
+            if (!changed) return Fail("favorite_failed");
+            return Ok(new { favorite = !wasFavorite, title = known.Item.Title });
+        }
+
+        VodWebReply RemoveHistory(JsonElement json)
+        {
+            var title = ReadString(json, "title", 200);
+            if (title.Length == 0) return Fail("bad_title");
+            _resume.Clear(title);
+            return Ok(new { removed = true });
+        }
+
+        void SavePlayback(VodItem detail, int lineIndex, int episodeIndex, double seconds)
+        {
+            _resume.Save(detail.Title, detail.SiteId, detail.SiteName, detail.VodId, detail.DetailApiUrl,
+                lineIndex, episodeIndex, seconds,
+                VodText.ResolveUrl(detail.Pic, detail.DetailApiUrl),
+                detail.Year, detail.TypeName, detail.Remarks, detail.Description);
+        }
+
+        VodWebReply SaveBrowserProgress(JsonElement json)
+        {
+            var sid = ReadString(json, "sessionId", 96);
+            if (!_sessions.TryGetValue(sid, out var session) || session.TouchedUtc < DateTime.UtcNow - SessionTtl) return Fail("session_expired");
+            if (!json.TryGetProperty("seconds", out var raw) || raw.ValueKind != JsonValueKind.Number
+                || !raw.TryGetDouble(out var seconds) || !double.IsFinite(seconds)) return Fail("bad_position");
+            VodItem detail;
+            int line, episode;
+            lock (session)
+            {
+                if (!session.BrowserPlaying) return Fail("browser_inactive");
+                detail = session.Detail;
+                line = session.LineIndex;
+                episode = session.EpisodeIndex;
+                session.TouchedUtc = DateTime.UtcNow;
+            }
+            SavePlayback(detail, line, episode, Math.Clamp(seconds, 0, 7 * 24 * 3600));
+            return Ok(new { saved = true });
+        }
+
+        async Task<VodWebReply> OpenAsync(JsonElement json, CancellationToken ct)
+        {
+            var settings = _settingsProvider();
+            if (!Available(settings)) return Fail("vod_disabled");
+            var id = ReadString(json, "id", 96);
+            if (!_known.TryGetValue(id, out var known) || known.ExpiresUtc <= DateTime.UtcNow) return Fail("item_expired");
+            var item = known.Item;
+            if (string.Equals(item.SiteId, VodCategoryCatalog.DoubanTop250Key, StringComparison.Ordinal))
+                return Fail("detail_failed"); // Ranking entries are discovery-only; search leads to playable items.
+            var source = new VodSourceRef
+            {
+                SiteId = item.SiteId, SiteName = item.SiteName, VodId = item.VodId,
+                DetailApiUrl = item.DetailApiUrl, SiteOrder = item.SiteOrder, IsPrimarySite = item.IsPrimarySite
+            };
+            await _queryGate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                var detail = await _aggregator.LoadDetailAsync(settings, source, ct).ConfigureAwait(false);
+                if (detail == null || string.IsNullOrWhiteSpace(detail.PlayUrl)) return Fail("detail_failed");
+                var sources = BuildSources(item, source);
+                var groups = VodPlayUrlParser.Parse(detail.PlayUrl);
+                if (groups.Count == 0) return Fail("detail_failed");
+                // Reopen history on the line and episode the user last watched.
+                var saved = _resume.Find(detail.Title);
+                var startLine = saved == null ? 0 : Math.Clamp(saved.LineIndex, 0, groups.Count - 1);
+                var startEpisode = saved == null ? 0 : Math.Clamp(saved.EpisodeIndex, 0, Math.Max(0, groups[startLine].Episodes.Count - 1));
+                var session = new WebSession
+                {
+                    Id = NewId(), Detail = detail, Sources = sources, Source = source,
+                    LineIndex = startLine, EpisodeIndex = startEpisode, Version = 1, TouchedUtc = DateTime.UtcNow
+                };
+                PruneSessions();
+                _sessions[session.Id] = session;
+                return OkDetail(session, id);
+            }
+            finally { _queryGate.Release(); }
+        }
+
+        async Task<VodWebReply> SwitchSourceAsync(JsonElement json, CancellationToken ct)
+        {
+            var settings = _settingsProvider();
+            if (!Available(settings)) return Fail("vod_disabled");
+            var sid = ReadString(json, "sessionId", 96);
+            var siteId = ReadString(json, "siteId", 128);
+            if (!_sessions.TryGetValue(sid, out var session) || session.TouchedUtc < DateTime.UtcNow - SessionTtl) return Fail("session_expired");
+            VodSourceRef source;
+            lock (session)
+            {
+                var found = session.Sources.FirstOrDefault(s => string.Equals(s.SiteId, siteId, StringComparison.Ordinal));
+                if (found == null) return Fail("source_unavailable");
+                source = found;
+            }
+            await _queryGate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                var detail = await _aggregator.LoadDetailAsync(settings, source, ct).ConfigureAwait(false);
+                if (detail == null || string.IsNullOrWhiteSpace(detail.PlayUrl)) return Fail("source_failed");
+                var groups = VodPlayUrlParser.Parse(detail.PlayUrl);
+                if (groups.Count == 0) return Fail("source_failed");
+                string publicId;
+                lock (session)
+                {
+                    if (!_sessions.ContainsKey(sid) || session.TouchedUtc < DateTime.UtcNow - SessionTtl) return Fail("session_expired");
+                    session.Detail = detail;
+                    session.Source = source;
+                    session.LineIndex = Math.Clamp(session.LineIndex, 0, groups.Count - 1);
+                    session.EpisodeIndex = Math.Clamp(session.EpisodeIndex, 0, Math.Max(0, groups[session.LineIndex].Episodes.Count - 1));
+                    session.Version++;
+                    session.TouchedUtc = DateTime.UtcNow;
+                    publicId = Remember(detail);
+                }
+                return OkDetail(session, publicId);
+            }
+            finally { _queryGate.Release(); }
+        }
+
+        async Task<VodWebReply> PlayAsync(JsonElement json, CancellationToken ct)
+        {
+            var settings = _settingsProvider();
+            if (!Available(settings)) return Fail("vod_disabled");
+            var sid = ReadString(json, "sessionId", 96);
+            if (!_sessions.TryGetValue(sid, out var session) || session.TouchedUtc < DateTime.UtcNow - SessionTtl) return Fail("session_expired");
+            var mode = ReadString(json, "mode", 16);
+            if (mode != "desktop" && mode != "browser") return Fail("bad_mode");
+
+            await _playGate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                VodItem detail;
+                VodSourceRef source;
+                int lineIndex, episodeIndex;
+                long epoch;
+                lock (session)
+                {
+                    if (!_sessions.ContainsKey(sid) || session.TouchedUtc < DateTime.UtcNow - SessionTtl) return Fail("session_expired");
+                    detail = session.Detail;
+                    source = session.Source;
+                    var groups = VodPlayUrlParser.Parse(detail.PlayUrl);
+                    if (groups.Count == 0) return Fail("no_episodes");
+                    lineIndex = json.TryGetProperty("lineIndex", out _) ? Math.Clamp(ReadInt(json, "lineIndex", 0), 0, groups.Count - 1) : session.LineIndex;
+                    var episodes = groups[lineIndex].Episodes;
+                    if (episodes.Count == 0) return Fail("no_episodes");
+                    episodeIndex = json.TryGetProperty("episodeIndex", out _) ? Math.Clamp(ReadInt(json, "episodeIndex", 0), 0, episodes.Count - 1) : Math.Clamp(session.EpisodeIndex, 0, episodes.Count - 1);
+                    epoch = ++session.Version;
+                    session.TouchedUtc = DateTime.UtcNow;
+                }
+
+                var request = new VodPlaybackRequest(detail, source, lineIndex, episodeIndex, false);
+                var result = await _coordinator.ResolveEmbeddedAsync(request, ct).ConfigureAwait(false);
+                if ((result.Outcome != VodPlayOutcome.Direct && result.Outcome != VodPlayOutcome.Extracted)
+                    || string.IsNullOrWhiteSpace(result.MediaUrl))
+                    return Fail("resolve_failed");
+
+                if (mode == "desktop")
+                {
+                    lock (session) { if (session.Version != epoch) return Fail("stale_request"); }
+                    if (!_host.Start(result)) return Fail("desktop_unavailable");
+                    lock (session)
+                    {
+                        session.Detail = result.Detail;
+                        session.LineIndex = result.LineIndex;
+                        session.EpisodeIndex = result.EpisodeIndex;
+                        session.BrowserPlaying = false;
+                        session.TouchedUtc = DateTime.UtcNow;
+                    }
+                    var snapshot = _host.GetSnapshot();
+                    return Ok(new
+                    {
+                        mode = "desktop", sessionId = sid, lineIndex = result.LineIndex, episodeIndex = result.EpisodeIndex,
+                        episodeName = EpisodeName(result.Detail, result.LineIndex, result.EpisodeIndex), desktop = snapshot
+                    });
+                }
+
+                if (!VodPosterProxy.IsHttpUrl(result.MediaUrl)) return Fail("resolve_failed");
+                int resumeSeconds;
+                lock (session)
+                {
+                    if (session.Version != epoch) return Fail("stale_request");
+                    session.Detail = result.Detail;
+                    session.LineIndex = result.LineIndex;
+                    session.EpisodeIndex = result.EpisodeIndex;
+                    session.BrowserPlaying = true;
+                    session.TouchedUtc = DateTime.UtcNow;
+                    var previous = _resume.Find(result.Detail.Title);
+                    resumeSeconds = previous != null && previous.LineIndex == result.LineIndex && previous.EpisodeIndex == result.EpisodeIndex
+                        ? (int)Math.Max(0, Math.Floor(previous.Seconds)) : 0;
+                    SavePlayback(result.Detail, result.LineIndex, result.EpisodeIndex, resumeSeconds);
+                }
+                return Ok(new
+                {
+                    mode = "browser", sessionId = sid, lineIndex = result.LineIndex, episodeIndex = result.EpisodeIndex,
+                    url = result.MediaUrl, resumeSeconds
+                });
+            }
+            finally { _playGate.Release(); }
+        }
+
+        VodWebReply State()
+        {
+            try
+            {
+                var snapshot = _host.GetSnapshot();
+                object? detail = null;
+                string? nowId = null;
+                if (snapshot.Active)
+                {
+                    var context = _host.GetContext();
+                    if (context != null)
+                    {
+                        nowId = RememberNow(context.Detail);
+                        var sources = BuildSources(context.Detail, context.Source);
+                        var mapped = MapDetailData(context.Detail, sources, context.Source,
+                            Math.Max(0, context.LineIndex), Math.Max(0, context.EpisodeIndex - 1), "", nowId);
+                        detail = WithPoster(mapped, _poster.Issue(VodText.ResolveUrl(context.Detail.Pic, context.Detail.DetailApiUrl)));
+                    }
+                }
+                return Ok(new { desktop = snapshot, detail, nowId });
+            }
+            catch { return Ok(new { desktop = new VodDesktopSnapshot(false, false, 0, 0, "", 0, "", "", false) }); }
+        }
+
+        VodWebReply Volume(JsonElement json)
+        {
+            if (!json.TryGetProperty("volume", out var raw) || raw.ValueKind != JsonValueKind.Number
+                || !raw.TryGetDouble(out var volume) || !double.IsFinite(volume)) return Fail("bad_volume");
+            return Control(() => _host.SetVolume(Math.Clamp(volume, 0, 100)));
+        }
+
+        async Task<VodWebReply> StepAsync(JsonElement json, CancellationToken ct)
+        {
+            var delta = ReadInt(json, "delta", 0);
+            if (delta == 0 || Math.Abs(delta) > 5000) return Fail("bad_step");
+            await _playGate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                bool ok;
+                VodDesktopSnapshot snapshot;
+                try
+                {
+                    ok = await _host.StepEpisodeAsync(delta, ct).ConfigureAwait(false);
+                    if (!ok) return Fail("step_unavailable");
+                    snapshot = _host.GetSnapshot();
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch { return Fail("step_unavailable"); }
+                return Ok(new { desktop = snapshot });
+            }
+            finally { _playGate.Release(); }
+        }
+
+        VodWebReply Control(Func<bool> action)
+        {
+            bool ok;
+            VodDesktopSnapshot snapshot;
+            try
+            {
+                ok = action();
+                if (!ok) return Fail("desktop_inactive");
+                snapshot = _host.GetSnapshot();
+            }
+            catch { return Fail("desktop_inactive"); }
+            return Ok(new { desktop = snapshot });
+        }
+
+        VodWebReply Seek(JsonElement json)
+        {
+            if (!json.TryGetProperty("seconds", out var seconds) || seconds.ValueKind != JsonValueKind.Number
+                || !seconds.TryGetDouble(out var value) || !double.IsFinite(value)) return Fail("bad_position");
+            bool ok;
+            VodDesktopSnapshot snapshot;
+            try
+            {
+                ok = _host.Seek(value);
+                if (!ok) return Fail("desktop_inactive");
+                snapshot = _host.GetSnapshot();
+            }
+            catch { return Fail("desktop_inactive"); }
+            return Ok(new { desktop = snapshot });
+        }
+
+        object MapCard(VodItem item)
+        {
+            var id = Remember(item);
+            var sourceNames = item.Sources?.Where(s => !string.IsNullOrWhiteSpace(s.SiteName)).Select(s => s.SiteName).Distinct().Take(6).ToList()
+                              ?? new List<string>();
+            if (sourceNames.Count == 0 && !string.IsNullOrWhiteSpace(item.SiteName)) sourceNames.Add(item.SiteName);
+            return new
+            {
+                id,
+                title = item.Title,
+                poster = _poster.Issue(VodText.ResolveUrl(item.Pic, item.DetailApiUrl)),
+                year = item.Year,
+                typeName = item.TypeName,
+                remarks = item.Remarks,
+                area = item.Area,
+                sourceNames,
+                sourceCount = Math.Max(1, item.SourceCount > 0 ? item.SourceCount : sourceNames.Count)
+            };
+        }
+
+        static List<object> MapStatuses(IReadOnlyList<VodSearchStatus>? statuses)
+            => (statuses ?? Array.Empty<VodSearchStatus>()).Select(s => (object)new
+            {
+                siteId = s.SiteId, siteName = s.SiteName, ok = s.Ok, count = s.Count, elapsedMs = s.ElapsedMs, message = s.Message
+            }).ToList();
+
+        object MapDetail(WebSession session, string publicId)
+        {
+            lock (session)
+            {
+                return MapDetailData(session.Detail, session.Sources, session.Source, session.LineIndex,
+                    session.EpisodeIndex, session.Id, publicId);
+            }
+        }
+
+        object MapDetailData(VodItem detail, IReadOnlyList<VodSourceRef> sources, VodSourceRef source,
+            int lineIndex, int episodeIndex, string sessionId, string publicId)
+        {
+            var groups = VodPlayUrlParser.Parse(detail.PlayUrl);
+            var selected = Math.Clamp(lineIndex, 0, Math.Max(0, groups.Count - 1));
+            return new
+            {
+                sessionId,
+                id = publicId,
+                title = detail.Title,
+                poster = "", // filled by caller through WithPoster
+                year = detail.Year,
+                typeName = detail.TypeName,
+                remarks = detail.Remarks,
+                area = detail.Area,
+                actors = detail.Actor,
+                directors = detail.Director,
+                description = detail.Description,
+                favorite = _favorites.IsFavorite(detail.Title),
+                selectedSourceId = source.SiteId,
+                sources = sources.Select(s => new { siteId = s.SiteId, name = s.SiteName, primary = s.IsPrimarySite }).ToList(),
+                lines = groups.Select((g, i) => new
+                {
+                    index = i,
+                    name = "线路 " + (i + 1),
+                    episodes = g.Episodes.Select((e, j) => new
+                    {
+                        index = j,
+                        name = string.IsNullOrWhiteSpace(e.Name) ? "第" + (j + 1) + "集" : e.Name
+                    }).ToList()
+                }).ToList(),
+                lineIndex = selected,
+                episodeIndex = Math.Clamp(episodeIndex, 0, Math.Max(0, groups.Count > selected ? groups[selected].Episodes.Count - 1 : 0))
+            };
+        }
+
+        // Separated so the anonymous detail payload above never needs to carry any upstream URL.
+        VodWebReply OkDetail(WebSession session, string publicId)
+        {
+            var data = MapDetail(session, publicId);
+            var poster = "";
+            lock (session) poster = _poster.Issue(VodText.ResolveUrl(session.Detail.Pic, session.Detail.DetailApiUrl));
+            return Ok(WithPoster(data, poster));
+        }
+
+        static object WithPoster(object data, string poster)
+        {
+            var node = JsonSerializer.SerializeToNode(data, JsonOptions)!.AsObject();
+            node["poster"] = poster;
+            return node;
+        }
+
+        string Remember(VodItem item)
+        {
+            PruneKnown();
+            var id = NewId();
+            _known[id] = new KnownItem(item, DateTime.UtcNow + KnownTtl);
+            return id;
+        }
+
+        string RememberNow(VodItem item)
+        {
+            var key = (item.SiteId ?? "") + "\u001f" + (item.VodId ?? "") + "\u001f" + (item.PlayUrl ?? "");
+            lock (_nowGate)
+            {
+                if (_nowId.Length == 0 || !string.Equals(_nowKey, key, StringComparison.Ordinal))
+                {
+                    _nowId = Remember(item);
+                    _nowKey = key;
+                }
+                return _nowId;
+            }
+        }
+
+        void PruneKnown()
+        {
+            if (_known.Count < 1400) return;
+            foreach (var pair in _known.Where(p => p.Value.ExpiresUtc <= DateTime.UtcNow).Take(500).ToList()) _known.TryRemove(pair.Key, out _);
+            if (_known.Count > 3000)
+                foreach (var pair in _known.OrderBy(p => p.Value.ExpiresUtc).Take(1000).ToList()) _known.TryRemove(pair.Key, out _);
+        }
+
+        void PruneSessions()
+        {
+            if (_sessions.Count < 80) return;
+            foreach (var pair in _sessions.Where(p => p.Value.TouchedUtc < DateTime.UtcNow - SessionTtl).ToList()) _sessions.TryRemove(pair.Key, out _);
+            if (_sessions.Count > 250)
+                foreach (var pair in _sessions.OrderBy(p => p.Value.TouchedUtc).Take(100).ToList()) _sessions.TryRemove(pair.Key, out _);
+        }
+
+        static IReadOnlyList<VodSourceRef> BuildSources(VodItem item, VodSourceRef fallback)
+        {
+            var list = new List<VodSourceRef>();
+            if (item.Sources != null)
+                foreach (var s in item.Sources)
+                    if (!string.IsNullOrWhiteSpace(s.SiteId) && list.All(x => !string.Equals(x.SiteId, s.SiteId, StringComparison.Ordinal))) list.Add(s);
+            if (list.Count == 0) list.Add(fallback);
+            return list;
+        }
+
+        static string EpisodeName(VodItem detail, int lineIndex, int episodeIndex)
+        {
+            try
+            {
+                var groups = VodPlayUrlParser.Parse(detail.PlayUrl);
+                if (groups.Count == 0) return "";
+                var group = groups[Math.Clamp(lineIndex, 0, groups.Count - 1)];
+                if (group.Episodes.Count == 0) return "";
+                return group.Episodes[Math.Clamp(episodeIndex, 0, group.Episodes.Count - 1)].Name;
+            }
+            catch { return ""; }
+        }
+
+        static string DisplayHost(string? api)
+        {
+            try { return new Uri(api ?? "").Host; } catch { return "VOD"; }
+        }
+
+        static bool Available(VodSettings? settings)
+            => settings != null && settings.Enabled && settings.HasEnabledSites && settings.HasLegalConsent;
+
+        static VodWebReply Ok(object data) => new(true, data, null);
+        static VodWebReply Fail(string code) => new(false, null, code);
+
+        static string ReadString(JsonElement json, string name, int maxLength)
+        {
+            if (json.ValueKind != JsonValueKind.Object || !json.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.String) return "";
+            var s = value.GetString() ?? "";
+            s = s.Trim();
+            return s.Length > maxLength ? s.Substring(0, maxLength) : s;
+        }
+
+        static int ReadInt(JsonElement json, string name, int fallback)
+        {
+            if (json.ValueKind != JsonValueKind.Object || !json.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var n)) return fallback;
+            return n;
+        }
+
+        static List<string>? ReadStringArray(JsonElement json, string name, int maxItems)
+        {
+            if (json.ValueKind != JsonValueKind.Object || !json.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.Array) return null;
+            var list = new List<string>();
+            foreach (var entry in value.EnumerateArray().Take(maxItems))
+            {
+                if (entry.ValueKind != JsonValueKind.String) continue;
+                var s = (entry.GetString() ?? "").Trim();
+                if (s.Length is > 0 and <= 128) list.Add(s);
+            }
+            return list;
+        }
+
+        static string NewId() => Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
+
+        sealed class InactiveDesktopHost : IVodDesktopHost
+        {
+            public VodDesktopSnapshot GetSnapshot() => new(false, false, 0, 0, "", 0, "", "", false);
+            public bool Start(VodPlaybackResult result) => false;
+            public bool Pause() => false;
+            public bool Resume() => false;
+            public bool Seek(double seconds) => false;
+            public bool Stop() => false;
+            public bool ToggleFullscreen() => false;
+            public bool SetVolume(double volume) => false;
+            public bool ToggleMute() => false;
+            public VodDesktopContext? GetContext() => null;
+            public Task<bool> StepEpisodeAsync(int delta, CancellationToken cancellationToken) => Task.FromResult(false);
+        }
+    }
+}

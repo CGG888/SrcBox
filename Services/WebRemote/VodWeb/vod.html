@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" id="themeColor" content="#f4efe6">
+  <meta name="color-scheme" content="light dark">
+  <title>SrcBox 点播</title>
+  <script>
+    (function () {
+      try {
+        var preference = localStorage.getItem('srcbox.vod.theme') || 'light';
+        var resolved = preference === 'auto'
+          ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+          : (preference === 'dark' ? 'dark' : 'light');
+        document.documentElement.dataset.theme = resolved;
+        document.documentElement.dataset.themePreference = preference;
+      } catch (_) { /* Use the light default when storage is unavailable. */ }
+    }());
+  </script>
+  <link rel="stylesheet" href="/vod/vod.css?v=14">
+</head>
+<body>
+  <svg class="svg-defs" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.54.84l10-6.5a1 1 0 0 0 0-1.68l-10-6.5A1 1 0 0 0 8 5.5Z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5a2 2 0 0 0-2 2v10a2 2 0 0 0 4 0V7a2 2 0 0 0-2-2Zm8 0a2 2 0 0 0-2 2v10a2 2 0 0 0 4 0V7a2 2 0 0 0-2-2Z"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+    <symbol id="i-back10" viewBox="0 0 24 24"><path d="M12 5a7 7 0 1 1-6.7 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 4v6h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><text x="12" y="15.5" text-anchor="middle" font-size="7.5" font-weight="800" fill="currentColor" stroke="none">10</text></symbol>
+    <symbol id="i-fwd10" viewBox="0 0 24 24"><path d="M12 5a7 7 0 1 0 6.7 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M21 4v6h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><text x="12" y="15.5" text-anchor="middle" font-size="7.5" font-weight="800" fill="currentColor" stroke="none">10</text></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M6 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M19 5.8v12.4a.7.7 0 0 1-1.08.59l-9.3-6.2a.7.7 0 0 1 0-1.18l9.3-6.2A.7.7 0 0 1 19 5.8Z"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M18 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M5 5.8v12.4a.7.7 0 0 0 1.08.59l9.3-6.2a.7.7 0 0 0 0-1.18l-9.3-6.2A.7.7 0 0 0 5 5.8Z"/></symbol>
+    <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-exitfull" viewBox="0 0 24 24"><path d="M9 4v5H4m11-5v5h5m0 6h-5v5M9 20v-5H4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.5v5h4l5 4.5V5L8 9.5H4Z"/><path d="M16 8.5a5 5 0 0 1 0 7m2.8-9.5a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5v5h4l5 4.5V5L8 9.5H4Z"/><path d="m16.5 9 5 6m0-6-5 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15.5 15.5 4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-remote" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="7.5" r="1.6" fill="currentColor"/><path d="M9 12h6m-6 3.2h6M9 18h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-desktop" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 21h8m-4-4v4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.5 18.5h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M10 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m10 9 5 3-5 3V9Z" fill="currentColor"/></symbol>
+    <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M7 4h10v4a5 5 0 0 1-10 0V4Zm0 1H3.5v2a4 4 0 0 0 4 4m9.5-6H20v2a4 4 0 0 1-4 4m-4 3v4m-4 2h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M20.8 5.7a5.3 5.3 0 0 0-7.5 0L12 7l-1.3-1.3a5.3 5.3 0 0 0-7.5 7.5L12 22l8.8-8.8a5.3 5.3 0 0 0 0-7.5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></symbol>
+    <symbol id="i-heartfill" viewBox="0 0 24 24"><path d="M20.8 5.7a5.3 5.3 0 0 0-7.5 0L12 7l-1.3-1.3a5.3 5.3 0 0 0-7.5 7.5L12 22l8.8-8.8a5.3 5.3 0 0 0 0-7.5Z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3.2 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4m10.6 10.6 1.4 1.4m0-13.4-1.4 1.4M6.7 17.3l-1.4 1.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.3 14.3A8.5 8.5 0 0 1 9.7 3.7a8.5 8.5 0 1 0 10.6 10.6Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4h5v3m-7.5 0 .8 12.5h8.4L17 7M10 10.5v6m4-6v6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </svg>
+
+  <div id="app" class="app">
+    <header class="topbar">
+      <a class="brand" href="/vod" aria-label="SrcBox 点播首页">
+        <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg></span>
+        <span class="brand-word">SrcBox</span><span class="brand-tag">点播</span>
+      </a>
+      <div class="topbar-actions">
+        <div id="themeSwitch" class="theme-switch" role="group" aria-label="界面主题">
+          <button type="button" class="theme-option" data-theme-value="light" aria-label="明亮主题" title="明亮" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-sun"></use></svg></button>
+          <button type="button" class="theme-option" data-theme-value="dark" aria-label="深夜主题" title="深夜" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-moon"></use></svg></button>
+          <button type="button" class="theme-option" data-theme-value="auto" aria-label="跟随系统主题" title="跟随系统" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-desktop"></use></svg></button>
+        </div>
+        <a class="remote-link" href="/"><svg class="icon" aria-hidden="true"><use href="#i-remote"></use></svg><span>遥控器</span></a>
+      </div>
+    </header>
+
+    <main class="main">
+      <section class="search-area" aria-label="搜索影片">
+        <form id="searchForm" class="searchbar" role="search" autocomplete="off">
+          <svg class="icon search-icon" aria-hidden="true"><use href="#i-search"></use></svg>
+          <input id="searchInput" type="search" enterkeyhint="search" maxlength="80" placeholder="搜索片名、演员、导演" aria-label="搜索影片">
+          <button class="search-submit" id="searchSubmit" type="submit">搜索</button>
+        </form>
+      </section>
+
+      <div class="discovery-nav">
+        <nav id="primaryNav" class="primary-nav" aria-label="点播频道"></nav>
+        <nav id="categoryBar" class="category-bar" aria-label="片库分类"></nav>
+        <div id="sourceBar" class="source-bar" aria-label="选择片源"></div>
+        <div id="subCategoryBar" class="source-bar subcategory-bar" aria-label="筛选分类"></div>
+      </div>
+
+      <section id="catalogView" class="catalog" aria-live="polite">
+        <div class="result-head">
+          <div class="result-title-wrap">
+            <p id="resultEyebrow" class="eyebrow">片库</p>
+            <h1 id="resultTitle">正在连接 SrcBox…</h1>
+          </div>
+          <div id="resultActions" class="result-actions"></div>
+        </div>
+        <div id="statusLine" class="status-line" hidden></div>
+        <div id="featured"></div>
+        <div id="grid" class="poster-grid" aria-label="影片列表"></div>
+        <div id="emptyState" class="empty-state" hidden></div>
+        <div id="loadMoreWrap" class="load-more-wrap" hidden>
+          <button id="loadMore" type="button" class="button ghost">加载更多</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="connectionBadge" class="connection-badge" role="status" hidden><span class="pulse-dot"></span><span id="connectionText">正在重新连接…</span></div>
+
+  <section id="desktopDock" class="desktop-dock" aria-label="SrcBox 播放控制" hidden>
+    <div class="dock-head">
+      <div class="dock-now">
+        <span class="dock-kicker"><span class="live-dot"></span><svg class="icon" aria-hidden="true"><use href="#i-desktop"></use></svg>正在 SrcBox 播放</span>
+        <div class="dock-title-row"><strong id="dockTitle">—</strong><span id="dockSub"></span></div>
+      </div>
+      <div class="dock-head-actions">
+        <button id="dockDetails" class="dock-details" type="button" aria-label="查看正在播放的节目详情并选集" title="节目详情与选集"><svg class="icon" aria-hidden="true"><use href="#i-film"></use></svg><span>详情 · 选集</span></button>
+        <button class="icon-button dock-close" id="dockCollapse" type="button" aria-label="收起控制栏" title="收起"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></button>
+      </div>
+    </div>
+    <div class="dock-progress">
+      <span id="dockCur" class="time">00:00</span>
+      <input id="dockSeek" class="seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="拖动调整播放进度">
+      <span id="dockDur" class="time">00:00</span>
+    </div>
+    <div class="dock-buttons">
+      <button id="dockPrev" class="control-button" type="button" aria-label="上一集" title="上一集"><svg class="icon" aria-hidden="true"><use href="#i-prev"></use></svg><span>上一集</span></button>
+      <button id="dockBack" class="control-button" type="button" aria-label="快退 10 秒" title="快退 10 秒"><svg class="icon" aria-hidden="true"><use href="#i-back10"></use></svg><span>快退</span></button>
+      <button id="dockToggle" class="control-button primary" type="button" aria-label="暂停"><svg class="icon" aria-hidden="true"><use href="#i-pause"></use></svg><span>暂停</span></button>
+      <button id="dockForward" class="control-button" type="button" aria-label="快进 10 秒" title="快进 10 秒"><svg class="icon" aria-hidden="true"><use href="#i-fwd10"></use></svg><span>快进</span></button>
+      <button id="dockNext" class="control-button" type="button" aria-label="下一集" title="下一集"><svg class="icon" aria-hidden="true"><use href="#i-next"></use></svg><span>下一集</span></button>
+      <button id="dockFs" class="control-button" type="button" aria-label="切换 SrcBox 全屏"><svg class="icon" aria-hidden="true"><use href="#i-full"></use></svg><span>全屏</span></button>
+      <button id="dockStop" class="control-button danger" type="button" aria-label="停止播放"><svg class="icon" aria-hidden="true"><use href="#i-stop"></use></svg><span>停止</span></button>
+    </div>
+    <div class="dock-volume">
+      <button id="dockMute" class="volume-button" type="button" aria-label="静音" title="静音"><svg class="icon" aria-hidden="true"><use href="#i-volume"></use></svg></button>
+      <input id="dockVolume" class="seek volume-seek" type="range" min="0" max="100" step="1" value="100" aria-label="调整 SrcBox 音量">
+      <span id="dockVolumeValue" class="volume-value">100%</span>
+    </div>
+  </section>
+
+  <div id="detailOverlay" class="overlay detail-overlay" hidden>
+    <div class="detail-backdrop" data-close-detail></div>
+    <section class="detail-sheet" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+      <div class="sheet-grab" aria-hidden="true"></div>
+      <button id="detailClose" class="icon-button sheet-close" type="button" aria-label="关闭详情"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
+      <div id="detailLoading" class="detail-loading"><span class="spinner"></span><p>正在整理播放信息…</p></div>
+      <div id="detailContent" class="detail-content" hidden>
+        <div class="detail-poster poster-wrap">
+          <span id="detailFallback" class="poster-fallback"></span>
+          <img id="detailPoster" alt="">
+        </div>
+        <div class="detail-info">
+          <p id="detailEyebrow" class="eyebrow"></p>
+          <div class="detail-heading">
+            <h2 id="detailTitle"></h2>
+            <button id="detailFavorite" class="favorite-toggle" type="button" aria-pressed="false" aria-label="收藏影片"><svg class="icon" aria-hidden="true"><use href="#i-heart"></use></svg><span>收藏</span></button>
+          </div>
+          <div id="detailMeta" class="detail-meta"></div>
+          <p id="detailDesc" class="detail-desc"></p>
+          <div class="detail-group">
+            <h3>选择播放源 <span id="detailSourceHint">同一个影片，换个片源试试</span></h3>
+            <div id="detailSources" class="chip-row"></div>
+          </div>
+          <div class="detail-group" id="detailLinesGroup">
+            <h3>播放线路</h3>
+            <div id="detailLines" class="chip-row"></div>
+          </div>
+          <div class="detail-group">
+            <div class="group-title-row"><h3>选集</h3><span id="detailEpisodeHint"></span></div>
+            <div id="detailEpisodes" class="episode-grid"></div>
+          </div>
+        </div>
+      </div>
+      <div id="detailFooter" class="detail-footer" hidden>
+        <button id="playDesktop" class="button primary grow" type="button"><svg class="icon" aria-hidden="true"><use href="#i-desktop"></use></svg><span>在 SrcBox 播放</span></button>
+        <button id="playBrowser" class="button secondary grow" type="button" title="在新标签页打开解析后的实际播放地址"><svg class="icon" aria-hidden="true"><use href="#i-external"></use></svg><span>在浏览器打开</span></button>
+      </div>
+    </section>
+  </div>
+
+  <div id="passwordOverlay" class="overlay dialog-overlay" hidden>
+    <section class="dialog-card" role="dialog" aria-modal="true" aria-labelledby="passwordTitle">
+      <span class="dialog-icon"><svg class="icon" aria-hidden="true"><use href="#i-remote"></use></svg></span>
+      <h2 id="passwordTitle">请输入访问密码</h2>
+      <p>使用与 SrcBox 遥控器相同的密码。</p>
+      <form id="passwordForm">
+        <input id="passwordInput" type="password" autocomplete="current-password" placeholder="访问密码" aria-label="访问密码">
+        <button id="passwordSubmit" class="button primary full" type="submit">解锁点播</button>
+      </form>
+      <p id="passwordError" class="form-error" role="alert" hidden></p>
+    </section>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/vod/vod.js?v=14"></script>
+</body>
+</html>

@@ -736,7 +736,12 @@ namespace LibmpvIptvClient
             catch { }
 
             // 初始化 Web 遥控器服务
-            try { LibmpvIptvClient.Services.WebRemote.WebRemoteManager.Initialize(_shell); } catch { }
+            try
+            {
+                LibmpvIptvClient.Services.WebRemote.WebRemoteManager.Initialize(
+                    _shell, CreateWebVodDesktopHost(), _vodCoordinator, _vodResumeStore, _shell.VodDock.FavoriteStore);
+            }
+            catch { }
             try { LibmpvIptvClient.Services.WebRemote.WebRemoteManager.SetToggleFullscreenCallback(ToggleFullscreenFromManager); } catch { }
 
             _shell.ChannelPlaybackActions.RequestEpgRefresh += () => { try { ListEpg.Items.Refresh(); } catch { } };
