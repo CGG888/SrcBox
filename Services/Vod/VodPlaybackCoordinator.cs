@@ -149,6 +149,58 @@ namespace LibmpvIptvClient.Services.Vod
                 request.LineIndex, request.EpisodeIndex, null, pageUrl, tried);
         }
 
+        /// <summary>
+        /// Resolves one explicitly selected source for an embedded player without opening a system
+        /// browser or silently switching to another source. The normal <see cref="PlayAsync"/> path is
+        /// intentionally left independent so desktop playback behaviour does not change.
+        /// </summary>
+        public async Task<VodPlaybackResult> ResolveEmbeddedAsync(VodPlaybackRequest request, CancellationToken cancellationToken = default)
+        {
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            var settings = _settingsProvider();
+            var pageUrl = FirstEpisodeUrl(request.Detail, request.LineIndex, request.EpisodeIndex) ?? request.Detail.PlayUrl;
+            if (settings == null || !settings.Enabled || !settings.HasEnabledSites || !settings.HasLegalConsent)
+            {
+                return new VodPlaybackResult(VodPlayOutcome.Failed, request.Detail, request.Source,
+                    request.LineIndex, request.EpisodeIndex, null, pageUrl, 0);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            var detail = request.Detail ?? await _aggregator.LoadDetailAsync(settings, request.Source, cancellationToken).ConfigureAwait(false);
+            if (detail == null) return new VodPlaybackResult(VodPlayOutcome.Failed, request.Detail, request.Source,
+                request.LineIndex, request.EpisodeIndex, null, pageUrl, 1);
+            var groups = VodPlayUrlParser.Parse(detail.PlayUrl);
+            if (groups.Count == 0) return new VodPlaybackResult(VodPlayOutcome.Failed, detail, request.Source,
+                request.LineIndex, request.EpisodeIndex, null, pageUrl, 1);
+            var lineIndex = Math.Clamp(request.LineIndex, 0, groups.Count - 1);
+            var group = groups[lineIndex];
+            if (group.Episodes.Count == 0) return new VodPlaybackResult(VodPlayOutcome.Failed, detail, request.Source,
+                lineIndex, request.EpisodeIndex, null, pageUrl, 1);
+            var episodeIndex = Math.Clamp(request.EpisodeIndex, 0, group.Episodes.Count - 1);
+            var playUrl = group.Episodes[episodeIndex].Url;
+            if (string.IsNullOrWhiteSpace(playUrl)) return new VodPlaybackResult(VodPlayOutcome.Failed, detail, request.Source,
+                lineIndex, episodeIndex, null, pageUrl, 1);
+
+            var resolution = VodUrlResolver.Resolve(playUrl);
+            if (resolution.Kind == VodPlayKind.Direct)
+            {
+                return Finish(VodPlayOutcome.Direct, request, request.Source, detail, lineIndex, episodeIndex,
+                    playUrl, playUrl, 1, persist: false);
+            }
+            if (resolution.Kind == VodPlayKind.PlayerPage)
+            {
+                var timeout = Math.Clamp(settings.TimeoutSeconds, 3, 30);
+                var extracted = await _extractUrl(playUrl, timeout, cancellationToken).ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(extracted) && VodUrlResolver.Resolve(extracted).Kind == VodPlayKind.Direct)
+                {
+                    return Finish(VodPlayOutcome.Extracted, request, request.Source, detail, lineIndex, episodeIndex,
+                        extracted, playUrl, 1, persist: false);
+                }
+            }
+            return new VodPlaybackResult(VodPlayOutcome.Failed, detail, request.Source, lineIndex, episodeIndex,
+                null, playUrl, 1);
+        }
+
         VodPlaybackResult Finish(
             VodPlayOutcome outcome,
             VodPlaybackRequest request,
@@ -158,8 +210,13 @@ namespace LibmpvIptvClient.Services.Vod
             int episodeIndex,
             string mediaUrl,
             string pageUrl,
-            int tried)
+            int tried,
+            bool persist = true)
         {
+            var result = new VodPlaybackResult(outcome, detail, source, lineIndex, episodeIndex,
+                mediaUrl, pageUrl, tried);
+            if (!persist) return result;
+
             // Keyed by title: switching to another collection site must keep the episode and the
             // minute the user was at. Keep the previous seconds only when it is the same episode.
             var previous = _resume.Find(detail.Title);
@@ -168,8 +225,6 @@ namespace LibmpvIptvClient.Services.Vod
                 lineIndex, episodeIndex, seconds,
                 VodText.ResolveUrl(detail.Pic, detail.DetailApiUrl));
 
-            var result = new VodPlaybackResult(outcome, detail, source, lineIndex, episodeIndex,
-                mediaUrl, pageUrl, tried);
             Started?.Invoke(result);
             return result;
         }

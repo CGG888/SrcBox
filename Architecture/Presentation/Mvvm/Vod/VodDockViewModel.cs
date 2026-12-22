@@ -27,6 +27,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         readonly VodFavoriteStore _favorites;
         readonly TimeSpan _debounce;
 
+        internal VodFavoriteStore FavoriteStore => _favorites;
+
         readonly object _searchGate = new object();
 
         CancellationTokenSource? _debounceSearch;

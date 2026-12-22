@@ -7,7 +7,9 @@ using LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
 using LibmpvIptvClient.Diagnostics;
 using LibmpvIptvClient.Models;
 using LibmpvIptvClient.Services;
+using LibmpvIptvClient.Services.Vod;
 using LibmpvIptvClient.Services.WebRemote.Voice;
+using LibmpvIptvClient.Services.WebRemote.VodWeb;
 
 namespace LibmpvIptvClient.Services.WebRemote
 {
@@ -15,6 +17,10 @@ namespace LibmpvIptvClient.Services.WebRemote
     {
         private static WebRemoteServer? _server;
         private static MainShellViewModel? _shell;
+        private static IVodDesktopHost? _vodHost;
+        private static VodPlaybackCoordinator? _vodCoordinator;
+        private static VodResumeStore? _vodResumeStore;
+        private static VodFavoriteStore? _vodFavorites;
 
         public static bool IsRunning => _server?.IsRunning ?? false;
 
@@ -36,9 +42,18 @@ namespace LibmpvIptvClient.Services.WebRemote
             }
         }
 
-        public static void Initialize(MainShellViewModel shell)
+        public static void Initialize(
+            MainShellViewModel shell,
+            IVodDesktopHost? vodHost = null,
+            VodPlaybackCoordinator? vodCoordinator = null,
+            VodResumeStore? vodResumeStore = null,
+            VodFavoriteStore? vodFavorites = null)
         {
             _shell = shell;
+            if (vodHost != null) _vodHost = vodHost;
+            if (vodCoordinator != null) _vodCoordinator = vodCoordinator;
+            if (vodResumeStore != null) _vodResumeStore = vodResumeStore;
+            if (vodFavorites != null) _vodFavorites = vodFavorites;
             var config = AppSettings.Current.WebRemote;
 
             if (!config.Enabled)
@@ -50,6 +65,13 @@ namespace LibmpvIptvClient.Services.WebRemote
             try
             {
                 _server = new WebRemoteServer();
+                if (_vodHost != null)
+                    _server.VodHandler = new VodWebController(
+                        () => AppSettings.Current?.Vod,
+                        coordinator: _vodCoordinator,
+                        host: _vodHost,
+                        resumeStore: _vodResumeStore,
+                        favoritesStore: _vodFavorites);
 
                 // Wire up callbacks
                 _server.GetStatusCallback = GetStatus;
@@ -121,7 +143,7 @@ namespace LibmpvIptvClient.Services.WebRemote
             if (config.Enabled)
             {
                 Stop(); // Stop existing server first
-                Initialize(_shell); // Reinitialize with new settings
+                Initialize(_shell, _vodHost, _vodCoordinator, _vodResumeStore, _vodFavorites); // Reinitialize with new settings
             }
             else if (IsRunning)
             {

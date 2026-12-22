@@ -10,16 +10,31 @@ using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using LibmpvIptvClient.Diagnostics;
 using LibmpvIptvClient.Services.WebRemote.Voice;
+using LibmpvIptvClient.Services.WebRemote.VodWeb;
 
 namespace LibmpvIptvClient.Services.WebRemote
 {
     public class WebRemoteServer : IDisposable
     {
+        public VodWebController? VodHandler { get; set; }
+        static readonly Lazy<byte[]> VodHtml = new(() => ReadVodAsset("SrcBox.VodWeb.vod.html"));
+        static readonly Lazy<byte[]> VodCss = new(() => ReadVodAsset("SrcBox.VodWeb.vod.css"));
+        static readonly Lazy<byte[]> VodJs = new(() => ReadVodAsset("SrcBox.VodWeb.vod.js"));
+
+        static byte[] ReadVodAsset(string name)
+        {
+            using var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream(name);
+            if (stream == null) return Encoding.UTF8.GetBytes("/* SrcBox web asset unavailable */");
+            using var buffer = new MemoryStream();
+            stream.CopyTo(buffer);
+            return buffer.ToArray();
+        }
         private TcpListener? _tcpListener;
         private CancellationTokenSource? _cts;
         private readonly List<WebSocket> _clients = new();
@@ -451,6 +466,20 @@ namespace LibmpvIptvClient.Services.WebRemote
                 // Served in DER, PEM and Apple profile flavour because the three phone installers want
                 // different files.
                 var requestPath = RequestPath(firstLine);
+                if (requestPath == "/vod" || requestPath == "/vod/" || requestPath.StartsWith("/vod/", StringComparison.Ordinal))
+                {
+                    await ServeVodWebAsync(tcpClient, stream, request, firstLine, requestPath, ct);
+                    return;
+                }
+                // Keep old bookmarks usable after the public VOD route was renamed.
+                if (requestPath == "/oil-ui" || requestPath.StartsWith("/oil-ui/", StringComparison.Ordinal))
+                {
+                    var location = "/vod" + requestPath.Substring("/oil-ui".Length);
+                    var redirect = Encoding.ASCII.GetBytes($"HTTP/1.1 302 Found\r\nLocation: {location}\r\nCache-Control: no-store\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    await stream.WriteAsync(redirect, ct);
+                    await stream.FlushAsync(ct);
+                    return;
+                }
                 if (requestPath is "/cert" or "/cert.crt" or "/cert.der")
                 {
                     await ServeCertificateAsync(tcpClient, stream, ct);
@@ -860,13 +889,76 @@ namespace LibmpvIptvClient.Services.WebRemote
             finally { tcpClient.Close(); }
         }
 
+        private async Task ServeVodWebAsync(TcpClient? tcpClient, Stream stream, string request, string firstLine, string requestPath, CancellationToken ct)
+        {
+            try
+            {
+                var parts = firstLine.Split(' ');
+                var method = parts.Length > 0 ? parts[0] : "";
+                var isGet = method.Equals("GET", StringComparison.OrdinalIgnoreCase);
+                var isHead = method.Equals("HEAD", StringComparison.OrdinalIgnoreCase);
+                if (!isGet && !isHead)
+                {
+                    var bad = Encoding.ASCII.GetBytes("HTTP/1.1 405 Method Not Allowed\r\nAllow: GET, HEAD\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    await stream.WriteAsync(bad, ct);
+                    await stream.FlushAsync(ct);
+                    return;
+                }
+
+                const string posterPrefix = "/vod/poster/";
+                if (requestPath.StartsWith(posterPrefix, StringComparison.Ordinal))
+                {
+                    if (VodHandler == null) return;
+                    var ticket = requestPath.Substring(posterPrefix.Length).TrimEnd('/');
+                    await VodHandler.Poster.ServeAsync(stream, ticket, isHead, ct).ConfigureAwait(false);
+                    return;
+                }
+
+                byte[] body;
+                string contentType;
+                string cacheControl;
+                switch (requestPath)
+                {
+                    case "/vod":
+                    case "/vod/":
+                        body = VodHtml.Value; contentType = "text/html; charset=utf-8"; cacheControl = "no-store"; break;
+                    case "/vod/vod.css":
+                        body = VodCss.Value; contentType = "text/css; charset=utf-8"; cacheControl = "no-cache"; break;
+                    case "/vod/vod.js":
+                        body = VodJs.Value; contentType = "text/javascript; charset=utf-8"; cacheControl = "no-cache"; break;
+                    default:
+                        body = Encoding.UTF8.GetBytes("Not found");
+                        var notFound = $"HTTP/1.1 404 Not Found\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n";
+                        await stream.WriteAsync(Encoding.ASCII.GetBytes(notFound), ct);
+                        if (isGet) await stream.WriteAsync(body, ct);
+                        await stream.FlushAsync(ct);
+                        return;
+                }
+
+                var header = $"HTTP/1.1 200 OK\r\nContent-Type: {contentType}\r\nContent-Length: {body.Length}\r\nCache-Control: {cacheControl}\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nX-Frame-Options: DENY\r\n\r\n";
+                await stream.WriteAsync(Encoding.ASCII.GetBytes(header), ct);
+                if (isGet) await stream.WriteAsync(body, ct);
+                await stream.FlushAsync(ct);
+            }
+            catch (OperationCanceledException) { }
+            catch (IOException) { }
+            catch (Exception ex)
+            {
+                Logger.Error($"[WebRemote] VodWeb page error: {ex.Message}");
+            }
+            finally
+            {
+                tcpClient?.Close();
+            }
+        }
+
         private async Task ServeServiceWorkerAsync(TcpClient? tcpClient, Stream stream, CancellationToken ct)
         {
             try
             {
                 var sw = @"
 // SrcBox Web Remote Service Worker
-var CACHE_NAME = 'srcbox-remote-v10';
+var CACHE_NAME = 'srcbox-remote-v11';
 var STATIC_ASSETS = [
   '/',
   '/manifest.json'
@@ -903,6 +995,8 @@ self.addEventListener('fetch', function(event) {
   // Skip WebSocket and logo requests
   var url = event.request.url;
   if (url.includes('/ws') || url.includes('/logo/') || url.includes('/icons/')) return;
+  var pathname = new URL(url).pathname;
+  if (pathname === '/vod' || pathname.indexOf('/vod/') === 0) return;
 
   // The page itself is served network-first: a rebuilt remote UI has to reach the phone on the
   // next refresh, and the cached copy is only the offline fallback. Everything else stays
@@ -1578,12 +1672,26 @@ self.addEventListener('fetch', function(event) {
                         }
                         break;
 
+                    case string vodAction when vodAction.StartsWith("vod", StringComparison.Ordinal):
+                        result = VodHandler != null
+                            ? await VodHandler.HandleAsync(json, ct)
+                            : new VodWebReply(false, null, "vod_unavailable");
+                        break;
+
                     default:
                         result = new { error = "Unknown action" };
                         break;
                 }
 
                 var response = JsonSerializer.Serialize(result, new JsonSerializerOptions { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+                // Request correlation is opt-in: older remotes never send _rid and keep the exact response shape.
+                if (json.TryGetProperty("_rid", out var requestId)
+                    && (requestId.ValueKind == JsonValueKind.String || requestId.ValueKind == JsonValueKind.Number)
+                    && JsonNode.Parse(response) is JsonObject responseObject)
+                {
+                    responseObject["_rid"] = JsonNode.Parse(requestId.GetRawText());
+                    response = responseObject.ToJsonString();
+                }
                 await SendTextAsync(ws, response, ct);
             }
             catch (Exception ex)
@@ -1595,6 +1703,7 @@ self.addEventListener('fetch', function(event) {
         public void Dispose()
         {
             Stop();
+            VodHandler?.Poster.Dispose();
         }
 
         /// <summary>Voice settings baked into the page when the caller passes no override.</summary>
@@ -1653,6 +1762,7 @@ self.addEventListener('fetch', function(event) {
                 .Replace("__BTN_SWITCH__", strings.TryGetValue("btn_switch", out var t17) ? t17 : "")
                 .Replace("__BTN_EXIT__", strings.TryGetValue("btn_exit", out var t18) ? t18 : "")
                 .Replace("__BTN_REFRESH__", strings.TryGetValue("btn_refresh", out var t19) ? t19 : "")
+                .Replace("__VOD_ENTRY__", strings.TryGetValue("vod_entry", out var tVodEntry) ? tVodEntry : "On demand")
                 .Replace("__VIEW_STANDARD__", strings.TryGetValue("view_standard", out var tv1) ? tv1 : "Remote")
                 .Replace("__VIEW_FULL__", strings.TryGetValue("view_full", out var tv2) ? tv2 : "Full")
                 .Replace("__SEC_CHANNELS__", strings.TryGetValue("section_channels", out var t20) ? t20 : "")
@@ -2039,6 +2149,11 @@ body.remote-mode .now-playing, body.remote-mode .controls-wrapper, body.remote-m
 .channel-item.active .ch-number { background: var(--neu-primary); color: var(--neu-primary-fg); }
 .view-toggle:hover { box-shadow: var(--neu-shadow-out); }
 .view-toggle:active { box-shadow: var(--neu-shadow-in-sm); }
+/* VOD entry lives below the existing header so the original controls keep their full width. */
+.vod-entry-link { display: flex; align-items: center; justify-content: center; gap: 7px; width: max-content; min-height: 44px; margin: -2px 0 12px auto; padding: 0 18px; border-radius: 999px; background: var(--neu-surface); color: var(--neu-primary); font-size: 14px; font-weight: 700; line-height: 1; text-decoration: none; box-shadow: var(--neu-shadow-out-sm); touch-action: manipulation; }
+.vod-entry-link::before { content: '▶'; font-size: 10px; }
+.vod-entry-link:hover { box-shadow: var(--neu-shadow-out); }
+.vod-entry-link:active { box-shadow: var(--neu-shadow-in-sm); }
 .rp-status { background: var(--neu-surface); border: none; border-radius: var(--neu-radius); padding: 16px; margin-bottom: 16px; text-align: center; box-shadow: var(--neu-shadow-in); }
 .rp-channel { font-size: 20px; font-weight: 700; color: var(--neu-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rp-program { font-size: 13px; color: var(--neu-text-muted); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2152,6 +2267,7 @@ body.remote-mode .rp-text-btn { min-height: clamp(36px, calc(var(--safe-vh) * 6.
 <button class=""theme-toggle icon-toggle"" id=""voiceFab"" onclick=""toggleVoice()"" style=""display:none;"">🎙</button>
 </div>
 </div>
+<a class=""vod-entry-link"" href=""/vod"">__VOD_ENTRY__</a>
 
 <!-- Standard remote view (D-pad / volume / number keys) -->
 <div class=""remote-pad"" id=""remotePad"">

@@ -64,6 +64,223 @@ namespace LibmpvIptvClient
         double _vodLastSavedPos = -1;
         DateTime _vodLastSavedUtc = DateTime.MinValue;
 
+        /// <summary>Creates the narrow VOD-only bridge used by the web player.</summary>
+        internal Services.WebRemote.VodWeb.IVodDesktopHost CreateWebVodDesktopHost()
+            => new WebVodDesktopHost(this);
+
+        sealed class WebVodDesktopHost : Services.WebRemote.VodWeb.IVodDesktopHost
+        {
+            readonly MainWindow _owner;
+
+            public WebVodDesktopHost(MainWindow owner)
+            {
+                _owner = owner;
+            }
+
+            T OnUi<T>(Func<T> action)
+            {
+                var dispatcher = _owner.Dispatcher;
+                return dispatcher.CheckAccess() ? action() : dispatcher.Invoke(action);
+            }
+
+            bool IsVodActive()
+                => _owner._shell.PlaybackMode == PlaybackMode.Vod
+                   && _owner._currentVodItem != null
+                   && _owner._currentVodSource != null;
+
+            public Services.WebRemote.VodWeb.VodDesktopSnapshot GetSnapshot()
+            {
+                return OnUi(() =>
+                {
+                    var fullscreen = _owner._shell.WindowStateActions?.IsFullscreen ?? false;
+                    if (!IsVodActive()) return new Services.WebRemote.VodWeb.VodDesktopSnapshot(false, false, 0, 0, "", 0, "", "", fullscreen);
+
+                    var engine = _owner._shell.PlayerEngine;
+                    var duration = engine?.GetPropertyDouble("duration") ?? 0;
+                    var position = engine?.GetTimePos() ?? _owner._shell.CurrentTimePos;
+                    if (!double.IsFinite(duration) || duration < 0) duration = 0;
+                    if (!double.IsFinite(position) || position < 0) position = 0;
+                    var item = _owner._currentVodItem!;
+                    var episodeName = "";
+                    var lineCount = 0;
+                    var episodeCount = 0;
+                    try
+                    {
+                        var groups = VodPlayUrlParser.Parse(item.PlayUrl);
+                        lineCount = groups.Count;
+                        if (groups.Count > 0)
+                        {
+                            var group = groups[Math.Clamp(_owner._currentVodLine, 0, groups.Count - 1)];
+                            episodeCount = group.Episodes.Count;
+                            var index = Math.Clamp(_owner._currentVodEpisode - 1, 0, Math.Max(0, group.Episodes.Count - 1));
+                            if (group.Episodes.Count > index) episodeName = group.Episodes[index].Name;
+                        }
+                    }
+                    catch { }
+                    var snapshot = new Services.WebRemote.VodWeb.VodDesktopSnapshot(
+                        true,
+                        _owner._shell.IsPaused,
+                        Math.Round(position, 3),
+                        Math.Round(duration, 3),
+                        item.Title,
+                        _owner._currentVodEpisode,
+                        episodeName,
+                        _owner._currentVodSource!.SiteName,
+                        fullscreen);
+                    return snapshot with
+                    {
+                        Volume = Math.Round(_owner._shell.Volume, 1),
+                        Muted = _owner._shell.IsMuted,
+                        LineIndex = _owner._currentVodLine,
+                        LineCount = lineCount,
+                        EpisodeCount = episodeCount,
+                        Year = item.Year ?? "",
+                        TypeName = item.TypeName ?? "",
+                        Area = item.Area ?? "",
+                        Remarks = item.Remarks ?? "",
+                        Description = item.Description ?? "",
+                        Actors = item.Actor ?? "",
+                        Directors = item.Director ?? "",
+                        Favorite = _owner._shell.VodDock.FavoriteStore.IsFavorite(item.Title)
+                    };
+                });
+            }
+
+            public Services.WebRemote.VodWeb.VodDesktopContext? GetContext()
+            {
+                return OnUi(() =>
+                {
+                    if (!IsVodActive()) return null;
+                    return new Services.WebRemote.VodWeb.VodDesktopContext(
+                        _owner._currentVodItem!,
+                        _owner._currentVodSource!,
+                        _owner._currentVodLine,
+                        _owner._currentVodEpisode);
+                });
+            }
+
+            public bool SetVolume(double volume)
+            {
+                return OnUi(() =>
+                {
+                    if (!IsVodActive() || !double.IsFinite(volume)) return false;
+                    var target = Math.Clamp(Math.Round(volume, 1), 0, 100);
+                    _owner._shell.Volume = target;
+                    _owner._shell.IsMuted = target <= 0;
+                    return true;
+                });
+            }
+
+            public bool ToggleMute()
+            {
+                return OnUi(() =>
+                {
+                    if (!IsVodActive()) return false;
+                    _owner._shell.IsMuted = !_owner._shell.IsMuted;
+                    return true;
+                });
+            }
+
+            public async Task<bool> StepEpisodeAsync(int delta, CancellationToken cancellationToken)
+            {
+                if (delta == 0) return false;
+                var state = OnUi(() =>
+                {
+                    if (!IsVodActive() || _owner._vodCoordinator == null) return (Ok: false, Item: (VodItem?)null, Source: (VodSourceRef?)null, Line: 0, Target: 0);
+                    var item = _owner._currentVodItem!;
+                    var source = _owner._currentVodSource!;
+                    var line = _owner._currentVodLine;
+                    var current = Math.Max(0, _owner._currentVodEpisode - 1);
+                    var wanted = (long)current + delta;
+                    var groups = VodPlayUrlParser.Parse(item.PlayUrl);
+                    if (groups.Count == 0) return (Ok: false, Item: (VodItem?)null, Source: (VodSourceRef?)null, Line: 0, Target: 0);
+                    line = Math.Clamp(line, 0, groups.Count - 1);
+                    if (wanted < 0 || wanted >= groups[line].Episodes.Count) return (Ok: false, Item: (VodItem?)null, Source: (VodSourceRef?)null, Line: 0, Target: 0);
+                    var target = (int)wanted;
+                    return (Ok: true, Item: (VodItem?)item, Source: (VodSourceRef?)source, Line: line, Target: target);
+                });
+                if (!state.Ok || state.Item == null || state.Source == null) return false;
+                var request = new VodPlaybackRequest(state.Item, state.Source, state.Line, state.Target, false);
+                var result = await _owner._vodCoordinator!.ResolveEmbeddedAsync(request, cancellationToken).ConfigureAwait(false);
+                if ((result.Outcome != VodPlayOutcome.Direct && result.Outcome != VodPlayOutcome.Extracted)
+                    || string.IsNullOrWhiteSpace(result.MediaUrl)) return false;
+                return OnUi(() =>
+                {
+                    if (!IsVodActive() || !ReferenceEquals(_owner._currentVodItem, state.Item)
+                        || _owner._currentVodLine != state.Line || _owner._currentVodEpisode - 1 != state.Target - delta) return false;
+                    _owner.StartVodPlayback(result);
+                    return IsVodActive() && _owner._currentVodLine == state.Line && _owner._currentVodEpisode == state.Target + 1;
+                });
+            }
+
+            public bool Start(VodPlaybackResult result)
+            {
+                return OnUi(() =>
+                {
+                    if (_owner._shell == null || result.Detail == null || string.IsNullOrWhiteSpace(result.MediaUrl)) return false;
+                    _owner.StartVodPlayback(result);
+                    return _owner._shell.PlaybackMode == PlaybackMode.Vod || _owner._currentVodItem != null;
+                });
+            }
+
+            public bool Pause()
+            {
+                return OnUi(() =>
+                {
+                    if (!IsVodActive() || _owner._shell.IsPaused) return IsVodActive();
+                    _owner._shell.IsPaused = true;
+                    return true;
+                });
+            }
+
+            public bool Resume()
+            {
+                return OnUi(() =>
+                {
+                    if (!IsVodActive()) return false;
+                    if (_owner._shell.IsPaused) _owner._shell.IsPaused = false;
+                    return true;
+                });
+            }
+
+            public bool Seek(double seconds)
+            {
+                return OnUi(() =>
+                {
+                    if (!IsVodActive() || !double.IsFinite(seconds)) return false;
+                    var engine = _owner._shell.PlayerEngine;
+                    if (engine == null) return false;
+                    var duration = engine.GetPropertyDouble("duration") ?? 0;
+                    var target = Math.Max(0, seconds);
+                    if (double.IsFinite(duration) && duration > 0) target = Math.Min(target, duration);
+                    engine.SeekAbsolute(target);
+                    return true;
+                });
+            }
+
+            public bool Stop()
+            {
+                return OnUi(() =>
+                {
+                    if (!IsVodActive()) return false;
+                    _owner._shell.PlaybackActions.TryStop(_owner._shell.PlayerEngine!);
+                    _owner._shell.DispatchPlaybackEvent(new StopPlayback(false));
+                    return true;
+                });
+            }
+
+            public bool ToggleFullscreen()
+            {
+                return OnUi(() =>
+                {
+                    if (!IsVodActive()) return false;
+                    var current = _owner._shell.WindowStateActions?.IsFullscreen ?? false;
+                    _owner.ToggleFullscreenFromManager(!current);
+                    return true;
+                });
+            }
+        }
+
         void InitVodPlayback()
         {
             _vodCoordinator = new VodPlaybackCoordinator(VodAggregator.Instance, _vodResumeStore);
