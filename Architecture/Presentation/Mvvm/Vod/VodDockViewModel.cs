@@ -347,6 +347,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             foreach (var entry in entries)
             {
                 if (entry == null || string.IsNullOrWhiteSpace(entry.Title)) continue;
+                if (VodAdultProtection.IsActive(_settingsProvider()) && IsAdultEntry(entry)) continue;
                 var key = HistoryKey(entry);
                 if (key.Length > 0 && !seen.Add(key)) continue;
                 if (existing.TryGetValue(key, out var row))
@@ -417,7 +418,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             FavoriteCards.Clear();
             foreach (var entry in entries)
             {
-                var card = new VodDockCard(VodFavoriteStore.ToItem(entry)) { IsFavorite = true };
+                var item = VodFavoriteStore.ToItem(entry);
+                if (VodAdultProtection.IsActive(_settingsProvider()) && VodAdultContentFilter.IsAdult(item)) continue;
+                var card = new VodDockCard(item) { IsFavorite = true };
                 FavoriteCards.Add(card);
                 _ = card.LoadPosterAsync();
             }
@@ -441,6 +444,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 _ => null
             };
             if (item == null || string.IsNullOrWhiteSpace(item.Title)) return;
+            if (VodAdultProtection.IsActive(_settingsProvider()) && VodAdultContentFilter.IsAdult(item)) return;
 
             var wasFavorite = _favorites.IsFavorite(item.Title);
             var saved = wasFavorite ? _favorites.Remove(item.Title) : _favorites.Add(item);
@@ -455,6 +459,27 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             foreach (var fav in FavoriteCards) fav.IsFavorite = true;
             if (IsFavoritesView) RefreshFavorites();
         }
+
+        /// <summary>Removes protected cards already on screen; new searches are filtered in the aggregator.</summary>
+        public void RefreshAdultProtection()
+        {
+            if (!VodAdultProtection.IsActive(_settingsProvider())) return;
+            foreach (var card in Cards.Where(c => VodAdultContentFilter.IsAdult(c.Item)).ToList()) Cards.Remove(card);
+            SetHistory(HistoryItems.Select(row => row.Entry).ToList());
+            RefreshFavorites();
+            OnPropertyChanged(nameof(HasHistory));
+            OnPropertyChanged(nameof(HasFavorites));
+            OnPropertyChanged(nameof(ShowHistoryEmpty));
+            OnPropertyChanged(nameof(ShowFavoritesEmpty));
+        }
+
+        static bool IsAdultEntry(VodResumeEntry entry) => VodAdultContentFilter.IsAdult(new VodItem
+        {
+            Title = entry.Title ?? string.Empty,
+            TypeName = entry.TypeName ?? string.Empty,
+            Remarks = entry.Remarks ?? string.Empty,
+            Description = entry.Description ?? string.Empty
+        });
 
         static VodItem BuildItem(VodHistoryItem row)
         {
@@ -806,7 +831,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         public void OnSettingsChanged()
         {
             var settings = _settingsProvider();
-            var enabled = settings?.GetEnabledSites() ?? (IReadOnlyList<VodSite>)Array.Empty<VodSite>();
+            var enabled = settings?.GetAvailableSites() ?? (IReadOnlyList<VodSite>)Array.Empty<VodSite>();
 
             _suppressSearch = true;
             try

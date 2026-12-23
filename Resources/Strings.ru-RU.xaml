@@ -1,4 +1,4 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
   <sys:String x:Key="UI_TabApplication">Приложение</sys:String>
@@ -843,6 +843,28 @@
   <sys:String x:Key="Vod_Settings_NewSiteName">Новый источник</sys:String>
   <sys:String x:Key="Vod_Settings_Title">Источники VOD</sys:String>
   <sys:String x:Key="Vod_Settings_Description">Добавьте сайты AppleCMS (JSON / XML / RSS). Ресурсы собираются под плеером; SrcBox не содержит сайтов и не хранит медиафайлы.</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultTitle">Защита от контента для взрослых</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultHint">Скрывает предполагаемые материалы для взрослых и историю их просмотра. Для включения, отключения и смены пароля требуется подтверждение. Фильтр действует в SrcBox, веб-пульте и браузере.</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultEnable">Включить фильтр контента для взрослых</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultChange">Сменить пароль</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultEnableTitle">Задайте пароль защиты</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultDisableTitle">Подтвердите пароль для отключения</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultChangeTitle">Смена пароля защиты</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultEnableHint">Когда фильтр включён, предполагаемые материалы скрываются из поиска и рекомендаций, а также из истории и избранного. Используйте не менее 8 символов и храните пароль в безопасности.</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultDisableHint">Введите пароль, заданный при включении защиты. Фильтр отключится только после проверки и сохранения настроек.</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultChangeHint">Сначала введите текущий пароль, затем новый пароль длиной не менее 8 символов.</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultCurrentPassword">Текущий пароль</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultNewPassword">Новый пароль</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultConfirmPassword">Повторите новый пароль</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultConfirm">Подтвердить</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultCancel">Отмена</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultPasswordRequired">Введите пароль</sys:String>
+    <sys:String x:Key="Vod_Settings_ErrAdultPasswordRule">Используйте 8–128 символов; оба пароля должны совпадать</sys:String>
+    <sys:String x:Key="Vod_Settings_ErrAdultPasswordMismatch">Пароли не совпадают</sys:String>
+    <sys:String x:Key="Vod_Settings_ErrAdultPasswordWrong">Неверный текущий пароль</sys:String>
+    <sys:String x:Key="Vod_Settings_ErrAdultNewPasswordRule">Новый пароль: 8–128 символов, оба поля должны совпадать</sys:String>
+    <sys:String x:Key="Vod_Settings_ErrAdultCredential">Фильтр включён, но пароль повреждён. Включите защиту заново и задайте новый пароль.</sys:String>
+    <sys:String x:Key="Vod_Adult_Blocked">Этот материал скрыт фильтром контента для взрослых</sys:String>
   <sys:String x:Key="Vod_Settings_Sites">Источники</sys:String>
   <sys:String x:Key="Vod_Settings_SitesHint">Вверх / вниз = приоритет поиска и воспроизведения</sys:String>
   <sys:String x:Key="Vod_Settings_Enabled">Включён</sys:String>
@@ -850,6 +872,8 @@
   <sys:String x:Key="Vod_Settings_Api">Адрес API</sys:String>
   <sys:String x:Key="Vod_Settings_Format">Формат</sys:String>
   <sys:String x:Key="Vod_Settings_Primary">Основной</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultSite">Для взрослых</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultSiteHint">Пометить источник как материал для взрослых; при включённом фильтре он не будет использоваться</sys:String>
   <sys:String x:Key="Vod_Settings_Actions">Действия</sys:String>
   <sys:String x:Key="Vod_Settings_MoveUp">Вверх</sys:String>
   <sys:String x:Key="Vod_Settings_MoveDown">Вниз</sys:String>

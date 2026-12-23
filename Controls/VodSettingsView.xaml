@@ -1,4 +1,4 @@
-<UserControl x:Class="LibmpvIptvClient.Controls.VodSettingsView"
+﻿<UserControl x:Class="LibmpvIptvClient.Controls.VodSettingsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -99,6 +99,22 @@
     <TextBlock Text="{DynamicResource Vod_Settings_Title}" Style="{StaticResource VodSectionTitle}" FontSize="18"/>
     <TextBlock Text="{DynamicResource Vod_Settings_Description}" Style="{StaticResource VodHint}" Margin="0,0,0,16"/>
 
+    <!-- Adult-content protection: credentials live only in the detached draft until Save. -->
+    <Border BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,0,0,16">
+      <StackPanel>
+        <TextBlock Text="{DynamicResource Vod_Settings_AdultTitle}" Style="{StaticResource VodSectionTitle}" Margin="0,0,0,4"/>
+        <TextBlock Text="{DynamicResource Vod_Settings_AdultHint}" Style="{StaticResource VodHint}" Margin="0,0,0,8"/>
+        <StackPanel Orientation="Horizontal">
+          <CheckBox x:Name="AdultFilterCheck" IsChecked="{Binding AdultFilterEnabled, Mode=OneWay}"
+                    Click="OnAdultFilterClick" Style="{StaticResource VodCheckBox}"
+                    Content="{DynamicResource Vod_Settings_AdultEnable}"/>
+          <Button x:Name="AdultPasswordButton" Content="{DynamicResource Vod_Settings_AdultChange}"
+                  Click="OnAdultPasswordClick" IsEnabled="{Binding AdultFilterConfigured}"
+                  Style="{StaticResource VodRowButton}" Margin="18,0,0,0"/>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
     <!-- Collection sites -->
     <Grid Margin="0,0,0,6">
       <TextBlock Text="{DynamicResource Vod_Settings_Sites}" Style="{StaticResource VodSectionTitle}" Margin="0"/>
@@ -110,18 +126,20 @@
       <StackPanel>
         <Grid Height="30" Margin="10,0">
           <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="46"/>
-            <ColumnDefinition Width="140"/>
+            <ColumnDefinition Width="34"/>
+            <ColumnDefinition Width="110"/>
             <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="78"/>
+            <ColumnDefinition Width="68"/>
+            <ColumnDefinition Width="56"/>
             <ColumnDefinition Width="56"/>
             <ColumnDefinition Width="188"/>
           </Grid.ColumnDefinitions>
           <TextBlock Grid.Column="1" Text="{DynamicResource Vod_Settings_Name}" Style="{StaticResource VodColumnHeader}"/>
           <TextBlock Grid.Column="2" Text="{DynamicResource Vod_Settings_Api}" Style="{StaticResource VodColumnHeader}"/>
           <TextBlock Grid.Column="3" Text="{DynamicResource Vod_Settings_Format}" Style="{StaticResource VodColumnHeader}"/>
-          <TextBlock Grid.Column="4" Text="{DynamicResource Vod_Settings_Primary}" Style="{StaticResource VodColumnHeader}"/>
-          <TextBlock Grid.Column="5" Text="{DynamicResource Vod_Settings_Actions}" Style="{StaticResource VodColumnHeader}"
+          <TextBlock Grid.Column="4" Text="{DynamicResource Vod_Settings_AdultSite}" Style="{StaticResource VodColumnHeader}"/>
+          <TextBlock Grid.Column="5" Text="{DynamicResource Vod_Settings_Primary}" Style="{StaticResource VodColumnHeader}"/>
+          <TextBlock Grid.Column="6" Text="{DynamicResource Vod_Settings_Actions}" Style="{StaticResource VodColumnHeader}"
                      HorizontalAlignment="Right" Margin="0,0,6,0"/>
         </Grid>
         <Border Height="1" Background="{DynamicResource BorderBrushCommon}"/>
@@ -131,10 +149,11 @@
             <DataTemplate>
               <Grid Height="40" Margin="10,0">
                 <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="46"/>
-                  <ColumnDefinition Width="140"/>
+                  <ColumnDefinition Width="34"/>
+                  <ColumnDefinition Width="110"/>
                   <ColumnDefinition Width="*"/>
-                  <ColumnDefinition Width="78"/>
+                  <ColumnDefinition Width="68"/>
+                  <ColumnDefinition Width="56"/>
                   <ColumnDefinition Width="56"/>
                   <ColumnDefinition Width="188"/>
                 </Grid.ColumnDefinitions>
@@ -152,9 +171,11 @@
                   <ComboBoxItem Content="XML"/>
                   <ComboBoxItem Content="RSS"/>
                 </ComboBox>
-                <CheckBox Grid.Column="4" IsChecked="{Binding Primary, Mode=TwoWay}" VerticalAlignment="Center"
+                <CheckBox Grid.Column="4" IsChecked="{Binding IsAdult, Mode=TwoWay}" VerticalAlignment="Center"
+                          ToolTip="{DynamicResource Vod_Settings_AdultSiteHint}"/>
+                <CheckBox Grid.Column="5" IsChecked="{Binding Primary, Mode=TwoWay}" VerticalAlignment="Center"
                           Checked="OnPrimaryChecked" ToolTip="{DynamicResource Vod_Settings_Primary}"/>
-                <StackPanel Grid.Column="5" Orientation="Horizontal" HorizontalAlignment="Right">
+                <StackPanel Grid.Column="6" Orientation="Horizontal" HorizontalAlignment="Right">
                   <Button Content="{DynamicResource Vod_Settings_MoveUp}" Style="{StaticResource VodRowButton}" Click="OnMoveUpClick"/>
                   <Button Content="{DynamicResource Vod_Settings_MoveDown}" Style="{StaticResource VodRowButton}" Click="OnMoveDownClick"/>
                   <Button Content="{DynamicResource Vod_Settings_Test}" Style="{StaticResource VodRowButton}" Click="OnTestClick"/>

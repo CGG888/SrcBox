@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings;
+using LibmpvIptvClient.Helpers;
 using LibmpvIptvClient.Services.Vod;
 using UserControl = System.Windows.Controls.UserControl;
 
@@ -45,6 +46,36 @@ namespace LibmpvIptvClient.Controls
         private void OnPrimaryChecked(object sender, RoutedEventArgs e)
         {
             if (ResolveRow(sender) is { } row) _viewModel.SetPrimary(row);
+        }
+
+        private void OnAdultFilterClick(object sender, RoutedEventArgs e)
+        {
+            if (AdultFilterCheck.IsChecked == true)
+            {
+                if (_viewModel.AdultFilterEnabled) return;
+                var dialog = new VodAdultPasswordDialog(VodAdultPasswordDialog.PasswordAction.Enable,
+                    (_, password, confirmation) => _viewModel.TryEnableAdultFilter(password, confirmation, out var error) ? null : error
+                        ?? Localizer.S("Vod_Settings_ErrAdultPasswordRule", "密码不符合要求")) { Owner = Window.GetWindow(this) };
+                if (dialog.ShowDialog() != true) AdultFilterCheck.IsChecked = false;
+            }
+            else
+            {
+                if (!_viewModel.AdultFilterEnabled) return;
+                var dialog = new VodAdultPasswordDialog(VodAdultPasswordDialog.PasswordAction.Disable,
+                    (password, _, _) => _viewModel.TryDisableAdultFilter(password, out var error) ? null : error
+                        ?? Localizer.S("Vod_Settings_ErrAdultPasswordWrong", "当前密码不正确")) { Owner = Window.GetWindow(this) };
+                if (dialog.ShowDialog() != true) AdultFilterCheck.IsChecked = true;
+            }
+            AdultFilterCheck.IsChecked = _viewModel.AdultFilterEnabled;
+        }
+
+        private void OnAdultPasswordClick(object sender, RoutedEventArgs e)
+        {
+            if (!_viewModel.AdultFilterConfigured) return;
+            var dialog = new VodAdultPasswordDialog(VodAdultPasswordDialog.PasswordAction.Change,
+                (current, next, confirmation) => _viewModel.TryChangeAdultPassword(current, next, confirmation, out var error) ? null : error
+                    ?? Localizer.S("Vod_Settings_ErrAdultPasswordWrong", "当前密码不正确")) { Owner = Window.GetWindow(this) };
+            dialog.ShowDialog();
         }
     }
 }

@@ -37,8 +37,11 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
         readonly SemaphoreSlim _queryGate = new(1, 1);
         readonly SemaphoreSlim _playGate = new(1, 1);
         readonly object _nowGate = new();
+        readonly object _protectionGate = new();
         string _nowId = "";
         string _nowKey = "";
+        bool _appliedAdultProtection;
+        long _filterRevision;
 
         sealed class WebSession
         {
@@ -77,10 +80,37 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
 
         public VodPosterProxy Poster => _poster;
 
+        /// <summary>Called after settings are saved; removes protected data and stops a protected desktop stream immediately.</summary>
+        public void RefreshProtection() => SyncAdultProtection();
+
+        void SyncAdultProtection()
+        {
+            var active = VodAdultProtection.IsActive(_settingsProvider());
+            lock (_protectionGate)
+            {
+                if (active == _appliedAdultProtection) return;
+                _appliedAdultProtection = active;
+                _filterRevision++;
+                _aggregator.ClearCache();
+                if (!active) return;
+                foreach (var pair in _known)
+                    if (VodAdultContentFilter.IsAdult(pair.Value.Item)) _known.TryRemove(pair.Key, out _);
+                foreach (var pair in _sessions)
+                    if (VodAdultContentFilter.IsAdult(pair.Value.Detail)) _sessions.TryRemove(pair.Key, out _);
+                try
+                {
+                    var context = _host.GetContext();
+                    if (context != null && VodAdultContentFilter.IsAdult(context.Detail)) _host.Stop();
+                }
+                catch { }
+            }
+        }
+
         public async Task<VodWebReply> HandleAsync(JsonElement json, CancellationToken ct)
         {
             var action = ReadString(json, "action", 64);
             if (!action.StartsWith("vod", StringComparison.Ordinal)) return Fail("unknown_action");
+            SyncAdultProtection();
             try
             {
                 switch (action)
@@ -123,13 +153,15 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             var settings = _settingsProvider();
             string? reason = settings == null || !settings.Enabled ? "disabled"
                 : !settings.HasLegalConsent ? "consent"
-                : !settings.HasEnabledSites ? "sites"
+                : settings.GetAvailableSites().Count == 0 ? "sites"
                 : null;
             return Ok(new
             {
                 enabled = reason == null,
                 reason,
-                primarySiteId = settings?.PrimarySiteId ?? ""
+                primarySiteId = settings?.GetAvailableSites().FirstOrDefault(s => s.Primary)?.Id
+                    ?? settings?.GetAvailableSites().FirstOrDefault()?.Id ?? "",
+                adultFilterEnabled = VodAdultProtection.IsActive(settings)
             });
         }
 
@@ -138,7 +170,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             var settings = _settingsProvider();
             if (!Available(settings)) return Fail("vod_disabled");
             var categories = VodCategoryCatalog.All.Select(c => new { key = c.Key, name = c.Name }).ToList();
-            var sources = settings!.GetEnabledSites().Select(s => new
+            var sources = settings!.GetAvailableSites().Select(s => new
             {
                 id = s.Id,
                 name = string.IsNullOrWhiteSpace(s.Name) ? DisplayHost(s.Api) : s.Name,
@@ -155,8 +187,10 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             try
             {
                 var siteId = ReadString(json, "siteId", 128);
-                if (siteId.Length == 0) siteId = settings!.PrimarySiteId;
-                if (siteId.Length > 0 && settings!.GetEnabledSites().All(s => !string.Equals(s.Id, siteId, StringComparison.Ordinal)))
+                var available = settings!.GetAvailableSites();
+                if (siteId.Length == 0)
+                    siteId = (available.FirstOrDefault(s => s.Primary) ?? available.FirstOrDefault())?.Id ?? "";
+                else if (available.All(s => !string.Equals(s.Id, siteId, StringComparison.Ordinal)))
                     return Fail("source_unavailable");
                 var page = Math.Clamp(ReadInt(json, "page", 1), 1, 20);
                 var result = await _aggregator.LoadLatestAsync(settings!, siteId.Length == 0 ? null : siteId, ct, page).ConfigureAwait(false);
@@ -181,7 +215,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             List<string>? siteIds = null;
             if (requestedSites is { Count: > 0 })
             {
-                var enabled = settings!.GetEnabledSites().Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+                var enabled = settings!.GetAvailableSites().Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
                 siteIds = requestedSites.Where(enabled.Contains).Distinct(StringComparer.Ordinal).ToList();
                 if (siteIds.Count == 0) return Fail("source_unavailable");
             }
@@ -259,6 +293,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                         Director = subject.Directors,
                         Description = subject.Summary
                     };
+                    if (VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(item)) return null;
                     return new
                     {
                         id = Remember(item),
@@ -272,7 +307,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                         genres = subject.Genres,
                         area = subject.Area
                     };
-                }).ToList();
+                }).Where(x => x != null).ToList();
                 return Ok(new { items, page, hasMore = subjects.Count >= 20 && page < 13 });
             }
             finally { _queryGate.Release(); }
@@ -280,9 +315,11 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
 
         VodWebReply Library()
         {
+            var settings = _settingsProvider();
             var history = _resume.All().Select(entry =>
             {
                 var item = HistoryItem(entry);
+                if (VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(item)) return null;
                 return new
                 {
                     id = Remember(item),
@@ -297,8 +334,10 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                     seconds = entry.Seconds,
                     updatedAt = entry.UpdatedAt
                 };
-            }).ToList();
-            var favorites = _favorites.All().Select(entry => MapCard(VodFavoriteStore.ToItem(entry))).ToList();
+            }).Where(x => x != null).ToList();
+            var favorites = _favorites.All().Select(VodFavoriteStore.ToItem)
+                .Where(item => !VodAdultProtection.IsActive(settings) || !VodAdultContentFilter.IsAdult(item))
+                .Select(MapCard).ToList();
             return Ok(new { history, favorites });
         }
 
@@ -323,6 +362,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
         {
             var id = ReadString(json, "id", 96);
             if (!_known.TryGetValue(id, out var known) || known.ExpiresUtc <= DateTime.UtcNow) return Fail("item_expired");
+            if (VodAdultProtection.IsActive(_settingsProvider()) && VodAdultContentFilter.IsAdult(known.Item)) return Fail("content_blocked");
             var wasFavorite = _favorites.IsFavorite(known.Item.Title);
             var changed = wasFavorite ? _favorites.Remove(known.Item.Title) : _favorites.Add(known.Item);
             if (!changed) return Fail("favorite_failed");
@@ -361,6 +401,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 episode = session.EpisodeIndex;
                 session.TouchedUtc = DateTime.UtcNow;
             }
+            if (VodAdultProtection.IsActive(_settingsProvider()) && VodAdultContentFilter.IsAdult(detail)) return Fail("content_blocked");
             SavePlayback(detail, line, episode, Math.Clamp(seconds, 0, 7 * 24 * 3600));
             return Ok(new { saved = true });
         }
@@ -372,6 +413,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             var id = ReadString(json, "id", 96);
             if (!_known.TryGetValue(id, out var known) || known.ExpiresUtc <= DateTime.UtcNow) return Fail("item_expired");
             var item = known.Item;
+            if (VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(item)) return Fail("content_blocked");
             if (string.Equals(item.SiteId, VodCategoryCatalog.DoubanTop250Key, StringComparison.Ordinal))
                 return Fail("detail_failed"); // Ranking entries are discovery-only; search leads to playable items.
             var source = new VodSourceRef
@@ -410,6 +452,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             var sid = ReadString(json, "sessionId", 96);
             var siteId = ReadString(json, "siteId", 128);
             if (!_sessions.TryGetValue(sid, out var session) || session.TouchedUtc < DateTime.UtcNow - SessionTtl) return Fail("session_expired");
+            if (VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(session.Detail)) return Fail("content_blocked");
             VodSourceRef source;
             lock (session)
             {
@@ -449,6 +492,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             if (!_sessions.TryGetValue(sid, out var session) || session.TouchedUtc < DateTime.UtcNow - SessionTtl) return Fail("session_expired");
             var mode = ReadString(json, "mode", 16);
             if (mode != "desktop" && mode != "browser") return Fail("bad_mode");
+            if (VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(session.Detail)) return Fail("content_blocked");
 
             await _playGate.WaitAsync(ct).ConfigureAwait(false);
             try
@@ -524,6 +568,10 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
 
         VodWebReply State()
         {
+            long revision;
+            lock (_protectionGate) revision = _filterRevision;
+            var settings = _settingsProvider();
+            var active = VodAdultProtection.IsActive(settings);
             try
             {
                 var snapshot = _host.GetSnapshot();
@@ -534,16 +582,24 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                     var context = _host.GetContext();
                     if (context != null)
                     {
+                        if (active && VodAdultContentFilter.IsAdult(context.Detail))
+                        {
+                            try { _host.Stop(); } catch { }
+                            snapshot = new VodDesktopSnapshot(false, false, 0, 0, "", 0, "", "", false);
+                        }
+                        else
+                        {
                         nowId = RememberNow(context.Detail);
                         var sources = BuildSources(context.Detail, context.Source);
                         var mapped = MapDetailData(context.Detail, sources, context.Source,
                             Math.Max(0, context.LineIndex), Math.Max(0, context.EpisodeIndex - 1), "", nowId);
                         detail = WithPoster(mapped, _poster.Issue(VodText.ResolveUrl(context.Detail.Pic, context.Detail.DetailApiUrl)));
+                        }
                     }
                 }
-                return Ok(new { desktop = snapshot, detail, nowId });
+                return Ok(new { desktop = snapshot, detail, nowId, adultFilterEnabled = active, filterRevision = revision });
             }
-            catch { return Ok(new { desktop = new VodDesktopSnapshot(false, false, 0, 0, "", 0, "", "", false) }); }
+            catch { return Ok(new { desktop = new VodDesktopSnapshot(false, false, 0, 0, "", 0, "", "", false), adultFilterEnabled = active, filterRevision = revision }); }
         }
 
         VodWebReply Volume(JsonElement json)
@@ -759,7 +815,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
         }
 
         static bool Available(VodSettings? settings)
-            => settings != null && settings.Enabled && settings.HasEnabledSites && settings.HasLegalConsent;
+            => settings != null && settings.Enabled && settings.GetAvailableSites().Count > 0 && settings.HasLegalConsent;
 
         static VodWebReply Ok(object data) => new(true, data, null);
         static VodWebReply Fail(string code) => new(false, null, code);
