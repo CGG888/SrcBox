@@ -71,15 +71,15 @@ namespace LibmpvIptvClient
 
         // The band is deliberately the height of the old seek bar (20 px) plus a short label row, a short tick
         // row and a 1 px groove divider: 16 (name + prev/next) + 13 (ruler) + 1 (divider) + 25 (segments) = 55.
-        private const double NavRowHeight = 16;
-        private const double RulerRowHeight = 13;
+        private const double NavRowHeight = 18;
+        private const double RulerRowHeight = 18;
         private const double DividerRowHeight = 1;
-        private const double TrackRowHeight = 25;
+        private const double TrackRowHeight = 27;
 
         /// <summary>Total height of the programme band (used for <see cref="RequiredHeight"/>).</summary>
         public const double BandRowHeight = NavRowHeight + RulerRowHeight + DividerRowHeight + TrackRowHeight;
 
-        private const double BlockHeight = 24;
+        private const double BlockHeight = 26;
         private const double MinimumLabelWidth = 40;
         private const double LabelCollisionWidth = 34;
         private const double WheelPanMinutes = 15;
@@ -89,7 +89,7 @@ namespace LibmpvIptvClient
 
         // Hover cursor (the dashed tick follower). It is a plain Canvas whose children are repositioned, never
         // rebuilt, so following the pointer costs no visual-tree churn.
-        private const double HoverBubbleHeight = 13d;
+        private const double HoverBubbleHeight = 16d;
         private const double HoverBubblePad = 6d;
 
         /// <summary>
@@ -581,14 +581,13 @@ namespace LibmpvIptvClient
                 }
             }
 
+            var placedLabels = new List<(double Left, double Right, bool OnHour, TextBlock Element)>();
+
             for (int i = 0; i <= count; i++)
             {
                 var time = _windowStart.AddMinutes(i * _tickMinutes);
                 double x = TimelineBandMetrics.PercentFor(_windowStart, _windowSpan, time) * width;
 
-                // Graded notches: full hour 10 px, half hour 8 px, plain step 6 px, minute subdivision 4 px.
-                // The taller rungs take the brighter theme brush so both the dark and the light palette keep
-                // the ruler readable instead of fading into the band background.
                 bool onHour = time.Minute == 0;
                 bool onHalfHour = time.Minute == 30;
                 double notchHeight = onHour ? TimelineBandMetrics.HourNotchHeight
@@ -608,20 +607,36 @@ namespace LibmpvIptvClient
                 if (spacing < LabelCollisionWidth) continue;
 
                 var caption = TimelineBandMetrics.FormatTickLabel(time, _windowStart);
+                double labelWidth = Math.Ceiling(caption.Length * 6.4);
+                double left = Math.Round(Math.Max(0, Math.Min(width - labelWidth, x - labelWidth / 2)));
+                double right = left + labelWidth;
+
                 var label = new TextBlock
                 {
                     Text = caption,
-                    FontSize = onHour ? 10 : 9.5,
-                    FontWeight = onHour ? FontWeights.SemiBold : FontWeights.Normal,
-                    Width = Math.Max(spacing, caption.Length * 6.2),
+                    FontSize = 10,
+                    FontWeight = FontWeights.Normal,
+                    Width = labelWidth,
                     TextAlignment = TextAlignment.Center
                 };
                 label.SetResourceReference(TextBlock.ForegroundProperty, onHour ? "TextPrimaryBrush" : "TextSecondaryBrush");
-                double left = x - label.Width / 2;
-                left = Math.Max(0, Math.Min(width - label.Width, left));
                 Canvas.SetLeft(label, left);
                 Canvas.SetTop(label, 0);
-                RulerCanvas.Children.Add(label);
+
+                if (placedLabels.Count > 0 && left < placedLabels[placedLabels.Count - 1].Right + 4)
+                {
+                    if (onHour && !placedLabels[placedLabels.Count - 1].OnHour)
+                    {
+                        placedLabels[placedLabels.Count - 1] = (left, right, onHour, label);
+                    }
+                    continue;
+                }
+                placedLabels.Add((left, right, onHour, label));
+            }
+
+            foreach (var item in placedLabels)
+            {
+                RulerCanvas.Children.Add(item.Element);
             }
         }
 

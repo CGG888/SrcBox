@@ -56,7 +56,7 @@
       状态（直播/回看/时移/预约）由绑定标志驱动，主题画刷一律 DynamicResource。
     -->
     <DataTemplate x:Key="TimelineProgrammeTemplate" DataType="{x:Type local:TimelineProgramme}">
-      <Grid x:Name="BlockRoot" Height="24" Margin="0,0,1,0" Cursor="Hand" ToolTip="{Binding TooltipText}">
+      <Grid x:Name="BlockRoot" Height="26" Margin="0,0,1,0" Cursor="Hand" ToolTip="{Binding TooltipText}">
         <Border x:Name="BlockSurface" CornerRadius="3" BorderThickness="1"
                 Background="{DynamicResource CardBackgroundBrush}"
                 BorderBrush="{DynamicResource BorderBrushCommon}"/>
@@ -70,40 +70,47 @@
                    Fill="{DynamicResource StatusTimeshiftBrush}"/>
         <Rectangle x:Name="BlockDash" RadiusX="3" RadiusY="3" StrokeThickness="1" Visibility="Collapsed"
                    Stroke="{DynamicResource TextSecondaryBrush}" StrokeDashArray="2 2"/>
-        <!-- 段内只留节目名：水平 + 垂直居中，去掉起播时刻后不再需要两行网格 -->
-        <TextBlock x:Name="BlockName" Text="{Binding Name}" FontSize="10" Margin="3,0,3,0"
-                   VerticalAlignment="Center" HorizontalAlignment="Center" TextAlignment="Center"
-                   TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextPrimaryBrush}"/>
-        <!-- 状态角标：右对齐 + 垂直居中，底色由下面的触发器按段状态取与左侧模式 chip 同一组主题画刷 -->
-        <Border x:Name="BlockBadge" CornerRadius="2" Padding="3,0" Margin="0,0,2,0"
-                HorizontalAlignment="Right" VerticalAlignment="Center"
-                Background="{DynamicResource StatusTimeshiftBrush}" Visibility="Collapsed">
-          <TextBlock x:Name="BlockBadgeText" Text="{Binding BadgeText}" FontSize="7.5" FontWeight="SemiBold"
-                     Foreground="#FFFFFFFF"/>
-        </Border>
+        <!-- 三列前景布局：重播图标 / 节目名 / 状态角标，彻底避免角标遮挡节目名 -->
+        <Grid Margin="2,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <!-- 块首重播标识：点击从本节目开头重新播放（整块点击则回放到指针所在的确切时刻） -->
+          <Border x:Name="ReplayGlyph" Grid.Column="0" Width="13" Height="13" Margin="1,0,2,0" CornerRadius="2"
+                  HorizontalAlignment="Left" VerticalAlignment="Center" Cursor="Hand" Visibility="Collapsed"
+                  ToolTip="{DynamicResource Timeline_ReplayProgramme}">
+            <Border.Style>
+              <Style TargetType="Border">
+                <Setter Property="Background" Value="Transparent"/>
+                <Style.Triggers>
+                  <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
+                  </Trigger>
+                </Style.Triggers>
+              </Style>
+            </Border.Style>
+            <Viewbox Width="9" Height="9">
+              <Path Fill="{DynamicResource TextSecondaryBrush}"
+                    Data="M12,5 V1 L7,6 L12,11 V7 A5,5 0 1 1 7,12 H4 A8,8 0 1 0 12,5 Z"/>
+            </Viewbox>
+          </Border>
+          <TextBlock x:Name="BlockName" Grid.Column="1" Text="{Binding Name}" FontSize="11" Margin="3,0,3,0"
+                     VerticalAlignment="Center" HorizontalAlignment="Center" TextAlignment="Center"
+                     TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextPrimaryBrush}"/>
+          <!-- 状态角标：右对齐 + 垂直居中，底色由下面的触发器按段状态取与左侧模式 chip 同一组主题画刷 -->
+          <Border x:Name="BlockBadge" Grid.Column="2" CornerRadius="2" Padding="4,1" Margin="2,0,1,0"
+                  HorizontalAlignment="Right" VerticalAlignment="Center"
+                  Background="{DynamicResource StatusTimeshiftBrush}" Visibility="Collapsed">
+            <TextBlock x:Name="BlockBadgeText" Text="{Binding BadgeText}" FontSize="10"
+                       Foreground="#FFFFFFFF"/>
+          </Border>
+        </Grid>
         <!-- 当前直播段的右上角红点 -->
         <Ellipse x:Name="BlockNowDot" Width="5" Height="5" Margin="0,2,3,0" Visibility="Collapsed"
                  HorizontalAlignment="Right" VerticalAlignment="Top"
                  Fill="{DynamicResource StatusLiveBrush}"/>
-        <!-- 块首重播标识：点击从本节目开头重新播放（整块点击则回放到指针所在的确切时刻） -->
-        <Border x:Name="ReplayGlyph" Width="13" Height="13" Margin="2,0,0,0" CornerRadius="2"
-                HorizontalAlignment="Left" VerticalAlignment="Center" Cursor="Hand" Visibility="Collapsed"
-                ToolTip="{DynamicResource Timeline_ReplayProgramme}">
-          <Border.Style>
-            <Style TargetType="Border">
-              <Setter Property="Background" Value="Transparent"/>
-              <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                  <Setter Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
-                </Trigger>
-              </Style.Triggers>
-            </Style>
-          </Border.Style>
-          <Viewbox Width="9" Height="9">
-            <Path Fill="{DynamicResource TextSecondaryBrush}"
-                  Data="M12,5 V1 L7,6 L12,11 V7 A5,5 0 1 1 7,12 H4 A8,8 0 1 0 12,5 Z"/>
-          </Viewbox>
-        </Border>
       </Grid>
       <DataTemplate.Triggers>
         <!-- 正在直播的节目 -->
@@ -118,7 +125,6 @@
           <Setter TargetName="BlockSurface" Property="BorderThickness" Value="1.5"/>
           <Setter TargetName="BlockAccentTint" Property="Opacity" Value="0.16"/>
           <Setter TargetName="BlockName" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-          <Setter TargetName="BlockName" Property="FontWeight" Value="SemiBold"/>
         </DataTrigger>
         <!-- 可回看：底部主色条；只有过去的节目才需要这枚标记 -->
         <DataTrigger Binding="{Binding Replayable}" Value="True">
@@ -149,10 +155,9 @@
         <DataTrigger Binding="{Binding SegmentMode}" Value="Unavailable">
           <Setter TargetName="BlockBadge" Property="Background" Value="{DynamicResource StatusBookBrush}"/>
         </DataTrigger>
-        <!-- 块首重播标识：块起点仍可回看/时移时才出现，节目名让出左侧位置 -->
+        <!-- 块首重播标识：块起点仍可回看/时移时才出现（独立列自动让出位置） -->
         <DataTrigger Binding="{Binding ShowReplayGlyph}" Value="True">
           <Setter TargetName="ReplayGlyph" Property="Visibility" Value="Visible"/>
-          <Setter TargetName="BlockName" Property="Margin" Value="15,0,3,0"/>
         </DataTrigger>
         <!-- 不可点击（未来的预约段、超期段）：虚线 + 弱化，放在最后以覆盖上面的状态 -->
         <DataTrigger Binding="{Binding CanPlay}" Value="False">
@@ -218,13 +223,13 @@
                              VerticalAlignment="Center"/>
     </Grid>
 
-    <!-- 节目时间线：16px 标题/翻页行 + 13px 刻度行 + 1px 分隔线 + 25px 节目段行 = 55px（原进度条是 20px） -->
+    <!-- 节目时间线：18px 标题/翻页行 + 18px 刻度行（文字与刻度线上下分离） + 1px 分隔线 + 27px 节目段行 = 64px -->
     <Grid x:Name="Band" Grid.Row="1" Grid.Column="0" Visibility="Collapsed">
       <Grid.RowDefinitions>
-        <RowDefinition Height="16"/>
-        <RowDefinition Height="13"/>
+        <RowDefinition Height="18"/>
+        <RowDefinition Height="18"/>
         <RowDefinition Height="1"/>
-        <RowDefinition Height="25"/>
+        <RowDefinition Height="27"/>
       </Grid.RowDefinitions>
 
       <Grid Grid.Row="0">
@@ -238,16 +243,16 @@
         <Button x:Name="BtnPrevSegment" Grid.Column="0" Style="{StaticResource TimelineNavButton}"
                 Content="&#x2039;" ToolTip="{DynamicResource Timeline_PrevSegment}" Click="BtnPrevSegment_Click"/>
         <TextBlock x:Name="TxtProgrammeName" Grid.Column="1" Margin="2,0,8,0" VerticalAlignment="Center"
-                   FontSize="10.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                   FontSize="11" TextTrimming="CharacterEllipsis"
                    Foreground="{DynamicResource TextPrimaryBrush}"/>
         <!-- 当前模式角标（直播 / 回看 / 时移），颜色随模式切换 -->
-        <Border x:Name="ModeChip" Grid.Column="2" CornerRadius="2" Padding="4,0" Margin="0,0,8,0"
+        <Border x:Name="ModeChip" Grid.Column="2" CornerRadius="2" Padding="5,1" Margin="0,0,8,0"
                 VerticalAlignment="Center" Visibility="Collapsed"
                 Background="{DynamicResource StatusTimeshiftBrush}">
-          <TextBlock x:Name="TxtModeChip" FontSize="9" FontWeight="SemiBold" Foreground="#FFFFFFFF"/>
+          <TextBlock x:Name="TxtModeChip" FontSize="10" Foreground="#FFFFFFFF"/>
         </Border>
         <TextBlock x:Name="TxtWindowRange" Grid.Column="3" VerticalAlignment="Center" Margin="0,0,8,0"
-                   FontSize="10.5" MaxWidth="190" TextTrimming="CharacterEllipsis"
+                   FontSize="11" MaxWidth="190" TextTrimming="CharacterEllipsis"
                    Foreground="{DynamicResource TextSecondaryBrush}"/>
         <Button x:Name="BtnNextSegment" Grid.Column="4" Style="{StaticResource TimelineNavButton}"
                 Content="&#x203A;" ToolTip="{DynamicResource Timeline_NextSegment}" Click="BtnNextSegment_Click"/>
@@ -291,16 +296,16 @@
                 Stroke="{DynamicResource TextSecondaryBrush}"/>
           <Ellipse x:Name="HoverCursorDot" Width="6" Height="6" Visibility="Collapsed" StrokeThickness="1"
                    Fill="Transparent" Stroke="{DynamicResource TextSecondaryBrush}"/>
-          <Border x:Name="HoverBubble" Height="13" CornerRadius="3" BorderThickness="1" Padding="5,0"
+          <Border x:Name="HoverBubble" Height="16" CornerRadius="3" BorderThickness="1" Padding="5,0"
                   Visibility="Collapsed" Opacity="0.94"
                   Background="{DynamicResource CardBackgroundBrush}"
                   BorderBrush="{DynamicResource BorderBrushCommon}">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-              <TextBlock x:Name="TxtHoverTime" FontSize="8.5" FontFamily="Consolas" Margin="0,0,6,0"
+              <TextBlock x:Name="TxtHoverTime" FontSize="10" FontFamily="Consolas" Margin="0,0,6,0"
                          Foreground="{DynamicResource TextPrimaryBrush}"/>
-              <TextBlock x:Name="TxtHoverName" FontSize="9.5" MaxWidth="168" TextTrimming="CharacterEllipsis"
+              <TextBlock x:Name="TxtHoverName" FontSize="10" MaxWidth="168" TextTrimming="CharacterEllipsis"
                          Foreground="{DynamicResource TextPrimaryBrush}"/>
-              <TextBlock x:Name="TxtHoverHint" FontSize="8.5" Margin="6,0,0,0"
+              <TextBlock x:Name="TxtHoverHint" FontSize="10" Margin="6,0,0,0"
                          Foreground="{DynamicResource TextSecondaryBrush}"/>
             </StackPanel>
           </Border>

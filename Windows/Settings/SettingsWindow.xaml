@@ -5,6 +5,10 @@
         x:Class="LibmpvIptvClient.SettingsWindow"
         Title="{DynamicResource UI_SettingsTitle}" Width="960" Height="640" WindowStartupLocation="CenterOwner" ResizeMode="CanResize" MinWidth="700" MinHeight="500"
         WindowStyle="None" Icon="pack://application:,,,/srcbox.ico"
+        FontFamily="Microsoft YaHei UI, Microsoft YaHei, Segoe UI"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="Grayscale"
+        UseLayoutRounding="True"
         Background="{DynamicResource AppBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}">
   <WindowChrome.WindowChrome>
     <shell:WindowChrome CaptionHeight="40" GlassFrameThickness="0" CornerRadius="8" ResizeBorderThickness="0" UseAeroCaptionButtons="False"/>
@@ -149,17 +153,17 @@
               <Setter Property="Padding" Value="12,8"/>
               <Setter Property="Margin" Value="0,2,0,2"/>
               <Setter Property="Height" Value="36"/>
-              <Setter Property="FontSize" Value="12"/>
+              <Setter Property="FontSize" Value="13"/>
               <Setter Property="Template">
                 <Setter.Value>
                   <ControlTemplate TargetType="{x:Type TabItem}">
                     <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="4" Padding="{TemplateBinding Padding}" Margin="0,0,4,0">
-                      <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                      <ContentPresenter x:Name="HeaderPresenter" ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
                     </Border>
                     <ControlTemplate.Triggers>
                       <Trigger Property="IsSelected" Value="True">
                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
-                        <Setter Property="FontWeight" Value="SemiBold"/>
+                        <Setter TargetName="HeaderPresenter" Property="TextElement.FontWeight" Value="SemiBold"/>
                       </Trigger>
                       <Trigger Property="IsMouseOver" Value="True">
                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
@@ -173,37 +177,32 @@
               </Setter>
             </Style>
             <Style TargetType="{x:Type TextBlock}">
-              <Setter Property="FontSize" Value="12"/>
+              <Setter Property="FontSize" Value="13"/>
               <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
             </Style>
             <Style TargetType="{x:Type TextBox}">
-              <Setter Property="FontSize" Value="12"/>
+              <Setter Property="FontSize" Value="13"/>
               <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}"/>
               <Setter Property="Foreground" Value="{DynamicResource InputTextBrush}"/>
               <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushCommon}"/>
             </Style>
             <Style TargetType="{x:Type CheckBox}">
-              <Setter Property="FontSize" Value="12"/>
+              <Setter Property="FontSize" Value="13"/>
               <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
             </Style>
             <Style TargetType="{x:Type Button}">
-              <Setter Property="FontSize" Value="12"/>
+              <Setter Property="FontSize" Value="13"/>
             </Style>
 
             <Style TargetType="{x:Type Hyperlink}">
               <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
             </Style>
-            <Style TargetType="{x:Type ComboBoxItem}">
-              <Setter Property="FontSize" Value="12"/>
-              <Setter Property="Background" Value="#FFFFFF"/>
-              <Setter Property="Foreground" Value="#111111"/>
+            <Style TargetType="{x:Type ComboBoxItem}" BasedOn="{StaticResource DefaultComboBoxItemStyle}">
+              <Setter Property="FontSize" Value="13"/>
             </Style>
-            <Style TargetType="{x:Type ComboBox}">
-              <Setter Property="FontSize" Value="12"/>
+            <Style TargetType="{x:Type ComboBox}" BasedOn="{StaticResource DefaultComboBoxStyle}">
+              <Setter Property="FontSize" Value="13"/>
               <Setter Property="HorizontalContentAlignment" Value="Left"/>
-              <Setter Property="Background" Value="#FFFFFF"/>
-              <Setter Property="Foreground" Value="#111111"/>
-              <Setter Property="BorderBrush" Value="#D9D9D9"/>
             </Style>
           </TabControl.Resources>
 
@@ -228,7 +227,7 @@
                       <ComboBoxItem Content="{DynamicResource UI_Light}" Tag="Light"/>
                       <ComboBoxItem Content="{DynamicResource UI_Dark}" Tag="Dark"/>
                     </ComboBox>
-                    <TextBlock Text="{DynamicResource UI_LangThemeNote}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,12,0,0" FontSize="10"/>
+                    <TextBlock Text="{DynamicResource UI_LangThemeNote}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,12,0,0" FontSize="12" LineHeight="20"/>
                   </StackPanel>
                 </Border>
 
@@ -242,7 +241,7 @@
                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0" VerticalAlignment="Center">
                       <TextBlock x:Name="TxtVersionInline" Text="v-" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" VerticalAlignment="Center"/>
                       <Border x:Name="BadgeNewInline" Background="{DynamicResource AccentBrush}" CornerRadius="8" Margin="8,0,0,0" Padding="8,2" Visibility="Collapsed" VerticalAlignment="Center">
-                        <TextBlock Text="{DynamicResource About_NewBadge}" Foreground="White" FontSize="10" FontWeight="Bold"/>
+                        <TextBlock Text="{DynamicResource About_NewBadge}" Foreground="White" FontSize="12" LineHeight="20" FontWeight="Bold"/>
                       </Border>
                     </StackPanel>
                     <TextBlock Text="{DynamicResource About_Desc1}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0"/>
@@ -316,7 +315,7 @@
                       <ComboBoxItem Content="{DynamicResource UI_Deinterlace_Bwdif}" Tag="bwdif"/>
                       <ComboBoxItem Content="{DynamicResource UI_Deinterlace_None}" Tag="none"/>
                     </ComboBox>
-                    <TextBlock Text="{DynamicResource UI_Deinterlace_Hint}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" TextWrapping="Wrap"/>
+                    <TextBlock Text="{DynamicResource UI_Deinterlace_Hint}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" TextWrapping="Wrap"/>
                   </StackPanel>
                 </Border>
               </StackPanel>
@@ -335,7 +334,7 @@
                     <TextBox x:Name="TbAlang" Height="24" Margin="0,0,0,12"/>
                     <TextBlock Text="{DynamicResource UI_Playback_Slang}" Margin="0,0,0,8"/>
                     <TextBox x:Name="TbSlang" Height="24" Margin="0,0,0,8"/>
-                    <TextBlock Text="{DynamicResource UI_Playback_LangHint}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" TextWrapping="Wrap"/>
+                    <TextBlock Text="{DynamicResource UI_Playback_LangHint}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" TextWrapping="Wrap"/>
                   </StackPanel>
                 </Border>
 
@@ -360,7 +359,7 @@
                       <Slider x:Name="SliderVolumeMax" Grid.Column="0" Minimum="100" Maximum="1000" Value="130" TickFrequency="10" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="SliderVolumeMax_ValueChanged"/>
                       <TextBlock Grid.Column="1" x:Name="TxtVolumeMax" Text="130%" VerticalAlignment="Center" Margin="12,0,0,0" MinWidth="60"/>
                     </Grid>
-                    <TextBlock Text="{DynamicResource UI_Audio_VolumeMax_Hint}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" TextWrapping="Wrap" Margin="0,-8,0,16"/>
+                    <TextBlock Text="{DynamicResource UI_Audio_VolumeMax_Hint}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" TextWrapping="Wrap" Margin="0,-8,0,16"/>
                     <TextBlock Text="{DynamicResource UI_Audio_Delay}" Margin="0,0,0,8"/>
                     <Grid>
                       <Grid.ColumnDefinitions>
@@ -388,7 +387,7 @@
                       <ComboBoxItem Content="{DynamicResource UI_Playback_ChannelSwitchClick_Double}" Tag="DoubleClick"/>
                       <ComboBoxItem Content="{DynamicResource UI_Playback_ChannelSwitchClick_Single}" Tag="SingleClick"/>
                     </ComboBox>
-                    <TextBlock Text="{DynamicResource UI_Playback_ChannelSwitchClick_Hint}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                    <TextBlock Text="{DynamicResource UI_Playback_ChannelSwitchClick_Hint}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                   </StackPanel>
                 </Border>
 
@@ -400,7 +399,7 @@
                       <ComboBoxItem Content="{DynamicResource UI_Playback_SeekBar_EpgTimeline}" Tag="EpgTimeline"/>
                       <ComboBoxItem Content="{DynamicResource UI_Playback_SeekBar_Standard}" Tag="Standard"/>
                     </ComboBox>
-                    <TextBlock Text="{DynamicResource UI_Playback_SeekBarStyle_Hint}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                    <TextBlock Text="{DynamicResource UI_Playback_SeekBarStyle_Hint}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                   </StackPanel>
                 </Border>
 
@@ -421,7 +420,7 @@
                       <TextBox x:Name="TbOverlayHideSeconds" Width="80" Height="24" VerticalContentAlignment="Center" HorizontalContentAlignment="Center" MaxLength="2"/>
                       <TextBlock Text="{DynamicResource UI_Playback_OverlayHideDelaySeconds}" VerticalAlignment="Center" Margin="8,0,0,0"/>
                     </StackPanel>
-                    <TextBlock Text="{DynamicResource UI_Playback_OverlayHint}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                    <TextBlock Text="{DynamicResource UI_Playback_OverlayHint}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                   </StackPanel>
                 </Border>
 
@@ -430,7 +429,7 @@
                   <StackPanel>
                     <TextBlock Text="{DynamicResource UI_Browse_Title}" FontWeight="SemiBold" Margin="0,0,0,8"/>
                     <CheckBox x:Name="CbBrowseRotationAudio" Content="{DynamicResource UI_Browse_Rotation_Audio}" IsChecked="True" Checked="BrowseAudioToggle_Changed" Unchecked="BrowseAudioToggle_Changed"/>
-                    <TextBlock Text="{DynamicResource UI_Browse_Rotation_Hint}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,8" TextWrapping="Wrap"/>
+                    <TextBlock Text="{DynamicResource UI_Browse_Rotation_Hint}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,8" TextWrapping="Wrap"/>
                     <StackPanel x:Name="PanelBrowseRotationVolume" Orientation="Horizontal" Margin="0,0,0,14">
                       <TextBlock Text="{DynamicResource UI_Browse_Rotation_Volume}" VerticalAlignment="Center" Width="168"/>
                       <Slider x:Name="SliderBrowseRotationVolume" Width="220" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="SliderBrowseRotationVolume_ValueChanged"/>
@@ -438,7 +437,7 @@
                     </StackPanel>
                     <Border Height="1" Background="{DynamicResource BorderBrushCommon}" Margin="0,0,0,12"/>
                     <CheckBox x:Name="CbBrowseLiveWallHoverAudio" Content="{DynamicResource UI_Browse_Hover_Audio}" Checked="BrowseAudioToggle_Changed" Unchecked="BrowseAudioToggle_Changed"/>
-                    <TextBlock Text="{DynamicResource UI_Browse_Hover_Hint}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,8" TextWrapping="Wrap"/>
+                    <TextBlock Text="{DynamicResource UI_Browse_Hover_Hint}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,8" TextWrapping="Wrap"/>
                     <StackPanel x:Name="PanelBrowseHoverVolume" Orientation="Horizontal" Margin="0,0,0,14">
                       <TextBlock Text="{DynamicResource UI_Browse_Hover_Volume}" VerticalAlignment="Center" Width="168"/>
                       <Slider x:Name="SliderBrowseHoverVolume" Width="220" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="SliderBrowseHoverVolume_ValueChanged"/>
@@ -452,7 +451,7 @@
                         <ComboBoxItem Content="{DynamicResource UI_Browse_Mode_LiveWall}" Tag="LiveWall"/>
                       </ComboBox>
                     </StackPanel>
-                    <TextBlock Text="{DynamicResource UI_Browse_Mode_Hint}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,-4,0,10" TextWrapping="Wrap"/>
+                    <TextBlock Text="{DynamicResource UI_Browse_Mode_Hint}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,-4,0,10" TextWrapping="Wrap"/>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                       <TextBlock Text="{DynamicResource UI_Browse_Dwell}" VerticalAlignment="Center" Width="112"/>
                       <TextBox x:Name="TbBrowseDwellSeconds" Width="80" Height="24" VerticalContentAlignment="Center" HorizontalContentAlignment="Center" MaxLength="2"/>
@@ -462,7 +461,7 @@
                       <TextBlock Text="{DynamicResource UI_Browse_Scope}" VerticalAlignment="Center" Width="112"/>
                       <ComboBox x:Name="CbBrowseScope" Width="250" HorizontalAlignment="Left"/>
                     </StackPanel>
-                    <TextBlock Text="{DynamicResource UI_Browse_Scope_Hint}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="{DynamicResource UI_Browse_Scope_Hint}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                   </StackPanel>
                 </Border>
 
@@ -471,11 +470,11 @@
                   <StackPanel>
                     <TextBlock Text="{DynamicResource UI_Memory_Title}" FontWeight="SemiBold" Margin="0,0,0,12"/>
                     <CheckBox x:Name="CbRememberPlaylistSource" Content="{DynamicResource UI_Memory_RememberPlaylistSource}"/>
-                    <TextBlock Text="{DynamicResource UI_Memory_RememberPlaylistSource_Hint}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,10" TextWrapping="Wrap"/>
+                    <TextBlock Text="{DynamicResource UI_Memory_RememberPlaylistSource_Hint}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,10" TextWrapping="Wrap"/>
                     <CheckBox x:Name="CbRememberChannel" Content="{DynamicResource UI_Memory_RememberChannel}"/>
-                    <TextBlock Text="{DynamicResource UI_Memory_RememberChannel_Hint}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,10" TextWrapping="Wrap"/>
+                    <TextBlock Text="{DynamicResource UI_Memory_RememberChannel_Hint}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,10" TextWrapping="Wrap"/>
                     <CheckBox x:Name="CbRememberChannelSource" Content="{DynamicResource UI_Memory_RememberChannelSource}"/>
-                    <TextBlock Text="{DynamicResource UI_Memory_RememberChannelSource_Hint}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                    <TextBlock Text="{DynamicResource UI_Memory_RememberChannelSource_Hint}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
                   </StackPanel>
                 </Border>
 
@@ -564,7 +563,7 @@
                         <CheckBox x:Name="CbUrlEncode" Content="{DynamicResource UI_TimeOverride_UrlEncode}" Margin="12,6,0,0"/>
                       </StackPanel>
 
-                      <TextBlock Grid.Row="8" Grid.ColumnSpan="2" Text="{DynamicResource UI_TimeOverride_Global_Note}" FontSize="10" Foreground="#FF3B30" Margin="0,0,0,8" TextWrapping="Wrap"/>
+                      <TextBlock Grid.Row="8" Grid.ColumnSpan="2" Text="{DynamicResource UI_TimeOverride_Global_Note}" FontSize="12" LineHeight="20" Foreground="#FF3B30" Margin="0,0,0,8" TextWrapping="Wrap"/>
                       <StackPanel Grid.Row="9" Grid.ColumnSpan="2">
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                           <Button x:Name="BtnOpenDocs" Content="{DynamicResource UI_OpenDocs}" Width="96" Click="BtnOpenDocs_Click" Style="{StaticResource ChipButton}" Margin="0,0,8,0"/>
@@ -573,7 +572,7 @@
                         
                         <GroupBox Header="{DynamicResource UI_Advanced_Options}" Margin="0,8,0,0" BorderBrush="{DynamicResource BorderBrushCommon}">
                           <StackPanel Margin="8">
-                            <TextBlock Text="{DynamicResource UI_Advanced_Desc}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" TextWrapping="Wrap"/>
+                            <TextBlock Text="{DynamicResource UI_Advanced_Desc}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" TextWrapping="Wrap"/>
                             <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                               <TextBlock Text="{DynamicResource UI_Advanced_IsoPreset}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                               <ComboBox x:Name="CbIsoPreset" Width="220" IsEnabled="False">
@@ -619,7 +618,7 @@
                 <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
                   <StackPanel>
                     <CheckBox x:Name="CbChannelPreview" Content="{DynamicResource UI_ChannelPreview}"/>
-                    <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" Margin="24,2,0,0" TextWrapping="Wrap" Text="{DynamicResource UI_ChannelPreviewHint}"/>
+                    <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" Margin="24,2,0,0" TextWrapping="Wrap" Text="{DynamicResource UI_ChannelPreviewHint}"/>
                     <StackPanel Orientation="Horizontal" Margin="24,8,0,0">
                       <TextBlock Text="{DynamicResource UI_ChannelPreview_Width}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                       <TextBox x:Name="TbChannelPreviewWidth" Width="60" Height="24"/>
@@ -628,12 +627,12 @@
                       <TextBox x:Name="TbChannelPreviewHeight" Width="60" Height="24"/>
                       <TextBlock Text="px" VerticalAlignment="Center" Margin="4,0,0,0"/>
                     </StackPanel>
-                    <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" Margin="24,4,0,0" TextWrapping="Wrap" Text="{DynamicResource UI_ChannelPreview_SizeHint}"/>
+                    <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" Margin="24,4,0,0" TextWrapping="Wrap" Text="{DynamicResource UI_ChannelPreview_SizeHint}"/>
                     <StackPanel Orientation="Horizontal" Margin="24,10,0,0">
                       <TextBlock Text="{DynamicResource UI_ChannelPreview_Concurrent}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                       <TextBox x:Name="TbChannelPreviewConcurrent" Width="60" Height="24"/>
                     </StackPanel>
-                    <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" Margin="24,4,0,0" TextWrapping="Wrap" Text="{DynamicResource UI_ChannelPreview_ConcurrentHint}"/>
+                    <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" Margin="24,4,0,0" TextWrapping="Wrap" Text="{DynamicResource UI_ChannelPreview_ConcurrentHint}"/>
                   </StackPanel>
                 </Border>
                 <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16">
@@ -712,24 +711,24 @@
                       <TextBox x:Name="TbSourceTimeout" Grid.Row="4" Grid.Column="1" Height="24" Margin="0,12,0,0"/>
 
                       <CheckBox x:Name="CbAdaptive" Grid.Row="5" Grid.ColumnSpan="2" Content="{DynamicResource UI_Playback_EnableAdaptive}" Margin="0,12,0,0"/>
-                      <TextBlock Grid.Row="6" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" Margin="0,2,0,0"
+                      <TextBlock Grid.Row="6" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" Margin="0,2,0,0"
                                  Text="{DynamicResource UI_Playback_AdaptiveHint}" TextWrapping="Wrap"/>
                       
                       <CheckBox x:Name="CbHlsStart" Grid.Row="7" Grid.ColumnSpan="2" Content="{DynamicResource UI_Playback_HlsStartLive}" Margin="0,8,0,0"/>
                       <TextBlock Grid.Row="8" Grid.Column="0" Text="{DynamicResource UI_Playback_HlsReadahead}" VerticalAlignment="Center" Margin="0,8,16,0"/>
                       <TextBox x:Name="TbHlsReadahead" Grid.Row="8" Grid.Column="1" Height="24" />
-                      <TextBlock Grid.Row="9" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" Margin="0,2,0,0"
+                      <TextBlock Grid.Row="9" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" Margin="0,2,0,0"
                                  Text="{DynamicResource UI_Playback_HlsHint}" TextWrapping="Wrap"/>
 
                       <TextBlock Grid.Row="10" Grid.Column="0" Text="{DynamicResource UI_Playback_MpvNetworkTimeout}" VerticalAlignment="Center" Margin="0,8,16,0"/>
                       <TextBox x:Name="TbMpvTimeout" Grid.Row="10" Grid.Column="1" Height="24"/>
-                      <TextBlock Grid.Row="11" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" Margin="0,2,0,0"
+                      <TextBlock Grid.Row="11" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" Margin="0,2,0,0"
                                  Text="{DynamicResource UI_Playback_MpvTimeoutHint}" TextWrapping="Wrap"/>
 
                       <TextBlock Grid.Row="12" Grid.ColumnSpan="2" Text="{DynamicResource UI_HttpHeader_Section}" FontWeight="SemiBold" Margin="0,16,0,8"/>
                       <TextBlock Grid.Row="13" Grid.Column="0" Text="{DynamicResource UI_HttpHeader_Headers}" VerticalAlignment="Top" Margin="0,0,16,0"/>
                       <TextBox x:Name="TbHttpHeaders" Grid.Row="13" Grid.Column="1" Height="72" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
-                      <TextBlock Grid.Row="14" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" Margin="0,4,0,8"
+                      <TextBlock Grid.Row="14" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" Margin="0,4,0,8"
                                  Text="{DynamicResource UI_HttpHeader_HeadersHint}" TextWrapping="Wrap"/>
                     </Grid>
                   </StackPanel>
@@ -740,12 +739,12 @@
                   <StackPanel>
                     <TextBlock Text="{DynamicResource UI_SourceHealth_Title}" FontWeight="SemiBold" Margin="0,0,0,12"/>
                     <CheckBox x:Name="CbSourceHealthEnable" Content="{DynamicResource UI_SourceHealth_Enable}"/>
-                    <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" Margin="24,2,0,0" TextWrapping="Wrap" Text="{DynamicResource UI_SourceHealth_Hint}"/>
+                    <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" Margin="24,2,0,0" TextWrapping="Wrap" Text="{DynamicResource UI_SourceHealth_Hint}"/>
                     <StackPanel Orientation="Horizontal" Margin="24,10,0,0">
                       <TextBlock Text="{DynamicResource UI_SourceHealth_Concurrent}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                       <TextBox x:Name="TbSourceHealthConcurrent" Width="60" Height="24"/>
                     </StackPanel>
-                    <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" Margin="24,4,0,0" TextWrapping="Wrap" Text="{DynamicResource UI_SourceHealth_ConcurrentHint}"/>
+                    <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" Margin="24,4,0,0" TextWrapping="Wrap" Text="{DynamicResource UI_SourceHealth_ConcurrentHint}"/>
                   </StackPanel>
                 </Border>
 
@@ -825,7 +824,7 @@
 
                       <CheckBox x:Name="ChkAllowInvalidCert" Grid.Row="4" Grid.ColumnSpan="2" Margin="0,10,0,0" Content="{DynamicResource UI_AllowInvalidCert}"/>
 
-                      <TextBlock Grid.Row="5" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" Margin="0,6,0,0" TextWrapping="Wrap" Text="{DynamicResource UI_Rtp2httpd_Hint}"/>
+                      <TextBlock Grid.Row="5" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" Margin="0,6,0,0" TextWrapping="Wrap" Text="{DynamicResource UI_Rtp2httpd_Hint}"/>
                     </Grid>
                   </StackPanel>
                 </Border>
@@ -843,7 +842,7 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                       </Grid.RowDefinitions>
-                      <TextBlock Text="{DynamicResource UI_Cdn_Help}" Grid.Row="0" Grid.ColumnSpan="2" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8" TextWrapping="Wrap"/>
+                      <TextBlock Text="{DynamicResource UI_Cdn_Help}" Grid.Row="0" Grid.ColumnSpan="2" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8" TextWrapping="Wrap"/>
                       <TextBox x:Name="TbNewCdn" Grid.Row="1" Height="24" Grid.Column="0" ToolTip="{DynamicResource UI_Cdn_Example}"/>
                       <Button Grid.Row="1" Grid.Column="1" Content="{DynamicResource UI_Add}" Width="68" Margin="8,0,0,0" Click="BtnCdnAdd_Click" Style="{StaticResource ChipButton}"/>
                     </Grid>
@@ -895,7 +894,7 @@
                       <CheckBox x:Name="CbWebDavEnabled" Grid.Row="0" Grid.ColumnSpan="2" Content="{DynamicResource UI_WebDAV_Enable}"/>
                       <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource UI_WebDAV_BaseUrl}" VerticalAlignment="Center" Margin="0,8,16,0"/>
                       <TextBox x:Name="TbWebDavBase" Grid.Row="1" Grid.Column="1" Height="24" Margin="0,8,0,0" MinWidth="320"/>
-                      <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" Margin="0,2,0,0" TextWrapping="Wrap"
+                      <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" Margin="0,2,0,0" TextWrapping="Wrap"
                                  Text="{DynamicResource UI_WebDAV_BaseUrl_Help}"/>
                       <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource UI_WebDAV_Username}" VerticalAlignment="Center" Margin="0,8,16,0"/>
                       <TextBox x:Name="TbWebDavUser" Grid.Row="3" Grid.Column="1" Height="24" Margin="0,8,0,0" MinWidth="320"/>
@@ -986,14 +985,14 @@
                       <TextBlock Grid.Row="7" Grid.Column="0" Text="{DynamicResource UI_WebRemote_MaxEpgItems}" VerticalAlignment="Center" Margin="0,0,16,8"/>
                       <TextBox x:Name="TbWebRemoteMaxEpgItems" Grid.Row="7" Grid.Column="1" Width="100" Height="24" HorizontalAlignment="Left" Margin="0,0,0,8"/>
 
-                      <TextBlock x:Name="TbWebRemoteCertStatus" Grid.Row="8" Grid.Column="0" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,0,16,8"/>
+                      <TextBlock x:Name="TbWebRemoteCertStatus" Grid.Row="8" Grid.Column="0" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" Margin="0,0,16,8"/>
                       <Button x:Name="BtnWebRemoteCertRegenerate" Grid.Row="8" Grid.Column="1" Content="{DynamicResource UI_WebRemote_CertRegenerate}" MinWidth="96" Height="30" HorizontalAlignment="Left" Margin="0,0,0,8" Click="BtnWebRemoteCertRegenerate_Click" Style="{StaticResource ChipButton}"/>
 
-                      <TextBlock Grid.Row="9" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" TextWrapping="Wrap" Margin="0,0,0,8">
+                      <TextBlock Grid.Row="9" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" TextWrapping="Wrap" Margin="0,0,0,8">
                         <Run Text="{DynamicResource UI_WebRemote_CertHint}"/>
                       </TextBlock>
 
-                      <TextBlock Grid.Row="10" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" TextWrapping="Wrap">
+                      <TextBlock Grid.Row="10" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" TextWrapping="Wrap">
                         <Run Text="{DynamicResource UI_WebRemote_Hint}"/>
                       </TextBlock>
 
@@ -1014,16 +1013,16 @@
                       <TextBox x:Name="TbWebRemoteVoiceWakeWords" Grid.Row="16" Grid.Column="1" Height="24" Margin="0,0,0,8"/>
 
                       <TextBlock Grid.Row="17" Grid.Column="0" Text="{DynamicResource UI_WebRemote_VoiceRules}" VerticalAlignment="Top" Margin="0,4,16,8"/>
-                      <TextBox x:Name="TbWebRemoteVoiceRules" Grid.Row="17" Grid.Column="1" Height="90" AcceptsReturn="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="11" Margin="0,0,0,4"/>
+                      <TextBox x:Name="TbWebRemoteVoiceRules" Grid.Row="17" Grid.Column="1" Height="90" AcceptsReturn="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12" Margin="0,0,0,4"/>
 
-                      <TextBlock Grid.Row="18" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" TextWrapping="Wrap" Margin="0,0,0,12">
+                      <TextBlock Grid.Row="18" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" TextWrapping="Wrap" Margin="0,0,0,12">
                         <Run Text="{DynamicResource UI_WebRemote_VoiceRulesHint}"/>
                       </TextBlock>
 
                       <TextBlock Grid.Row="19" Grid.Column="0" Text="{DynamicResource UI_WebRemote_VoiceToken}" VerticalAlignment="Center" Margin="0,0,16,8"/>
                       <TextBox x:Name="TbWebRemoteVoiceToken" Grid.Row="19" Grid.Column="1" Height="24" IsReadOnly="True" Margin="0,0,0,8"/>
 
-                      <TextBlock Grid.Row="20" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" TextWrapping="Wrap">
+                      <TextBlock Grid.Row="20" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" TextWrapping="Wrap">
                         <Run Text="{DynamicResource UI_WebRemote_VoiceApiHint}"/>
                       </TextBlock>
 
@@ -1045,7 +1044,7 @@
                       <TextBlock Grid.Row="25" Grid.Column="0" Text="{DynamicResource UI_WebRemote_VoiceExtraNoise}" VerticalAlignment="Center" Margin="0,0,16,8"/>
                       <TextBox x:Name="TbWebRemoteVoiceExtraNoise" Grid.Row="25" Grid.Column="1" Height="24" Margin="0,0,0,8"/>
 
-                      <TextBlock Grid.Row="26" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" TextWrapping="Wrap" Margin="0,0,0,12">
+                      <TextBlock Grid.Row="26" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" TextWrapping="Wrap" Margin="0,0,0,12">
                         <Run Text="{DynamicResource UI_WebRemote_VoiceMatchHint}"/>
                       </TextBlock>
 
@@ -1053,25 +1052,25 @@
                       <CheckBox x:Name="CbWebRemoteVoiceOffline" Grid.Row="27" Grid.ColumnSpan="2" Content="{DynamicResource UI_WebRemote_VoiceOffline}" Margin="0,16,0,8" Checked="CbWebRemoteVoiceOffline_Changed" Unchecked="CbWebRemoteVoiceOffline_Changed"/>
 
                       <StackPanel Grid.Row="28" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,8">
-                        <TextBlock x:Name="TbWebRemoteVoiceModelStatus" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" VerticalAlignment="Center" MaxWidth="320" TextWrapping="Wrap" Margin="0,0,12,0"/>
+                        <TextBlock x:Name="TbWebRemoteVoiceModelStatus" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" VerticalAlignment="Center" MaxWidth="320" TextWrapping="Wrap" Margin="0,0,12,0"/>
                         <Button x:Name="BtnWebRemoteVoiceModelDownload" Content="{DynamicResource UI_WebRemote_VoiceModelDownload}" Height="24" MinWidth="110" VerticalAlignment="Center" HorizontalAlignment="Left" Click="BtnWebRemoteVoiceModelDownload_Click"/>
                         <Button x:Name="BtnWebRemoteVoiceModelDelete" Content="{DynamicResource UI_WebRemote_VoiceModelDelete}" Height="24" MinWidth="90" Margin="8,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Left" Click="BtnWebRemoteVoiceModelDelete_Click"/>
                       </StackPanel>
 
-                      <TextBlock Grid.Row="29" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" TextWrapping="Wrap">
+                      <TextBlock Grid.Row="29" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" TextWrapping="Wrap">
                         <Run Text="{DynamicResource UI_WebRemote_VoiceOfflineHint}"/>
                       </TextBlock>
 
                       <!-- 词表包（可独立升级） -->
                       <TextBlock Grid.Row="30" Grid.Column="0" Text="{DynamicResource UI_WebRemote_VoicePackTitle}" VerticalAlignment="Center" Margin="0,12,16,8"/>
                       <StackPanel Grid.Row="30" Grid.Column="1" Orientation="Horizontal" Margin="0,12,0,8">
-                        <TextBlock x:Name="TbWebRemoteVoicePackStatus" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" VerticalAlignment="Center" MaxWidth="300" TextWrapping="Wrap" Margin="0,0,12,0"/>
+                        <TextBlock x:Name="TbWebRemoteVoicePackStatus" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" VerticalAlignment="Center" MaxWidth="300" TextWrapping="Wrap" Margin="0,0,12,0"/>
                         <Button x:Name="BtnWebRemoteVoicePackCheck" Content="{DynamicResource UI_WebRemote_VoicePackCheck}" Height="24" MinWidth="90" VerticalAlignment="Center" Click="BtnWebRemoteVoicePackCheck_Click"/>
                         <Button x:Name="BtnWebRemoteVoicePackImport" Content="{DynamicResource UI_WebRemote_VoicePackImport}" Height="24" MinWidth="70" Margin="8,0,0,0" VerticalAlignment="Center" Click="BtnWebRemoteVoicePackImport_Click"/>
                         <Button x:Name="BtnWebRemoteVoicePackRemove" Content="{DynamicResource UI_WebRemote_VoicePackRemove}" Height="24" MinWidth="70" Margin="8,0,0,0" VerticalAlignment="Center" Click="BtnWebRemoteVoicePackRemove_Click"/>
                       </StackPanel>
 
-                      <TextBlock Grid.Row="31" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" TextWrapping="Wrap">
+                      <TextBlock Grid.Row="31" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" TextWrapping="Wrap">
                         <Run Text="{DynamicResource UI_WebRemote_VoicePackHint}"/>
                       </TextBlock>
                     </Grid>
@@ -1082,7 +1081,7 @@
                 <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16">
                   <StackPanel>
                     <TextBlock Text="{DynamicResource UI_WebRemote_Access}" FontWeight="SemiBold" Margin="0,0,0,12"/>
-                    <TextBlock x:Name="TbWebRemoteNotEnabled" Text="{DynamicResource UI_WebRemote_NotEnabled}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="TbWebRemoteNotEnabled" Text="{DynamicResource UI_WebRemote_NotEnabled}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" TextWrapping="Wrap"/>
                     <Grid x:Name="GridWebRemoteAccess" Visibility="Collapsed">
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -1095,13 +1094,13 @@
                         <TextBlock Text="{DynamicResource UI_WebRemote_Url}" Margin="0,0,0,6"/>
                         <TextBox x:Name="TbWebRemoteUrl" IsReadOnly="True" Height="26" Margin="0,0,0,10"/>
                         <Button x:Name="BtnCopyWebRemoteUrl" Content="{DynamicResource UI_WebRemote_Copy}" MinWidth="96" Height="30" HorizontalAlignment="Left" Click="BtnCopyWebRemoteUrl_Click" Style="{StaticResource ChipButton}"/>
-                        <TextBlock x:Name="TbWebRemoteCopied" Text="{DynamicResource UI_WebRemote_Copied}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,8,0,0" Visibility="Collapsed"/>
+                        <TextBlock x:Name="TbWebRemoteCopied" Text="{DynamicResource UI_WebRemote_Copied}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" Margin="0,8,0,0" Visibility="Collapsed"/>
 
                         <TextBlock Text="{DynamicResource UI_WebRemote_CertAddress}" Margin="0,12,0,6"/>
                         <TextBox x:Name="TbWebRemoteCertUrl" IsReadOnly="True" Height="26" Margin="0,0,0,8"/>
                         <Button x:Name="BtnCopyWebRemoteCertUrl" Content="{DynamicResource UI_WebRemote_Copy}" MinWidth="96" Height="30" HorizontalAlignment="Left" Click="BtnCopyWebRemoteCertUrl_Click" Style="{StaticResource ChipButton}"/>
 
-                        <TextBlock Text="{DynamicResource UI_WebRemote_ScanHint}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                        <TextBlock Text="{DynamicResource UI_WebRemote_ScanHint}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" TextWrapping="Wrap" Margin="0,10,0,0"/>
                       </StackPanel>
                     </Grid>
                   </StackPanel>

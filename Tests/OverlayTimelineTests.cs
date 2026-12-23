@@ -369,19 +369,19 @@ namespace LibmpvIptvClient.Tests
         }
 
         /// <summary>
-        /// The ruler ladder has to stay readable in both palettes: every rung is tall enough to see, and the
-        /// tallest one still leaves the 13 px ruler row's label band alone.
+        /// The ruler ladder has to stay readable in both palettes while leaving the upper label band inside the
+        /// 18 px ruler row clear so notches never cross through time digits.
         /// </summary>
         [TestMethod]
         public void RulerLadderStaysVisibleInsideTheRulerRow()
         {
-            Assert.IsTrue(TimelineBandMetrics.MinorNotchHeight >= 4d, "the minute subdivision must be visible");
-            Assert.IsTrue(TimelineBandMetrics.StepNotchHeight >= 6d, "the plain step must be visible");
-            Assert.IsTrue(TimelineBandMetrics.HalfHourNotchHeight >= 8d, "the half hour notch must be visible");
-            Assert.IsTrue(TimelineBandMetrics.HourNotchHeight >= 10d, "the hour notch must be visible");
+            Assert.IsTrue(TimelineBandMetrics.MinorNotchHeight >= 2d, "the minute subdivision must be visible");
+            Assert.IsTrue(TimelineBandMetrics.StepNotchHeight >= 3d, "the plain step must be visible");
+            Assert.IsTrue(TimelineBandMetrics.HalfHourNotchHeight >= 4d, "the half hour notch must be visible");
+            Assert.IsTrue(TimelineBandMetrics.HourNotchHeight >= 5d, "the hour notch must be visible");
             Assert.IsTrue(TimelineBandMetrics.MinorNotchOpacity >= 0.5d, "the finest rung keeps half its contrast");
-            Assert.IsTrue(TimelineBandMetrics.HourNotchHeight <= 12d,
-                "the tallest notch still fits under the ruler labels inside the 13 px ruler row");
+            Assert.IsTrue(TimelineBandMetrics.HourNotchHeight <= 6d,
+                "the tallest notch stays below the 10 px ruler labels inside the 18 px ruler row");
         }
 
         /// <summary>
@@ -551,7 +551,7 @@ namespace LibmpvIptvClient.Tests
         [TestMethod]
         public void ProgrammeBandStaysInTheHeightLeagueOfThePlainSeekBar()
         {
-            Assert.IsTrue(TimeshiftTimeline.BandRowHeight <= 56,
+            Assert.IsTrue(TimeshiftTimeline.BandRowHeight <= 64,
                 $"the programme band grew to {TimeshiftTimeline.BandRowHeight} DIP again");
             Assert.IsTrue(TimeshiftTimeline.BandRowHeight >= 20,
                 "the band still has to fit a name row, a ruler and a clickable segment row");

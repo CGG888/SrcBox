@@ -59,5 +59,21 @@ namespace LibmpvIptvClient.Tests
             Assert.IsNull(RegistryProxyProvider.ParseProxyServer("   "));
             Assert.IsNull(RegistryProxyProvider.ParseProxyServer("http=;ftp=;"));
         }
+
+        [DataTestMethod]
+        [DataRow("http://127.0.0.1:8080/logos/CCTV1.png", true)]
+        [DataRow("http://localhost:8080/iptv.m3u", true)]
+        [DataRow("http://192.168.1.5:8080/logos/CCTV4K.png", true)]
+        [DataRow("http://10.0.0.2:8080/epg.xml", true)]
+        [DataRow("http://172.16.5.10/logo.png", true)]
+        [DataRow("http://169.254.1.1/logo.png", true)]
+        [DataRow("http://100.64.0.1/logo.png", true)]
+        [DataRow("http://onecloud:8080/logos/CCTV1.png", true)]
+        [DataRow("https://example.com/logos/CCTV1.png", false)]
+        [DataRow("http://8.8.8.8/logo.png", false)]
+        public void IsPrivateOrLocalUri_IdentifiesLanAndLoopbackTargets(string url, bool expected)
+        {
+            Assert.AreEqual(expected, RegistryProxyProvider.IsPrivateOrLocalUri(new System.Uri(url)));
+        }
     }
 }

@@ -61,19 +61,99 @@
       <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
-    <!-- The settings tabs style plain ComboBox controls white with dark text, so this one has to
-         repeat those setters: an explicit style replaces the tab level implicit style, which is
-         what made the 点播 dropdowns look different from the other tabs. -->
+    <!-- Self-contained theme-adaptive ComboBox style using DynamicResource only, so
+         VodSettingsView can also be instantiated in isolation (e.g., unit tests without
+         App.xaml / ModernWpfUI XamlControlsResources loaded). -->
+    <Style x:Key="VodFieldComboItem" TargetType="ComboBoxItem">
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Padding" Value="8,5"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ComboBoxItem">
+            <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                    Padding="{TemplateBinding Padding}" CornerRadius="4">
+              <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsHighlighted" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ButtonHoverBackgroundBrush}"/>
+              </Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style x:Key="VodFieldCombo" TargetType="ComboBox">
       <Setter Property="Width" Value="210"/>
+      <Setter Property="Height" Value="28"/>
       <Setter Property="HorizontalAlignment" Value="Left"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
       <Setter Property="FontSize" Value="12"/>
       <Setter Property="HorizontalContentAlignment" Value="Left"/>
-      <Setter Property="Background" Value="#FFFFFF"/>
-      <Setter Property="Foreground" Value="#111111"/>
-      <Setter Property="BorderBrush" Value="#D9D9D9"/>
+      <Setter Property="Foreground" Value="{DynamicResource InputTextBrush}"/>
+      <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushCommon}"/>
+      <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="MaxDropDownHeight" Value="240"/>
+      <Setter Property="ItemContainerStyle" Value="{StaticResource VodFieldComboItem}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ComboBox">
+            <Grid>
+              <ToggleButton x:Name="ToggleButton" Focusable="False" ClickMode="Press" IsTabStop="False"
+                            IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                <ToggleButton.Template>
+                  <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="Bd" CornerRadius="4" BorderThickness="1"
+                            Background="{Binding Background, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                            BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=ComboBox}}">
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*"/>
+                          <ColumnDefinition Width="22"/>
+                        </Grid.ColumnDefinitions>
+                        <ContentPresenter Grid.Column="0" Margin="8,0,0,0"
+                                          HorizontalAlignment="Left" VerticalAlignment="Center"
+                                          Content="{Binding SelectionBoxItem, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                                          ContentTemplate="{Binding SelectionBoxItemTemplate, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                                          TextElement.Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ComboBox}}"/>
+                        <Path Grid.Column="1" Data="M0,0 L4,4 L8,0" StrokeThickness="1.4"
+                              HorizontalAlignment="Center" VerticalAlignment="Center"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ComboBox}}"/>
+                      </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
+                      </Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </ToggleButton.Template>
+              </ToggleButton>
+
+              <Popup x:Name="PART_Popup" AllowsTransparency="True" StaysOpen="False"
+                     Placement="Bottom" PopupAnimation="Fade"
+                     IsOpen="{TemplateBinding IsDropDownOpen}"
+                     PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}">
+                <Border Margin="0,3,0,0" Padding="3" CornerRadius="6" BorderThickness="1"
+                        Background="{DynamicResource CardBackgroundBrush}"
+                        BorderBrush="{DynamicResource BorderBrushCommon}"
+                        MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                  <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ItemsPresenter/>
+                  </ScrollViewer>
+                </Border>
+              </Popup>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
     <Style x:Key="VodTableCombo" TargetType="ComboBox" BasedOn="{StaticResource VodFieldCombo}">
       <Setter Property="Width" Value="Auto"/>
@@ -89,9 +169,9 @@
       <Setter Property="HorizontalAlignment" Value="Left"/>
       <Setter Property="VerticalContentAlignment" Value="Center"/>
       <Setter Property="FontSize" Value="12"/>
-      <Setter Property="Background" Value="#FFFFFF"/>
-      <Setter Property="Foreground" Value="#111111"/>
-      <Setter Property="BorderBrush" Value="#D9D9D9"/>
+      <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource InputTextBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushCommon}"/>
     </Style>
   </UserControl.Resources>
 

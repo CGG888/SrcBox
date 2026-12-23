@@ -73,6 +73,10 @@
     </Setter>
   </Style>
   <Style TargetType="{x:Type ContextMenu}">
+    <Setter Property="FontFamily" Value="Microsoft YaHei UI, Microsoft YaHei, Segoe UI"/>
+    <Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
+    <Setter Property="TextOptions.TextRenderingMode" Value="Grayscale"/>
+    <Setter Property="UseLayoutRounding" Value="True"/>
     <Setter Property="Background" Value="{DynamicResource AppBackgroundBrush}"/>
     <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushCommon}"/>

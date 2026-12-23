@@ -45,10 +45,10 @@ namespace LibmpvIptvClient
         /// stay below the host's 13 px ruler row, so the labels above them keep their own band instead of being
         /// crossed out by the tallest notch.
         /// </summary>
-        public const double HourNotchHeight = 10d;
-        public const double HalfHourNotchHeight = 8d;
-        public const double StepNotchHeight = 6d;
-        public const double MinorNotchHeight = 4d;
+        public const double HourNotchHeight = 5d;
+        public const double HalfHourNotchHeight = 4d;
+        public const double StepNotchHeight = 3d;
+        public const double MinorNotchHeight = 2d;
 
         /// <summary>Opacity of each rung of the ruler ladder, strongest first.</summary>
         public const double HourNotchOpacity = 1d;
