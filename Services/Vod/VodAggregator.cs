@@ -63,7 +63,7 @@ namespace LibmpvIptvClient.Services.Vod
             int page = 1)
         {
             var needle = VodText.Normalize(keyword);
-            var sites = settings?.GetEnabledSites() ?? (IReadOnlyList<VodSite>)Array.Empty<VodSite>();
+            var sites = settings?.GetAvailableSites() ?? (IReadOnlyList<VodSite>)Array.Empty<VodSite>();
             if (siteIds != null && siteIds.Count > 0) sites = sites.Where(s => siteIds.Contains(s.Id)).ToList();
             if (primaryOnly) sites = sites.Where(s => s.Primary).ToList();
             if (needle.Length == 0 || sites.Count == 0)
@@ -75,7 +75,7 @@ namespace LibmpvIptvClient.Services.Vod
                 return new VodSearchResult
                 {
                     Keyword = keyword,
-                    Items = cached.Items,
+                    Items = VodAdultContentFilter.Filter(cached.Items, settings),
                     Statuses = cached.Statuses,
                     FromCache = true,
                     HasMore = cached.HasMore
@@ -93,6 +93,12 @@ namespace LibmpvIptvClient.Services.Vod
             catch (OperationCanceledException)
             {
                 throw;
+            }
+
+            if (VodAdultProtection.IsActive(settings))
+            {
+                outcomes = outcomes.Select(o => new SearchSiteOutcome(
+                    o.Site, VodAdultContentFilter.Filter(o.Items, settings), o.Error, o.ElapsedMs, o.SubCategories)).ToArray();
             }
 
             var statuses = outcomes
@@ -127,7 +133,7 @@ namespace LibmpvIptvClient.Services.Vod
             CancellationToken cancellationToken,
             int page = 1)
         {
-            var sites = settings?.GetEnabledSites() ?? (IReadOnlyList<VodSite>)Array.Empty<VodSite>();
+            var sites = settings?.GetAvailableSites() ?? (IReadOnlyList<VodSite>)Array.Empty<VodSite>();
             if (!string.IsNullOrEmpty(siteId))
                 sites = sites.Where(s => string.Equals(s.Id, siteId, StringComparison.Ordinal)).ToList();
             var site = sites.FirstOrDefault(s => s.Primary) ?? sites.FirstOrDefault();
@@ -152,6 +158,7 @@ namespace LibmpvIptvClient.Services.Vod
             {
                 var currentPage = Math.Max(1, page);
                 var items = await provider.SearchAsync(site, string.Empty, currentPage, settings.TimeoutSeconds, cts.Token).ConfigureAwait(false);
+                items = VodAdultContentFilter.Filter(items, settings);
                 var limited = items.Take(Math.Clamp(settings.PageSize, 10, 60)).ToList();
                 return new VodSearchResult
                 {
@@ -238,7 +245,7 @@ namespace LibmpvIptvClient.Services.Vod
         {
             var canonical = VodCategoryCatalog.All.FirstOrDefault(c => string.Equals(c.Key, categoryKey, StringComparison.Ordinal))
                             ?? VodCategoryCatalog.All[0];
-            var sites = settings?.GetEnabledSites() ?? (IReadOnlyList<VodSite>)Array.Empty<VodSite>();
+            var sites = settings?.GetAvailableSites() ?? (IReadOnlyList<VodSite>)Array.Empty<VodSite>();
             if (settings?.OnlyPrimary == true)
                 sites = sites.Where(s => s.Primary).ToList();
             if (sites.Count == 0) return new VodCategoryResult();
@@ -250,6 +257,11 @@ namespace LibmpvIptvClient.Services.Vod
                 LoadCategorySiteAsync(site, canonical, currentPage, timeout, gate, cancellationToken, secondaryKey)).ToList();
 
             var outcomes = await Task.WhenAll(tasks).ConfigureAwait(false);
+            if (VodAdultProtection.IsActive(settings))
+            {
+                outcomes = outcomes.Select(o => new SearchSiteOutcome(
+                    o.Site, VodAdultContentFilter.Filter(o.Items, settings), o.Error, o.ElapsedMs, o.SubCategories)).ToArray();
+            }
             var statuses = outcomes
                 .Select(o => new VodSearchStatus
                 {
@@ -536,7 +548,8 @@ namespace LibmpvIptvClient.Services.Vod
             var timeout = Math.Clamp(settings.TimeoutSeconds, VodSettings.MinTimeoutSeconds, VodSettings.MaxTimeoutSeconds);
             try
             {
-                return await provider.LoadDetailAsync(site, source.VodId, timeout, cancellationToken).ConfigureAwait(false);
+                var detail = await provider.LoadDetailAsync(site, source.VodId, timeout, cancellationToken).ConfigureAwait(false);
+                return VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(detail) ? null : detail;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {

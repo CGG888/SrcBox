@@ -72,6 +72,11 @@ namespace LibmpvIptvClient.Services.Vod
                 return new VodPlaybackResult(VodPlayOutcome.Failed, request.Detail, request.Source,
                     request.LineIndex, request.EpisodeIndex, null, pageUrl, 0);
             }
+            if (VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(request.Detail))
+            {
+                return new VodPlaybackResult(VodPlayOutcome.Failed, request.Detail, request.Source,
+                    request.LineIndex, request.EpisodeIndex, null, pageUrl, 0);
+            }
 
             if (request.OpenInBrowser)
             {
@@ -106,6 +111,7 @@ namespace LibmpvIptvClient.Services.Vod
                     detail = await _aggregator.LoadDetailAsync(settings, candidate.Source, cancellationToken).ConfigureAwait(false);
                     if (detail == null) continue;
                 }
+                if (VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(detail)) continue;
 
                 var groups = VodPlayUrlParser.Parse(detail.PlayUrl);
                 if (groups.Count == 0) continue;
@@ -164,11 +170,18 @@ namespace LibmpvIptvClient.Services.Vod
                 return new VodPlaybackResult(VodPlayOutcome.Failed, request.Detail, request.Source,
                     request.LineIndex, request.EpisodeIndex, null, pageUrl, 0);
             }
+            if (VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(request.Detail))
+            {
+                return new VodPlaybackResult(VodPlayOutcome.Failed, request.Detail, request.Source,
+                    request.LineIndex, request.EpisodeIndex, null, pageUrl, 0);
+            }
 
             cancellationToken.ThrowIfCancellationRequested();
             var detail = request.Detail ?? await _aggregator.LoadDetailAsync(settings, request.Source, cancellationToken).ConfigureAwait(false);
             if (detail == null) return new VodPlaybackResult(VodPlayOutcome.Failed, request.Detail, request.Source,
                 request.LineIndex, request.EpisodeIndex, null, pageUrl, 1);
+            if (VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(detail))
+                return new VodPlaybackResult(VodPlayOutcome.Failed, detail, request.Source, request.LineIndex, request.EpisodeIndex, null, pageUrl, 1);
             var groups = VodPlayUrlParser.Parse(detail.PlayUrl);
             if (groups.Count == 0) return new VodPlaybackResult(VodPlayOutcome.Failed, detail, request.Source,
                 request.LineIndex, request.EpisodeIndex, null, pageUrl, 1);
@@ -216,6 +229,8 @@ namespace LibmpvIptvClient.Services.Vod
             var result = new VodPlaybackResult(outcome, detail, source, lineIndex, episodeIndex,
                 mediaUrl, pageUrl, tried);
             if (!persist) return result;
+            if (VodAdultProtection.IsActive(_settingsProvider()) && VodAdultContentFilter.IsAdult(detail))
+                return result with { Outcome = VodPlayOutcome.Failed, MediaUrl = null, PageUrl = null };
 
             // Keyed by title: switching to another collection site must keep the episode and the
             // minute the user was at. Keep the previous seconds only when it is the same episode.

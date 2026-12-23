@@ -67,6 +67,8 @@ public sealed class VodSite
     public VodSiteFormat Format { get; set; } = VodSiteFormat.Json;
     public bool Enabled { get; set; } = true;
     public bool Primary { get; set; }
+    /// <summary>Explicitly marked as an adult source; excluded while adult protection is active.</summary>
+    public bool IsAdult { get; set; }
     public int Order { get; set; }
 
     public VodSite Clone() => new()
@@ -77,6 +79,7 @@ public sealed class VodSite
         Format = Format,
         Enabled = Enabled,
         Primary = Primary,
+        IsAdult = IsAdult,
         Order = Order
     };
 }
@@ -144,6 +147,12 @@ public sealed class VodSettings
     /// <summary>HTTP proxy address (http://[user:password@]host:port) for VOD playback only.</summary>
     public string PlaybackProxyUrl { get; set; } = "";
 
+    /// <summary>When enabled, suspected adult titles and active playback sessions are filtered. The password gates changes only.</summary>
+    public bool AdultFilterEnabled { get; set; }
+    public string AdultPasswordSalt { get; set; } = "";
+    public string AdultPasswordHash { get; set; } = "";
+    public int AdultPasswordIterations { get; set; }
+
     public List<VodSite> Sites { get; set; } = new();
 
     [JsonIgnore]
@@ -154,6 +163,10 @@ public sealed class VodSettings
 
     public IReadOnlyList<VodSite> GetEnabledSites() =>
         Sites.Where(s => s.Enabled).OrderBy(s => s.Order).ToList();
+
+    /// <summary>Enabled sources that may be queried under the current adult protection policy.</summary>
+    public IReadOnlyList<VodSite> GetAvailableSites() =>
+        GetEnabledSites().Where(s => !s.IsAdult || !VodAdultProtection.IsActive(this)).ToList();
 
     public VodSettings Clone() => new()
     {
@@ -178,6 +191,10 @@ public sealed class VodSettings
         DoubanImageProxyUrl = DoubanImageProxyUrl,
         PlaybackProxyEnabled = PlaybackProxyEnabled,
         PlaybackProxyUrl = PlaybackProxyUrl,
+        AdultFilterEnabled = AdultFilterEnabled,
+        AdultPasswordSalt = AdultPasswordSalt,
+        AdultPasswordHash = AdultPasswordHash,
+        AdultPasswordIterations = AdultPasswordIterations,
         Sites = Sites.Select(s => s.Clone()).ToList()
     };
 

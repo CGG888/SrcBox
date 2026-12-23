@@ -1,4 +1,4 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
   <sys:String x:Key="UI_TabApplication">Application</sys:String>
@@ -841,6 +841,28 @@
   <sys:String x:Key="Vod_Settings_NewSiteName">New site</sys:String>
   <sys:String x:Key="Vod_Settings_Title">VOD sources</sys:String>
   <sys:String x:Key="Vod_Settings_Description">Add AppleCMS sites (JSON / XML / RSS). Resources are aggregated under the player; SrcBox ships no site and stores no media files.</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultTitle">Adult content protection</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultHint">Hide suspected adult titles and viewing records. A password is required to enable, disable, or change protection. The filter applies to SrcBox, the web remote, and browser playback.</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultEnable">Enable adult content filter</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultChange">Change password</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultEnableTitle">Set adult protection password</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultDisableTitle">Verify password to disable protection</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultChangeTitle">Change adult protection password</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultEnableHint">When enabled, suspected adult titles are hidden from discovery, search and recommendations, including desktop history and favorites. Use at least 8 characters and keep the password safe.</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultDisableHint">Enter the password set when protection was enabled. Filtering turns off only after verification and saving settings.</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultChangeHint">Verify the current password, then enter a new one of at least 8 characters.</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultCurrentPassword">Current password</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultNewPassword">New password</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultConfirmPassword">Confirm new password</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultConfirm">Confirm</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultCancel">Cancel</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultPasswordRequired">Enter your password</sys:String>
+    <sys:String x:Key="Vod_Settings_ErrAdultPasswordRule">Use 8–128 characters and enter the same password twice</sys:String>
+    <sys:String x:Key="Vod_Settings_ErrAdultPasswordMismatch">The passwords do not match</sys:String>
+    <sys:String x:Key="Vod_Settings_ErrAdultPasswordWrong">The current password is incorrect</sys:String>
+    <sys:String x:Key="Vod_Settings_ErrAdultNewPasswordRule">Use 8–128 characters and enter the same new password twice</sys:String>
+    <sys:String x:Key="Vod_Settings_ErrAdultCredential">Adult filtering is enabled but its password is invalid. Enable protection again to set a new password.</sys:String>
+    <sys:String x:Key="Vod_Adult_Blocked">This content is hidden by the adult content filter</sys:String>
   <sys:String x:Key="Vod_Settings_Sites">Sites</sys:String>
   <sys:String x:Key="Vod_Settings_SitesHint">Move up / down = search and playback priority</sys:String>
   <sys:String x:Key="Vod_Settings_Enabled">Enabled</sys:String>
@@ -848,6 +870,8 @@
   <sys:String x:Key="Vod_Settings_Api">API URL</sys:String>
   <sys:String x:Key="Vod_Settings_Format">Format</sys:String>
   <sys:String x:Key="Vod_Settings_Primary">Primary</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultSite">Adult source</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultSiteHint">Mark as an adult source; it will not be queried while adult content filtering is enabled</sys:String>
   <sys:String x:Key="Vod_Settings_Actions">Actions</sys:String>
   <sys:String x:Key="Vod_Settings_MoveUp">Up</sys:String>
   <sys:String x:Key="Vod_Settings_MoveDown">Down</sys:String>

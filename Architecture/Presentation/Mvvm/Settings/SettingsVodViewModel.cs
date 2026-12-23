@@ -14,6 +14,7 @@ public sealed class VodSiteRow : ObservableObject
     private int _formatIndex;
     private bool _enabled = true;
     private bool _primary;
+    private bool _isAdult;
 
     public string Id { get => _id; set => SetProperty(ref _id, value); }
     public string Name { get => _name; set => SetProperty(ref _name, value); }
@@ -21,6 +22,7 @@ public sealed class VodSiteRow : ObservableObject
     public int FormatIndex { get => _formatIndex; set => SetProperty(ref _formatIndex, value); }
     public bool Enabled { get => _enabled; set => SetProperty(ref _enabled, value); }
     public bool Primary { get => _primary; set => SetProperty(ref _primary, value); }
+    public bool IsAdult { get => _isAdult; set => SetProperty(ref _isAdult, value); }
 
     public VodSiteFormat Format => (VodSiteFormat)Math.Clamp(FormatIndex, 0, (int)VodSiteFormat.Rss);
 
@@ -31,7 +33,8 @@ public sealed class VodSiteRow : ObservableObject
         Api = site.Api,
         FormatIndex = (int)site.Format,
         Enabled = site.Enabled,
-        Primary = site.Primary
+        Primary = site.Primary,
+        IsAdult = site.IsAdult
     };
 
     public VodSite ToSite(int order) => new()
@@ -42,6 +45,7 @@ public sealed class VodSiteRow : ObservableObject
         Format = Format,
         Enabled = Enabled,
         Primary = Primary,
+        IsAdult = IsAdult,
         Order = order
     };
 }
@@ -74,6 +78,10 @@ public sealed class SettingsVodViewModel : ViewModelBase
     private string _doubanImageProxyUrl = "";
     private bool _playbackProxyEnabled;
     private string _playbackProxyUrl = "";
+    private bool _adultFilterEnabled;
+    private string _adultPasswordSalt = "";
+    private string _adultPasswordHash = "";
+    private int _adultPasswordIterations;
     private bool _legalConsentAccepted;
     private string _statusText = "";
     private bool _isTesting;
@@ -110,6 +118,8 @@ public sealed class SettingsVodViewModel : ViewModelBase
     public string DoubanImageProxyUrl { get => _doubanImageProxyUrl; set => SetProperty(ref _doubanImageProxyUrl, value ?? ""); }
     public bool PlaybackProxyEnabled { get => _playbackProxyEnabled; set => SetProperty(ref _playbackProxyEnabled, value); }
     public string PlaybackProxyUrl { get => _playbackProxyUrl; set => SetProperty(ref _playbackProxyUrl, value ?? ""); }
+    public bool AdultFilterEnabled => _adultFilterEnabled;
+    public bool AdultFilterConfigured => _adultFilterEnabled && VodAdultProtection.IsCredentialValid(BuildAdultCredential());
     public bool LegalConsentAccepted { get => _legalConsentAccepted; set => SetProperty(ref _legalConsentAccepted, value); }
     public string StatusText { get => _statusText; set => SetProperty(ref _statusText, value); }
     public bool IsTesting { get => _isTesting; set => SetProperty(ref _isTesting, value); }
@@ -141,6 +151,12 @@ public sealed class SettingsVodViewModel : ViewModelBase
         DoubanImageProxyUrl = source.DoubanImageProxyUrl;
         PlaybackProxyEnabled = source.PlaybackProxyEnabled;
         PlaybackProxyUrl = source.PlaybackProxyUrl;
+        _adultFilterEnabled = source.AdultFilterEnabled;
+        _adultPasswordSalt = source.AdultPasswordSalt ?? "";
+        _adultPasswordHash = source.AdultPasswordHash ?? "";
+        _adultPasswordIterations = source.AdultPasswordIterations;
+        OnPropertyChanged(nameof(AdultFilterEnabled));
+        OnPropertyChanged(nameof(AdultFilterConfigured));
         LegalConsentAccepted = source.HasLegalConsent;
         StatusText = "";
     }
@@ -168,13 +184,92 @@ public sealed class SettingsVodViewModel : ViewModelBase
             PlaybackProxyEnabled = PlaybackProxyEnabled,
             PlaybackProxyUrl = VodPlaybackProxy.TryNormalize(PlaybackProxyUrl, out var normalizedProxy)
                 ? normalizedProxy
-                : (PlaybackProxyUrl ?? "").Trim()
+                : (PlaybackProxyUrl ?? "").Trim(),
+            AdultFilterEnabled = _adultFilterEnabled,
+            AdultPasswordSalt = _adultPasswordSalt,
+            AdultPasswordHash = _adultPasswordHash,
+            AdultPasswordIterations = _adultPasswordIterations
         };
 
         for (int i = 0; i < Sites.Count; i++) settings.Sites.Add(Sites[i].ToSite(i));
         settings.PrimarySiteId = settings.Sites.FirstOrDefault(s => s.Primary)?.Id ?? "";
         settings.Normalize();
         return settings;
+    }
+
+    VodSettings BuildAdultCredential() => new()
+    {
+        AdultFilterEnabled = _adultFilterEnabled,
+        AdultPasswordSalt = _adultPasswordSalt,
+        AdultPasswordHash = _adultPasswordHash,
+        AdultPasswordIterations = _adultPasswordIterations
+    };
+
+    void SetAdultCredential(VodSettings source)
+    {
+        _adultFilterEnabled = source.AdultFilterEnabled;
+        _adultPasswordSalt = source.AdultPasswordSalt;
+        _adultPasswordHash = source.AdultPasswordHash;
+        _adultPasswordIterations = source.AdultPasswordIterations;
+        OnPropertyChanged(nameof(AdultFilterEnabled));
+        OnPropertyChanged(nameof(AdultFilterConfigured));
+    }
+
+    /// <summary>Enables filtering only after a policy-compliant password was entered twice.</summary>
+    public bool TryEnableAdultFilter(string password, string confirmation, out string? error)
+    {
+        error = null;
+        if (_adultFilterEnabled) return true;
+        if (VodAdultProtection.ValidateNewPassword(password) is { } rule)
+        {
+            error = Localizer.S("Vod_Settings_ErrAdultPasswordRule", "密码需为 8–128 个字符，且两次输入必须一致");
+            return false;
+        }
+        if (!string.Equals(password, confirmation, StringComparison.Ordinal))
+        {
+            error = Localizer.S("Vod_Settings_ErrAdultPasswordMismatch", "两次输入的密码不一致");
+            return false;
+        }
+        var next = new VodSettings();
+        VodAdultProtection.SetPassword(next, password);
+        SetAdultCredential(next);
+        return true;
+    }
+
+    public bool TryDisableAdultFilter(string currentPassword, out string? error)
+    {
+        error = null;
+        if (!_adultFilterEnabled) return true;
+        var credential = BuildAdultCredential();
+        if (!VodAdultProtection.VerifyPassword(credential, currentPassword))
+        {
+            error = Localizer.S("Vod_Settings_ErrAdultPasswordWrong", "当前密码不正确");
+            return false;
+        }
+        VodAdultProtection.Disable(credential);
+        SetAdultCredential(credential);
+        return true;
+    }
+
+    public bool TryChangeAdultPassword(string currentPassword, string newPassword, string confirmation, out string? error)
+    {
+        error = null;
+        if (!_adultFilterEnabled) return false;
+        var credential = BuildAdultCredential();
+        if (!VodAdultProtection.VerifyPassword(credential, currentPassword))
+        {
+            error = Localizer.S("Vod_Settings_ErrAdultPasswordWrong", "当前密码不正确");
+            return false;
+        }
+        if (VodAdultProtection.ValidateNewPassword(newPassword) is not null
+            || !string.Equals(newPassword, confirmation, StringComparison.Ordinal))
+        {
+            error = Localizer.S("Vod_Settings_ErrAdultNewPasswordRule", "新密码需为 8–128 个字符，且两次输入必须一致");
+            return false;
+        }
+        VodAdultProtection.SetPassword(credential, newPassword);
+        SetAdultCredential(credential);
+        return true;
     }
 
     public void AddSite()
@@ -217,6 +312,8 @@ public sealed class SettingsVodViewModel : ViewModelBase
     /// <summary>Returns a user-facing problem description, or null when the draft can be saved.</summary>
     public string? Validate()
     {
+        if (_adultFilterEnabled && !VodAdultProtection.IsCredentialValid(BuildAdultCredential()))
+            return Localizer.S("Vod_Settings_ErrAdultCredential", "成人内容过滤已启用但密码配置无效，请重新启用并设置密码");
         if (Enabled && !LegalConsentAccepted)
             return Localizer.S("Vod_Settings_ErrConsent", "启用点播前请先阅读并同意风险须知");
         foreach (var row in Sites.Where(r => r.Enabled))

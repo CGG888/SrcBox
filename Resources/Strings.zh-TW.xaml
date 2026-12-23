@@ -1,4 +1,4 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
   <sys:String x:Key="UI_TabApplication">應用</sys:String>
@@ -841,6 +841,28 @@
   <sys:String x:Key="Vod_Settings_NewSiteName">新採集站</sys:String>
   <sys:String x:Key="Vod_Settings_Title">點播資源</sys:String>
   <sys:String x:Key="Vod_Settings_Description">新增 AppleCMS 採集站（JSON / XML / RSS）。資源僅在播放器下方聚合展示，SrcBox 不內建站點、不儲存影視檔案。</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultTitle">成人內容保護</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultHint">過濾疑似成人內容的影片與觀看記錄。開啟、關閉或改密都需要驗證密碼，保護同時套用於 SrcBox、網頁遙控器和手機播放。</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultEnable">開啟成人內容過濾</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultChange">修改密碼</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultEnableTitle">設定成人內容保護密碼</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultDisableTitle">驗證密碼以關閉成人內容過濾</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultChangeTitle">修改成人內容保護密碼</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultEnableHint">啟用後，疑似成人的影片、搜尋與推薦將被隱藏，桌面、手機遙控器和歷史收藏同步生效。密碼至少 8 個字元，請妥善保管。</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultDisableHint">請輸入啟用保護時設定的密碼。驗證通過後，本次設定儲存時才會關閉過濾。</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultChangeHint">請先驗證目前密碼，再設定新密碼；新密碼至少 8 個字元。</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultCurrentPassword">目前密碼</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultNewPassword">新密碼</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultConfirmPassword">確認新密碼</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultConfirm">確認</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultCancel">取消</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultPasswordRequired">請輸入密碼</sys:String>
+    <sys:String x:Key="Vod_Settings_ErrAdultPasswordRule">密碼需為 8–128 個字元，且兩次輸入必須一致</sys:String>
+    <sys:String x:Key="Vod_Settings_ErrAdultPasswordMismatch">兩次輸入的密碼不一致</sys:String>
+    <sys:String x:Key="Vod_Settings_ErrAdultPasswordWrong">目前密碼不正確</sys:String>
+    <sys:String x:Key="Vod_Settings_ErrAdultNewPasswordRule">新密碼需為 8–128 個字元，且兩次輸入必須一致</sys:String>
+    <sys:String x:Key="Vod_Settings_ErrAdultCredential">成人內容過濾已啟用但密碼設定無效，請重新啟用並設定密碼</sys:String>
+    <sys:String x:Key="Vod_Adult_Blocked">此內容已被成人內容過濾隱藏</sys:String>
   <sys:String x:Key="Vod_Settings_Sites">採集站</sys:String>
   <sys:String x:Key="Vod_Settings_SitesHint">上移 / 下移 = 搜尋與播放優先級</sys:String>
   <sys:String x:Key="Vod_Settings_Enabled">啟用</sys:String>
@@ -848,6 +870,8 @@
   <sys:String x:Key="Vod_Settings_Api">介面位址</sys:String>
   <sys:String x:Key="Vod_Settings_Format">協議</sys:String>
   <sys:String x:Key="Vod_Settings_Primary">主源</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultSite">成人源</sys:String>
+  <sys:String x:Key="Vod_Settings_AdultSiteHint">標記為成人來源；開啟成人內容過濾後將不會查詢該來源</sys:String>
   <sys:String x:Key="Vod_Settings_Actions">操作</sys:String>
   <sys:String x:Key="Vod_Settings_MoveUp">上移</sys:String>
   <sys:String x:Key="Vod_Settings_MoveDown">下移</sys:String>

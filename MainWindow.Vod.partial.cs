@@ -743,6 +743,11 @@ namespace LibmpvIptvClient
         {
             try
             {
+                if (VodAdultProtection.IsActive(AppSettings.Current.Vod) && VodAdultContentFilter.IsAdult(item))
+                {
+                    _shell.VodDock.Notify(Localize("Vod_Adult_Blocked", "该内容已被成人内容过滤隐藏"));
+                    return;
+                }
                 // A detail opened from the now-playing strip only knows the played site; the search
                 // card still carries every source and the best poster, so prefer the merged copy.
                 var merged = _shell.VodDock.FindMergedItem(item);
@@ -1074,6 +1079,18 @@ namespace LibmpvIptvClient
                 _shell.DispatchPlaybackEvent(new StopPlayback(IsAuto: false));
             }
             catch { }
+        }
+
+        /// <summary>Applies a saved protection change immediately without waiting for a restart.</summary>
+        internal void ApplyVodAdultProtectionChange()
+        {
+            var settings = AppSettings.Current.Vod;
+            if (VodAdultProtection.IsActive(settings) && _currentVodItem != null && VodAdultContentFilter.IsAdult(_currentVodItem))
+            {
+                try { BackToLiveFromVod(); } catch (Exception ex) { Diagnostics.Logger.Warn($"[Vod] stop protected playback failed: {ex.Message}"); }
+            }
+            try { _shell.VodDock.RefreshAdultProtection(); } catch { }
+            try { Services.WebRemote.WebRemoteManager.RefreshVodProtection(); } catch { }
         }
     }
 }

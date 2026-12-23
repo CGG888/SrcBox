@@ -24,6 +24,12 @@ namespace LibmpvIptvClient.Services.WebRemote
 
         public static bool IsRunning => _server?.IsRunning ?? false;
 
+        /// <summary>Pushes the saved adult-content protection state into the live web controller.</summary>
+        public static void RefreshVodProtection()
+        {
+            try { (_server?.VodHandler as VodWebController)?.RefreshProtection(); } catch { }
+        }
+
         /// <summary>True when the certificate is loaded, so the same port also answers https.</summary>
         public static bool IsTlsAvailable => _server?.IsTlsAvailable ?? false;
 

@@ -34,7 +34,7 @@
     detail: null, detailOrigin: 'library', detailPlaying: null, detailSeq: 0, detailBusy: false, playBusy: null, favoriteBusy: false,
     selectedLine: 0, selectedEpisode: 0,
     desktop: null, nowId: '', dockCollapsed: false, dockScrubbing: false, dockScrubValue: 0, dockActionBusy: false, polling: false,
-    volumeBusy: false, volumeDragging: false, connectedOnce: false
+    volumeBusy: false, volumeDragging: false, connectedOnce: false, filterRevision: null, adultFilterEnabled: false
   };
 
   // -------------------------------------------------------------------------
@@ -83,6 +83,7 @@
     desktop_unavailable: 'SrcBox 播放器当前不可用，请稍后再试。',
     desktop_inactive: 'SrcBox 当前没有正在进行的点播。',
     session_expired: '播放信息已过期，请重新打开影片。',
+    content_blocked: '该内容受成人内容保护限制，无法播放或收藏。',
     stale_request: '播放请求已更新，请重试当前操作。',
     step_unavailable: '暂时无法切换剧集，请确认这一集是否可用，或稍后再试。',
     bad_step: '无法切换剧集，请稍后重试。', bad_volume: '无法调整音量，请稍后重试。',
@@ -255,7 +256,7 @@
     };
     ws.onclose = function () {
       if (socket !== ws) return;
-      socket = null; state.authenticated = false; state.polling = false;
+      socket = null; state.authenticated = false; state.polling = false; state.filterRevision = null;
       rejectPending('disconnected');
       setConnectionBadge('连接已断开，正在重新连接…');
       scheduleReconnect();
@@ -730,7 +731,7 @@
     } catch (error) {
       if (seq !== state.detailSeq) return;
       closeDetail(); toast(apiMessage(error), 'error');
-      if (error && (error.code === 'item_expired' || error.code === 'session_expired')) { if (state.tab === 'library') loadLibrary(); else loadView({ reset: true }); }
+      if (error && (error.code === 'item_expired' || error.code === 'session_expired' || error.code === 'content_blocked')) { if (state.tab === 'library') loadLibrary(); else loadView({ reset: true }); }
     }
   }
   async function openNowDetail() {
@@ -886,7 +887,7 @@
   function handlePlayError(error) {
     var code = error && error.code; toast(apiMessage(error), 'error');
     if (code === 'desktop_inactive') { state.desktop = null; state.nowId = ''; renderDock(); }
-    if (code === 'session_expired') { closeDetail(); if (state.tab === 'library') loadLibrary(); else loadView({ reset: true }); }
+    if (code === 'session_expired' || code === 'content_blocked') { closeDetail(); if (state.tab === 'library') loadLibrary(); else loadView({ reset: true }); }
   }
 
   // -------------------------------------------------------------------------
@@ -965,6 +966,20 @@
     syncDockControls();
   }
   function renderDock() { applyDesktopSnapshot(state.desktop, true); }
+  function applyProtectionState(data) {
+    if (!data || typeof data.filterRevision !== 'number') return;
+    var changed = state.filterRevision !== null && state.filterRevision !== data.filterRevision;
+    state.filterRevision = data.filterRevision;
+    state.adultFilterEnabled = data.adultFilterEnabled === true;
+    if (!changed) return;
+    // The desktop session and browser item handles are invalidated by the host. Drop any
+    // visible copy of a protected item immediately, then reload the current library view.
+    closeDetail();
+    state.desktop = null; state.nowId = ''; renderDock();
+    state.libraryDirty = false;
+    toast(state.adultFilterEnabled ? '成人内容保护已开启，内容列表已更新' : '成人内容过滤已关闭，内容列表已更新');
+    if (state.tab === 'library') loadLibrary(); else loadView({ reset: true });
+  }
   async function pollDesktop() {
     if (state.polling || !isConnected() || !state.authenticated || document.hidden) return;
     if (state.dockScrubbing || state.dockActionBusy) return;
@@ -975,6 +990,7 @@
         if (data.desktop && data.desktop.active) state.nowId = typeof data.nowId === 'string' ? data.nowId : '';
         applyDesktopSnapshot(data.desktop);
       }
+      applyProtectionState(data);
     } catch (_) { /* Transport failures are shown by the connection badge; polling resumes after reconnect. */ }
     finally { state.polling = false; }
   }
