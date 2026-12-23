@@ -13,18 +13,18 @@ namespace LibmpvIptvClient.Services
         public ICredentials? Credentials { get; set; }
 
         // Cache proxy result for 5 seconds to avoid per-connection registry reads (OPT-1)
-        private static (Uri? proxy, DateTime cachedAt) _cachedProxy = (null, DateTime.MinValue);
+        private static (Uri? proxy, string[] overrides, DateTime cachedAt) _cachedProxy = (null, Array.Empty<string>(), DateTime.MinValue);
         private const int ProxyCacheTtlMs = 5000;
 
-        public Uri? GetProxy(Uri destination)
+        private static (Uri? proxy, string[] overrides) GetProxyConfig()
         {
-            // Check cache first (OPT-1)
             if ((DateTime.Now - _cachedProxy.cachedAt).TotalMilliseconds < ProxyCacheTtlMs)
             {
-                return _cachedProxy.proxy;
+                return (_cachedProxy.proxy, _cachedProxy.overrides);
             }
 
             Uri? proxy = null;
+            string[] overrides = Array.Empty<string>();
             try
             {
                 using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings"))
@@ -36,6 +36,11 @@ namespace LibmpvIptvClient.Services
                         {
                             var proxyServer = key.GetValue("ProxyServer") as string;
                             proxy = ParseProxyServer(proxyServer);
+                            var proxyOverride = key.GetValue("ProxyOverride") as string;
+                            if (!string.IsNullOrWhiteSpace(proxyOverride))
+                            {
+                                overrides = proxyOverride.Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries);
+                            }
                         }
                     }
                 }
@@ -45,9 +50,14 @@ namespace LibmpvIptvClient.Services
                 // Fallback: ignore
             }
 
-            // Update cache
-            _cachedProxy = (proxy, DateTime.Now);
-            return proxy;
+            _cachedProxy = (proxy, overrides, DateTime.Now);
+            return (proxy, overrides);
+        }
+
+        public Uri? GetProxy(Uri destination)
+        {
+            if (destination != null && IsBypassed(destination)) return null;
+            return GetProxyConfig().proxy;
         }
 
         /// <summary>
@@ -91,9 +101,76 @@ namespace LibmpvIptvClient.Services
 
         public bool IsBypassed(Uri host)
         {
-            // We can implement "ProxyOverride" registry parsing here if needed.
-            // For now, assume localhost is bypassed.
-            return host.IsLoopback;
+            if (host == null) return true;
+            if (IsPrivateOrLocalUri(host)) return true;
+
+            var (_, overrides) = GetProxyConfig();
+            if (overrides.Length > 0)
+            {
+                var hostName = host.Host;
+                foreach (var raw in overrides)
+                {
+                    var pattern = raw.Trim();
+                    if (pattern.Length == 0) continue;
+                    if (string.Equals(pattern, "<local>", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (!hostName.Contains('.')) return true;
+                        continue;
+                    }
+                    // Strip optional scheme or port from override entry
+                    var schemeIdx = pattern.IndexOf("://", StringComparison.Ordinal);
+                    if (schemeIdx >= 0) pattern = pattern.Substring(schemeIdx + 3);
+                    var colonIdx = pattern.LastIndexOf(':');
+                    if (colonIdx > 0 && !pattern.Contains(']')) pattern = pattern.Substring(0, colonIdx);
+
+                    if (MatchesWildcard(hostName, pattern)) return true;
+                }
+            }
+
+            return false;
+        }
+
+        public static bool IsPrivateOrLocalUri(Uri? uri)
+        {
+            if (uri == null) return false;
+            if (uri.IsLoopback) return true;
+
+            var host = uri.Host;
+            if (string.IsNullOrWhiteSpace(host)) return false;
+            if (!host.Contains('.') && !host.Contains(':')) return true;
+
+            if (IPAddress.TryParse(host, out var ip))
+            {
+                if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+                if (IPAddress.IsLoopback(ip)) return true;
+
+                if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+                {
+                    var b = ip.GetAddressBytes();
+                    if (b[0] == 10) return true;                                  // 10.0.0.0/8
+                    if (b[0] == 127) return true;                                 // 127.0.0.0/8
+                    if (b[0] == 172 && b[1] >= 16 && b[1] <= 31) return true;     // 172.16.0.0/12
+                    if (b[0] == 192 && b[1] == 168) return true;                  // 192.168.0.0/16
+                    if (b[0] == 169 && b[1] == 254) return true;                  // 169.254.0.0/16
+                    if (b[0] == 100 && b[1] >= 64 && b[1] <= 127) return true;    // 100.64.0.0/10 (CGNAT/Tailscale)
+                }
+                else if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
+                {
+                    if (ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal) return true;
+                    var b = ip.GetAddressBytes();
+                    if ((b[0] & 0xFE) == 0xFC) return true;                       // fc00::/7 (ULA)
+                }
+            }
+            return false;
+        }
+
+        private static bool MatchesWildcard(string text, string pattern)
+        {
+            if (string.Equals(pattern, "*", StringComparison.Ordinal)) return true;
+            var regex = "^" + System.Text.RegularExpressions.Regex.Escape(pattern)
+                .Replace(@"\*", ".*")
+                .Replace(@"\?", ".") + "$";
+            return System.Text.RegularExpressions.Regex.IsMatch(text, regex, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         }
     }
 }
