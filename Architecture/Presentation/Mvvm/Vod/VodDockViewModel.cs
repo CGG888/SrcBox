@@ -47,7 +47,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         string _categoryStatus = string.Empty;
         string _selectedCategoryKey = VodCategoryCatalog.All[0].Key;
         string _selectedSecondaryKey = string.Empty;
-        const int Top250PageSize = 20;
+        const int RankingPageSize = 20;
         int _categoryPage;
         bool _categoryHasMore;
         int _searchPage;
@@ -56,7 +56,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         string _selectedSiteId = AllSites;
         bool _suppressSearch;
         int _yearIndex;
+        int _regionIndex;
+        int _genreIndex;
         readonly List<string> _yearTokens = new();
+        readonly List<string> _regionTokens = new();
+        readonly List<string> _genreTokens = new();
 
         public VodDockViewModel()
             : this(() => AppSettings.Current.Vod, VodAggregator.Instance, TimeSpan.FromMilliseconds(320), DoubanClient.Instance)
@@ -92,8 +96,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             OpenCardCommand = new RelayCommand<VodDockCard?>(card =>
             {
                 if (card == null) return;
-                if (IsDoubanTop250Item(card.Item))
-                    OpenTop250InSearch(card);
+                if (IsDoubanRankingItem(card.Item))
+                    OpenRankingInSearch(card);
                 else
                     OpenDetailRequested?.Invoke(card);
             });
@@ -129,17 +133,31 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             });
 
             // "全部" + the last six years + "更早"; the tokens are what the aggregator filters on.
-            var currentYear = DateTime.Now.Year;
-            var yearTexts = new List<string> { Localize("Vod_Year_All", "全部") };
-            _yearTokens.Add(string.Empty);
-            for (var i = 0; i < 6; i++)
+            var yearTexts = new List<string>();
+            foreach (var option in VodFilterCatalog.BuildYears(DateTime.Now.Year))
             {
-                yearTexts.Add((currentYear - i).ToString(System.Globalization.CultureInfo.InvariantCulture));
-                _yearTokens.Add((currentYear - i).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                _yearTokens.Add(option.Key);
+                yearTexts.Add(Localize(option.ResourceKey, option.FallbackName));
             }
-            yearTexts.Add(Localize("Vod_Year_Older", "更早"));
-            _yearTokens.Add("older");
             YearOptionTexts = yearTexts;
+
+            var regionTexts = new List<string> { Localize("Vod_Filter_All", "全部") };
+            _regionTokens.Add(string.Empty);
+            foreach (var option in VodFilterCatalog.Regions)
+            {
+                _regionTokens.Add(option.Key);
+                regionTexts.Add(Localize(option.ResourceKey, option.FallbackName));
+            }
+            RegionOptionTexts = regionTexts;
+
+            var genreTexts = new List<string> { Localize("Vod_Filter_All", "全部") };
+            _genreTokens.Add(string.Empty);
+            foreach (var option in VodFilterCatalog.Genres)
+            {
+                _genreTokens.Add(option.Key);
+                genreTexts.Add(Localize(option.ResourceKey, option.FallbackName));
+            }
+            GenreOptionTexts = genreTexts;
 
             foreach (var canonical in VodCategoryCatalog.All)
             {
@@ -159,6 +177,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         /// <summary>Human readable items of the year combo; paired with the private year tokens.</summary>
         public IReadOnlyList<string> YearOptionTexts { get; }
 
+        /// <summary>Human readable items of the region combo; paired with the private region tokens.</summary>
+        public IReadOnlyList<string> RegionOptionTexts { get; }
+
+        /// <summary>Human readable items of the genre combo; paired with the private genre tokens.</summary>
+        public IReadOnlyList<string> GenreOptionTexts { get; }
+
         /// <summary>Index into <see cref="YearOptionTexts"/>; 0 means "no year filter".</summary>
         public int YearIndex
         {
@@ -166,7 +190,29 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             set
             {
                 if (!SetProperty(ref _yearIndex, Math.Clamp(value, 0, _yearTokens.Count - 1))) return;
-                if (HasSearchText) _ = SearchNowAsync();
+                OnFilterChanged();
+            }
+        }
+
+        /// <summary>Index into <see cref="RegionOptionTexts"/>; 0 means "no region filter".</summary>
+        public int RegionIndex
+        {
+            get => _regionIndex;
+            set
+            {
+                if (!SetProperty(ref _regionIndex, Math.Clamp(value, 0, _regionTokens.Count - 1))) return;
+                OnFilterChanged();
+            }
+        }
+
+        /// <summary>Index into <see cref="GenreOptionTexts"/>; 0 means "no genre filter".</summary>
+        public int GenreIndex
+        {
+            get => _genreIndex;
+            set
+            {
+                if (!SetProperty(ref _genreIndex, Math.Clamp(value, 0, _genreTokens.Count - 1))) return;
+                OnFilterChanged();
             }
         }
 
@@ -174,6 +220,30 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         {
             var index = Math.Clamp(_yearIndex, 0, _yearTokens.Count - 1);
             return _yearTokens[index];
+        }
+
+        string CurrentRegionToken()
+        {
+            var index = Math.Clamp(_regionIndex, 0, _regionTokens.Count - 1);
+            return _regionTokens[index];
+        }
+
+        string CurrentGenreToken()
+        {
+            var index = Math.Clamp(_genreIndex, 0, _genreTokens.Count - 1);
+            return _genreTokens[index];
+        }
+
+        void OnFilterChanged()
+        {
+            if (!IsVisible) return;
+            if (IsCategoryView)
+            {
+                if (!IsRankingCategory) _ = LoadCategoryAsync(0, true);
+                return;
+            }
+            if (IsSearchView && (HasSearchText || IsExpanded))
+                _ = SearchNowAsync();
         }
 
         /// <summary>Raised when the footer link is clicked; the host opens Settings → VOD.</summary>
@@ -282,7 +352,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             private set
             {
                 if (!SetProperty(ref _selectedCategoryKey, value)) return;
-                OnPropertyChanged(nameof(IsTop250Category));
+                OnPropertyChanged(nameof(IsRankingCategory));
+                OnPropertyChanged(nameof(ShowFilterBar));
                 OnPropertyChanged(nameof(HasSecondaryOptions));
             }
         }
@@ -293,13 +364,18 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             private set
             {
                 if (!SetProperty(ref _selectedSecondaryKey, value)) return;
-                OnPropertyChanged(nameof(IsTop250Category));
+                OnPropertyChanged(nameof(IsRankingCategory));
+                OnPropertyChanged(nameof(ShowFilterBar));
             }
         }
 
-        public bool IsTop250Category =>
+        /// <summary>True when the ranking bucket is selected; its second-level chips are Douban lists.</summary>
+        public bool IsRankingCategory =>
             string.Equals(_selectedCategoryKey, VodCategoryCatalog.RankingKey, StringComparison.Ordinal)
-            && string.Equals(_selectedSecondaryKey, VodCategoryCatalog.DoubanTop250Key, StringComparison.Ordinal);
+            && DoubanRankingCatalog.IsRankingKey(_selectedSecondaryKey);
+
+        /// <summary>Time/region/genre filters only apply to search and site category pages, not rankings.</summary>
+        public bool ShowFilterBar => !IsRankingCategory;
 
         public bool CanLoadMore =>
             !IsSearching
@@ -535,11 +611,16 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 SecondaryOptions.Clear();
                 if (isRanking)
                 {
-                    SecondaryOptions.Add(new VodDockCategoryOption(
-                        VodCategoryCatalog.DoubanTop250Key,
-                        Localize("Vod_Cat_DoubanTop250", "豆瓣 TOP250"),
-                        true));
-                    SelectedSecondaryKey = VodCategoryCatalog.DoubanTop250Key;
+                    var first = true;
+                    foreach (var ranking in DoubanRankingCatalog.All)
+                    {
+                        SecondaryOptions.Add(new VodDockCategoryOption(
+                            ranking.Key,
+                            Localize(ranking.ResourceKey, ranking.FallbackName),
+                            first));
+                        first = false;
+                    }
+                    SelectedSecondaryKey = DoubanRankingCatalog.Default.Key;
                 }
                 OnPropertyChanged(nameof(HasSecondaryOptions));
                 foreach (var option in CategoryOptions)
@@ -558,7 +639,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         {
             var next = key ?? string.Empty;
             if (string.Equals(_selectedCategoryKey, VodCategoryCatalog.RankingKey, StringComparison.Ordinal)
-                && !string.Equals(next, VodCategoryCatalog.DoubanTop250Key, StringComparison.Ordinal))
+                && !DoubanRankingCatalog.IsRankingKey(next))
                 return;
             if (next.Length > 0 && !SecondaryOptions.Any(o => string.Equals(o.Key, next, StringComparison.Ordinal)))
                 return;
@@ -989,7 +1070,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                     for (var attempt = 0; attempt < 3; attempt++)
                     {
                         page++;
-                        var latest = await _aggregator.LoadLatestAsync(settings, idleSite, token, page).ConfigureAwait(true);
+                        var latest = await _aggregator.LoadLatestAsync(
+                            settings,
+                            idleSite,
+                            token,
+                            page,
+                            CurrentYearToken(),
+                            CurrentRegionToken(),
+                            CurrentGenreToken()).ConfigureAwait(true);
                         if (generation != _searchGeneration) return;
                         var added = AppendUniqueItems(latest.Items);
                         addedCards.AddRange(added);
@@ -1042,7 +1130,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                         token,
                         siteIds,
                         CurrentYearToken(),
-                        page).ConfigureAwait(true);
+                        page,
+                        CurrentRegionToken(),
+                        CurrentGenreToken()).ConfigureAwait(true);
                     if (generation != _searchGeneration) return;
                     var added = AppendUniqueItems(result.Items);
                     addedCards.AddRange(added);
@@ -1177,7 +1267,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 return;
             }
 
-            var isTop250 = IsTop250Category;
+            var ranking = IsRankingCategory ? DoubanRankingCatalog.Find(_selectedSecondaryKey) : null;
             if (reset) RequestScrollReset();
             CancellationToken token;
             int generation;
@@ -1194,8 +1284,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                     _categoryHasMore = false;
                 }
                 IsSearching = true;
-                SetCategoryStatus(isTop250
-                    ? Localize("Vod_Dock_Top250Loading", "正在载入豆瓣 TOP250…")
+                SetCategoryStatus(ranking != null
+                    ? Localize("Vod_Dock_RankingLoading", "正在载入豆瓣榜单…")
                     : Localize("Vod_Dock_CategoryLoading", "正在载入分类…"));
                 RaiseLoadMore();
             }
@@ -1203,7 +1293,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             var newCards = new List<VodDockCard>();
             try
             {
-                if (isTop250)
+                if (ranking != null)
                 {
                     if (_douban == null)
                     {
@@ -1215,28 +1305,33 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                         return;
                     }
 
-                    var subjects = await _douban.LoadTop250Async(
+                    var subjects = await _douban.LoadRankingAsync(
                         settings,
-                        page * Top250PageSize,
-                        Top250PageSize,
+                        ranking.Key,
+                        page * RankingPageSize,
+                        RankingPageSize,
                         Math.Min(settings.TimeoutSeconds, 8),
                         token).ConfigureAwait(true);
-                    if (generation != _searchGeneration || !IsCategoryView || !IsTop250Category) return;
+                    if (generation != _searchGeneration || !IsCategoryView
+                        || !string.Equals(_selectedSecondaryKey, ranking.Key, StringComparison.Ordinal))
+                        return;
 
                     if (reset) Cards.Clear();
                     foreach (var subject in subjects)
                     {
-                        var card = BuildTop250Card(subject);
+                        var card = BuildRankingCard(ranking, subject);
                         card.IsFavorite = _favorites.IsFavorite(card.Title);
                         Cards.Add(card);
                         newCards.Add(card);
                         _ = card.LoadPosterAsync();
                     }
                     _categoryPage = page;
-                    _categoryHasMore = subjects.Count >= Top250PageSize && (page + 1) * Top250PageSize < 250;
+                    _categoryHasMore = subjects.Count >= RankingPageSize
+                        && (ranking.MaxItems == null || (page + 1) * RankingPageSize < ranking.MaxItems);
                     HasSearched = true;
                     SetCategoryStatus(string.Format(
-                        Localize("Vod_Dock_Top250Results", "豆瓣 TOP250 · 已加载 {0} 部"),
+                        Localize("Vod_Dock_RankingResults", "{0} · 已加载 {1} 部"),
+                        Localize(ranking.ResourceKey, ranking.FallbackName),
                         Cards.Count));
                     return;
                 }
@@ -1253,8 +1348,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                         _selectedCategoryKey,
                         requestedPage,
                         token,
-                        secondary).ConfigureAwait(true);
-                    if (generation != _searchGeneration || !IsCategoryView || IsTop250Category) return;
+                        secondary,
+                        CurrentYearToken(),
+                        CurrentRegionToken(),
+                        CurrentGenreToken()).ConfigureAwait(true);
+                    if (generation != _searchGeneration || !IsCategoryView || IsRankingCategory) return;
 
                     if (reset && attempts == 0)
                     {
@@ -1301,14 +1399,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             }
         }
 
-        static bool IsDoubanTop250Item(VodItem item) =>
-            string.Equals(item.SiteId, VodCategoryCatalog.DoubanTop250Key, StringComparison.Ordinal);
+        static bool IsDoubanRankingItem(VodItem item) =>
+            DoubanRankingCatalog.IsRankingKey(item.SiteId);
 
-        static VodDockCard BuildTop250Card(DoubanSubject subject)
+        static VodDockCard BuildRankingCard(DoubanRankingDefinition ranking, DoubanSubject subject)
         {
             var item = new VodItem
             {
-                SiteId = VodCategoryCatalog.DoubanTop250Key,
+                SiteId = ranking.Key,
                 SiteName = "豆瓣",
                 SiteOrder = 0,
                 IsPrimarySite = false,
@@ -1316,6 +1414,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 VodId = subject.Id,
                 Title = subject.Title,
                 Year = subject.Year,
+                TypeName = subject.Genres,
+                CategoryName = ranking.FallbackName,
+                Area = subject.Area,
                 Pic = subject.Poster,
                 Remarks = subject.Rank > 0 ? "No." + subject.Rank : string.Empty,
                 Description = subject.Summary
@@ -1326,10 +1427,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         }
 
         /// <summary>
-        /// A Top 250 row only knows the Douban id. Never open a playable copy automatically: prefill
+        /// A ranking row only knows the Douban id. Never open a playable copy automatically: prefill
         /// the search tab with the title so the user can pick a collection site and card explicitly.
         /// </summary>
-        void OpenTop250InSearch(VodDockCard card)
+        void OpenRankingInSearch(VodDockCard card)
         {
             lock (_searchGate)
             {
@@ -1386,7 +1487,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                     for (var attempt = 0; attempt < 3; attempt++)
                     {
                         page++;
-                        var latest = await _aggregator.LoadLatestAsync(settings, idleSite, token, page).ConfigureAwait(true);
+                        var latest = await _aggregator.LoadLatestAsync(
+                            settings,
+                            idleSite,
+                            token,
+                            page,
+                            CurrentYearToken(),
+                            CurrentRegionToken(),
+                            CurrentGenreToken()).ConfigureAwait(true);
                         if (generation != _searchGeneration || !IsSearchView) return;
                         var added = AppendUniqueItems(latest.Items);
                         addedCards.AddRange(added);
@@ -1416,7 +1524,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                         token,
                         siteIds,
                         CurrentYearToken(),
-                        page).ConfigureAwait(true);
+                        page,
+                        CurrentRegionToken(),
+                        CurrentGenreToken()).ConfigureAwait(true);
                     if (generation != _searchGeneration || !IsSearchView) return;
                     var added = AppendUniqueItems(result.Items);
                     addedCards.AddRange(added);
@@ -1680,8 +1790,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             Title = item.Title;
             _metaLine = item.MetaLine;
             Remarks = item.Remarks ?? string.Empty;
-            SourceCountText = string.Equals(item.SiteId, VodCategoryCatalog.DoubanTop250Key, StringComparison.Ordinal)
-                ? "TOP250"
+            var ranking = DoubanRankingCatalog.Find(item.SiteId);
+            SourceCountText = ranking != null
+                ? ranking.Badge
                 : string.Format(
                     ResxLocalizer.Get("Vod_Dock_SourceCount", "{0} 源"),
                     Math.Max(1, item.SourceCount));

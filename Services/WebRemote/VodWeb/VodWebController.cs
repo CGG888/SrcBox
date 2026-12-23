@@ -170,13 +170,22 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             var settings = _settingsProvider();
             if (!Available(settings)) return Fail("vod_disabled");
             var categories = VodCategoryCatalog.All.Select(c => new { key = c.Key, name = c.Name }).ToList();
+            var rankings = DoubanRankingCatalog.All.Select(r => new { key = r.Key, name = r.FallbackName, badge = r.Badge }).ToList();
+            var filters = new
+            {
+                years = VodFilterCatalog.BuildYears(DateTime.Now.Year).Select(y => new { key = y.Key, name = y.FallbackName }).ToList(),
+                regions = new[] { new { key = "", name = "全部" } }
+                    .Concat(VodFilterCatalog.Regions.Select(r => new { key = r.Key, name = r.FallbackName })).ToList(),
+                genres = new[] { new { key = "", name = "全部" } }
+                    .Concat(VodFilterCatalog.Genres.Select(g => new { key = g.Key, name = g.FallbackName })).ToList()
+            };
             var sources = settings!.GetAvailableSites().Select(s => new
             {
                 id = s.Id,
                 name = string.IsNullOrWhiteSpace(s.Name) ? DisplayHost(s.Api) : s.Name,
                 primary = s.Primary
             }).ToList();
-            return Ok(new { categories, sources });
+            return Ok(new { categories, rankings, filters, sources });
         }
 
         async Task<VodWebReply> HomeAsync(JsonElement json, CancellationToken ct)
@@ -193,7 +202,17 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 else if (available.All(s => !string.Equals(s.Id, siteId, StringComparison.Ordinal)))
                     return Fail("source_unavailable");
                 var page = Math.Clamp(ReadInt(json, "page", 1), 1, 20);
-                var result = await _aggregator.LoadLatestAsync(settings!, siteId.Length == 0 ? null : siteId, ct, page).ConfigureAwait(false);
+                var year = ReadYearToken(json);
+                var region = ReadRegionToken(json);
+                var genre = ReadGenreToken(json);
+                var result = await _aggregator.LoadLatestAsync(
+                    settings!,
+                    siteId.Length == 0 ? null : siteId,
+                    ct,
+                    page,
+                    year,
+                    region,
+                    genre).ConfigureAwait(false);
                 return Ok(new
                 {
                     items = result.Items.Select(MapCard).ToList(),
@@ -220,10 +239,13 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 if (siteIds.Count == 0) return Fail("source_unavailable");
             }
             var page = Math.Clamp(ReadInt(json, "page", 1), 1, 20);
+            var year = ReadYearToken(json);
+            var region = ReadRegionToken(json);
+            var genre = ReadGenreToken(json);
             await _queryGate.WaitAsync(ct).ConfigureAwait(false);
             try
             {
-                var result = await _aggregator.SearchAsync(settings!, q, settings!.OnlyPrimary, ct, siteIds, null, page).ConfigureAwait(false);
+                var result = await _aggregator.SearchAsync(settings!, q, settings!.OnlyPrimary, ct, siteIds, year, page, region, genre).ConfigureAwait(false);
                 return Ok(new
                 {
                     keyword = result.Keyword,
@@ -246,10 +268,21 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             if (canonical == null) return Fail("unknown_category");
             var secondary = ReadString(json, "secondaryKey", 80);
             var page = Math.Clamp(ReadInt(json, "page", 1), 1, 20);
+            var year = ReadYearToken(json);
+            var region = ReadRegionToken(json);
+            var genre = ReadGenreToken(json);
             await _queryGate.WaitAsync(ct).ConfigureAwait(false);
             try
             {
-                var result = await _aggregator.LoadCategoryAsync(settings!, canonical.Key, page, ct, secondary.Length == 0 ? null : secondary).ConfigureAwait(false);
+                var result = await _aggregator.LoadCategoryAsync(
+                    settings!,
+                    canonical.Key,
+                    page,
+                    ct,
+                    secondary.Length == 0 ? null : secondary,
+                    year,
+                    region,
+                    genre).ConfigureAwait(false);
                 return Ok(new
                 {
                     key = canonical.Key,
@@ -267,17 +300,22 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
         {
             var settings = _settingsProvider();
             if (!Available(settings)) return Fail("vod_disabled");
+            var rankingId = ReadString(json, "rankingId", 64);
+            if (rankingId.Length == 0) rankingId = DoubanRankingCatalog.Default.Key;
+            var ranking = DoubanRankingCatalog.Find(rankingId);
+            if (ranking == null) return Fail("unknown_ranking");
+            const int pageSize = 20;
             var page = Math.Clamp(ReadInt(json, "page", 1), 1, 13);
             await _queryGate.WaitAsync(ct).ConfigureAwait(false);
             try
             {
-                var subjects = await _douban.LoadTop250Async(
-                    settings!, (page - 1) * 20, 20, Math.Min(settings!.TimeoutSeconds, 8), ct).ConfigureAwait(false);
+                var subjects = await _douban.LoadRankingAsync(
+                    settings!, ranking.Key, (page - 1) * pageSize, pageSize, Math.Min(settings!.TimeoutSeconds, 8), ct).ConfigureAwait(false);
                 var items = subjects.Select(subject =>
                 {
                     var item = new VodItem
                     {
-                        SiteId = VodCategoryCatalog.DoubanTop250Key,
+                        SiteId = ranking.Key,
                         SiteName = "豆瓣",
                         SiteOrder = 0,
                         IsPrimarySite = false,
@@ -286,6 +324,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                         Title = subject.Title,
                         Year = subject.Year,
                         TypeName = subject.Type,
+                        CategoryName = ranking.FallbackName,
                         Pic = subject.Poster,
                         Remarks = subject.Rank > 0 ? "No." + subject.Rank : "",
                         Area = subject.Area,
@@ -304,11 +343,22 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                         typeName = subject.Type,
                         rating = subject.Rating,
                         rank = subject.Rank,
+                        remarks = subject.Rank > 0 ? "No." + subject.Rank : "",
                         genres = subject.Genres,
                         area = subject.Area
                     };
                 }).Where(x => x != null).ToList();
-                return Ok(new { items, page, hasMore = subjects.Count >= 20 && page < 13 });
+                var hasMore = subjects.Count >= pageSize
+                    && (ranking.MaxItems == null || page * pageSize < ranking.MaxItems);
+                return Ok(new
+                {
+                    rankingId = ranking.Key,
+                    rankingName = ranking.FallbackName,
+                    badge = ranking.Badge,
+                    items,
+                    page,
+                    hasMore
+                });
             }
             finally { _queryGate.Release(); }
         }
@@ -415,7 +465,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             if (!_known.TryGetValue(id, out var known) || known.ExpiresUtc <= DateTime.UtcNow) return Fail("item_expired");
             var item = known.Item;
             if (VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(item)) return Fail("content_blocked");
-            if (string.Equals(item.SiteId, VodCategoryCatalog.DoubanTop250Key, StringComparison.Ordinal))
+            if (DoubanRankingCatalog.IsRankingKey(item.SiteId))
                 return Fail("detail_failed"); // Ranking entries are discovery-only; search leads to playable items.
             var source = new VodSourceRef
             {
@@ -827,6 +877,35 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             var s = value.GetString() ?? "";
             s = s.Trim();
             return s.Length > maxLength ? s.Substring(0, maxLength) : s;
+        }
+
+        static string ReadYearToken(JsonElement json)
+        {
+            var value = ReadString(json, "year", 16);
+            if (value.Length == 0) return string.Empty;
+            if (string.Equals(value, VodFilterCatalog.YearOlderKey, StringComparison.OrdinalIgnoreCase))
+                return VodFilterCatalog.YearOlderKey;
+            return value.Length == 4 && int.TryParse(value, out var year) && year >= 1900 && year <= 2100
+                ? value
+                : string.Empty;
+        }
+
+        static string ReadRegionToken(JsonElement json)
+        {
+            var value = ReadString(json, "region", 16);
+            if (value.Length == 0) return string.Empty;
+            return VodFilterCatalog.Regions.Any(r => string.Equals(r.Key, value, StringComparison.OrdinalIgnoreCase))
+                ? value.ToLowerInvariant()
+                : string.Empty;
+        }
+
+        static string ReadGenreToken(JsonElement json)
+        {
+            var value = ReadString(json, "genre", 16);
+            if (value.Length == 0) return string.Empty;
+            return VodFilterCatalog.Genres.Any(g => string.Equals(g.Key, value, StringComparison.Ordinal))
+                ? value
+                : string.Empty;
         }
 
         static int ReadInt(JsonElement json, string name, int fallback)

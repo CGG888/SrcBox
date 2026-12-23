@@ -38,7 +38,7 @@ namespace LibmpvIptvClient.Services.Vod
     public static class VodCategoryCatalog
     {
         /// <summary>Special category key that opens the Douban Top 250 list instead of site categories.</summary>
-        public const string DoubanTop250Key = "douban_top250";
+        public const string DoubanTop250Key = DoubanRankingCatalog.Top250Key;
 
         /// <summary>Primary bucket that owns ranking lists such as Douban Top 250.</summary>
         public const string RankingKey = "ranking";

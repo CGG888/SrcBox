@@ -213,6 +213,7 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual(1, items[0].Rank);
             Assert.AreEqual("1994", items[0].Year);
             Assert.AreEqual("剧情 犯罪", items[0].Genres);
+            Assert.AreEqual("美国", items[0].Area);
             Assert.AreEqual("https://img.example/s.jpg", items[0].Poster);
         }
 
@@ -412,7 +413,8 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual(VodCategoryCatalog.RankingKey, vm.SelectedCategoryKey);
             Assert.AreEqual(VodCategoryCatalog.DoubanTop250Key, vm.SelectedSecondaryKey);
             Assert.IsTrue(vm.HasSecondaryOptions);
-            Assert.AreEqual(1, vm.SecondaryOptions.Count);
+            Assert.AreEqual(DoubanRankingCatalog.All.Count, vm.SecondaryOptions.Count);
+            Assert.AreEqual(VodCategoryCatalog.DoubanTop250Key, vm.SecondaryOptions[0].Key);
             Assert.IsTrue(vm.CategoryOptions.Any(o => o.Key == VodCategoryCatalog.RankingKey));
             Assert.IsFalse(vm.CategoryOptions.Any(o => o.Key == VodCategoryCatalog.DoubanTop250Key),
                 "Douban Top 250 is a second-level entry under the ranking tab");
@@ -466,8 +468,95 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual(VodCategoryCatalog.RankingKey, vm.SelectedCategoryKey);
             Assert.AreEqual(VodCategoryCatalog.DoubanTop250Key, vm.SelectedSecondaryKey);
             Assert.IsTrue(vm.HasSecondaryOptions);
-            Assert.AreEqual(VodCategoryCatalog.DoubanTop250Key, vm.SecondaryOptions.Single().Key);
-            Assert.AreEqual("豆瓣 TOP250", vm.SecondaryOptions.Single().Name);
+            Assert.AreEqual(DoubanRankingCatalog.All.Count, vm.SecondaryOptions.Count);
+            Assert.AreEqual(VodCategoryCatalog.DoubanTop250Key, vm.SecondaryOptions[0].Key);
+            Assert.AreEqual("豆瓣电影 Top250", vm.SecondaryOptions[0].Name);
+            CollectionAssert.AreEqual(
+                DoubanRankingCatalog.All.Select(r => r.Key).ToArray(),
+                vm.SecondaryOptions.Select(o => o.Key).ToArray());
+        }
+
+        [TestMethod]
+        public async Task Dock_RankingCategoryLoadsEveryDoubanListAndSwitchesBetweenThem()
+        {
+            var site = Site("a", "https://a.example/cat", primary: true);
+            var settings = Settings(site);
+            var provider = new CategoryProvider
+            {
+                Categories = _ => new[] { new VodSiteCategory { SiteId = site.Id, SiteName = site.Name, Id = "1", Name = "电影", Order = 0 } },
+                Items = (s, categoryId, page) => Array.Empty<VodItem>()
+            };
+            var douban = new FixedDouban(new DoubanSubject { Id = "1", Title = "无关", Rating = "8.0" });
+            douban.Rankings[DoubanRankingCatalog.Top250Key] = new[]
+            {
+                new DoubanSubject { Id = "1292052", Title = "肖申克的救赎", Year = "1994", Rating = "9.7", Rank = 1 }
+            };
+            douban.Rankings["douban_tv_domestic"] = new[]
+            {
+                new DoubanSubject { Id = "35267208", Title = "繁花", Year = "2023", Rating = "8.7", Rank = 1, Genres = "剧情" }
+            };
+            var vm = new VodDockViewModel(() => settings, new VodAggregator(_ => provider), TimeSpan.FromMilliseconds(1), douban);
+            vm.OpenDrawerCommand.Execute(null);
+            vm.ShowCategoryCommand.Execute(null);
+            vm.SelectCategoryCommand.Execute(VodCategoryCatalog.RankingKey);
+            await WaitUntilAsync(() => vm.IsCategoryView && vm.Cards.Count == 1 && !vm.IsSearching);
+            Assert.AreEqual("肖申克的救赎", vm.Cards[0].Title);
+            Assert.AreEqual("TOP250", vm.Cards[0].SourceCountText);
+            Assert.AreEqual(DoubanRankingCatalog.Top250Key, douban.RankingCalls.Last());
+            Assert.IsTrue(vm.IsRankingCategory);
+            Assert.IsFalse(vm.ShowFilterBar, "rankings are fixed Douban lists, filters do not apply");
+
+            vm.SelectSecondaryCommand.Execute("douban_tv_domestic");
+            await WaitUntilAsync(() => vm.IsCategoryView && vm.Cards.Count == 1 && vm.Cards[0].Title == "繁花" && !vm.IsSearching);
+            Assert.AreEqual("douban_tv_domestic", douban.RankingCalls.Last());
+            Assert.AreEqual("豆瓣", vm.Cards[0].SourceCountText);
+            StringAssert.Contains(vm.StatusText, "近期热门国产剧");
+            Assert.AreEqual("douban_tv_domestic", vm.SelectedSecondaryKey);
+        }
+
+        [TestMethod]
+        public async Task Dock_RegionAndGenreFiltersApplyToSearchAndCategoryPages()
+        {
+            var site = Site("a", "https://a.example/cat", primary: true);
+            var settings = Settings(site);
+            var provider = new CategoryProvider
+            {
+                Categories = _ => new[] { new VodSiteCategory { SiteId = site.Id, SiteName = site.Name, Id = "1", Name = "电影", Order = 0 } },
+                Items = (s, categoryId, page) => new[]
+                {
+                    new VodItem { SiteId = s.Id, SiteName = s.Name, SiteOrder = 0, IsPrimarySite = true, Format = VodSiteFormat.Json, VodId = "cn", Title = "国产动作片", Year = "2024", TypeName = "动作 / 犯罪", CategoryName = "动作片", Area = "中国大陆" },
+                    new VodItem { SiteId = s.Id, SiteName = s.Name, SiteOrder = 0, IsPrimarySite = true, Format = VodSiteFormat.Json, VodId = "us", Title = "美国科幻片", Year = "2024", TypeName = "科幻", CategoryName = "科幻片", Area = "美国" }
+                },
+                SearchItemsByPage = (s, keyword, page) => new[]
+                {
+                    new VodItem { SiteId = s.Id, SiteName = s.Name, SiteOrder = 0, IsPrimarySite = true, Format = VodSiteFormat.Json, VodId = "cn", Title = "国产动作片", Year = "2024", TypeName = "动作 / 犯罪", CategoryName = "动作片", Area = "中国大陆" },
+                    new VodItem { SiteId = s.Id, SiteName = s.Name, SiteOrder = 0, IsPrimarySite = true, Format = VodSiteFormat.Json, VodId = "us", Title = "美国科幻片", Year = "2024", TypeName = "科幻", CategoryName = "科幻片", Area = "美国" }
+                }
+            };
+            var vm = new VodDockViewModel(() => settings, new VodAggregator(_ => provider), TimeSpan.FromMilliseconds(1), new NullDouban());
+            Assert.IsTrue(vm.RegionOptionTexts.Count > 1);
+            Assert.IsTrue(vm.GenreOptionTexts.Count > 1);
+
+            vm.SearchText = "片";
+            await vm.SearchNowAsync();
+            await WaitUntilAsync(() => vm.Cards.Count == 2 && !vm.IsSearching);
+
+            var regionIndex = vm.RegionOptionTexts.ToList().IndexOf("美国");
+            Assert.IsTrue(regionIndex > 0);
+            vm.RegionIndex = regionIndex;
+            await WaitUntilAsync(() => vm.Cards.Count == 1 && vm.Cards[0].Title == "美国科幻片" && !vm.IsSearching);
+
+            var genreIndex = vm.GenreOptionTexts.ToList().IndexOf("动作");
+            Assert.IsTrue(genreIndex > 0);
+            vm.GenreIndex = genreIndex;
+            await WaitUntilAsync(() => vm.Cards.Count == 0 && vm.HasSearched && !vm.IsSearching);
+
+            vm.RegionIndex = 0;
+            await WaitUntilAsync(() => vm.Cards.Count == 1 && vm.Cards[0].Title == "国产动作片" && !vm.IsSearching);
+
+            vm.OpenDrawerCommand.Execute(null);
+            vm.ShowCategoryCommand.Execute(null);
+            await WaitUntilAsync(() => vm.IsCategoryView && vm.Cards.Count == 1 && vm.Cards[0].Title == "国产动作片" && !vm.IsSearching);
         }
 
         [TestMethod]
@@ -713,12 +802,22 @@ namespace LibmpvIptvClient.Tests
             {
                 _subject = subject;
                 _top250 = top250 ?? Array.Empty<DoubanSubject>();
+                Rankings[DoubanRankingCatalog.Top250Key] = _top250;
             }
+            public Dictionary<string, IReadOnlyList<DoubanSubject>> Rankings { get; } = new(StringComparer.Ordinal);
+            public List<string> RankingCalls { get; } = new();
             public Task<DoubanSubject?> LookupAsync(VodSettings settings, string title, string year, int timeoutSeconds, CancellationToken cancellationToken)
                 => Task.FromResult<DoubanSubject?>(_subject);
             public Task<IReadOnlyList<DoubanSubject>> LoadTop250Async(VodSettings settings, int start, int count, int timeoutSeconds, CancellationToken cancellationToken)
                 => Task.FromResult<IReadOnlyList<DoubanSubject>>(
                     _top250.Skip(Math.Max(0, start)).Take(Math.Max(0, count)).ToList());
+            public Task<IReadOnlyList<DoubanSubject>> LoadRankingAsync(VodSettings settings, string rankingId, int start, int count, int timeoutSeconds, CancellationToken cancellationToken)
+            {
+                RankingCalls.Add(rankingId);
+                var source = Rankings.TryGetValue(rankingId, out var list) ? list : Array.Empty<DoubanSubject>();
+                return Task.FromResult<IReadOnlyList<DoubanSubject>>(
+                    source.Skip(Math.Max(0, start)).Take(Math.Max(0, count)).ToList());
+            }
         }
 
         sealed class CategoryProvider : IVodProvider
