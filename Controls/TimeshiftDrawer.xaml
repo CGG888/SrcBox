@@ -13,13 +13,13 @@
         <!-- Format presets -->
         <TextBlock Text="{DynamicResource UI_Catchup_Preset}" FontWeight="SemiBold" Margin="0,0,0,8"/>
         <ComboBox x:Name="CbPreset" Margin="0,0,0,4" SelectionChanged="Preset_SelectionChanged"/>
-        <TextBlock Text="{DynamicResource UI_Catchup_Preset_Tip}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,16" TextWrapping="Wrap"/>
+        <TextBlock Text="{DynamicResource UI_Catchup_Preset_Tip}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,16" TextWrapping="Wrap"/>
 
         <!-- URL Format -->
         <TextBlock Text="{DynamicResource UI_Timeshift_UrlFormat}" FontWeight="SemiBold" Margin="0,0,0,8"/>
-        <TextBox x:Name="TbUrlFormat" Height="24" Padding="4" ToolTip="{DynamicResource UI_Timeshift_UrlFormat_Tip}"/>
-        <TextBlock Text="{DynamicResource UI_Timeshift_UrlFormat_Note}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,24" TextWrapping="Wrap"/>
-        <TextBlock Text="{DynamicResource UI_Timeshift_TimeOverride_Note}" FontSize="12" Foreground="#FF3B30" Margin="0,0,0,16" TextWrapping="Wrap"/>
+        <TextBox x:Name="TbUrlFormat" Height="28" Padding="6,0" VerticalContentAlignment="Center" ToolTip="{DynamicResource UI_Timeshift_UrlFormat_Tip}"/>
+        <TextBlock Text="{DynamicResource UI_Timeshift_UrlFormat_Note}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,20" TextWrapping="Wrap"/>
+        <TextBlock Text="{DynamicResource UI_Timeshift_TimeOverride_Note}" FontSize="12" LineHeight="20" Foreground="#FF3B30" Margin="0,0,0,16" TextWrapping="Wrap"/>
         
         <!-- Duration -->
         <TextBlock Text="{DynamicResource UI_Timeshift_Duration}" FontWeight="SemiBold" Margin="0,0,0,8"/>
@@ -29,9 +29,9 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <Slider x:Name="SldDuration" Minimum="1" Maximum="168" TickFrequency="1" IsSnapToTickEnabled="True" Margin="0,0,12,0"/>
-            <TextBox x:Name="TbDuration" Grid.Column="1" Width="60" Text="{Binding Value, ElementName=SldDuration}" TextAlignment="Center"/>
+            <TextBox x:Name="TbDuration" Grid.Column="1" Width="60" Height="28" VerticalContentAlignment="Center" Text="{Binding Value, ElementName=SldDuration}" TextAlignment="Center"/>
         </Grid>
-        <TextBlock Text="{DynamicResource UI_Timeshift_Duration_Note}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,24"/>
+        <TextBlock Text="{DynamicResource UI_Timeshift_Duration_Note}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,20"/>
         
         <TextBlock Margin="0,8,0,0">
             <Hyperlink NavigateUri="https://srcbox.top/guide/catchup-timeshift" RequestNavigate="Hyperlink_RequestNavigate">

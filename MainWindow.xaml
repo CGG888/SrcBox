@@ -13,6 +13,10 @@
         x:Class="LibmpvIptvClient.MainWindow"
         Title="{DynamicResource App_Name}" Width="1024" Height="768" WindowStartupLocation="CenterScreen"
         WindowStyle="SingleBorderWindow" ResizeMode="CanResize"
+        FontFamily="Microsoft YaHei UI, Microsoft YaHei, Segoe UI"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="Grayscale"
+        UseLayoutRounding="True"
         AllowDrop="True" Drop="OnDrop"
         Icon="pack://application:,,,/srcbox.ico">
     
@@ -328,10 +332,10 @@
                 </Setter>
             </Style>
             <Style x:Key="ItemActionChipButton" TargetType="{x:Type Button}" BasedOn="{StaticResource ActionChipButton}">
-                <Setter Property="Padding" Value="4,2"/>
-                <Setter Property="MinWidth" Value="40"/>
-                <Setter Property="Height" Value="20"/>
-                <Setter Property="FontSize" Value="10"/>
+                <Setter Property="Padding" Value="10,0"/>
+                <Setter Property="MinWidth" Value="48"/>
+                <Setter Property="Height" Value="28"/>
+                <Setter Property="FontSize" Value="12"/>
             </Style>
             <Style x:Key="IconGlyphButton" TargetType="{x:Type Button}">
                 <Setter Property="Background" Value="Transparent"/>
@@ -785,12 +789,12 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding Start, StringFormat=HH:mm}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" FontWeight="Bold"/>
-                                <TextBlock Text="{Binding End, StringFormat=HH:mm}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" FontWeight="Bold"/>
+                                <TextBlock Text="{Binding Start, StringFormat=HH:mm}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11"/>
+                                <TextBlock Text="{Binding End, StringFormat=HH:mm}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11"/>
                             </StackPanel>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0">
-                                <TextBlock Text="{Binding Title}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="10" FontWeight="Bold" TextWrapping="Wrap"/>
-                                <TextBlock Text="{Binding Description}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" TextTrimming="CharacterEllipsis" Visibility="{Binding Description, Converter={StaticResource StringToVis}}"/>
+                                <TextBlock Text="{Binding Title}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding Description}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextTrimming="CharacterEllipsis" Visibility="{Binding Description, Converter={StaticResource StringToVis}}"/>
                             </StackPanel>
                             <Grid Grid.Column="2">
                                 <!-- 状态芯片做成可点击按钮（仅直播可点击），带阴影更立体 -->
@@ -804,7 +808,7 @@
                                                 </Border.Effect>
                                                 <Grid>
                                                     <TextBlock x:Name="TxtStatusChip" Text="{Binding Status}" Foreground="{DynamicResource TextPrimaryBrush}" 
-                                                               FontSize="10" VerticalAlignment="Center" HorizontalAlignment="Center" TextAlignment="Center"/>
+                                                               FontSize="11" VerticalAlignment="Center" HorizontalAlignment="Center" TextAlignment="Center"/>
                                                 </Grid>
                                             </Border>
                                             <ControlTemplate.Triggers>
@@ -1154,7 +1158,7 @@
                 <TabControl Grid.Row="1" Background="{DynamicResource CardBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderThickness="0" x:Name="DrawerTabs" Padding="2,0,2,0">
                     <TabControl.Resources>
                         <Style x:Key="DarkTabItem" TargetType="{x:Type TabItem}">
-                            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
                             <Setter Property="Background" Value="Transparent"/>
                             <Setter Property="Padding" Value="12,8"/>
                             <Setter Property="Margin" Value="0,0,2,0"/>
@@ -1163,12 +1167,12 @@
                                 <Setter.Value>
                                     <ControlTemplate TargetType="{x:Type TabItem}">
                                         <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="Transparent" Margin="0,2,2,2">
-                                            <ContentPresenter ContentSource="Header" HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                                            <ContentPresenter x:Name="HeaderPresenter" ContentSource="Header" HorizontalAlignment="Stretch" VerticalAlignment="Center" TextElement.Foreground="{DynamicResource TextSecondaryBrush}"/>
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsSelected" Value="True">
-                                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-                                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                                <Setter TargetName="HeaderPresenter" Property="TextElement.Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                                                <Setter TargetName="HeaderPresenter" Property="TextElement.FontWeight" Value="SemiBold"/>
                                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ChipButtonBackgroundBrush}"/>
                                                 <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource BorderBrushCommon}"/>
                                             </Trigger>
@@ -1198,14 +1202,14 @@
                                     <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <ComboBox x:Name="CbM3uList" Grid.Column="0" Height="28" Width="140" DisplayMemberPath="Name" IsEditable="True" SelectionChanged="CbM3uList_SelectionChanged" ToolTip="{DynamicResource Drawer_M3uList}" Background="{DynamicResource ChipButtonBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="10">
+                                <ComboBox x:Name="CbM3uList" Grid.Column="0" MinHeight="28" Height="28" Width="160" Margin="0,0,6,0" Padding="8,0,0,0" VerticalContentAlignment="Center" DisplayMemberPath="Name" IsEditable="True" SelectionChanged="CbM3uList_SelectionChanged" ToolTip="{DynamicResource Drawer_M3uList}" Background="{DynamicResource ChipButtonBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" FontSize="12">
                                     <ComboBox.ItemContainerStyle>
-                                        <Style TargetType="ComboBoxItem">
-                                            <Setter Property="FontSize" Value="10"/>
+                                        <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DefaultComboBoxItemStyle}">
+                                            <Setter Property="FontSize" Value="12"/>
                                         </Style>
                                     </ComboBox.ItemContainerStyle>
                                 </ComboBox>
-                                <TextBox x:Name="TxtSearch" Grid.Column="1" Height="28" Background="{DynamicResource ChipButtonBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderThickness="0" VerticalContentAlignment="Center" Padding="6,0" TextChanged="TxtSearch_TextChanged" ToolTip="搜索" FontSize="10"/>
+                                <TextBox x:Name="TxtSearch" Grid.Column="1" MinHeight="28" Height="28" Background="{DynamicResource ChipButtonBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" VerticalContentAlignment="Center" Padding="8,0" TextChanged="TxtSearch_TextChanged" ToolTip="搜索" FontSize="12"/>
                                 <Button x:Name="BtnClearSearch" Grid.Column="2" Content="{DynamicResource Drawer_Clear}" Margin="8,0,0,0" Click="BtnClearSearch_Click" Style="{StaticResource ItemActionChipButton}"/>
                                 <Button x:Name="BtnChannelsRefresh" Grid.Column="3" Content="{DynamicResource Drawer_Recordings_Refresh}" Margin="8,0,0,0" Click="BtnChannelsRefresh_Click" Style="{StaticResource ItemActionChipButton}"/>
                             </Grid>
@@ -1256,7 +1260,7 @@
                                                     <Ellipse Grid.Column="2" Width="6" Height="6" Fill="{Binding HealthColorBrush}" VerticalAlignment="Center"/>
                                                     <StackPanel Grid.Column="4" VerticalAlignment="Center">
                                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="Bold" TextTrimming="CharacterEllipsis">
+                                                            <TextBlock Text="{Binding Name}" FontSize="13" TextTrimming="CharacterEllipsis">
                                                                 <TextBlock.Style>
                                                                     <Style TargetType="TextBlock">
                                                                         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
@@ -1270,16 +1274,16 @@
                                                                 </TextBlock.Style>
                                                             </TextBlock>
                                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Top" Margin="4,0,0,0">
-                                                                <TextBlock Text="R" Foreground="{DynamicResource AccentBrush}" FontSize="10" FontWeight="Bold" 
+                                                                <TextBlock Text="R" Foreground="{DynamicResource AccentBrush}" FontSize="10" FontWeight="SemiBold" 
                                                                            Margin="0,2,0,0"
                                                                            Visibility="{Binding HasCatchup, Converter={StaticResource BoolToVis}}" ToolTip="{DynamicResource Channel_CatchupAvailable}"/>
-                                                                <TextBlock Text="T" Foreground="{DynamicResource AccentBrush}" FontSize="10" FontWeight="Bold" 
+                                                                <TextBlock Text="T" Foreground="{DynamicResource AccentBrush}" FontSize="10" FontWeight="SemiBold" 
                                                                            Margin="4,2,0,0"
                                                                            Visibility="{Binding HasTimeshift, Converter={StaticResource BoolToVis}}" ToolTip="{DynamicResource Channel_TimeshiftAvailable}"/>
                                                             </StackPanel>
                                                         </StackPanel>
-                                                        <TextBlock Text="{Binding Group}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
-                                                        <TextBlock Text="{Binding CurrentProgramTitle}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" Visibility="{Binding CurrentProgramTitle, Converter={StaticResource StringToVis}}"/>
+                                                        <TextBlock Text="{Binding Group}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Text="{Binding CurrentProgramTitle}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" Visibility="{Binding CurrentProgramTitle, Converter={StaticResource StringToVis}}"/>
                                                     </StackPanel>
                                                     <Button Grid.Column="5" Style="{StaticResource BarButton}" Click="ToggleFavorite_Click" ToolTip="{DynamicResource Favorite_Toggle}">
                                                         <TextBlock Text="{Binding Favorite, Converter={StaticResource BoolToStar}}" FontSize="16" Foreground="{DynamicResource TextPrimaryBrush}"/>
@@ -1309,7 +1313,7 @@
                                     <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBox x:Name="TxtSearchGroups" Grid.Column="0" MinHeight="28" Height="28" Background="{DynamicResource ChipButtonBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderThickness="0" VerticalContentAlignment="Center" TextChanged="TxtSearchGroups_TextChanged" FontSize="10"/>
+                                <TextBox x:Name="TxtSearchGroups" Grid.Column="0" MinHeight="28" Height="28" Background="{DynamicResource ChipButtonBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" Padding="8,0" VerticalContentAlignment="Center" TextChanged="TxtSearchGroups_TextChanged" FontSize="12"/>
                                 <Button x:Name="BtnClearSearchGroups" Grid.Column="1" Content="{DynamicResource Drawer_Clear}" Margin="8,0,0,0" Click="BtnClearSearchGroups_Click" Style="{StaticResource ItemActionChipButton}"/>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="8,0,0,0" VerticalAlignment="Center">
                                     <Button Content="▲" Width="24" Height="24" Click="BtnMoveGroupUp_Click" Style="{StaticResource ItemActionChipButton}" ToolTip="上移" FontSize="10"/>
@@ -1354,7 +1358,7 @@
                                                                 <Ellipse Grid.Column="2" Width="6" Height="6" Fill="{Binding HealthColorBrush}" VerticalAlignment="Center"/>
                                                                 <StackPanel Grid.Column="4" VerticalAlignment="Center">
                                                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="Bold" TextTrimming="CharacterEllipsis">
+                                                            <TextBlock Text="{Binding Name}" FontSize="13" TextTrimming="CharacterEllipsis">
                                                                             <TextBlock.Style>
                                                                                 <Style TargetType="TextBlock">
                                                                                     <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
@@ -1368,16 +1372,16 @@
                                                                             </TextBlock.Style>
                                                                         </TextBlock>
                                                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Top" Margin="4,0,0,0">
-                                                                            <TextBlock Text="R" Foreground="{DynamicResource AccentBrush}" FontSize="10" FontWeight="Bold" 
+                                                                            <TextBlock Text="R" Foreground="{DynamicResource AccentBrush}" FontSize="10" FontWeight="SemiBold" 
                                                                                        Margin="0,2,0,0"
                                                                                        Visibility="{Binding HasCatchup, Converter={StaticResource BoolToVis}}" ToolTip="{DynamicResource Channel_CatchupAvailable}"/>
-                                                                            <TextBlock Text="T" Foreground="{DynamicResource AccentBrush}" FontSize="10" FontWeight="Bold" 
+                                                                            <TextBlock Text="T" Foreground="{DynamicResource AccentBrush}" FontSize="10" FontWeight="SemiBold" 
                                                                                        Margin="4,2,0,0"
                                                                                        Visibility="{Binding HasTimeshift, Converter={StaticResource BoolToVis}}" ToolTip="{DynamicResource Channel_TimeshiftAvailable}"/>
                                                                         </StackPanel>
                                                                     </StackPanel>
-                                                                    <TextBlock Text="{Binding Group}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
-                                                                    <TextBlock Text="{Binding CurrentProgramTitle}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" Visibility="{Binding CurrentProgramTitle, Converter={StaticResource StringToVis}}"/>
+                                                                    <TextBlock Text="{Binding Group}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                                                    <TextBlock Text="{Binding CurrentProgramTitle}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" Visibility="{Binding CurrentProgramTitle, Converter={StaticResource StringToVis}}"/>
                                                                 </StackPanel>
                                                                 <Button Grid.Column="5" Style="{StaticResource BarButton}" Click="ToggleFavorite_Click" ToolTip="{DynamicResource Favorite_Toggle}">
                                                                     <TextBlock Text="{Binding Favorite, Converter={StaticResource BoolToStar}}" FontSize="16" Foreground="{DynamicResource TextPrimaryBrush}"/>
@@ -1673,7 +1677,7 @@
                                             <Ellipse Grid.Column="2" Width="6" Height="6" Fill="{Binding HealthColorBrush}" VerticalAlignment="Center"/>
                                             <StackPanel Grid.Column="4" VerticalAlignment="Center">
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding Name}" FontSize="12" TextTrimming="CharacterEllipsis">
+                                                    <TextBlock Text="{Binding Name}" FontSize="13" TextTrimming="CharacterEllipsis">
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock">
                                                                 <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>

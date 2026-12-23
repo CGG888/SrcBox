@@ -98,26 +98,33 @@ namespace LibmpvIptvClient.Helpers
                         processedUrl = "http://" + processedUrl;
                 }
 
-                string? filePath = null;
+                byte[]? imageBytes = null;
 
                 if (processedUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase))
                 {
-                    filePath = LogoCacheService.Instance.GetCachedPath(processedUrl);
-                    if (string.IsNullOrWhiteSpace(filePath))
+                    if (AppSettings.Current?.Logo?.EnableCache == true)
                     {
-                        filePath = await LogoCacheService.Instance.GetLogoPathAsync("", processedUrl);
+                        var filePath = LogoCacheService.Instance.GetCachedPath(processedUrl);
+                        if (string.IsNullOrWhiteSpace(filePath))
+                        {
+                            filePath = await LogoCacheService.Instance.GetLogoPathAsync("", processedUrl);
+                        }
+                        if (!string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath))
+                        {
+                            imageBytes = await File.ReadAllBytesAsync(filePath);
+                        }
+                    }
+                    else
+                    {
+                        imageBytes = await HttpClientService.Instance.Client.GetByteArrayAsync(processedUrl);
                     }
                 }
                 else if (File.Exists(processedUrl))
                 {
-                    filePath = processedUrl;
-                }
-                else
-                {
-                    return null;
+                    imageBytes = await File.ReadAllBytesAsync(processedUrl);
                 }
 
-                if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+                if (imageBytes == null || imageBytes.Length == 0)
                     return null;
 
                 return await Task.Run(() =>
@@ -128,7 +135,7 @@ namespace LibmpvIptvClient.Helpers
                         img.BeginInit();
                         img.CacheOption = BitmapCacheOption.OnLoad;
                         img.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
-                        img.StreamSource = new MemoryStream(File.ReadAllBytes(filePath));
+                        img.StreamSource = new MemoryStream(imageBytes);
                         img.DecodePixelWidth = DecodeWidth;
                         img.EndInit();
                         img.Freeze();

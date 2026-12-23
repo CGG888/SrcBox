@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Markup;
+using System.Windows.Media;
 using System.Text;
 using System;
 using LibmpvIptvClient.Diagnostics;
@@ -24,8 +26,68 @@ namespace LibmpvIptvClient
 
         const int SW_HIDE = 0;
 
+        private static readonly System.Windows.Media.FontFamily DefaultUiFontFamily =
+            new("Microsoft YaHei UI, Microsoft YaHei, Segoe UI");
+        private static bool _uiRenderingInitialized;
+
         public static event Action? LanguageChanged;
         public static event Action? ThemeChanged;
+
+        private static void InitializeUiRenderingDefaults()
+        {
+            if (_uiRenderingInitialized) return;
+            _uiRenderingInitialized = true;
+
+            try
+            {
+                var lang = AppSettings.Current?.Language;
+                var ci = string.IsNullOrWhiteSpace(lang) ? CultureInfo.InstalledUICulture : new CultureInfo(lang);
+                FrameworkElement.LanguageProperty.OverrideMetadata(
+                    typeof(FrameworkElement),
+                    new FrameworkPropertyMetadata(XmlLanguage.GetLanguage(ci.IetfLanguageTag)));
+            }
+            catch { }
+
+            try
+            {
+                EventManager.RegisterClassHandler(
+                    typeof(Window),
+                    FrameworkElement.LoadedEvent,
+                    new RoutedEventHandler((s, _) => ApplyElementRenderingDefaults(s as DependencyObject)));
+                EventManager.RegisterClassHandler(
+                    typeof(System.Windows.Controls.ContextMenu),
+                    FrameworkElement.LoadedEvent,
+                    new RoutedEventHandler((s, _) => ApplyElementRenderingDefaults(s as DependencyObject)));
+                EventManager.RegisterClassHandler(
+                    typeof(System.Windows.Controls.ToolTip),
+                    FrameworkElement.LoadedEvent,
+                    new RoutedEventHandler((s, _) => ApplyElementRenderingDefaults(s as DependencyObject)));
+            }
+            catch { }
+        }
+
+        private static void ApplyElementRenderingDefaults(DependencyObject? target)
+        {
+            if (target == null) return;
+            try
+            {
+                TextOptions.SetTextFormattingMode(target, TextFormattingMode.Display);
+                TextOptions.SetTextRenderingMode(target, TextRenderingMode.Grayscale);
+                if (target is FrameworkElement fe)
+                {
+                    fe.UseLayoutRounding = true;
+                }
+                if (target is System.Windows.Controls.Control ctrl)
+                {
+                    var src = DependencyPropertyHelper.GetValueSource(ctrl, System.Windows.Controls.Control.FontFamilyProperty);
+                    if (src.BaseValueSource <= BaseValueSource.DefaultStyle)
+                    {
+                        ctrl.FontFamily = DefaultUiFontFamily;
+                    }
+                }
+            }
+            catch { }
+        }
         public App()
         {
             try
@@ -131,6 +193,7 @@ namespace LibmpvIptvClient
         }
         protected override void OnStartup(StartupEventArgs e)
         {
+            InitializeUiRenderingDefaults();
             base.OnStartup(e);
             try
             {
@@ -231,6 +294,11 @@ namespace LibmpvIptvClient
                     code = "en-US";
                 var dict = new ResourceDictionary { Source = new Uri($"Resources/Strings.{code}.xaml", UriKind.Relative) };
                 app.Resources.MergedDictionaries.Add(dict);
+                var xmlLang = XmlLanguage.GetLanguage(ci.IetfLanguageTag);
+                foreach (Window w in app.Windows)
+                {
+                    try { w.Language = xmlLang; } catch { }
+                }
                 LanguageChanged?.Invoke();
             }
             catch { }

@@ -319,16 +319,31 @@ namespace LibmpvIptvClient.Services
             catch { return ""; }
         }
 
+        private static readonly TimeSpan NegTtl = TimeSpan.FromMinutes(2);
+
+        private static bool IsPrivateOrLocalUrl(string url)
+        {
+            return Uri.TryCreate(url, UriKind.Absolute, out var uri) && RegistryProxyProvider.IsPrivateOrLocalUri(uri);
+        }
+
         public bool IsNegative(string url)
         {
             try
             {
                 var dir = EnsureCacheDir();
                 var marker = Path.Combine(dir, Sha1(url) + NegExt);
+                if (IsPrivateOrLocalUrl(url))
+                {
+                    if (File.Exists(marker))
+                    {
+                        try { File.Delete(marker); } catch { }
+                    }
+                    return false;
+                }
                 if (File.Exists(marker))
                 {
                     var age = DateTime.UtcNow - File.GetLastWriteTimeUtc(marker);
-                    if (age < Ttl) return true;
+                    if (age < NegTtl) return true;
                     try { File.Delete(marker); } catch { }
                 }
             }
@@ -338,6 +353,7 @@ namespace LibmpvIptvClient.Services
 
         public void MarkNegative(string url)
         {
+            if (IsPrivateOrLocalUrl(url)) return;
             try
             {
                 var dir = EnsureCacheDir();

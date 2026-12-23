@@ -12,16 +12,16 @@
         
         <!-- URL -->
         <TextBlock Text="{DynamicResource UI_Epg_LogoUrl}" FontWeight="SemiBold" Margin="0,0,0,8"/>
-        <TextBox x:Name="TbUrl" Height="24" Padding="4" ToolTip="{DynamicResource UI_Epg_LogoUrl_Tip}"/>
-        <TextBlock Text="{DynamicResource UI_Epg_LogoUrl_Note}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,24" TextWrapping="Wrap"/>
+        <TextBox x:Name="TbUrl" Height="28" Padding="6,0" VerticalContentAlignment="Center" ToolTip="{DynamicResource UI_Epg_LogoUrl_Tip}"/>
+        <TextBlock Text="{DynamicResource UI_Epg_LogoUrl_Note}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,20" TextWrapping="Wrap"/>
         
         <CheckBox x:Name="CbCache" Content="{DynamicResource UI_Logo_Cache_Enable}" Margin="0,0,0,8"/>
         <TextBlock Text="{DynamicResource UI_Logo_CacheDir}" FontWeight="SemiBold" Margin="0,8,0,8"/>
-        <TextBox x:Name="TbCacheDir" Height="24" Padding="4"/>
+        <TextBox x:Name="TbCacheDir" Height="28" Padding="6,0" VerticalContentAlignment="Center"/>
         <TextBlock Text="{DynamicResource UI_Logo_CacheTtl}" FontWeight="SemiBold" Margin="0,8,0,8"/>
-        <TextBox x:Name="TbCacheTtl" Height="24" Padding="4"/>
+        <TextBox x:Name="TbCacheTtl" Height="28" Padding="6,0" VerticalContentAlignment="Center"/>
         <TextBlock Text="{DynamicResource UI_Logo_CacheMax}" FontWeight="SemiBold" Margin="0,8,0,8"/>
-        <TextBox x:Name="TbCacheMax" Height="24" Padding="4"/>
+        <TextBox x:Name="TbCacheMax" Height="28" Padding="6,0" VerticalContentAlignment="Center"/>
         <Button x:Name="BtnClearLogoCache" Content="{DynamicResource UI_Logo_CacheClear}" Width="120" Margin="0,12,0,0" Click="BtnClearLogoCache_Click" Style="{StaticResource ChipButton}"/>
     </StackPanel>
 </UserControl>
