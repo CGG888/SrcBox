@@ -86,25 +86,25 @@ After enabling VOD and adding your own lawful AppleCMS APIs (JSON / XML) under S
 
 - **Two layouts**: bottom VOD panel and right drawer share the same "VOD Resources" toggle; entering VOD automatically collapses the programme guide and channel list
 - **Search & categories**: cross-site aggregated search with deduplication and load-more pagination; primary and secondary category filters dynamically merged from each site's actual categories
-- **Rankings**: the "Rankings" primary category exposes Douban Movie Top 250 (up to 250 titles, paginated; clicking a card only jumps to search and looks up the title in your added sites, never opens a playable source automatically)
+- **Rankings**: the "Rankings" primary category exposes 13 Douban lists including Movie Top 250, Weekly Movie Favorites, Real-Time Hot Movies/TV, classic genre lists and trending drama lists (paginated; clicking a card only jumps to search and looks up the title in your added sites, never opens a playable source automatically)
+- **Filters**: time, region and genre filters cover search, category and latest lists, consistent across the desktop dock and the web VOD remote
+- **Adult content protection**: optional password-protected filtering that matches site categories, genres, titles and source flags, hiding related items and categories across search, categories, history, favorites and the web VOD remote
 - **Douban metadata**: rating badge, genres, region, directors, cast and synopsis; falls back to the source site's description when Douban has none
 - **Proxy settings**: data and image proxies support only Direct (default) or a user-supplied custom proxy; custom proxy traffic goes through a third-party server; failed image proxies automatically fall back to the original URL
 - **Watch history**: poster cards with progress, episode, update date and synopsis, resumable playback and local persistence
 - **Speed & skipping**: VOD supports 0.5x–5.0x speed; intro/outro skipping can be toggled, markers set/cleared from the speed menu and saved per series
 - **Consent & safe defaults**: VOD is off by default and enabling it requires acknowledging the risk notice. After enabling, the default is "Open site page in browser"; built-in direct playback (mpv m3u8 extraction) is an explicit opt-in, and auto-next episode / showing primary-site latest on empty search are off by default. Collection sites are configured by users; this project does not bundle, provide or recommend any site. RSS collection sites are not supported yet
 
-## Recent Updates (v1.1.27)
+## Recent Updates (v1.1.28)
 
-- 🖥️ **Multi-screen playback rebuilt** - fixed normal playback being mistaken for a dropped stream and repeatedly reloaded; each screen now uses a dedicated lightweight pipeline (software decoding + automatic deinterlacing + bilinear scaling + bounded threads), with 4/6/9-screen probes holding a steady 50 fps at 0 dropped frames; the pause button and the Play → Multi-Screen entry in the minimal/fullscreen title bar are fixed too
-- 📺 **Faster, steadier channel browsing** - live wall and rotating previews now render through native video output with bounded preview decoder threads and frames scaled to 480 px inside libmpv; fixed 6/9-grid browse failing to open
-- 🛟 **Upstream stall detection & retry** - buffering notice after 1.5 s, automatic upstream probes from 6 s, distinct reasons for offline network / silent source / interrupted playback, and click-to-retry; playback notices are click-through, no longer freeze window dragging, and overlays no longer force themselves above other apps
-- ⚡ **Per-scenario cache profiles** - every load applies the cache profile for its playback family (replay ≥30 s, timeshift ≥60 s, VOD ≥120 s, recording ≥60 s), keeping earlier playback options from leaking into the next load; debug logs now include first-frame media details
-- ⭐ **VOD favorites & context menus** - new “My Favorites” tab with star buttons on every card; dedicated VOD context menus (favorite, view details, continue watching, copy title, remove from history, refresh, collapse panel) and search-box editing; the resource dock stays open during playback and progress survives every exit path
-- 🌐 **VOD-only HTTP proxy** - configure an opt-in HTTP proxy in VOD settings or the VOD context menu (optional credentials, masked in logs) used only for VOD playback; live, replay, timeshift and recording stay direct
-- 🔊 **Audio gain fixed** - widened mpv's runtime gain range so the full -150 to +60 dB gain and 100%–1000% max volume (0 to +20 dB headroom) actually apply; previously ignored high gain/volume settings now take effect (start low to avoid clipping)
-- 📚 **Other improvements** - complete third-party notices and acknowledgments, community code of conduct, contribution and security guides, refreshed localized roadmaps, screenshots and demo videos; SignPath test-signing and release metadata groundwork
+- 📱 **Web VOD remote** - new standalone `/vod` page with discovery, categories, cross-site search, Douban rankings, history and favorites; play on SrcBox or in the browser, with remote control of progress, episodes, fullscreen and volume
+- 🏆 **More Douban rankings** - 13 lists covering weekly favorites, real-time hot movies/TV, classic comedy/action/sci-fi and trending Chinese/US/Japanese/Korean dramas; desktop and web share the same catalog and discovery-only click behavior
+- 🎛️ **Time / region / genre filters** - consistent filters across the desktop dock, drawer and web VOD page, applied to search, categories and latest lists
+- 🔒 **Adult content protection upgraded** - password-protected enable/disable/change; fixed missed detections caused by site category `type_name` being overwritten by genre tags, with unified filtering and hidden adult categories across desktop and web
+- 🎨 **Unified VOD UI** - VOD tabs, action buttons, filter chips, icon buttons, combos and list cards now share the channel list's sizes, radii, borders, colors and hover behavior; drawer list hover stays inside the card
+- 🖼️ **Web remote polish** - touch-draggable replay and volume sliders synced with desktop volume, volume step buttons, compact phone layout and theme polish; fixed stale poster fallback text
 
-[v1.1.27 release notes →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.27) | [View All Updates →](https://github.com/CGG888/SrcBox/releases)
+[v1.1.28 release notes →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.28) | [View All Updates →](https://github.com/CGG888/SrcBox/releases)
 
 ## Architecture
 
