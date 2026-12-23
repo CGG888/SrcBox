@@ -1032,6 +1032,7 @@
     <sys:String x:Key="Vod_Dock_YearHint">依年份篩選</sys:String>
     <sys:String x:Key="Vod_Filter_All">全部</sys:String>
     <sys:String x:Key="Vod_Filter_Region">地區</sys:String>
+    <sys:String x:Key="Vod_Filter_Time">時間</sys:String>
     <sys:String x:Key="Vod_Filter_Type">類型</sys:String>
     <sys:String x:Key="Vod_Filter_RegionHint">依地區篩選</sys:String>
     <sys:String x:Key="Vod_Filter_TypeHint">依類型篩選</sys:String>

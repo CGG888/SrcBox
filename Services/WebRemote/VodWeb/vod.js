@@ -491,7 +491,7 @@
       state.hasMore = !!data.hasMore; state.page = asInt(data.page, page); state.fromCache = !!data.fromCache;
       if (state.tab === 'category') state.subCategories = Array.isArray(data.subCategories) ? data.subCategories : [];
       state.loading = false; state.loadError = null;
-      if (state.tab === 'category') renderSubcategoryBar();
+      if (state.tab === 'category') { renderSubcategoryBar(); renderFilterBar(); }
     } catch (error) {
       if (seq !== state.querySeq) return;
       state.loading = false;

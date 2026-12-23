@@ -118,13 +118,19 @@
                             </Style.Triggers>
                         </Style>
                     </StackPanel.Style>
+                    <TextBlock Text="{DynamicResource Vod_Filter_Time}" VerticalAlignment="Center"
+                               FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="2,0,4,0"/>
                     <ComboBox Width="78" Style="{StaticResource VodFilterCombo}"
                               ItemsSource="{Binding YearOptionTexts}" SelectedIndex="{Binding YearIndex}"
                               ToolTip="{DynamicResource Vod_Dock_YearHint}"/>
-                    <ComboBox Width="72" Style="{StaticResource VodFilterCombo}"
+                    <TextBlock Text="{DynamicResource Vod_Filter_Region}" VerticalAlignment="Center"
+                               FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="4,0,4,0"/>
+                    <ComboBox Width="78" Style="{StaticResource VodFilterCombo}"
                               ItemsSource="{Binding RegionOptionTexts}" SelectedIndex="{Binding RegionIndex}"
                               ToolTip="{DynamicResource Vod_Filter_RegionHint}"/>
-                    <ComboBox Width="68" Style="{StaticResource VodFilterCombo}" Margin="0,0,2,0"
+                    <TextBlock Text="{DynamicResource Vod_Filter_Type}" VerticalAlignment="Center"
+                               FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="4,0,4,0"/>
+                    <ComboBox Width="72" Style="{StaticResource VodFilterCombo}" Margin="0,0,2,0"
                               ItemsSource="{Binding GenreOptionTexts}" SelectedIndex="{Binding GenreIndex}"
                               ToolTip="{DynamicResource Vod_Filter_TypeHint}"/>
                 </StackPanel>

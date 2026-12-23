@@ -1034,6 +1034,7 @@
     <sys:String x:Key="Vod_Dock_YearHint">Фильтр по году</sys:String>
     <sys:String x:Key="Vod_Filter_All">Все</sys:String>
     <sys:String x:Key="Vod_Filter_Region">Регион</sys:String>
+    <sys:String x:Key="Vod_Filter_Time">Время</sys:String>
     <sys:String x:Key="Vod_Filter_Type">Жанр</sys:String>
     <sys:String x:Key="Vod_Filter_RegionHint">Фильтр по региону</sys:String>
     <sys:String x:Key="Vod_Filter_TypeHint">Фильтр по жанру</sys:String>
