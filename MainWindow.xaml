@@ -52,6 +52,47 @@
                     </Trigger>
                 </Style.Triggers>
             </Style>
+
+            <!-- Drawer list container: the card itself owns the hover/selected feedback, so the
+                 ListBoxItem must never paint a background behind or around the card. -->
+            <Style x:Key="DrawerListItem" TargetType="ListBoxItem">
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                <Setter Property="VerticalContentAlignment" Value="Center"/>
+                <Setter Property="Padding" Value="0"/>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListBoxItem">
+                            <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="true">
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsSelected" Value="true">
+                                    <Setter TargetName="Bd" Property="Background" Value="Transparent"/>
+                                </Trigger>
+                                <Trigger Property="IsMouseOver" Value="true">
+                                    <Setter TargetName="Bd" Property="Background" Value="Transparent"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Recording row card: same inner hover language as ChannelCard. -->
+            <Style x:Key="RecordingCard" TargetType="Border">
+                <Setter Property="Margin" Value="6,8,6,0"/>
+                <Setter Property="CornerRadius" Value="6"/>
+                <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushCommon}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
             
             <!-- 基础按钮样式 -->
             <Style x:Key="BarButtonBase" TargetType="{x:Type ButtonBase}">
@@ -1118,17 +1159,11 @@
                             <Setter Property="Padding" Value="12,8"/>
                             <Setter Property="Margin" Value="0,0,2,0"/>
                             <Setter Property="FontSize" Value="12"/>
-                            <Setter Property="Cursor" Value="Hand"/>
                             <Setter Property="Template">
                                 <Setter.Value>
                                     <ControlTemplate TargetType="{x:Type TabItem}">
-                                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" BorderThickness="1" BorderBrush="Transparent" Margin="0,2,2,2">
-                                            <Grid>
-                                                <Border x:Name="HoverBd" CornerRadius="4" Opacity="0" IsHitTestVisible="False"
-                                                        Background="{DynamicResource ChipButtonHoverBrush}"
-                                                        BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1"/>
-                                                <ContentPresenter ContentSource="Header" Margin="{TemplateBinding Padding}" HorizontalAlignment="Stretch" VerticalAlignment="Center" />
-                                            </Grid>
+                                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="Transparent" Margin="0,2,2,2">
+                                            <ContentPresenter ContentSource="Header" HorizontalAlignment="Stretch" VerticalAlignment="Center" />
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsSelected" Value="True">
@@ -1138,23 +1173,7 @@
                                                 <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource BorderBrushCommon}"/>
                                             </Trigger>
                                             <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-                                                <Trigger.EnterActions>
-                                                    <BeginStoryboard>
-                                                        <Storyboard>
-                                                            <DoubleAnimation Storyboard.TargetName="HoverBd" Storyboard.TargetProperty="Opacity"
-                                                                             To="1" Duration="0:0:0.12"/>
-                                                        </Storyboard>
-                                                    </BeginStoryboard>
-                                                </Trigger.EnterActions>
-                                                <Trigger.ExitActions>
-                                                    <BeginStoryboard>
-                                                        <Storyboard>
-                                                            <DoubleAnimation Storyboard.TargetName="HoverBd" Storyboard.TargetProperty="Opacity"
-                                                                             To="0" Duration="0:0:0.15"/>
-                                                        </Storyboard>
-                                                    </BeginStoryboard>
-                                                </Trigger.ExitActions>
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
@@ -1203,33 +1222,8 @@
                                          VirtualizingPanel.IsVirtualizing="True"
                                          VirtualizingPanel.VirtualizationMode="Recycling"
                                          MouseEnter="ListChannels_MouseEnter"
-                                         AlternationCount="2">
-                                    <ListBox.ItemContainerStyle>
-                                        <Style TargetType="ListBoxItem">
-                                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                                            <Setter Property="VerticalContentAlignment" Value="Center"/>
-                                            <Setter Property="Padding" Value="0"/>
-                                            <Setter Property="Background" Value="Transparent"/>
-                                            <Setter Property="BorderThickness" Value="0"/>
-                                            <Setter Property="Template">
-                                                <Setter.Value>
-                                                    <ControlTemplate TargetType="ListBoxItem">
-                                                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="true">
-                                                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
-                                                        </Border>
-                                                        <ControlTemplate.Triggers>
-                                                            <Trigger Property="IsSelected" Value="true">
-                                                                <Setter TargetName="Bd" Property="Background" Value="Transparent"/>
-                                                            </Trigger>
-                                                            <Trigger Property="IsMouseOver" Value="true">
-                                                                <Setter TargetName="Bd" Property="Background" Value="Transparent"/>
-                                                            </Trigger>
-                                                        </ControlTemplate.Triggers>
-                                                    </ControlTemplate>
-                                                </Setter.Value>
-                                            </Setter>
-                                        </Style>
-                                    </ListBox.ItemContainerStyle>
+                                         AlternationCount="2"
+                                         ItemContainerStyle="{StaticResource DrawerListItem}">
                                     <ListBox.ItemTemplate>
                                         <DataTemplate>
                                             <Border x:Name="ItemBorder" PreviewMouseLeftButtonDown="OnPreviewMouseLeftButtonDown" PreviewMouseRightButtonUp="ListChannelItem_ContextMenu">
@@ -1420,17 +1414,21 @@
                                      ScrollViewer.CanContentScroll="True"
                                      ScrollViewer.VerticalScrollBarVisibility="Auto"
                                      VirtualizingPanel.IsVirtualizing="True"
-                                     VirtualizingPanel.VirtualizationMode="Recycling">
-                                <ListBox.ItemContainerStyle>
-                                    <Style TargetType="ListBoxItem">
-                                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                                        <Setter Property="VerticalContentAlignment" Value="Center"/>
-                                        <Setter Property="Padding" Value="0"/>
-                                    </Style>
-                                </ListBox.ItemContainerStyle>
+                                     VirtualizingPanel.VirtualizationMode="Recycling"
+                                     ItemContainerStyle="{StaticResource DrawerListItem}">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Style="{StaticResource ChannelCard}">
+                                        <Border>
+                                            <Border.Style>
+                                                <Style TargetType="Border" BasedOn="{StaticResource ChannelCard}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=IsSelected}" Value="True">
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                                            <Setter Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
                                             <Grid Margin="8,8">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="28"/>
@@ -1506,10 +1504,9 @@
                                                         </ItemsControl.ItemContainerStyle>
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate>
-                                                                <Border Margin="6,8,6,0" Background="{DynamicResource CardBackgroundBrush}" CornerRadius="6" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1"
-                                                                        PreviewMouseRightButtonUp="RecordingItem_ContextMenu">
+                                                                <Border PreviewMouseRightButtonUp="RecordingItem_ContextMenu">
                                                                     <Border.Style>
-                                                                        <Style TargetType="Border">
+                                                                        <Style TargetType="Border" BasedOn="{StaticResource RecordingCard}">
                                                                             <Style.Triggers>
                                                                                 <DataTrigger Binding="{Binding IsPlaying}" Value="True">
                                                                                     <Setter Property="Background" Value="{DynamicResource ChipButtonPressedBrush}"/>
@@ -1583,18 +1580,11 @@
                                          ScrollViewer.CanContentScroll="True"
                                          ScrollViewer.VerticalScrollBarVisibility="Auto"
                                          VirtualizingPanel.IsVirtualizing="True"
-                                         VirtualizingPanel.VirtualizationMode="Recycling">
-                                    <ListBox.ItemContainerStyle>
-                                        <Style TargetType="ListBoxItem">
-                                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                                            <Setter Property="VerticalContentAlignment" Value="Center"/>
-                                            <Setter Property="Padding" Value="0"/>
-                                        </Style>
-                                    </ListBox.ItemContainerStyle>
+                                         VirtualizingPanel.VirtualizationMode="Recycling"
+                                         ItemContainerStyle="{StaticResource DrawerListItem}">
                                     <ListBox.ItemTemplate>
                                         <DataTemplate>
-                                            <Border Margin="6,8,6,0" Background="{DynamicResource CardBackgroundBrush}" CornerRadius="6" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1"
-                                                    PreviewMouseRightButtonUp="RecordingItem_ContextMenu">
+                                            <Border Style="{StaticResource RecordingCard}" PreviewMouseRightButtonUp="RecordingItem_ContextMenu">
                                                 <Grid Margin="10,8">
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="*"/>
@@ -1651,17 +1641,21 @@
                         </Grid>
                     </TabItem>
                     <TabItem Header="{DynamicResource Tab_Favorites}">
-                        <ListBox x:Name="ListFavorites" Background="Transparent" BorderThickness="0" Margin="10,10,10,0" HorizontalAlignment="Stretch">
-                            <ListBox.ItemContainerStyle>
-                                <Style TargetType="ListBoxItem">
-                                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                                    <Setter Property="VerticalContentAlignment" Value="Center"/>
-                                    <Setter Property="Padding" Value="0"/>
-                                </Style>
-                            </ListBox.ItemContainerStyle>
+                        <ListBox x:Name="ListFavorites" Background="Transparent" BorderThickness="0" Margin="10,10,10,0" HorizontalAlignment="Stretch"
+                                 ItemContainerStyle="{StaticResource DrawerListItem}">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Style="{StaticResource ChannelCard}" PreviewMouseLeftButtonDown="OnPreviewMouseLeftButtonDown" PreviewMouseRightButtonUp="ListChannelItem_ContextMenu">
+                                    <Border PreviewMouseLeftButtonDown="OnPreviewMouseLeftButtonDown" PreviewMouseRightButtonUp="ListChannelItem_ContextMenu">
+                                        <Border.Style>
+                                            <Style TargetType="Border" BasedOn="{StaticResource ChannelCard}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=IsSelected}" Value="True">
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                                        <Setter Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
                                         <i:Interaction.Behaviors>
                                             <behaviors:ChannelPreviewBehavior/>
                                         </i:Interaction.Behaviors>
