@@ -80,11 +80,7 @@ namespace LibmpvIptvClient.Services.WebRemote
                 _server.PlayCallback = DoPlay;
                 _server.PauseCallback = DoPause;
                 _server.StopCallback = DoStop;
-                _server.SetVolumeCallback = (v) => {
-                    if (_shell == null) return;
-                    _shell.Volume = v;
-                    _shell.IsMuted = v <= 0;
-                };
+                _server.SetVolumeCallback = ApplyVolume;
                 _server.ChangeChannelCallback = ChangeChannel;
                 _server.ExitCallback = ExitApp;
                 _server.FullscreenCallback = ToggleFullscreen;
@@ -94,6 +90,8 @@ namespace LibmpvIptvClient.Services.WebRemote
                 _server.AddSourceCallback = AddSource;
                 _server.RemoveSourceCallback = RemoveSource;
                 _server.SeekCallback = DoSeek;
+                _server.SeekReplayCallback = DoSeekReplay;
+                _server.GetReplayCallback = GetReplay;
                 _server.SetSpeedCallback = DoSetSpeed;
                 _server.SetTimeshiftCallback = DoSetTimeshift;
                 _server.SeekTimeshiftCallback = DoSeekTimeshift;
@@ -194,6 +192,20 @@ namespace LibmpvIptvClient.Services.WebRemote
                 {
                     _shell.PlaybackActions.TryTogglePlayPause(_shell.PlayerEngine, _shell.IsPaused, out _);
                 }
+            });
+        }
+
+        // WebSocket requests arrive on a worker thread. Updating the shell off the UI thread used to
+        // move mpv while the bound volume bar threw a cross-thread exception, leaving the WPF slider
+        // behind. Marshal the same update the local volume controls perform.
+        private static void ApplyVolume(double volume)
+        {
+            OnUi(() =>
+            {
+                if (_shell == null) return;
+                var clamped = Math.Max(0, Math.Min(100, volume));
+                _shell.Volume = clamped;
+                _shell.IsMuted = clamped <= 0;
             });
         }
 
@@ -313,6 +325,7 @@ namespace LibmpvIptvClient.Services.WebRemote
             }
 
             status.Timeshift = BuildTimeshift();
+            status.Replay = status.Mode == "Replay" ? BuildReplay() : null;
 
             // Report the player's current timeshift mode, not the "Enable Timeshift" setting:
             // the remote button mirrors IsTimeshiftActive (same as the desktop overlay toggle),
@@ -326,6 +339,7 @@ namespace LibmpvIptvClient.Services.WebRemote
         /// the open scrubber can poll it once a second to follow the playback position.
         /// </summary>
         private static WebRemoteTimeshift? GetTimeshift() => BuildTimeshift();
+        private static WebRemoteReplay? GetReplay() => BuildReplay();
 
         private static WebRemoteTimeshift? BuildTimeshift()
         {
@@ -338,6 +352,30 @@ namespace LibmpvIptvClient.Services.WebRemote
                 FromMs = new DateTimeOffset(_shell.TimeshiftMin).ToUnixTimeMilliseconds(),
                 ToMs = new DateTimeOffset(_shell.TimeshiftMax).ToUnixTimeMilliseconds(),
                 PositionSec = _shell.TimeshiftCursorSec
+            };
+        }
+
+        /// <summary>
+        /// Replay streams start at the requested archive instant, so the position is the wall clock of
+        /// the playing frame relative to the programme (or requested archive window), not mpv's raw
+        /// time-pos alone. This mirrors the desktop meter's calculation.
+        /// </summary>
+        private static WebRemoteReplay? BuildReplay()
+        {
+            if (_shell == null || _shell.IsTimeshiftActive) return null;
+            if (_shell.PlaybackMode != PlaybackMode.Replay) return null;
+            if (!_shell.TryGetArchiveInterval(out var intervalStart, out var intervalEnd)) return null;
+
+            var duration = (intervalEnd - intervalStart).TotalSeconds;
+            if (duration <= 0) return null;
+            var anchor = _shell.ArchiveAnchor ?? intervalStart;
+            var position = (anchor - intervalStart).TotalSeconds + _shell.CurrentTimePos;
+            return new WebRemoteReplay
+            {
+                Active = true,
+                PositionSec = Math.Clamp(position, 0, duration),
+                DurationSec = duration,
+                ProgramName = _shell.CurrentPlayingProgram?.Title ?? ""
             };
         }
 
@@ -793,8 +831,20 @@ namespace LibmpvIptvClient.Services.WebRemote
                 if (_shell == null || !_shell.IsTimeshiftActive) return;
                 var total = Math.Max(0, (_shell.TimeshiftMax - _shell.TimeshiftMin).TotalSeconds);
                 var target = Math.Max(0, Math.Min(offsetSeconds, total));
-                var delta = (int)Math.Round(target - _shell.TimeshiftCursorSec);
-                if (delta != 0) _shell.ShortcutActions.SeekBySeconds(delta);
+                _shell.ChannelPlaybackActions.SeekToMeterValue(target);
+            });
+        }
+
+        private static void DoSeekReplay(double offsetSeconds)
+        {
+            System.Windows.Application.Current?.Dispatcher.Invoke(() =>
+            {
+                if (_shell == null || _shell.IsTimeshiftActive) return;
+                if (_shell.PlaybackMode != PlaybackMode.Replay) return;
+                if (!_shell.TryGetArchiveInterval(out var intervalStart, out var intervalEnd)) return;
+                var total = Math.Max(0, (intervalEnd - intervalStart).TotalSeconds);
+                var target = Math.Max(0, Math.Min(offsetSeconds, total));
+                _shell.ChannelPlaybackActions.SeekToMeterValue(target);
             });
         }
 

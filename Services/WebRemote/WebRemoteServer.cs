@@ -122,6 +122,8 @@ namespace LibmpvIptvClient.Services.WebRemote
         public Action<string, string>? AddSourceCallback { get; set; }
         public Action<string>? RemoveSourceCallback { get; set; }
         public Action<double>? SeekCallback { get; set; }
+        public Action<double>? SeekReplayCallback { get; set; }
+        public Func<WebRemoteReplay?>? GetReplayCallback { get; set; }
         public Action<double>? SetSpeedCallback { get; set; }
         public Action<bool>? SetTimeshiftCallback { get; set; }
         public Action<double>? SeekTimeshiftCallback { get; set; }
@@ -869,8 +871,8 @@ namespace LibmpvIptvClient.Services.WebRemote
   ""scope"": ""/"",
   ""display"": ""standalone"",
   ""display_override"": [""standalone"", ""minimal-ui""],
-  ""background_color"": ""#d9dee5"",
-  ""theme_color"": ""#d9dee5"",
+   ""background_color"": ""#f5eee4"",
+   ""theme_color"": ""#f5eee4"",
   ""orientation"": ""portrait"",
   ""icons"": [
     { ""src"": ""/icons/icon-192.png"", ""sizes"": ""192x192"", ""type"": ""image/png"", ""purpose"": ""any"" },
@@ -958,7 +960,7 @@ namespace LibmpvIptvClient.Services.WebRemote
             {
                 var sw = @"
 // SrcBox Web Remote Service Worker
-var CACHE_NAME = 'srcbox-remote-v11';
+var CACHE_NAME = 'srcbox-remote-v12';
 var STATIC_ASSETS = [
   '/',
   '/manifest.json'
@@ -1495,6 +1497,16 @@ self.addEventListener('fetch', function(event) {
                         result = new { timeshift = GetTimeshiftCallback?.Invoke() ?? new WebRemoteTimeshift() };
                         break;
 
+                    case "seekReplay":
+                        if (json.TryGetProperty("seconds", out var replaySeek))
+                            SeekReplayCallback?.Invoke(replaySeek.GetDouble());
+                        result = new { success = true };
+                        break;
+
+                    case "getReplay":
+                        result = new { replay = GetReplayCallback?.Invoke() };
+                        break;
+
                     case "replayProgram":
                         {
                             string? rpChannelId = null, rpTitle = null, rpStart = null, rpEnd = null;
@@ -1853,7 +1865,7 @@ self.addEventListener('fetch', function(event) {
 <!-- PWA Meta Tags -->
 <meta name=""description"" content=""SrcBox IPTV Remote Control"">
 <link rel=""manifest"" href=""/manifest.json"">
-<meta name=""theme-color"" content=""#d9dee5"">
+<meta name=""theme-color"" content=""#f5eee4"">
 <meta name=""apple-mobile-web-app-capable"" content=""yes"">
 <meta name=""apple-mobile-web-app-status-bar-style"" content=""black-translucent"">
 <meta name=""apple-mobile-web-app-title"" content=""SrcBox"">
@@ -1973,7 +1985,7 @@ body.dark-theme, body.theme-dark { color: var(--neu-text); }
 /* The meter and the strip both run the full width of the card, because the strip is the selector and
    the bar is the fine control: nothing else shares their columns. The bar is only as tall as the
    volume bar, and the row padding around it is what the finger aims at when dragging. */
-.ts-meter { display: flex; align-items: center; padding: 6px 0; }
+.ts-meter { display: flex; align-items: center; padding: 9px 0; cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none; }
 .ts-icon { flex: 0 0 auto; width: 14px; height: 14px; fill: var(--neu-text-muted); }
 .ts-track { position: relative; flex: 1 1 auto; width: 100%; min-width: 0; height: 12px; border: none; border-radius: 8px; background: var(--neu-surface); box-shadow: var(--neu-shadow-in-sm); cursor: pointer; overflow: hidden; touch-action: none; }
 .ts-track:focus-visible { outline: 2px solid var(--neu-primary); outline-offset: 2px; }
@@ -1992,6 +2004,8 @@ body.dark-theme, body.theme-dark { color: var(--neu-text); }
 .ts-band-inner { position: relative; height: 76px; border-radius: 12px; background: var(--neu-grad-well); box-shadow: var(--neu-shadow-in); }
 .ts-block { position: absolute; top: 6px; bottom: 6px; padding: 4px 8px 6px; border: none; border-radius: 10px; background: var(--neu-surface); color: var(--neu-text); box-shadow: var(--neu-shadow-out-sm); text-align: left; cursor: pointer; touch-action: manipulation; overflow: hidden; display: flex; flex-direction: column; gap: 1px; }
 .ts-block.current { background: linear-gradient(180deg, rgba(99, 102, 241, 0.24), rgba(99, 102, 241, 0.08)); box-shadow: inset 0 0 0 1.5px var(--neu-primary); }
+.ts-block.current { cursor: grab; touch-action: none; }
+.ts-block.current:active { cursor: grabbing; }
 .ts-block-time { font-size: 10px; color: var(--neu-text-muted); font-variant-numeric: tabular-nums; }
 .ts-block-name { font-size: 12px; font-weight: 600; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .ts-block.current .ts-block-name { color: var(--neu-primary); }
@@ -2010,7 +2024,7 @@ body.dark-theme, body.theme-dark { color: var(--neu-text); }
 .icon { width: 20px; height: 20px; fill: currentColor; }
 .volume-icon { width: 20px; height: 20px; font-size: 20px; fill: currentColor; color: var(--neu-text-muted); flex-shrink: 0; }
 .volume-control { background: var(--neu-surface); border: none; border-radius: var(--neu-radius); padding: 12px; margin-bottom: 12px; display: flex; align-items: center; gap: 10px; box-shadow: var(--neu-shadow-out); }
-.volume-bar { flex: 1; height: 12px; background: var(--neu-surface); border: none; border-radius: 8px; cursor: pointer; position: relative; overflow: hidden; box-shadow: var(--neu-shadow-in-sm); touch-action: manipulation; }
+.volume-bar { flex: 1; height: 12px; background: var(--neu-surface); border: none; border-radius: 8px; cursor: pointer; position: relative; overflow: hidden; box-shadow: var(--neu-shadow-in-sm); touch-action: none; }
 .volume-fill { height: 100%; background: var(--neu-primary); border-radius: 8px; transition: width 0.3s; box-shadow: var(--neu-shadow-out-sm); }
 .volume-value { min-width: 44px; text-align: right; font-size: 12px; color: var(--neu-text); font-weight: 600; }
 .channel-section { background: var(--neu-surface); border: none; border-radius: var(--neu-radius); padding: 12px; margin-bottom: 12px; box-shadow: var(--neu-shadow-out); }
@@ -2170,7 +2184,7 @@ body.remote-mode .now-playing, body.remote-mode .controls-wrapper, body.remote-m
 .rp-vol { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
 .rp-vol-btn { width: 64px; min-width: 64px; min-height: 64px; border: none; border-radius: var(--neu-radius); background: var(--neu-surface); color: var(--neu-text); font-size: 24px; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.15s; box-shadow: var(--neu-shadow-out); touch-action: manipulation; }
 .rp-vol-btn:active { box-shadow: var(--neu-shadow-in); }
-.rp-vol-track { flex: 1; height: 14px; border-radius: 10px; background: var(--neu-surface); overflow: hidden; box-shadow: var(--neu-shadow-in-sm); }
+.rp-vol-track { flex: 1; height: 14px; border-radius: 10px; background: var(--neu-surface); overflow: hidden; box-shadow: var(--neu-shadow-in-sm); touch-action: none; cursor: pointer; }
 .rp-vol-fill { height: 100%; background: var(--neu-primary); border-radius: 10px; transition: width 0.3s; }
 .rp-footer { display: flex; gap: 8px; }
 .rp-text-btn { flex: 1; min-height: 64px; border: none; border-radius: var(--neu-radius); background: var(--neu-surface); color: var(--neu-text); font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.15s; box-shadow: var(--neu-shadow-out); touch-action: manipulation; }
@@ -2247,6 +2261,408 @@ body.remote-mode .rp-num-hint { min-height: clamp(12px, calc(var(--safe-vh) * 2)
 body.remote-mode .rp-footer { gap: clamp(6px, calc(var(--safe-vh) * 1.2), 8px); }
 body.remote-mode .rp-text-btn { min-height: clamp(36px, calc(var(--safe-vh) * 6.6), 64px); font-size: clamp(11px, calc(var(--safe-vh) * 1.7), 14px); }
 @media (min-width: 480px) { body.remote-mode .remote-pad { max-width: 420px; margin: 0 auto; width: 100%; } }
+/* ===== Oil UI: warm paper remote =====================================
+   The web remote borrows the VOD shelf's warm palette, but keeps its own
+   character: tactile keys on soft paper. Orange is reserved for the primary
+   action, current selection, and live progress. This block intentionally
+   sits last so the legacy rules above remain intact for older clients. */
+:root {
+color-scheme: light;
+--oil-canvas: #f5eee4;
+--oil-surface: #fffaf3;
+--oil-surface-2: #f8eee2;
+--oil-surface-3: #f1e4d3;
+--oil-glass: rgba(255, 250, 243, .88);
+--oil-well: #f1e5d6;
+--oil-line: rgba(94, 63, 38, .11);
+--oil-line-strong: rgba(94, 63, 38, .2);
+--oil-ink: #2a211a;
+--oil-ink-2: #5c4a3b;
+--oil-muted: #87715e;
+--oil-accent: #d65324;
+--oil-accent-strong: #ad3d18;
+--oil-accent-soft: #ffe1cc;
+--oil-accent-ink: #783015;
+--oil-on-accent: #2b1408;
+--oil-primary-from: #ffb488;
+--oil-primary-to: #ff8f5c;
+--oil-mint: #176e57;
+--oil-mint-soft: #dcf2e8;
+--oil-danger: #b8453f;
+--oil-danger-soft: #fbe2dd;
+--oil-amber-soft: #f8ebc9;
+--oil-amber-ink: #765113;
+--oil-focus-ring: rgba(214, 83, 36, .32);
+--oil-inset: rgba(86, 54, 26, .07);
+--oil-scrollbar: rgba(104, 78, 55, .25);
+--oil-glow-one: rgba(255, 177, 109, .32);
+--oil-glow-two: rgba(135, 185, 158, .17);
+--oil-hero: linear-gradient(122deg, #fffaf0 0%, #ffeddd 56%, #ffdfcb 100%);
+--oil-hero-border: rgba(202, 115, 69, .18);
+--oil-hero-glow: rgba(255, 190, 139, .42);
+--oil-shadow-card: 0 1px 2px rgba(71, 45, 22, .035), 0 14px 30px -22px rgba(89, 52, 24, .25);
+--oil-shadow-header: 0 1px 2px rgba(71, 45, 22, .04), 0 18px 36px -25px rgba(89, 52, 24, .28);
+--oil-key-shadow: 0 1px 0 rgba(255, 255, 255, .9) inset, 0 2px 4px rgba(86, 54, 26, .055);
+--oil-key-shadow-hover: 0 1px 0 rgba(255, 255, 255, .95) inset, 0 7px 14px -7px rgba(97, 55, 24, .24);
+--oil-accent-shadow: 0 8px 18px -7px rgba(205, 79, 31, .5), 0 1px 0 rgba(255, 255, 255, .36) inset;
+--neu-bg: #f5eee4;
+--neu-surface: #fffaf3;
+--neu-surface2: #f8eee2;
+--neu-well: #f1e5d6;
+--neu-text: #2a211a;
+--neu-text-muted: #87715e;
+--neu-border: rgba(94, 63, 38, .18);
+--neu-primary: #d65324;
+--neu-primary-fg: #2b1408;
+--neu-danger: #b8453f;
+--neu-radius: 16px;
+--neu-shadow-out: none;
+--neu-shadow-out-sm: none;
+--neu-shadow-in: none;
+--neu-shadow-in-sm: none;
+--neu-hi: none;
+--neu-grad: none;
+--neu-grad-well: none;
+}
+body.dark-theme {
+color-scheme: dark;
+--oil-canvas: #16110d;
+--oil-surface: #211a15;
+--oil-surface-2: #2a221c;
+--oil-surface-3: #33281f;
+--oil-glass: rgba(28, 22, 17, .88);
+--oil-well: #17110e;
+--oil-line: rgba(255, 223, 192, .075);
+--oil-line-strong: rgba(255, 223, 192, .15);
+--oil-ink: #f7ecdf;
+--oil-ink-2: #d6c3b0;
+--oil-muted: #9e8976;
+--oil-accent: #ff9a69;
+--oil-accent-strong: #ffb992;
+--oil-accent-soft: #3b2519;
+--oil-accent-ink: #ffc5a2;
+--oil-on-accent: #2a1409;
+--oil-primary-from: #ffb083;
+--oil-primary-to: #ff8f5c;
+--oil-mint: #7ed4b4;
+--oil-mint-soft: #1a352c;
+--oil-danger: #ff958a;
+--oil-danger-soft: #3e211d;
+--oil-amber-soft: #3a2d16;
+--oil-amber-ink: #f1c777;
+--oil-focus-ring: rgba(255, 154, 105, .38);
+--oil-inset: rgba(0, 0, 0, .26);
+--oil-scrollbar: rgba(255, 222, 185, .22);
+--oil-glow-one: rgba(194, 98, 48, .17);
+--oil-glow-two: rgba(94, 137, 115, .09);
+--oil-hero: linear-gradient(122deg, #2b1e15 0%, #281a13 55%, #201711 100%);
+--oil-hero-border: rgba(255, 176, 131, .16);
+--oil-hero-glow: rgba(218, 112, 61, .2);
+--oil-shadow-card: 0 1px 0 rgba(255, 255, 255, .025) inset, 0 16px 34px -24px rgba(0, 0, 0, .92);
+--oil-shadow-header: 0 1px 0 rgba(255, 255, 255, .03) inset, 0 18px 38px -25px rgba(0, 0, 0, .9);
+--oil-key-shadow: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 2px 4px rgba(0, 0, 0, .22);
+--oil-key-shadow-hover: 0 1px 0 rgba(255, 255, 255, .06) inset, 0 8px 16px -8px rgba(0, 0, 0, .7);
+--oil-accent-shadow: 0 8px 18px -7px rgba(0, 0, 0, .55), 0 1px 0 rgba(255, 255, 255, .34) inset;
+--neu-bg: #16110d;
+--neu-surface: #211a15;
+--neu-surface2: #2a221c;
+--neu-well: #17110e;
+--neu-text: #f7ecdf;
+--neu-text-muted: #9e8976;
+--neu-border: rgba(255, 223, 192, .15);
+--neu-primary: #ff9a69;
+--neu-primary-fg: #2a1409;
+--neu-danger: #ff958a;
+--neu-shadow-out: none;
+--neu-shadow-out-sm: none;
+--neu-shadow-in: none;
+--neu-shadow-in-sm: none;
+--neu-hi: none;
+--neu-grad: none;
+--neu-grad-well: none;
+}
+html { background: var(--oil-canvas); }
+body { font-family: Inter, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Roboto, sans-serif; color: var(--oil-ink); background-color: var(--oil-canvas); background-image: radial-gradient(1100px 540px at 8% -8%, var(--oil-glow-one), transparent 64%), radial-gradient(900px 520px at 98% 8%, var(--oil-glow-two), transparent 68%); background-repeat: no-repeat; -webkit-font-smoothing: antialiased; transition: background-color .18s ease, color .18s ease; }
+body.dark-theme, body.theme-dark { color: var(--oil-ink); }
+button, a { -webkit-tap-highlight-color: transparent; }
+button:focus-visible, a:focus-visible, [role='slider']:focus-visible { outline: 2px solid var(--oil-accent); outline-offset: 2px; }
+.container { max-width: 1240px; padding: calc(18px + env(safe-area-inset-top, 0px)) calc(20px + env(safe-area-inset-right, 0px)) calc(28px + env(safe-area-inset-bottom, 0px)) calc(20px + env(safe-area-inset-left, 0px)); }
+.header { min-height: 62px; padding: 10px 12px 10px 14px; gap: 10px; margin-bottom: 14px; color: var(--oil-ink); background: var(--oil-glass); border: 1px solid var(--oil-line); border-radius: 24px; box-shadow: var(--oil-shadow-header); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+.header h1 { gap: 10px; font-size: 20px; font-weight: 800; letter-spacing: -.04em; line-height: 1.1; color: var(--oil-ink); }
+.remote-brand-mark { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding-left: 2px; border-radius: 12px; color: var(--oil-on-accent); background: linear-gradient(145deg, var(--oil-primary-from), var(--oil-primary-to)); box-shadow: var(--oil-accent-shadow); font-size: 12px; line-height: 1; }
+.header-actions { gap: 6px; }
+.header-actions > button { height: 38px; min-height: 38px; padding: 0 14px; border: 1px solid var(--oil-line); border-radius: 999px; color: var(--oil-ink-2); background: var(--oil-surface); font-size: 13px; font-weight: 700; line-height: 1; box-shadow: none; transition: background-color .15s ease, color .15s ease, border-color .15s ease, transform .15s ease; }
+.header-actions > button.icon-toggle { width: 38px; min-width: 38px; height: 38px; padding: 0; font-size: 17px; }
+.header-actions .view-toggle { padding: 0 14px; color: var(--oil-accent-ink); background: var(--oil-accent-soft); border-color: rgba(214, 83, 36, .2); font-weight: 750; }
+.header-actions .install-toggle { padding: 0 12px; font-size: 12.5px; }
+.header-actions #voiceFab { filter: grayscale(1); opacity: .78; font-size: 15px; }
+.header-actions .vod-entry-link { display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: 0 0 auto; width: auto; height: 38px; min-height: 38px; margin: 0 3px 0 0; padding: 0 17px; border: 1px solid rgba(255, 255, 255, .28); border-radius: 999px; color: var(--oil-on-accent); background: linear-gradient(145deg, var(--oil-primary-from), var(--oil-primary-to)); box-shadow: var(--oil-accent-shadow); font-size: 13.5px; font-weight: 800; line-height: 1; text-decoration: none; transition: transform .15s ease, filter .15s ease; }
+.header-actions .vod-entry-link::before { content: '▶'; font-size: 9px; }
+.header-actions .vod-entry-link:hover { filter: saturate(1.06) brightness(1.03); transform: translateY(-1px); }
+.header-actions .vod-entry-link:active { filter: brightness(.97); transform: translateY(0) scale(.98); }
+body.dark-theme .header-actions > button { background-color: var(--oil-surface-2); }
+body.dark-theme .header-actions .view-toggle { color: var(--oil-accent-ink); background-color: var(--oil-accent-soft); border-color: rgba(255, 154, 105, .18); }
+body.dark-theme .header-actions .vod-entry-link { color: var(--oil-on-accent); background-color: var(--oil-accent); }
+.now-playing { padding: 22px 24px; margin-bottom: 12px; color: var(--oil-ink); background: var(--oil-hero); border: 1px solid var(--oil-hero-border); border-radius: 26px; box-shadow: var(--oil-shadow-card); }
+.now-playing::after { content: ''; position: absolute; top: -110px; right: -58px; width: 310px; height: 310px; border-radius: 50%; background: radial-gradient(circle, var(--oil-hero-glow), transparent 68%); pointer-events: none; }
+.now-playing-info { position: relative; z-index: 1; align-items: flex-start; gap: 14px; }
+.now-playing-left { gap: 5px; }
+.now-playing-channel-row { gap: 5px 10px; }
+.now-playing-channel { color: var(--oil-ink); font-size: clamp(26px, 3vw, 38px); font-weight: 800; letter-spacing: -.045em; line-height: 1.12; }
+.now-playing-sep { display: none; }
+.now-playing-program { color: var(--oil-ink-2); font-size: 15px; font-weight: 650; line-height: 1.45; }
+.now-playing-program-time { display: inline-block; margin-left: 0; color: var(--oil-muted); font-size: 12px; font-weight: 550; font-variant-numeric: tabular-nums; line-height: 1.5; }
+.now-playing-mode, .rp-mode { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; padding: 6px 11px; border-radius: 999px; color: var(--oil-ink-2); background: var(--oil-surface-3); font-size: 11px; font-weight: 800; letter-spacing: .04em; line-height: 1.1; white-space: nowrap; }
+.now-playing-mode.mode-live, .rp-mode.mode-live { color: var(--oil-on-accent); background: linear-gradient(135deg, var(--oil-primary-from), var(--oil-primary-to)); box-shadow: 0 4px 12px -6px rgba(196, 75, 29, .55); }
+.now-playing-mode.mode-live::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: oilBreathe 1.9s ease-in-out infinite; }
+.now-playing-mode.mode-replay, .rp-mode.mode-replay, .now-playing-mode.mode-recording, .rp-mode.mode-recording { color: var(--oil-danger); background: var(--oil-danger-soft); }
+.now-playing-mode.mode-timeshift, .rp-mode.mode-timeshift { color: var(--oil-mint); background: var(--oil-mint-soft); }
+.now-playing-mode.mode-local, .rp-mode.mode-local { color: var(--oil-ink-2); background: var(--oil-surface-3); }
+@keyframes oilBreathe { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .45; transform: scale(.82); } }
+.controls-wrapper { position: relative; padding: 14px; margin-bottom: 12px; color: var(--oil-ink); background: var(--oil-surface); border: 1px solid var(--oil-line); border-radius: 26px; box-shadow: var(--oil-shadow-card); }
+.controls { gap: 8px; }
+.controls + .controls { margin-top: 8px; }
+.btn { min-height: 66px; gap: 5px; padding: 10px 4px; color: var(--oil-ink-2); background: var(--oil-surface-2); border: 1px solid var(--oil-line); border-radius: 17px; box-shadow: var(--oil-key-shadow); transition: transform .14s ease, background-color .14s ease, border-color .14s ease, box-shadow .14s ease, color .14s ease; }
+.btn .icon { width: 21px; height: 21px; color: var(--oil-ink-2); transition: color .14s ease, transform .14s ease; }
+.btn span { color: var(--oil-ink-2); font-size: 12px; font-weight: 650; line-height: 1.2; }
+.btn:hover { background: var(--oil-surface); border-color: var(--oil-line-strong); box-shadow: var(--oil-key-shadow-hover); transform: translateY(-1px); }
+.btn:hover .icon { color: var(--oil-accent-strong); }
+.btn:active { background: var(--oil-surface-3); box-shadow: inset 0 2px 4px var(--oil-inset); transform: translateY(1px) scale(.985); }
+.btn.active { color: var(--oil-accent-ink); background: var(--oil-accent-soft); border-color: rgba(214, 83, 36, .32); box-shadow: inset 0 1px 2px rgba(134, 56, 24, .12); }
+.btn.active span, .btn.active .icon { color: var(--oil-accent-ink); }
+.btn.btn-play { color: var(--oil-on-accent); background: linear-gradient(145deg, var(--oil-primary-from), var(--oil-primary-to)); border-color: rgba(255, 255, 255, .22); box-shadow: var(--oil-accent-shadow); }
+.btn.btn-play .icon, .btn.btn-play span { color: var(--oil-on-accent); }
+.btn.btn-play:hover { background: linear-gradient(145deg, var(--oil-primary-from), var(--oil-primary-to)); filter: brightness(1.035); box-shadow: var(--oil-accent-shadow), 0 0 0 3px var(--oil-focus-ring); }
+.btn.btn-play .icon { transform: translateX(1px); }
+.btn.btn-stop, .btn.btn-exit { color: var(--oil-ink-2); }
+body.dark-theme .btn, body.dark-theme .theme-toggle, body.dark-theme .view-toggle { color: var(--oil-ink-2); background-color: var(--oil-surface-2); }
+body.dark-theme .btn:hover { background-color: var(--oil-surface-3); }
+body.dark-theme .btn.btn-play { background-color: var(--oil-accent); }
+body.dark-theme .header .view-toggle { background-color: var(--oil-accent-soft); }
+body.dark-theme .header .vod-entry-link { background-color: var(--oil-accent); color: var(--oil-on-accent); }
+.ts-scrubber { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--oil-line); }
+/* Replay stays useful on the compact phone remote: keep its programme scrubber visible as its own card. */
+body.remote-mode.replay-mode .container { flex: 0 0 auto; min-height: 100%; }
+body.remote-mode.replay-mode .remote-pad { order: 2; flex: 0 0 auto; }
+body.remote-mode.replay-mode .controls-wrapper { order: 1; flex: 0 0 auto; display: block; margin: 2px 0 12px; padding: 0; color: var(--oil-ink); background: transparent; border: 0; border-radius: 0; box-shadow: none; }
+body.remote-mode.replay-mode .controls-wrapper > .controls, body.remote-mode.replay-mode .controls-wrapper > #tsScrubber { display: none; }
+body.remote-mode.replay-mode .controls-wrapper > .replay-scrubber { display: block !important; margin-top: 0; padding: 16px; background: var(--oil-surface); border: 1px solid var(--oil-line); border-radius: 24px; box-shadow: var(--oil-shadow-card); }
+.ts-head { color: var(--oil-muted); margin-bottom: 4px; }
+.ts-clock { color: var(--oil-ink); font-weight: 700; }
+.ts-icon { fill: var(--oil-muted); }
+.ts-track { height: 8px; border-radius: 999px; background: var(--oil-well); box-shadow: inset 0 1px 2px var(--oil-inset); }
+.ts-fill { background: var(--oil-accent); opacity: .28; }
+.ts-knob { width: 16px; height: 16px; top: 50%; margin: -8px 0 0 -8px; border-radius: 50%; background: var(--oil-surface); border: 3px solid var(--oil-accent); box-shadow: 0 2px 6px rgba(71, 37, 15, .25); }
+.ts-scale, .ts-detail-sub { color: var(--oil-muted); }
+.ts-detail-main { color: var(--oil-ink); }
+.ts-band { margin-top: 10px; padding-bottom: 3px; }
+.ts-band-inner { height: 78px; border-radius: 17px; background: var(--oil-well); box-shadow: inset 0 1px 3px var(--oil-inset); }
+.ts-block { top: 7px; bottom: 7px; border-radius: 11px; color: var(--oil-ink); background: var(--oil-surface-2); border: 1px solid var(--oil-line); box-shadow: none; }
+.ts-block-time { color: var(--oil-muted); }
+.ts-block.current { background: var(--oil-accent-soft); box-shadow: inset 0 0 0 1px var(--oil-accent); }
+.ts-block.current .ts-block-name { color: var(--oil-accent-ink); }
+.ts-block.live { background: var(--oil-mint-soft); box-shadow: inset 0 0 0 1px var(--oil-mint); }
+.ts-block.live .ts-block-name { color: var(--oil-mint); }
+.ts-block.out { opacity: .45; background: transparent; border: 1px dashed var(--oil-line-strong); box-shadow: none; }
+.ts-playhead { background: var(--oil-accent); box-shadow: 0 0 0 1px var(--oil-accent); }
+.ts-playhead::before { background: var(--oil-surface); border-color: var(--oil-accent); }
+.ts-live { background: var(--oil-mint); }
+.volume-control { gap: 12px; padding: 13px 17px; margin-bottom: 12px; color: var(--oil-ink); background: var(--oil-surface); border: 1px solid var(--oil-line); border-radius: 22px; box-shadow: var(--oil-shadow-card); }
+.volume-icon { width: 19px; height: 19px; color: var(--oil-muted); }
+.volume-bar { height: 10px; border-radius: 999px; background: var(--oil-well); box-shadow: inset 0 1px 2px var(--oil-inset); }
+.volume-fill { border-radius: 999px; background: linear-gradient(90deg, var(--oil-primary-from), var(--oil-primary-to)); box-shadow: none; transition: width .2s ease; }
+.volume-value { min-width: 42px; color: var(--oil-ink); font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.volume-step { flex: 0 0 44px; width: 44px; height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--oil-ink-2); background: var(--oil-surface-2); border: 1px solid var(--oil-line); border-radius: 50%; box-shadow: var(--oil-key-shadow); font-size: 21px; font-weight: 600; line-height: 1; cursor: pointer; touch-action: manipulation; transition: transform .14s ease, background-color .14s ease, border-color .14s ease; }
+.volume-step:hover { color: var(--oil-accent-strong); background: var(--oil-surface); border-color: var(--oil-line-strong); transform: translateY(-1px); }
+.volume-step:active { background: var(--oil-surface-3); box-shadow: inset 0 2px 4px var(--oil-inset); transform: translateY(1px) scale(.97); }
+.volume-step:focus-visible, .volume-bar:focus-visible, .rp-vol-track:focus-visible { outline: 2px solid var(--oil-accent); outline-offset: 3px; }
+.replay-scrubber .ts-detail { margin-top: 7px; }
+.channel-section, .epg-section, .reminder-section, .recording-section { padding: 17px; margin-bottom: 14px; color: var(--oil-ink); background: var(--oil-surface); border: 1px solid var(--oil-line); border-radius: 24px; box-shadow: var(--oil-shadow-card); }
+.section-title, .epg-header-title { margin-bottom: 12px; color: var(--oil-muted); font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: none; }
+.channel-section > div:first-child { margin-bottom: 12px !important; gap: 10px; }
+.channel-section .section-title { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin: 0; }
+.channel-section .section-title span { color: var(--oil-muted) !important; font-size: 11px !important; font-weight: 600 !important; }
+.channel-section > div:first-child > .btn { flex: 0 0 auto; flex-direction: row; min-height: 32px !important; padding: 0 13px !important; color: var(--oil-accent-ink) !important; background: var(--oil-accent-soft); border: 1px solid rgba(214, 83, 36, .17); border-radius: 999px; box-shadow: none; font-size: 12px !important; font-weight: 700; transition: background-color .15s ease, transform .15s ease; }
+.channel-section > div:first-child > .btn:hover { box-shadow: none; transform: translateY(-1px); background: var(--oil-accent-soft); }
+.channel-grid { gap: 8px; max-height: 356px; padding: 2px 4px 6px 2px; scroll-padding: 10px 0; scrollbar-gutter: stable; }
+.channel-item { gap: 11px; padding: 10px 13px; color: var(--oil-ink); background: var(--oil-surface-2); border: 1px solid transparent; border-radius: 17px; box-shadow: none; transition: background-color .15s ease, border-color .15s ease, transform .15s ease; }
+.channel-item:hover { background: var(--oil-surface-3); border-color: var(--oil-line); box-shadow: none; }
+.channel-item.active { background: var(--oil-accent-soft); border-color: rgba(214, 83, 36, .34); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28); }
+.channel-item .logo { width: 72px; height: 52px; flex: 0 0 72px; border-radius: 11px; background: var(--oil-surface); color: var(--oil-muted); overflow: hidden; }
+.channel-item .logo img { max-height: 52px; }
+.channel-item .name { color: var(--oil-ink); font-size: 13px; font-weight: 750; line-height: 1.5; }
+.channel-item .program { margin-top: 1px; color: var(--oil-accent-strong); font-size: 11.5px; font-weight: 600; line-height: 1.45; }
+.channel-item.active .program { color: var(--oil-accent-ink); }
+.channel-item .time { margin-left: 0; margin-top: 1px; color: var(--oil-muted); font-size: 10.5px; font-weight: 550; font-variant-numeric: tabular-nums; line-height: 1.4; }
+.ch-number { min-width: 22px; margin-right: 6px; padding: 1px 6px; border-radius: 6px; color: var(--oil-muted); background: var(--oil-well); box-shadow: none; font-size: 10.5px; font-weight: 750; line-height: 1.5; }
+.channel-item.active .ch-number { color: var(--oil-on-accent); background: var(--oil-accent); }
+body.dark-theme .channel-item { color: var(--oil-ink); background-color: var(--oil-surface-2); }
+body.dark-theme .channel-item:hover { background-color: var(--oil-surface-3); }
+body.dark-theme .channel-item.active { background-color: var(--oil-accent-soft); }
+.epg-header { gap: 8px; margin-bottom: 10px; }
+.epg-channel-name { color: var(--oil-ink); font-size: 14px; font-weight: 800; letter-spacing: -.01em; }
+.epg-date-nav { gap: 5px; }
+.epg-nav-btn { min-width: 30px; min-height: 30px; padding: 0 9px; border: 1px solid var(--oil-line); border-radius: 10px; color: var(--oil-ink-2); background: var(--oil-surface-2); box-shadow: none; font-size: 11px; font-weight: 700; transition: background-color .15s ease, border-color .15s ease; }
+.epg-nav-btn:hover { background: var(--oil-surface-3); border-color: var(--oil-line-strong); box-shadow: none; }
+.epg-date-display { min-width: 58px; min-height: 30px; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid var(--oil-line); border-radius: 10px; color: var(--oil-ink); background: var(--oil-well); box-shadow: none; font-size: 12px; font-weight: 700; }
+.epg-timeline { margin-bottom: 8px; color: var(--oil-muted); font-weight: 600; }
+.epg-current-time { color: var(--oil-accent-strong); }
+.epg-list { max-height: 272px; padding-right: 3px; }
+.epg-item { margin-bottom: 7px; border: 1px solid transparent; border-radius: 15px; color: var(--oil-ink); background: var(--oil-surface-2); box-shadow: none; transition: background-color .15s ease, border-color .15s ease; }
+.epg-item:hover { background: var(--oil-surface-3); border-color: var(--oil-line); box-shadow: none; }
+.epg-item.current { border: 1px solid rgba(214, 83, 36, .28); border-left: 3px solid var(--oil-accent); background: var(--oil-accent-soft); box-shadow: none; }
+.epg-item.past { opacity: .48; }
+.epg-item-live, .epg-item-replay, .epg-item-reminder { border-bottom: none; }
+.epg-time { width: 92px; min-width: 88px; padding: 11px 12px; color: var(--oil-muted); font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.45; }
+.epg-time-end { margin-top: 0; color: var(--oil-muted); font-size: 10px; }
+.epg-content { padding: 11px 10px; color: var(--oil-ink); }
+.epg-name { color: var(--oil-ink); font-weight: 650; }
+.epg-desc { color: var(--oil-muted); }
+.epg-badge, .epg-btn-live, .epg-btn-replay, .epg-btn-timeshift, .epg-btn-remind, .epg-btn-rec { border: none; border-radius: 999px; padding: 6px 10px; font-size: 10px; font-weight: 750; box-shadow: none; }
+.epg-badge-live, .epg-btn-live { color: var(--oil-accent-ink); background: var(--oil-accent-soft); }
+.epg-badge-replay, .epg-badge-next, .epg-btn-replay { color: var(--oil-mint); background: var(--oil-mint-soft); }
+.epg-badge-reminder, .epg-btn-remind, .epg-btn-timeshift { color: var(--oil-mint); background: var(--oil-mint-soft); }
+.epg-btn-rec { color: var(--oil-amber-ink); background: var(--oil-amber-soft); }
+.epg-right-col { width: 86px; padding: 9px; }
+body.dark-theme .epg-item, body.dark-theme .epg-nav-btn { background-color: var(--oil-surface-2); }
+body.dark-theme .epg-item:hover, body.dark-theme .epg-nav-btn:hover { background-color: var(--oil-surface-3); }
+body.dark-theme .epg-item.current { background-color: var(--oil-accent-soft); }
+.source-section { padding: 16px; border: 1px solid var(--oil-line); border-radius: 22px; background: var(--oil-surface); box-shadow: var(--oil-shadow-card); }
+.source-item { border: 1px solid var(--oil-line); border-radius: 15px; background: var(--oil-surface-2); box-shadow: none; }
+.source-item.active { border-color: rgba(214, 83, 36, .28); background: var(--oil-accent-soft); box-shadow: none; }
+.source-item .sname { color: var(--oil-ink); }
+.source-item .surl, .source-item .sactive { color: var(--oil-muted); }
+.source-item .sactive { color: var(--oil-accent-strong); }
+.source-item .sbtns button { border: 1px solid var(--oil-line); border-radius: 9px; color: var(--oil-ink-2); background: var(--oil-surface); box-shadow: none; }
+.source-item .sbtns button:hover { border-color: var(--oil-line-strong); box-shadow: none; }
+.reminder-item, .recording-item { border-radius: 13px; background: var(--oil-surface-2); box-shadow: none; }
+.reminder-item .rprogram { color: var(--oil-ink); }
+.reminder-item .rtime, .recording-item .rcstatus { color: var(--oil-muted); }
+.loading { color: var(--oil-muted); }
+.modal-box { border: 1px solid var(--oil-line); border-radius: 24px; color: var(--oil-ink); background: var(--oil-surface); box-shadow: 0 28px 70px -24px rgba(40, 22, 9, .48); }
+.modal-box h3 { color: var(--oil-ink); }
+.modal-box label, .modal-box .rem-info { color: var(--oil-ink-2); }
+.modal-box input, .modal-box select { border: 1px solid var(--oil-line); border-radius: 12px; color: var(--oil-ink); background: var(--oil-well); box-shadow: none; }
+.modal-box .mbtns button { border: 1px solid var(--oil-line); border-radius: 999px; color: var(--oil-ink-2); background: var(--oil-surface-2); box-shadow: none; }
+.modal-box .mbtns .mok { border-color: transparent; color: var(--oil-on-accent); background: linear-gradient(145deg, var(--oil-primary-from), var(--oil-primary-to)); }
+.modal-box .mbtns .mcancel { background: var(--oil-surface-2); }
+.modal-overlay, .voice-overlay { background: var(--oil-canvas); }
+.voice-box { border: 1px solid var(--oil-line); border-radius: 24px; background: var(--oil-surface); box-shadow: var(--oil-shadow-card); }
+.voice-mic { border: 1px solid var(--oil-line); border-radius: 50%; color: var(--oil-accent-ink); background: var(--oil-accent-soft); box-shadow: none; }
+.voice-mic.listening { color: var(--oil-on-accent); background: var(--oil-accent); }
+.voice-row input { border: 1px solid var(--oil-line); background: var(--oil-well); color: var(--oil-ink); box-shadow: none; }
+.voice-row button, .voice-foot button.on { color: var(--oil-on-accent); background: var(--oil-accent); box-shadow: none; }
+.voice-option { border: 1px solid var(--oil-line); color: var(--oil-ink); background: var(--oil-surface-2); box-shadow: none; }
+.voice-foot button { color: var(--oil-ink-2); background: var(--oil-surface-2); box-shadow: none; }
+#passwordOverlay { background: var(--oil-canvas); }
+#passwordOverlay input { border: 1px solid var(--oil-line); background: var(--oil-surface); color: var(--oil-ink); box-shadow: none; }
+#passwordOverlay button { color: var(--oil-on-accent); background: var(--oil-accent); box-shadow: none; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-thumb { background: var(--oil-scrollbar); border-radius: 999px; }
+/* Standard remote: big, rounded keycaps with one clear command centre. */
+body.remote-mode .rp-status { padding: 16px 18px; margin-bottom: 0; text-align: left; border: 1px solid var(--oil-hero-border); border-radius: 24px; background: var(--oil-hero); box-shadow: var(--oil-shadow-card); }
+body.remote-mode .rp-channel { color: var(--oil-ink); font-weight: 800; letter-spacing: -.035em; line-height: 1.2; }
+body.remote-mode .rp-program { color: var(--oil-ink-2); font-weight: 550; }
+body.remote-mode .rp-mode { margin-top: 8px; padding: 4px 10px; border-radius: 999px; font-size: 10.5px; font-weight: 800; letter-spacing: .04em; background: var(--oil-surface-3); }
+body.remote-mode .rp-mode.mode-live { color: var(--oil-on-accent); background: linear-gradient(135deg, var(--oil-primary-from), var(--oil-primary-to)); }
+body.remote-mode .rp-mode.mode-replay, body.remote-mode .rp-mode.mode-recording { color: var(--oil-danger); background: var(--oil-danger-soft); }
+body.remote-mode .rp-mode.mode-timeshift { color: var(--oil-mint); background: var(--oil-mint-soft); }
+body.remote-mode .rp-btn, body.remote-mode .rp-vol-btn, body.remote-mode .rp-num-btn, body.remote-mode .rp-text-btn { color: var(--oil-ink-2); background-color: var(--oil-surface); background-image: none; border: 1px solid var(--oil-line); box-shadow: var(--oil-key-shadow); transition: transform .13s ease, background-color .13s ease, border-color .13s ease, box-shadow .13s ease; -webkit-user-select: none; user-select: none; }
+body.remote-mode .rp-btn:hover, body.remote-mode .rp-vol-btn:hover, body.remote-mode .rp-text-btn:hover { background-color: var(--oil-surface-2); border-color: var(--oil-line-strong); }
+body.remote-mode .rp-num-btn:hover { background-color: var(--oil-surface-2); border-color: var(--oil-line-strong); }
+body.remote-mode .rp-btn:active, body.remote-mode .rp-vol-btn:active, body.remote-mode .rp-num-btn:active, body.remote-mode .rp-text-btn:active { background-color: var(--oil-surface-3); box-shadow: inset 0 2px 4px var(--oil-inset); transform: translateY(1px) scale(.985); }
+body.remote-mode .rp-btn { border-radius: 23px; font-weight: 700; }
+body.remote-mode .rp-dpad .rp-btn { color: var(--oil-ink-2); }
+body.remote-mode .rp-dpad .rp-ok { color: var(--oil-on-accent); background-color: var(--oil-accent); background-image: linear-gradient(145deg, var(--oil-primary-from), var(--oil-primary-to)); border-color: rgba(255, 255, 255, .22); box-shadow: var(--oil-accent-shadow); font-size: clamp(16px, calc(var(--safe-vh) * 2.25), 20px); letter-spacing: .04em; }
+body.remote-mode .rp-dpad .rp-ok:hover { background-color: var(--oil-accent); filter: brightness(1.035); }
+body.remote-mode .rp-dpad .rp-ok:active { background-image: none; background-color: var(--oil-accent); box-shadow: inset 0 2px 4px rgba(107, 39, 12, .28); }
+body.remote-mode .rp-vol-btn { border-radius: 21px; color: var(--oil-ink-2); }
+body.remote-mode .rp-vol-track { height: 10px; border: none; border-radius: 999px; background-color: var(--oil-well); background-image: none; box-shadow: inset 0 1px 2px var(--oil-inset); }
+body.remote-mode .rp-vol-fill { background: linear-gradient(90deg, var(--oil-primary-from), var(--oil-primary-to)); border-radius: 999px; box-shadow: none; }
+body.remote-mode .rp-num-display { justify-content: flex-start; padding: 0 16px; border: 1px solid var(--oil-line); border-radius: 15px; color: var(--oil-ink); background-color: var(--oil-well); background-image: none; box-shadow: inset 0 1px 2px var(--oil-inset); font-weight: 800; font-variant-numeric: tabular-nums; }
+body.remote-mode .rp-num-display.rp-num-empty { color: var(--oil-muted); font-weight: 500; letter-spacing: .01em; }
+body.remote-mode .rp-num-hint { color: var(--oil-muted); font-weight: 550; }
+body.remote-mode .rp-num-btn { border-radius: 19px; color: var(--oil-ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+body.remote-mode .rp-num-btn.rp-num-ok { color: var(--oil-on-accent); background-color: var(--oil-accent); background-image: linear-gradient(145deg, var(--oil-primary-from), var(--oil-primary-to)); border-color: rgba(255, 255, 255, .22); box-shadow: var(--oil-accent-shadow); }
+body.remote-mode .rp-num-btn.rp-num-ok:active { background-image: none; background-color: var(--oil-accent); box-shadow: inset 0 2px 4px rgba(107, 39, 12, .28); }
+body.remote-mode .rp-footer { gap: 7px; }
+body.remote-mode .rp-text-btn { border-radius: 17px; font-weight: 650; }
+body.remote-mode .rp-footer .rp-text-btn.rp-exit { color: var(--oil-danger); background-color: var(--oil-danger-soft); border-color: rgba(184, 69, 63, .18); box-shadow: none; }
+body.remote-mode .rp-footer .rp-text-btn.rp-exit:hover { background-color: var(--oil-danger-soft); border-color: rgba(184, 69, 63, .35); }
+body.remote-mode .rp-footer .rp-text-btn.rp-exit:active { background-color: var(--oil-danger-soft); box-shadow: inset 0 2px 4px rgba(117, 40, 36, .14); }
+body.dark-theme.remote-mode .rp-btn, body.dark-theme.remote-mode .rp-vol-btn, body.dark-theme.remote-mode .rp-num-btn, body.dark-theme.remote-mode .rp-text-btn { color: var(--oil-ink-2); background-color: var(--oil-surface); }
+body.dark-theme.remote-mode .rp-dpad .rp-ok, body.dark-theme.remote-mode .rp-num-btn.rp-num-ok { color: var(--oil-on-accent); background-color: var(--oil-accent); }
+body.dark-theme.remote-mode .rp-footer .rp-text-btn.rp-exit { color: var(--oil-danger); background-color: var(--oil-danger-soft); }
+body.dark-theme.remote-mode .rp-vol-track, body.dark-theme.remote-mode .rp-num-display { background-color: var(--oil-well); }
+@media (hover: hover) {
+body.remote-mode .rp-btn:hover, body.remote-mode .rp-vol-btn:hover, body.remote-mode .rp-text-btn:hover { transform: translateY(-1px); box-shadow: var(--oil-key-shadow-hover); }
+body.remote-mode .rp-dpad .rp-ok:hover, body.remote-mode .rp-num-btn.rp-num-ok:hover { box-shadow: var(--oil-accent-shadow); }
+}
+/* Desktop: the full remote becomes a calm editing-desk layout instead of a phone column. */
+@media (min-width: 760px) {
+.now-playing { padding: 25px 28px; }
+.controls-wrapper { padding: 17px; }
+.controls-wrapper { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.controls-wrapper > .controls { display: contents; }
+.controls-wrapper .ts-scrubber { flex: 1 0 100%; width: 100%; }
+.controls-wrapper .btn { flex: 1 1 96px; min-width: 94px; min-height: 70px; }
+.controls-wrapper .btn.btn-play { flex: 1.25 1 126px; }
+.controls-wrapper .btn.btn-fullscreen { order: 1; }
+.controls-wrapper .btn.btn-play { order: 2; }
+.controls-wrapper .btn.btn-pause { order: 3; }
+.controls-wrapper .btn.btn-stop { order: 4; }
+.controls-wrapper .btn.btn-mute { order: 5; }
+.controls-wrapper .controls:nth-of-type(2) .btn:nth-child(1) { order: 6; }
+.controls-wrapper .controls:nth-of-type(2) .btn:nth-child(2) { order: 7; }
+.controls-wrapper .controls:nth-of-type(2) .btn:nth-child(3) { order: 8; }
+.controls-wrapper .controls:nth-of-type(2) .btn:nth-child(4) { order: 9; }
+.controls-wrapper .controls:nth-of-type(2) .btn:nth-child(5) { order: 10; }
+.controls-wrapper .controls:nth-of-type(2) .btn:nth-child(6) { order: 11; }
+.controls-wrapper .controls:nth-of-type(2) .btn:nth-child(7) { order: 12; }
+.controls-wrapper .controls:nth-of-type(2) .btn:nth-child(8) { order: 13; }
+.controls-wrapper .ts-scrubber { order: 20; }
+.channel-grid { grid-template-columns: repeat(auto-fill, minmax(288px, 1fr)); max-height: 348px; }
+.volume-control { padding: 14px 19px; }
+}
+@media (max-width: 600px) {
+.container { padding-top: calc(10px + env(safe-area-inset-top, 0px)); padding-right: calc(10px + env(safe-area-inset-right, 0px)); padding-bottom: calc(22px + env(safe-area-inset-bottom, 0px)); padding-left: calc(10px + env(safe-area-inset-left, 0px)); }
+.header { flex-wrap: wrap; row-gap: 8px; min-height: 0; padding: 10px; margin-bottom: 10px; border-radius: 23px; }
+.header h1 { flex: 1 1 100%; gap: 9px; padding: 0 2px; font-size: 19px; }
+.remote-brand-mark { width: 32px; height: 32px; border-radius: 11px; font-size: 11px; }
+.header-actions { flex: 1 1 100%; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.header-actions > button { flex: 0 0 auto; height: 36px; min-height: 36px; padding: 0 12px; font-size: 12.5px; }
+.header-actions > button.icon-toggle { width: 34px; min-width: 34px; height: 36px; font-size: 16px; }
+.header-actions .view-toggle { padding: 0 12px; }
+.header-actions .install-toggle { padding: 0 11px; font-size: 12px; }
+.header-actions .vod-entry-link { height: 36px; min-height: 36px; margin-right: auto; padding: 0 15px; font-size: 13px; }
+.now-playing { padding: 18px 18px 19px; border-radius: 23px; margin-bottom: 9px; }
+.now-playing-channel { font-size: 26px; }
+.now-playing-program { font-size: 13.5px; }
+.now-playing-program-time { font-size: 11px; }
+.now-playing-mode { padding: 5px 9px; font-size: 10.5px; }
+.controls-wrapper { padding: 10px; border-radius: 23px; margin-bottom: 9px; }
+.controls { gap: 6px; }
+.controls + .controls { margin-top: 6px; }
+.btn { min-height: 61px; padding: 8px 3px; border-radius: 16px; }
+.btn .icon { width: 19px; height: 19px; }
+.btn span { font-size: 11.5px; }
+.volume-control { padding: 12px 14px; border-radius: 20px; margin-bottom: 10px; }
+.channel-section, .epg-section { padding: 14px; border-radius: 22px; margin-bottom: 11px; }
+.channel-item { padding: 9px 11px; border-radius: 16px; }
+.epg-item { border-radius: 14px; }
+}
+@media (max-width: 365px) {
+.header-actions > button { padding: 0 9px; font-size: 12px; }
+.header-actions > button.icon-toggle { width: 32px; min-width: 32px; }
+.header-actions .view-toggle { padding: 0 9px; font-size: 12px; }
+.header-actions .install-toggle { padding: 0 8px; font-size: 11.5px; }
+.header-actions .vod-entry-link { padding: 0 12px; font-size: 12.5px; }
+.btn { min-height: 56px; }
+}
+@media (prefers-reduced-motion: reduce) {
+body, .btn, .theme-toggle, .view-toggle, .vod-entry-link, .rp-btn, .rp-vol-btn, .rp-vol-fill, .rp-num-btn, .rp-text-btn, .volume-fill, .channel-item, .epg-item { transition: none !important; }
+.now-playing-mode.mode-live::before, .loading::after { animation: none !important; }
+}
 </style>
 </head>
 <body>
@@ -2258,8 +2674,9 @@ body.remote-mode .rp-text-btn { min-height: clamp(36px, calc(var(--safe-vh) * 6.
 </div>
 <div class=""container"">
 <div class=""header"">
-<h1><span class=""header-title"">__TITLE_BAR__</span></h1>
+<h1><span class=""remote-brand-mark"" aria-hidden=""true"">▶</span><span class=""header-title"">__TITLE_BAR__</span></h1>
 <div class=""header-actions"">
+<a class=""vod-entry-link"" href=""/vod"">__VOD_ENTRY__</a>
 <button class=""view-toggle"" id=""viewToggle"" onclick=""toggleRemoteView()"" data-standard=""__VIEW_STANDARD__"" data-full=""__VIEW_FULL__"">__VIEW_STANDARD__</button>
 <button class=""theme-toggle install-toggle"" id=""installFab"" onclick=""showInstallModal()"" style=""display:none;""></button>
 <button class=""theme-toggle icon-toggle"" id=""fsFab"" onclick=""toggleBrowserFullscreen()"" style=""display:none;"">⛶</button>
@@ -2267,7 +2684,6 @@ body.remote-mode .rp-text-btn { min-height: clamp(36px, calc(var(--safe-vh) * 6.
 <button class=""theme-toggle icon-toggle"" id=""voiceFab"" onclick=""toggleVoice()"" style=""display:none;"">🎙</button>
 </div>
 </div>
-<a class=""vod-entry-link"" href=""/vod"">__VOD_ENTRY__</a>
 
 <!-- Standard remote view (D-pad / volume / number keys) -->
 <div class=""remote-pad"" id=""remotePad"">
@@ -2284,9 +2700,9 @@ body.remote-mode .rp-text-btn { min-height: clamp(36px, calc(var(--safe-vh) * 6.
 <button class=""rp-btn rp-down"" onclick=""nextChannel()"" title=""__BTN_NEXT__"">▼</button>
 </div>
 <div class=""rp-vol"">
-<button class=""rp-vol-btn"" onclick=""volumeStep(-5)"" title=""__BTN_MUTE__"">−</button>
-<div class=""rp-vol-track""><div class=""rp-vol-fill"" id=""rpVolFill"" style=""width:70%""></div></div>
-<button class=""rp-vol-btn"" onclick=""volumeStep(5)"" title=""__BTN_MUTE__"">+</button>
+<button class=""rp-vol-btn"" id=""rpVolDown"" onclick=""volumeStep(-5)"">−</button>
+<div class=""rp-vol-track"" id=""rpVolTrack"" role=""slider"" tabindex=""0"" aria-valuemin=""0"" aria-valuemax=""100"" aria-valuenow=""70""><div class=""rp-vol-fill"" id=""rpVolFill"" style=""width:70%""></div></div>
+<button class=""rp-vol-btn"" id=""rpVolUp"" onclick=""volumeStep(5)"">+</button>
 </div>
 <div class=""rp-num-display rp-num-empty"" id=""rpNumDisplay""></div>
 <div class=""rp-num-hint"" id=""rpNumHint""></div>
@@ -2356,6 +2772,16 @@ body.remote-mode .rp-text-btn { min-height: clamp(36px, calc(var(--safe-vh) * 6.
 <div class=""ts-band"" id=""tsBand""><div class=""ts-band-inner"" id=""tsBandInner""></div></div>
 <div class=""ts-detail""><span class=""ts-detail-main"" id=""tsDetailMain""></span><span class=""ts-detail-sub"" id=""tsDetailSub""></span></div>
 </div>
+<div class=""ts-scrubber replay-scrubber"" id=""replayScrubber"" style=""display:none;"">
+<div class=""ts-head""><span class=""ts-head-left""><svg class=""icon ts-icon"" viewBox=""0 0 24 24""><path d=""M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z""/></svg><span id=""replayLabel""></span></span><span class=""ts-clock"" id=""replayClock""></span></div>
+<div class=""ts-meter"" id=""replayMeter"">
+<div class=""ts-track"" id=""replayTrack"" role=""slider"" tabindex=""0"" aria-valuemin=""0"" aria-valuemax=""100"" aria-valuenow=""0"">
+<div class=""ts-fill"" id=""replayFill""></div>
+<div class=""ts-knob"" id=""replayKnob""></div>
+</div>
+</div>
+<div class=""ts-detail""><span class=""ts-detail-main"" id=""replayTitle""></span></div>
+</div>
 </div>
 
 <!-- Reminder Modal -->
@@ -2397,7 +2823,9 @@ body.remote-mode .rp-text-btn { min-height: clamp(36px, calc(var(--safe-vh) * 6.
 
 <div class=""volume-control"">
 <svg class=""icon volume-icon"" id=""volIcon"" viewBox=""0 0 24 24""><path d=""M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z""/></svg>
-<div class=""volume-bar"" id=""volBar"" onclick=""setVolumeFromClick(event)""><div class=""volume-fill"" id=""volFill"" style=""width:70%""></div></div>
+<button class=""volume-step"" id=""volDown"" type=""button"" onclick=""volumeStep(-5)"">−</button>
+<div class=""volume-bar"" id=""volBar"" role=""slider"" tabindex=""0"" aria-valuemin=""0"" aria-valuemax=""100"" aria-valuenow=""70""><div class=""volume-fill"" id=""volFill"" style=""width:70%""></div></div>
+<button class=""volume-step"" id=""volUp"" type=""button"" onclick=""volumeStep(5)"">+</button>
 <span class=""volume-value"" id=""volValue"">70%</span>
 </div>
 
@@ -2520,6 +2948,11 @@ renderNumDisplay();
 var tsTrack = document.getElementById('tsTrack');
 if (tsTrack) { tsTrack.title = T.ts_drag_hint; tsTrack.setAttribute('aria-label', T.ts_drag_hint); }
 var tsLabel = document.getElementById('tsLabel'); if (tsLabel) tsLabel.textContent = T.ts_scrub;
+var replayTrack = document.getElementById('replayTrack');
+if (replayTrack) { replayTrack.title = T.replay_drag_hint; replayTrack.setAttribute('aria-label', T.replay_drag_hint); }
+var replayLabel = document.getElementById('replayLabel'); if (replayLabel) replayLabel.textContent = T.replay_scrub;
+['volDown', 'rpVolDown'].forEach(function(id) { var b = document.getElementById(id); if (b) { b.title = T.vol_down; b.setAttribute('aria-label', T.vol_down); } });
+['volUp', 'rpVolUp'].forEach(function(id) { var b = document.getElementById(id); if (b) { b.title = T.vol_up; b.setAttribute('aria-label', T.vol_up); } });
 applyRemoteView();
 // Sections switched off in the settings stay hidden; their data keeps loading in the background
 var chSection = document.querySelector('.channel-section');
@@ -2607,6 +3040,7 @@ else if (data.sources !== undefined) renderSources(data);
 else if (data.reminders !== undefined) renderReminders(data);
 else if (data.recordings !== undefined) renderRecordings(data);
 else if (data.timeshift !== undefined) updateTimeshift(data.timeshift);
+else if (data.replay !== undefined) updateReplay(data.replay);
 } catch (err) { console.error(err); }
 };
 }
@@ -2760,6 +3194,8 @@ function updateTimeshiftBtn() {
 // player with one load per pixel. The server clamps that offset into the live window.
 let tsWindow = { active: false, from: 0, to: 0, position: 0 };
 let tsDragging = false, tsDragSeconds = 0, tsTicker = null;
+let replayWindow = { active: false, position: 0, duration: 0, title: '' };
+let replayDragging = false, replayDragSeconds = 0, replayTicker = null;
 
 function tsTotalSeconds() { return Math.max(0, (tsWindow.to - tsWindow.from) / 1000); }
 function tsDateText(ms) { var d = new Date(ms); return (d.getMonth() + 1) + '-' + (d.getDate() < 10 ? '0' : '') + d.getDate(); }
@@ -3053,6 +3489,10 @@ function tsSecondsFromEvent(ev) {
   // the strip below is what moves across the archive, and the -10s / +10s buttons do the finer work.
   var slot = tsSlotFor(tsWindow.from + tsWindow.position * 1000);
   var atMs = slot.from + ratio * (slot.to - slot.from);
+  // Keep the last pixel inside the selected programme and inside the aired window: landing exactly on
+  // an exclusive end would look up the next programme and make the knob jump as the finger reaches the edge.
+  var lower = Math.max(slot.from, tsWindow.from), upper = Math.min(slot.to, tsWindow.to);
+  atMs = Math.max(lower, Math.min(atMs, Math.max(lower, upper - 1)));
   return Math.max(0, Math.min(tsTotalSeconds(), (atMs - tsWindow.from) / 1000));
 }
 (function bindTimeshiftScrubber() {
@@ -3061,37 +3501,69 @@ function tsSecondsFromEvent(ev) {
   // The pointer handlers hang off the whole row, because the bar itself is only as tall as the volume
   // bar; the maths still measures the bar, so a grab just above or below it lands on the right spot.
   var meter = document.getElementById('tsMeter') || track;
-  function seekToDrag() {
+  var ignoreBandClickUntil = 0;
+  var bandDrag = null;
+  function finishMeterDrag(commit) {
     if (!tsDragging) return;
     tsDragging = false;
-    send('seekTimeshift', { seconds: Math.round(tsDragSeconds) });
-    setTimeout(loadStatus, 400);
+    if (commit) {
+      send('seekTimeshift', { seconds: Math.floor(tsDragSeconds) });
+      setTimeout(loadStatus, 400);
+    } else {
+      paintTimeshift(tsWindow.position);
+    }
   }
   meter.addEventListener('pointerdown', function(ev) {
     if (!tsWindow.active) return;
+    if (typeof ev.button === 'number' && ev.button !== 0) return;
     tsDragging = true;
     tsDragSeconds = tsSecondsFromEvent(ev);
     paintTimeshift(tsDragSeconds);
     if (meter.setPointerCapture) { try { meter.setPointerCapture(ev.pointerId); } catch (err) { } }
-    ev.preventDefault();
-  });
+    if (ev.cancelable) ev.preventDefault();
+  }, { passive: false });
   meter.addEventListener('pointermove', function(ev) {
     if (!tsDragging) return;
     tsDragSeconds = tsSecondsFromEvent(ev);
     paintTimeshift(tsDragSeconds);
-    ev.preventDefault();
-  });
-  meter.addEventListener('pointerup', seekToDrag);
-  meter.addEventListener('pointercancel', seekToDrag);
+    if (ev.cancelable) ev.preventDefault();
+  }, { passive: false });
+  meter.addEventListener('pointerup', function() { finishMeterDrag(true); });
+  meter.addEventListener('pointercancel', function() { finishMeterDrag(false); });
+  meter.addEventListener('lostpointercapture', function() { if (tsDragging) finishMeterDrag(false); });
   // Arrow keys step ten seconds, matching the -10s / +10s buttons beside the track
   meter.addEventListener('keydown', function(ev) {
     if (!tsWindow.active) return;
     var base = tsWindow.position;
-    if (ev.key === 'ArrowLeft') { tsDragSeconds = Math.max(0, base - 10); tsDragging = true; seekToDrag(); }
-    else if (ev.key === 'ArrowRight') { tsDragSeconds = Math.min(tsTotalSeconds(), base + 10); tsDragging = true; seekToDrag(); }
+    if (ev.key === 'ArrowLeft') { tsDragSeconds = Math.max(0, base - 10); tsDragging = true; finishMeterDrag(true); }
+    else if (ev.key === 'ArrowRight') { tsDragSeconds = Math.min(tsTotalSeconds(), base + 10); tsDragging = true; finishMeterDrag(true); }
     else return;
     ev.preventDefault();
   });
+  function secondsInsideCard(ev, card) {
+    var rect = card.getBoundingClientRect();
+    var clientX = (ev.clientX === undefined && ev.touches && ev.touches.length) ? ev.touches[0].clientX : ev.clientX;
+    var ratio = rect.width > 0 ? Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) : 0;
+    var s = Number(card.getAttribute('data-start')), e = Number(card.getAttribute('data-end'));
+    var atMs = s + ratio * (e - s);
+    var lower = Math.max(s, tsWindow.from), upper = Math.min(e, tsWindow.to);
+    atMs = Math.max(lower, Math.min(atMs, Math.max(lower, upper - 1)));
+    return Math.max(0, Math.min(tsTotalSeconds(), (atMs - tsWindow.from) / 1000));
+  }
+  function finishBandDrag(ev, commit) {
+    if (!bandDrag || (ev && ev.pointerId !== undefined && ev.pointerId !== bandDrag.id)) return;
+    var wasDragging = tsDragging;
+    bandDrag = null;
+    tsDragging = false;
+    ignoreBandClickUntil = Date.now() + 450;
+    if (!wasDragging) return;
+    if (commit) {
+      send('seekTimeshift', { seconds: Math.floor(tsDragSeconds) });
+      setTimeout(loadStatus, 400);
+    } else {
+      paintTimeshift(tsWindow.position);
+    }
+  }
   // Tapping a programme card seeks to that programme's start, which is the EPG link the user asked
   // for: the card names the slot, so picking it jumps the timeshift cursor straight there instead of
   // hunting for the right spot on the track.
@@ -3101,8 +3573,33 @@ function tsSecondsFromEvent(ev) {
     strip.addEventListener('pointerdown', tsHoldBand, { passive: true });
     strip.addEventListener('touchstart', tsHoldBand, { passive: true });
     strip.addEventListener('wheel', tsHoldBand, { passive: true });
+    // The highlighted card is also the finger-sized version of the fine meter: press or drag inside
+    // it to move within the selected programme. Other cards keep scrolling the band and tapping one
+    // selects that programme's start.
+    strip.addEventListener('pointerdown', function(ev) {
+      if (!tsWindow.active) return;
+      if (typeof ev.button === 'number' && ev.button !== 0) return;
+      var card = ev.target && ev.target.closest ? ev.target.closest('.ts-block.current[data-start]') : null;
+      if (!card) return;
+      bandDrag = { card: card, id: ev.pointerId };
+      tsDragging = true;
+      tsDragSeconds = secondsInsideCard(ev, card);
+      paintTimeshift(tsDragSeconds);
+      if (card.setPointerCapture) { try { card.setPointerCapture(ev.pointerId); } catch (err) { } }
+      if (ev.cancelable) ev.preventDefault();
+    }, { passive: false });
+    strip.addEventListener('pointermove', function(ev) {
+      if (!tsDragging || !bandDrag || ev.pointerId !== bandDrag.id) return;
+      tsDragSeconds = secondsInsideCard(ev, bandDrag.card);
+      paintTimeshift(tsDragSeconds);
+      if (ev.cancelable) ev.preventDefault();
+    }, { passive: false });
+    strip.addEventListener('pointerup', function(ev) { finishBandDrag(ev, true); });
+    strip.addEventListener('pointercancel', function(ev) { finishBandDrag(ev, false); });
+    strip.addEventListener('lostpointercapture', function(ev) { finishBandDrag(ev, false); });
     strip.addEventListener('click', function(ev) {
       if (!tsWindow.active) return;
+      if (Date.now() < ignoreBandClickUntil) { ignoreBandClickUntil = 0; return; }
       var card = ev.target && ev.target.closest ? ev.target.closest('.ts-block[data-start]') : null;
       if (!card) return;
       var startMs = Number(card.getAttribute('data-start'));
@@ -3122,6 +3619,114 @@ function tsSecondsFromEvent(ev) {
       setTimeout(loadStatus, 400);
     });
   }
+})();
+
+// --- Replay programme scrubber ----------------------------------------------
+// Replay starts at an archive instant, so its position is the wall clock inside the chosen programme,
+// not mpv's file duration. The server folds the anchor and current time into a 0..duration offset.
+function replayClockText(seconds, withHours) {
+  var total = Math.max(0, Math.floor(seconds || 0));
+  var h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+  var mm = (m < 10 ? '0' : '') + m, ss = (s < 10 ? '0' : '') + s;
+  return (withHours || h > 0) ? h + ':' + mm + ':' + ss : mm + ':' + ss;
+}
+function replayTimeText(seconds) {
+  return replayClockText(seconds, replayWindow.duration >= 3600);
+}
+function paintReplay(seconds) {
+  var position = Math.max(0, Math.min(seconds || 0, replayWindow.duration));
+  var pct = replayWindow.duration > 0 ? position / replayWindow.duration * 100 : 0;
+  var fill = document.getElementById('replayFill'); if (fill) fill.style.width = pct + '%';
+  var knob = document.getElementById('replayKnob'); if (knob) knob.style.left = pct + '%';
+  var meter = document.getElementById('replayTrack');
+  if (meter) {
+    meter.setAttribute('aria-valuenow', String(Math.round(pct)));
+    meter.setAttribute('aria-valuetext', replayTimeText(position) + ' / ' + replayTimeText(replayWindow.duration));
+  }
+  var clock = document.getElementById('replayClock');
+  if (clock) clock.textContent = replayTimeText(position) + ' / ' + replayTimeText(replayWindow.duration);
+  var title = document.getElementById('replayTitle');
+  if (title) title.textContent = replayWindow.title || '';
+}
+function updateReplay(r) {
+  var box = document.getElementById('replayScrubber');
+  var usable = !!(r && r.active && r.durationSec > 0);
+  replayWindow.active = usable;
+  document.body.classList.toggle('replay-mode', usable);
+  if (!usable) {
+    replayDragging = false;
+    replayWindow.position = 0; replayWindow.duration = 0; replayWindow.title = '';
+    if (box) box.style.display = 'none';
+    stopReplayTicker();
+    return;
+  }
+  replayWindow.duration = r.durationSec;
+  replayWindow.position = Math.max(0, Math.min(r.durationSec, r.positionSec || 0));
+  replayWindow.title = r.programName || '';
+  if (box) box.style.display = 'block';
+  paintReplay(replayDragging ? replayDragSeconds : replayWindow.position);
+  startReplayTicker();
+}
+function startReplayTicker() {
+  if (replayTicker) return;
+  replayTicker = setInterval(function() {
+    if (replayDragging || document.hidden) return;
+    send('getReplay');
+  }, 1000);
+}
+function stopReplayTicker() { if (replayTicker) { clearInterval(replayTicker); replayTicker = null; } }
+function replaySecondsFromEvent(ev) {
+  var track = document.getElementById('replayTrack');
+  if (!track || replayWindow.duration <= 0) return 0;
+  var rect = track.getBoundingClientRect();
+  var clientX = (ev.clientX === undefined && ev.touches && ev.touches.length) ? ev.touches[0].clientX : ev.clientX;
+  var ratio = rect.width > 0 ? Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) : 0;
+  return ratio * replayWindow.duration;
+}
+(function bindReplayScrubber() {
+  var track = document.getElementById('replayTrack');
+  if (!track) return;
+  var meter = document.getElementById('replayMeter') || track;
+  function finishReplayDrag(commit) {
+    if (!replayDragging) return;
+    replayDragging = false;
+    if (commit) {
+      replayWindow.position = replayDragSeconds;
+      paintReplay(replayDragSeconds);
+      send('seekReplay', { seconds: Math.floor(replayDragSeconds) });
+      setTimeout(loadStatus, 400);
+    } else {
+      paintReplay(replayWindow.position);
+    }
+  }
+  meter.addEventListener('pointerdown', function(ev) {
+    if (!replayWindow.active) return;
+    if (typeof ev.button === 'number' && ev.button !== 0) return;
+    replayDragging = true;
+    replayDragSeconds = replaySecondsFromEvent(ev);
+    paintReplay(replayDragSeconds);
+    if (meter.setPointerCapture) { try { meter.setPointerCapture(ev.pointerId); } catch (err) { } }
+    if (ev.cancelable) ev.preventDefault();
+  }, { passive: false });
+  meter.addEventListener('pointermove', function(ev) {
+    if (!replayDragging) return;
+    replayDragSeconds = replaySecondsFromEvent(ev);
+    paintReplay(replayDragSeconds);
+    if (ev.cancelable) ev.preventDefault();
+  }, { passive: false });
+  meter.addEventListener('pointerup', function() { finishReplayDrag(true); });
+  meter.addEventListener('pointercancel', function() { finishReplayDrag(false); });
+  meter.addEventListener('lostpointercapture', function() { if (replayDragging) finishReplayDrag(false); });
+  meter.addEventListener('keydown', function(ev) {
+    if (!replayWindow.active) return;
+    var base = replayWindow.position;
+    if (ev.key === 'ArrowLeft') replayDragSeconds = Math.max(0, base - 10);
+    else if (ev.key === 'ArrowRight') replayDragSeconds = Math.min(replayWindow.duration, base + 10);
+    else return;
+    replayDragging = true;
+    finishReplayDrag(true);
+    ev.preventDefault();
+  });
 })();
 
 // EPG replay/timeshift/remind
@@ -3158,7 +3763,7 @@ async function doAddReminder() {
 function renderThemeToggle() {
 var btn = document.getElementById('themeToggle'); if (!btn) return;
 var label = isDarkTheme ? (T.theme_dark || '') : (T.theme_light || '');
-btn.textContent = isDarkTheme ? '🌙' : '☀️';
+btn.textContent = isDarkTheme ? '☾' : '☀';
 btn.title = label; btn.setAttribute('aria-label', label);
 }
 function toggleTheme() {
@@ -3177,13 +3782,19 @@ updateThemeColorMeta();
 }
 function updateThemeColorMeta() {
 var meta = document.querySelector('meta[name=""theme-color""]');
-if (meta) meta.setAttribute('content', isDarkTheme ? '#0a0a0a' : '#d9dee5');
+if (meta) meta.setAttribute('content', isDarkTheme ? '#16110d' : '#f5eee4');
 }
 
 function updateVolumeUI() {
-document.getElementById('volFill').style.width = (isMuted ? 0 : currentVolume) + '%';
+var visibleVolume = isMuted ? 0 : currentVolume;
+document.getElementById('volFill').style.width = visibleVolume + '%';
 document.getElementById('volValue').textContent = isMuted ? 'x' : currentVolume + '%';
-var rpVolFill = document.getElementById('rpVolFill'); if (rpVolFill) rpVolFill.style.width = (isMuted ? 0 : currentVolume) + '%';
+var rpVolFill = document.getElementById('rpVolFill'); if (rpVolFill) rpVolFill.style.width = visibleVolume + '%';
+['volBar', 'rpVolTrack'].forEach(function(id) {
+var slider = document.getElementById(id); if (!slider) return;
+slider.setAttribute('aria-valuenow', String(Math.round(visibleVolume)));
+slider.setAttribute('aria-valuetext', isMuted ? (T.btn_mute || 'Mute') : Math.round(currentVolume) + '%');
+});
 var volPath = isMuted
 ? 'M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z'
 : 'M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z';
@@ -3217,6 +3828,7 @@ isTimeshiftEnabled = s.timeshiftEnabled || false;
 updateTimeshiftBtn();
 // The scrubber belongs to the full view: it appears as soon as the status reports a window
 updateTimeshift(s.timeshift);
+updateReplay(s.replay);
 updateVolumeUI(); updateChannelActive();
 if (currentChannelId) loadEpg(currentChannelId, currentEpgDate);
 // Update date display to today if no date selected
@@ -3338,11 +3950,51 @@ async function play() { send('play'); await loadStatus(); }
 async function pause() { send('pause'); await loadStatus(); }
 async function stop() { send('stop'); await loadStatus(); }
 async function toggleMute() { send('volume', { volume: isMuted ? previousVolume : 0 }); await loadStatus(); }
-async function setVolumeFromClick(e) {
-var bar = document.getElementById('volBar');
-var pct = Math.round((e.clientX - bar.getBoundingClientRect().left) / bar.offsetWidth * 100);
-previousVolume = pct; send('volume', { volume: pct }); await loadStatus();
+function bindVolumeSlider(id) {
+var bar = document.getElementById(id); if (!bar) return;
+var dragging = false;
+function pctFromEvent(ev) {
+var rect = bar.getBoundingClientRect();
+var clientX = (ev.clientX === undefined && ev.touches && ev.touches.length) ? ev.touches[0].clientX : ev.clientX;
+return rect.width > 0 ? Math.round(Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) * 100) : 0;
 }
+function preview(pct) {
+currentVolume = pct;
+if (pct > 0) { previousVolume = pct; isMuted = false; } else { isMuted = true; }
+updateVolumeUI();
+}
+function finish(commit) {
+if (!dragging) return;
+dragging = false;
+if (commit) send('volume', { volume: Math.round(currentVolume) });
+loadStatus();
+}
+bar.addEventListener('pointerdown', function(ev) {
+if (typeof ev.button === 'number' && ev.button !== 0) return;
+dragging = true;
+preview(pctFromEvent(ev));
+if (bar.setPointerCapture) { try { bar.setPointerCapture(ev.pointerId); } catch (err) { } }
+if (ev.cancelable) ev.preventDefault();
+}, { passive: false });
+bar.addEventListener('pointermove', function(ev) {
+if (!dragging) return;
+preview(pctFromEvent(ev));
+if (ev.cancelable) ev.preventDefault();
+}, { passive: false });
+bar.addEventListener('pointerup', function() { finish(true); });
+bar.addEventListener('pointercancel', function() { finish(false); });
+bar.addEventListener('lostpointercapture', function() { finish(false); });
+bar.addEventListener('keydown', function(ev) {
+var step = (ev.key === 'ArrowRight' || ev.key === 'ArrowUp') ? 5 : ((ev.key === 'ArrowLeft' || ev.key === 'ArrowDown') ? -5 : 0);
+if (!step) return;
+preview(Math.max(0, Math.min(100, Math.round(currentVolume) + step)));
+send('volume', { volume: Math.round(currentVolume) });
+loadStatus();
+ev.preventDefault();
+});
+}
+bindVolumeSlider('volBar');
+bindVolumeSlider('rpVolTrack');
 async function changeChannel(id) { send('channel', { channelId: id }); await loadStatus(); }
 async function prevChannel() { var idx = channelList.findIndex(function(c) { return c.id === currentChannelId; }); if (idx > 0) await changeChannel(channelList[idx - 1].id); }
 async function nextChannel() { var idx = channelList.findIndex(function(c) { return c.id === currentChannelId; }); if (idx >= 0 && idx < channelList.length - 1) await changeChannel(channelList[idx + 1].id); }
@@ -4321,6 +4973,7 @@ if ('serviceWorker' in navigator) {
         public double Speed { get; set; } = 1.0;
         public WebRemoteProgram? CurrentProgram { get; set; }
         public WebRemoteTimeshift? Timeshift { get; set; }
+        public WebRemoteReplay? Replay { get; set; }
         public bool TimeshiftEnabled { get; set; }
     }
 
@@ -4363,6 +5016,14 @@ if ('serviceWorker' in navigator) {
         public long? FromMs { get; set; }
         public long? ToMs { get; set; }
         public double? PositionSec { get; set; }
+    }
+
+    public class WebRemoteReplay
+    {
+        public bool Active { get; set; }
+        public double PositionSec { get; set; }
+        public double DurationSec { get; set; }
+        public string ProgramName { get; set; } = "";
     }
 
     public class WebRemoteChannelGroup

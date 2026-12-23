@@ -83,6 +83,31 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void RemoteHtml_WiresVolumeReplayAndTimeshiftDragControls()
+        {
+            var html = WebRemoteServer.GetRemoteHtml("en-US");
+
+            foreach (var marker in new[]
+                     {
+                         "onclick=\"volumeStep(-5)\"", "onclick=\"volumeStep(5)\"",
+                         "id=\"volBar\"", "id=\"rpVolTrack\"", "bindVolumeSlider('volBar')", "bindVolumeSlider('rpVolTrack')",
+                         "id=\"replayScrubber\"", "id=\"replayTrack\"", "id=\"replayFill\"", "id=\"replayKnob\"",
+                         "function updateReplay(", "send('seekReplay'", "send('getReplay')",
+                         "function secondsInsideCard(", "function finishBandDrag(", "ignoreBandClickUntil",
+                         "pointercancel", "lostpointercapture",
+                         "document.body.classList.toggle('replay-mode', usable);",
+                         "body.remote-mode.replay-mode .controls-wrapper > .replay-scrubber",
+                         "body.remote-mode.replay-mode .remote-pad { order: 2; flex: 0 0 auto; }"
+                     })
+            {
+                Assert.IsTrue(html.Contains(marker), $"remote html is missing {marker}");
+            }
+
+            Assert.IsFalse(html.Contains("function setVolumeFromClick("),
+                "the old release-only volume click handler must not remain");
+        }
+
+        [TestMethod]
         public void RemoteHtml_LeavesNoUnresolvedPlaceholder()
         {
             var html = WebRemoteServer.GetRemoteHtml("en-US", 8900, true, true);
