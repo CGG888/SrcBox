@@ -89,13 +89,11 @@
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
-                    <Button Content="&#xE711;" FontFamily="{StaticResource DockIconFont}" FontSize="10"
+                    <Button Content="&#xE711;" FontFamily="{StaticResource DockIconFont}"
                             Command="{Binding ClearSearchCommand}" HorizontalAlignment="Right"
-                            Width="22" Height="22" Margin="0,0,3,0" Padding="0"
-                            Background="Transparent" BorderThickness="0"
-                            Foreground="{DynamicResource TextSecondaryBrush}" Cursor="Hand">
+                            Margin="0,0,3,0">
                         <Button.Style>
-                            <Style TargetType="Button">
+                            <Style TargetType="Button" BasedOn="{StaticResource VodLinkButton}">
                                 <Setter Property="Visibility" Value="Visible"/>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding HasSearchText}" Value="False">
@@ -259,11 +257,11 @@
                         </ScrollViewer>
                         <Button x:Name="SiteFiltersScrollLeft" Content="&#xE76B;" Style="{StaticResource VodChipScrollButton}"
                                 HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,4"
-                                Background="#DD14151A" Foreground="#E6FFFFFF" Visibility="Collapsed"
+                                Visibility="Collapsed"
                                 Tag="{Binding ElementName=SiteFiltersScroll}" Click="OnChipScrollLeftClick"/>
                         <Button x:Name="SiteFiltersScrollRight" Content="&#xE76C;" Style="{StaticResource VodChipScrollButton}"
                                 HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,4"
-                                Background="#DD14151A" Foreground="#E6FFFFFF" Visibility="Collapsed"
+                                Visibility="Collapsed"
                                 Tag="{Binding ElementName=SiteFiltersScroll}" Click="OnChipScrollRightClick"/>
                     </Grid>
 
@@ -313,11 +311,11 @@
                             </ScrollViewer>
                             <Button x:Name="CategoryOptionsScrollLeft" Content="&#xE76B;" Style="{StaticResource VodChipScrollButton}"
                                     HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,4"
-                                    Background="#DD14151A" Foreground="#E6FFFFFF" Visibility="Collapsed"
+                                    Visibility="Collapsed"
                                     Tag="{Binding ElementName=CategoryOptionsScroll}" Click="OnChipScrollLeftClick"/>
                             <Button x:Name="CategoryOptionsScrollRight" Content="&#xE76C;" Style="{StaticResource VodChipScrollButton}"
                                     HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,4"
-                                    Background="#DD14151A" Foreground="#E6FFFFFF" Visibility="Collapsed"
+                                    Visibility="Collapsed"
                                     Tag="{Binding ElementName=CategoryOptionsScroll}" Click="OnChipScrollRightClick"/>
                         </Grid>
                         <Grid Margin="0,4,0,0">
@@ -352,11 +350,11 @@
                             </ScrollViewer>
                             <Button x:Name="SecondaryOptionsScrollLeft" Content="&#xE76B;" Style="{StaticResource VodChipScrollButton}"
                                     HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,4"
-                                    Background="#DD14151A" Foreground="#E6FFFFFF" Visibility="Collapsed"
+                                    Visibility="Collapsed"
                                     Tag="{Binding ElementName=SecondaryOptionsScroll}" Click="OnChipScrollLeftClick"/>
                             <Button x:Name="SecondaryOptionsScrollRight" Content="&#xE76C;" Style="{StaticResource VodChipScrollButton}"
                                     HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,4"
-                                    Background="#DD14151A" Foreground="#E6FFFFFF" Visibility="Collapsed"
+                                    Visibility="Collapsed"
                                     Tag="{Binding ElementName=SecondaryOptionsScroll}" Click="OnChipScrollRightClick"/>
                         </Grid>
                     </StackPanel>
@@ -492,16 +490,12 @@
                     </ScrollViewer>
 
                     <!-- Edge scroll handles: only shown while the card row actually overflows. -->
-                    <Button x:Name="CardsScrollLeft" Content="&#xE76B;" FontFamily="{StaticResource DockIconFont}"
-                            FontSize="12" Width="24" Height="64" Padding="0" Cursor="Hand"
+                    <Button x:Name="CardsScrollLeft" Content="&#xE76B;" FontFamily="{StaticResource DockIconFont}" Style="{StaticResource VodChipScrollButton}" Width="24" Height="64"
                             HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,6"
-                            Background="#CC14151A" BorderThickness="0" Foreground="#E6FFFFFF"
                             Focusable="False" IsTabStop="False" Visibility="Collapsed"
                             Click="OnCardsScrollLeftClick"/>
-                    <Button x:Name="CardsScrollRight" Content="&#xE76C;" FontFamily="{StaticResource DockIconFont}"
-                            FontSize="12" Width="24" Height="64" Padding="0" Cursor="Hand"
+                    <Button x:Name="CardsScrollRight" Content="&#xE76C;" FontFamily="{StaticResource DockIconFont}" Style="{StaticResource VodChipScrollButton}" Width="24" Height="64"
                             HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,6"
-                            Background="#CC14151A" BorderThickness="0" Foreground="#E6FFFFFF"
                             Focusable="False" IsTabStop="False" Visibility="Collapsed"
                             Click="OnCardsScrollRightClick"/>
                     </Grid>
@@ -561,16 +555,12 @@
                             </ItemsControl>
                         </ScrollViewer>
 
-                        <Button x:Name="HistoryScrollLeft" Content="&#xE76B;" FontFamily="{StaticResource DockIconFont}"
-                                FontSize="12" Width="24" Height="64" Padding="0" Cursor="Hand"
+                        <Button x:Name="HistoryScrollLeft" Content="&#xE76B;" FontFamily="{StaticResource DockIconFont}" Style="{StaticResource VodChipScrollButton}" Width="24" Height="64"
                                 HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,6"
-                                Background="#CC14151A" BorderThickness="0" Foreground="#E6FFFFFF"
                                 Focusable="False" IsTabStop="False" Visibility="Collapsed"
                                 Click="OnHistoryScrollLeftClick"/>
-                        <Button x:Name="HistoryScrollRight" Content="&#xE76C;" FontFamily="{StaticResource DockIconFont}"
-                                FontSize="12" Width="24" Height="64" Padding="0" Cursor="Hand"
+                        <Button x:Name="HistoryScrollRight" Content="&#xE76C;" FontFamily="{StaticResource DockIconFont}" Style="{StaticResource VodChipScrollButton}" Width="24" Height="64"
                                 HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,6"
-                                Background="#CC14151A" BorderThickness="0" Foreground="#E6FFFFFF"
                                 Focusable="False" IsTabStop="False" Visibility="Collapsed"
                                 Click="OnHistoryScrollRightClick"/>
                     </Grid>
@@ -632,16 +622,12 @@
                             </ItemsControl>
                         </ScrollViewer>
 
-                        <Button x:Name="FavoritesScrollLeft" Content="&#xE76B;" FontFamily="{StaticResource DockIconFont}"
-                                FontSize="12" Width="24" Height="64" Padding="0" Cursor="Hand"
+                        <Button x:Name="FavoritesScrollLeft" Content="&#xE76B;" FontFamily="{StaticResource DockIconFont}" Style="{StaticResource VodChipScrollButton}" Width="24" Height="64"
                                 HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,6"
-                                Background="#CC14151A" BorderThickness="0" Foreground="#E6FFFFFF"
                                 Focusable="False" IsTabStop="False" Visibility="Collapsed"
                                 Click="OnFavoritesScrollLeftClick"/>
-                        <Button x:Name="FavoritesScrollRight" Content="&#xE76C;" FontFamily="{StaticResource DockIconFont}"
-                                FontSize="12" Width="24" Height="64" Padding="0" Cursor="Hand"
+                        <Button x:Name="FavoritesScrollRight" Content="&#xE76C;" FontFamily="{StaticResource DockIconFont}" Style="{StaticResource VodChipScrollButton}" Width="24" Height="64"
                                 HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,6"
-                                Background="#CC14151A" BorderThickness="0" Foreground="#E6FFFFFF"
                                 Focusable="False" IsTabStop="False" Visibility="Collapsed"
                                 Click="OnFavoritesScrollRightClick"/>
                     </Grid>
