@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
@@ -44,6 +44,7 @@ namespace LibmpvIptvClient.Services.Vod
                     Title = title,
                     Year = VodText.Clean(Text(node, "vod_year", "year")),
                     TypeName = VodText.Clean(Text(node, "vod_class", "type_name", "class", "type")),
+                    CategoryName = VodText.Clean(Text(node, "type_name")),
                     Area = VodText.Clean(Text(node, "vod_area", "area")),
                     Lang = VodText.Clean(Text(node, "vod_lang", "lang")),
                     Remarks = VodText.Clean(Text(node, "vod_remarks", "remarks", "note")),

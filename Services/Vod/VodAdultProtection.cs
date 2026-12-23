@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using System.Text;
 
 namespace LibmpvIptvClient.Services.Vod;
@@ -95,22 +95,30 @@ public static class VodAdultContentFilter
         "av", "adult", "erotic", "porn", "porno", "hentai", "nsfw", "r18", "xxx", "伦理", "倫理", "福利", "情色", "色情", "成人"
     };
 
-    // Category labels used by LibreTV's adult filter. These are matched against the category only
-    // because words such as "福利" or "cosplay" would otherwise hide ordinary titles and cast names.
+    // Site category labels (AppleCMS type_name) are a much stronger signal than genre tags
+    // (vod_class), so broad words such as "写真" or "三级" are matched here only.
     static readonly string[] AdultCategoryKeywords = new[]
     {
-        "伦理片", "福利", "福利片", "日本伦理", "日本福利", "日本福利片", "日本伦理片", "擦边短剧", "擦边", "韩国伦理",
-        "里番动漫", "门事件", "萝莉少女", "制服诱惑", "国产传媒", "cosplay", "黑丝诱惑", "无码", "日本无码", "有码",
-        "日本有码", "swag", "网红主播", "色情片", "同性片", "福利视频", "无码高清", "有码高清", "91视频", "自拍偷拍",
-        "mini传媒"
+        "伦理", "倫理", "福利", "情色", "色情", "成人", "擦边", "擦邊", "写真", "寫真",
+        "三级", "三級", "里番", "裏番", "无码", "無碼", "有码", "有碼", "女优", "女優",
+        "自拍", "偷拍", "门事件", "門事件", "探花", "约炮", "約炮", "外围", "外圍", "嫩模",
+        "网红主播", "網紅主播", "制服诱惑", "制服誘惑", "萝莉少女", "蘿莉少女", "黑丝诱惑",
+        "黑絲誘惑", "国产传媒", "國產傳媒", "91视频", "91視頻", "mini传媒", "swag", "cosplay", "av"
     }.Select(VodText.Normalize).Where(t => t.Length > 0).Distinct().ToArray();
+
+    /// <summary>True when a site category label itself is an adult category (for example 伦理片 or 港台三级).</summary>
+    public static bool IsAdultCategory(string? name)
+    {
+        var text = VodText.Normalize(name);
+        if (text.Length == 0) return false;
+        return AdultTypeLabels.Contains(text) || AdultCategoryKeywords.Any(k => text.Contains(k, StringComparison.Ordinal));
+    }
 
     public static bool IsAdult(VodItem? item)
     {
         if (item == null) return false;
-        var type = VodText.Normalize(item.TypeName);
-        if (AdultTypeLabels.Contains(type) || AdultCategoryKeywords.Any(k => type.Contains(k, StringComparison.Ordinal))) return true;
-        var text = VodText.Normalize(string.Join(" ", item.Title, item.TypeName, item.Remarks, item.Area, item.Actor, item.Director));
+        if (IsAdultCategory(item.CategoryName) || IsAdultCategory(item.TypeName)) return true;
+        var text = VodText.Normalize(string.Join(" ", item.Title, item.TypeName, item.CategoryName, item.Remarks, item.Area, item.Actor, item.Director));
         return Terms.Any(term => text.Contains(term, StringComparison.Ordinal));
     }
 

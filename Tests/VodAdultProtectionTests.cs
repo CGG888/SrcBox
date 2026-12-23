@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -112,7 +112,13 @@ namespace LibmpvIptvClient.Tests
             Assert.IsTrue(VodAdultContentFilter.IsAdult(new VodItem { Title = "普通标题", TypeName = "擦边短剧" }));
             Assert.IsTrue(VodAdultContentFilter.IsAdult(new VodItem { Title = "普通标题", TypeName = "SWAG 合集" }));
             Assert.IsTrue(VodAdultContentFilter.IsAdult(new VodItem { Title = "某女优作品合集" }));
-            var ordinary = new VodItem { Title = "肖申克的救赎", TypeName = "剧情片", Remarks = "HD", Area = "美国", Description = "一部关于希望的电影" };
+            Assert.IsTrue(VodAdultContentFilter.IsAdult(new VodItem { Title = "普通标题", TypeName = "剧情 / 爱情", CategoryName = "伦理片" }),
+                "the site category must be checked even when vod_class replaces the display genre");
+            Assert.IsTrue(VodAdultContentFilter.IsAdult(new VodItem { Title = "普通标题", TypeName = "剧情 / 爱情", CategoryName = "港台三级" }));
+            Assert.IsTrue(VodAdultContentFilter.IsAdult(new VodItem { Title = "普通标题", TypeName = "剧情 / 爱情", CategoryName = "写真热舞" }));
+            Assert.IsTrue(VodAdultContentFilter.IsAdult(new VodItem { Title = "普通标题", TypeName = "剧情 / 爱情", CategoryName = "西方伦理" }));
+            Assert.IsFalse(VodAdultContentFilter.IsAdult(new VodItem { Title = "普通标题", TypeName = "剧情 / 爱情", CategoryName = "剧情片" }));
+            var ordinary = new VodItem { Title = "肖申克的救赎", TypeName = "剧情片", CategoryName = "剧情片", Remarks = "HD", Area = "美国", Description = "一部关于希望的电影" };
             Assert.IsFalse(VodAdultContentFilter.IsAdult(ordinary));
             Assert.IsFalse(VodAdultContentFilter.IsAdult(new VodItem { Title = "福利院的春天", TypeName = "剧情片", Actor = "Cosplay 爱好者" }),
                 "broad category words must not hide ordinary titles or cast names");
@@ -123,6 +129,51 @@ namespace LibmpvIptvClient.Tests
             }, new VodSettings { AdultFilterEnabled = true });
             Assert.AreEqual(1, filtered.Count);
             Assert.AreEqual("肖申克的救赎", filtered[0].Title);
+        }
+
+        [TestMethod]
+        public void Parsers_KeepSiteCategorySeparateFromDisplayGenre()
+        {
+            var site = new VodSite { Id = "a", Name = "片源 A", Api = "https://a.example/api", Format = VodSiteFormat.Json };
+            const string json = "{\"list\":[{\"vod_id\":1,\"vod_name\":\"普通标题\",\"type_name\":\"伦理片\",\"vod_class\":\"剧情 / 爱情\"}]}";
+            var jsonItem = AppleCmsJsonParser.Parse(json, site).Single();
+            Assert.AreEqual("伦理片", jsonItem.CategoryName);
+            Assert.AreEqual("剧情 / 爱情", jsonItem.TypeName);
+            Assert.IsTrue(VodAdultContentFilter.IsAdult(jsonItem));
+
+            const string xml = "<rss><list><video><vod_id>1</vod_id><vod_name>普通标题</vod_name><type_name>港台三级</type_name><vod_class>剧情 / 爱情</vod_class></video></list></rss>";
+            var xmlItem = AppleCmsXmlParser.Parse(xml, site).Single();
+            Assert.AreEqual("港台三级", xmlItem.CategoryName);
+            Assert.IsTrue(VodAdultContentFilter.IsAdult(xmlItem));
+        }
+
+        [TestMethod]
+        public async Task Aggregator_FiltersItemWhoseCategoryIsAdult_WhenDisplayGenreLooksNormal()
+        {
+            var settings = ActiveSettings(out var site);
+            var provider = new ProtectionProvider { IncludeCategoryOnlyAdult = true };
+            var aggregator = new VodAggregator(_ => provider);
+            VodAdultProtection.SetPassword(settings, Password);
+
+            var result = await aggregator.SearchAsync(settings, "测试", false, CancellationToken.None);
+            CollectionAssert.AreEqual(new[] { "正常影片" }, result.Items.Select(i => i.Title).ToArray());
+            Assert.AreEqual("伦理片", provider.LastCategoryName, "parser/provider must expose the site category to the filter");
+        }
+
+        [TestMethod]
+        public async Task CategoryBrowsing_HidesAdultSubCategoriesAndNeverQueriesThem()
+        {
+            var settings = ActiveSettings(out var site);
+            var provider = new ProtectionProvider { IncludeAdultCategories = true };
+            var aggregator = new VodAggregator(_ => provider);
+            VodAdultProtection.SetPassword(settings, Password);
+
+            var result = await aggregator.LoadCategoryAsync(settings, "movie", 1, CancellationToken.None, "伦理");
+            Assert.AreEqual(0, result.Items.Count);
+            Assert.AreEqual(0, provider.CategoryCalls);
+            CollectionAssert.DoesNotContain(result.SubCategories.Select(s => s.Name).ToList(), "伦理片");
+            CollectionAssert.DoesNotContain(result.SubCategories.Select(s => s.Name).ToList(), "港台三级");
+            CollectionAssert.Contains(result.SubCategories.Select(s => s.Name).ToList(), "动作片");
         }
 
         [TestMethod]
@@ -315,7 +366,11 @@ namespace LibmpvIptvClient.Tests
         {
             public VodSiteFormat Format => VodSiteFormat.Json;
             public int DetailCalls { get; private set; }
+            public int CategoryCalls { get; private set; }
+            public string LastCategoryName { get; private set; } = "";
             public List<string> SearchSites { get; } = new();
+            public bool IncludeCategoryOnlyAdult { get; set; }
+            public bool IncludeAdultCategories { get; set; }
 
             VodItem Item(VodSite site, string id, string title, string type) => new()
             {
@@ -327,21 +382,46 @@ namespace LibmpvIptvClient.Tests
             public Task<IReadOnlyList<VodItem>> SearchAsync(VodSite site, string keyword, int page, int timeoutSeconds, CancellationToken cancellationToken)
             {
                 SearchSites.Add(site.Id);
-                return Task.FromResult<IReadOnlyList<VodItem>>(new[]
+                var items = new List<VodItem>
                 {
                     Item(site, "safe", "正常影片", "剧情片"),
                     Item(site, "marked", "标记影片", "伦理片")
-                });
+                };
+                if (IncludeCategoryOnlyAdult)
+                {
+                    var hidden = Item(site, "hidden", "普通标题", "剧情 / 爱情");
+                    hidden = new VodItem
+                    {
+                        SiteId = hidden.SiteId, SiteName = hidden.SiteName, SiteOrder = hidden.SiteOrder, IsPrimarySite = hidden.IsPrimarySite,
+                        VodId = hidden.VodId, Title = hidden.Title, TypeName = hidden.TypeName, CategoryName = "伦理片",
+                        Year = hidden.Year, Format = hidden.Format, DetailApiUrl = hidden.DetailApiUrl, PlayUrl = hidden.PlayUrl
+                    };
+                    LastCategoryName = hidden.CategoryName;
+                    items.Add(hidden);
+                }
+                return Task.FromResult<IReadOnlyList<VodItem>>(items);
             }
 
             public Task<IReadOnlyList<VodSiteCategory>> LoadCategoriesAsync(VodSite site, int timeoutSeconds, CancellationToken cancellationToken)
-                => Task.FromResult<IReadOnlyList<VodSiteCategory>>(new[]
+            {
+                var list = new List<VodSiteCategory>
                 {
-                    new VodSiteCategory { SiteId = site.Id, SiteName = site.Name, Id = "1", Name = "电影" }
-                });
+                    new VodSiteCategory { SiteId = site.Id, SiteName = site.Name, Id = "1", Name = "电影" },
+                    new VodSiteCategory { SiteId = site.Id, SiteName = site.Name, Id = "101", Name = "动作片", ParentId = "1" }
+                };
+                if (IncludeAdultCategories)
+                {
+                    list.Add(new VodSiteCategory { SiteId = site.Id, SiteName = site.Name, Id = "190", Name = "伦理片", ParentId = "1" });
+                    list.Add(new VodSiteCategory { SiteId = site.Id, SiteName = site.Name, Id = "191", Name = "港台三级", ParentId = "1" });
+                }
+                return Task.FromResult<IReadOnlyList<VodSiteCategory>>(list);
+            }
 
             public Task<IReadOnlyList<VodItem>> LoadCategoryAsync(VodSite site, string categoryId, int page, int timeoutSeconds, CancellationToken cancellationToken)
-                => SearchAsync(site, string.Empty, page, timeoutSeconds, cancellationToken);
+            {
+                CategoryCalls++;
+                return SearchAsync(site, string.Empty, page, timeoutSeconds, cancellationToken);
+            }
 
             public Task<VodItem?> LoadDetailAsync(VodSite site, string vodId, int timeoutSeconds, CancellationToken cancellationToken)
             {

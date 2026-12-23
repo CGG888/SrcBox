@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
@@ -353,6 +353,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             Title = entry.Title,
             Year = entry.Year,
             TypeName = entry.TypeName,
+            CategoryName = entry.CategoryName,
             Remarks = entry.Remarks,
             Description = entry.Description,
             Pic = entry.PosterUrl
@@ -382,7 +383,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             _resume.Save(detail.Title, detail.SiteId, detail.SiteName, detail.VodId, detail.DetailApiUrl,
                 lineIndex, episodeIndex, seconds,
                 VodText.ResolveUrl(detail.Pic, detail.DetailApiUrl),
-                detail.Year, detail.TypeName, detail.Remarks, detail.Description);
+                detail.Year, detail.TypeName, detail.Remarks, detail.Description, detail.CategoryName);
         }
 
         VodWebReply SaveBrowserProgress(JsonElement json)

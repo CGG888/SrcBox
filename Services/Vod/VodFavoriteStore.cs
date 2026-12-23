@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -21,6 +21,7 @@ namespace LibmpvIptvClient.Services.Vod
         public string PosterUrl { get; set; } = string.Empty;
         public string Year { get; set; } = string.Empty;
         public string TypeName { get; set; } = string.Empty;
+        public string CategoryName { get; set; } = string.Empty;
         public string Remarks { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
         public string Area { get; set; } = string.Empty;
@@ -154,6 +155,7 @@ namespace LibmpvIptvClient.Services.Vod
                 Title = entry.Title ?? string.Empty,
                 Year = entry.Year ?? string.Empty,
                 TypeName = entry.TypeName ?? string.Empty,
+                CategoryName = entry.CategoryName ?? string.Empty,
                 Remarks = entry.Remarks ?? string.Empty,
                 Description = entry.Description ?? string.Empty,
                 Area = entry.Area ?? string.Empty,
@@ -206,6 +208,7 @@ namespace LibmpvIptvClient.Services.Vod
                 PosterUrl = item.Pic ?? string.Empty,
                 Year = item.Year ?? string.Empty,
                 TypeName = item.TypeName ?? string.Empty,
+                CategoryName = item.CategoryName ?? string.Empty,
                 Remarks = item.Remarks ?? string.Empty,
                 Description = item.Description ?? string.Empty,
                 Area = item.Area ?? string.Empty,

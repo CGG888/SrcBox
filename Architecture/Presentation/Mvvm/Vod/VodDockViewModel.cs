@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -477,6 +477,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         {
             Title = entry.Title ?? string.Empty,
             TypeName = entry.TypeName ?? string.Empty,
+            CategoryName = entry.CategoryName ?? string.Empty,
             Remarks = entry.Remarks ?? string.Empty,
             Description = entry.Description ?? string.Empty
         });
@@ -494,6 +495,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 Title = entry.Title ?? string.Empty,
                 Year = entry.Year ?? string.Empty,
                 TypeName = entry.TypeName ?? string.Empty,
+                CategoryName = entry.CategoryName ?? string.Empty,
                 Remarks = entry.Remarks ?? string.Empty,
                 Description = entry.Description ?? string.Empty,
                 Pic = entry.PosterUrl ?? string.Empty,
