@@ -80,9 +80,9 @@
                         </Style>
                     </TextBlock.Style>
                 </TextBlock>
-                <Button Content="&#xE711;" FontFamily="{StaticResource VodIconFont}" FontSize="9"
+                <Button Content="&#xE711;" FontFamily="{StaticResource VodIconFont}"
                         HorizontalAlignment="Right"
-                        Margin="0,0,4,0" Padding="6,2" Command="{Binding ClearSearchCommand}">
+                        Margin="0,0,4,0" Command="{Binding ClearSearchCommand}">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource VodLinkButton}">
                             <Setter Property="Visibility" Value="Collapsed"/>
@@ -156,11 +156,11 @@
                     </ScrollViewer>
                     <Button x:Name="DrawerSiteScrollLeft" Content="&#xE76B;" Style="{StaticResource VodChipScrollButton}"
                             HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,4"
-                            Background="#DD14151A" Foreground="#E6FFFFFF" Visibility="Collapsed"
+                            Visibility="Collapsed"
                             Tag="{Binding ElementName=DrawerSiteScroll}" Click="ChipScrollLeftClick"/>
                     <Button x:Name="DrawerSiteScrollRight" Content="&#xE76C;" Style="{StaticResource VodChipScrollButton}"
                             HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,4"
-                            Background="#DD14151A" Foreground="#E6FFFFFF" Visibility="Collapsed"
+                            Visibility="Collapsed"
                             Tag="{Binding ElementName=DrawerSiteScroll}" Click="ChipScrollRightClick"/>
                 </Grid>
             </StackPanel>
@@ -198,11 +198,11 @@
                     </ScrollViewer>
                     <Button x:Name="DrawerCategoryScrollLeft" Content="&#xE76B;" Style="{StaticResource VodChipScrollButton}"
                             HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,4"
-                            Background="#DD14151A" Foreground="#E6FFFFFF" Visibility="Collapsed"
+                            Visibility="Collapsed"
                             Tag="{Binding ElementName=DrawerCategoryScroll}" Click="ChipScrollLeftClick"/>
                     <Button x:Name="DrawerCategoryScrollRight" Content="&#xE76C;" Style="{StaticResource VodChipScrollButton}"
                             HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,4"
-                            Background="#DD14151A" Foreground="#E6FFFFFF" Visibility="Collapsed"
+                            Visibility="Collapsed"
                             Tag="{Binding ElementName=DrawerCategoryScroll}" Click="ChipScrollRightClick"/>
                 </Grid>
                 <Grid Margin="0,4,0,0">
@@ -236,11 +236,11 @@
                     </ScrollViewer>
                     <Button x:Name="DrawerSecondaryScrollLeft" Content="&#xE76B;" Style="{StaticResource VodChipScrollButton}"
                             HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,4"
-                            Background="#DD14151A" Foreground="#E6FFFFFF" Visibility="Collapsed"
+                            Visibility="Collapsed"
                             Tag="{Binding ElementName=DrawerSecondaryScroll}" Click="ChipScrollLeftClick"/>
                     <Button x:Name="DrawerSecondaryScrollRight" Content="&#xE76C;" Style="{StaticResource VodChipScrollButton}"
                             HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,4"
-                            Background="#DD14151A" Foreground="#E6FFFFFF" Visibility="Collapsed"
+                            Visibility="Collapsed"
                             Tag="{Binding ElementName=DrawerSecondaryScroll}" Click="ChipScrollRightClick"/>
                 </Grid>
                 <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
