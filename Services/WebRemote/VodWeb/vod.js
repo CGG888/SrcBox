@@ -5,7 +5,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var refs = {
     searchForm: $('searchForm'), searchInput: $('searchInput'), searchSubmit: $('searchSubmit'),
-    themeSwitch: $('themeSwitch'), primaryNav: $('primaryNav'), categoryBar: $('categoryBar'), sourceBar: $('sourceBar'), subCategoryBar: $('subCategoryBar'),
+    themeSwitch: $('themeSwitch'), primaryNav: $('primaryNav'), categoryBar: $('categoryBar'), sourceBar: $('sourceBar'), subCategoryBar: $('subCategoryBar'), filterBar: $('filterBar'),
     resultEyebrow: $('resultEyebrow'), resultTitle: $('resultTitle'), resultActions: $('resultActions'),
     statusLine: $('statusLine'), featured: $('featured'), grid: $('grid'), emptyState: $('emptyState'),
     loadMoreWrap: $('loadMoreWrap'), loadMore: $('loadMore'),
@@ -26,8 +26,9 @@
 
   var THEME_KEY = 'srcbox.vod.theme';
   var state = {
-    config: null, catalog: { categories: [], sources: [] }, ready: false, initialized: false, authenticated: false,
-    tab: 'home', q: '', categoryKey: '', secondaryKey: '', homeSiteId: '', searchSiteId: 'all',
+    config: null, catalog: { categories: [], sources: [], rankings: [], filters: { years: [], regions: [], genres: [] } }, ready: false, initialized: false, authenticated: false,
+    tab: 'home', q: '', categoryKey: '', secondaryKey: '', rankingId: 'douban_top250', homeSiteId: '', searchSiteId: 'all',
+    filters: { year: '', region: '', genre: '' },
     subCategories: [], items: [], statuses: [], page: 0, hasMore: false, fromCache: false, loading: false,
     loadError: null, querySeq: 0, unavailable: null,
     libraryView: 'history', library: { history: [], favorites: [], loaded: false }, libraryDirty: false,
@@ -301,7 +302,7 @@
     state.unavailable = { title: copy[0], text: copy[1] }; state.ready = false;
   }
   function resetSources() {
-    state.catalog = { categories: [], sources: [] }; state.config = null;
+    state.catalog = { categories: [], sources: [], rankings: [], filters: { years: [], regions: [], genres: [] } }; state.config = null;
     state.library = { history: [], favorites: [], loaded: false };
   }
   async function initializeSession(gen) {
@@ -316,7 +317,18 @@
       if (gen !== connectionGen) return;
       var sources = Array.isArray(catalog.sources) ? catalog.sources : [];
       var categories = Array.isArray(catalog.categories) ? catalog.categories : [];
-      state.config = config; state.catalog = { categories: categories, sources: sources };
+      var rankings = Array.isArray(catalog.rankings) ? catalog.rankings : [];
+      var filters = catalog.filters && typeof catalog.filters === 'object'
+        ? {
+            years: Array.isArray(catalog.filters.years) ? catalog.filters.years : [],
+            regions: Array.isArray(catalog.filters.regions) ? catalog.filters.regions : [],
+            genres: Array.isArray(catalog.filters.genres) ? catalog.filters.genres : []
+          }
+        : { years: [], regions: [], genres: [] };
+      state.config = config; state.catalog = { categories: categories, sources: sources, rankings: rankings, filters: filters };
+      if (!rankings.some(function (r) { return r.key === state.rankingId; })) {
+        state.rankingId = rankings.length ? rankings[0].key : 'douban_top250';
+      }
       var ids = sources.map(function (s) { return s.id; });
       if (ids.indexOf(state.homeSiteId) < 0) {
         var primary = sources.filter(function (s) { return s.id === config.primarySiteId; })[0]
@@ -386,9 +398,20 @@
       refs.sourceBar.innerHTML = html;
     }
     renderSubcategoryBar();
+    renderFilterBar();
   }
   function renderSubcategoryBar() {
-    if (!state.ready || state.tab !== 'category' || !state.subCategories.length) { refs.subCategoryBar.hidden = true; refs.subCategoryBar.innerHTML = ''; return; }
+    if (!state.ready) { refs.subCategoryBar.hidden = true; refs.subCategoryBar.innerHTML = ''; return; }
+    if (state.tab === 'rank') {
+      var rankings = state.catalog.rankings || [];
+      if (!rankings.length) { refs.subCategoryBar.hidden = true; refs.subCategoryBar.innerHTML = ''; return; }
+      refs.subCategoryBar.hidden = false;
+      refs.subCategoryBar.innerHTML = '<span class="source-label">' + icon('trophy') + '榜单</span>' + rankings.map(function (r) {
+        return '<button type="button" class="source-chip' + (state.rankingId === r.key ? ' active' : '') + '" data-ranking-key="' + esc(r.key) + '">' + esc(r.name) + '</button>';
+      }).join('');
+      return;
+    }
+    if (state.tab !== 'category' || !state.subCategories.length) { refs.subCategoryBar.hidden = true; refs.subCategoryBar.innerHTML = ''; return; }
     refs.subCategoryBar.hidden = false;
     var html = '<span class="source-label">' + icon('search') + '细分</span><button type="button" class="source-chip' + (state.secondaryKey === '' ? ' active' : '') + '" data-secondary-key="">全部</button>';
     state.subCategories.forEach(function (s) {
@@ -396,23 +419,54 @@
     });
     refs.subCategoryBar.innerHTML = html;
   }
+  function renderFilterBar() {
+    var filters = state.catalog.filters || {};
+    var visible = state.ready && (state.tab === 'home' || state.tab === 'search' || state.tab === 'category');
+    var groups = [
+      { key: 'year', label: '时间', options: filters.years || [] },
+      { key: 'region', label: '地区', options: filters.regions || [] },
+      { key: 'genre', label: '类型', options: filters.genres || [] }
+    ];
+    if (!visible || !groups.some(function (g) { return g.options.length > 0; })) {
+      refs.filterBar.hidden = true; refs.filterBar.innerHTML = ''; return;
+    }
+    refs.filterBar.hidden = false;
+    refs.filterBar.innerHTML = groups.map(function (g) {
+      if (!g.options.length) return '';
+      var chips = g.options.map(function (o) {
+        var active = (state.filters[g.key] || '') === o.key;
+        return '<button type="button" class="source-chip' + (active ? ' active' : '') + '" data-filter-group="' + g.key + '" data-filter-key="' + esc(o.key) + '">' + esc(o.name) + '</button>';
+      }).join('');
+      return '<span class="filter-group"><span class="source-label">' + esc(g.label) + '</span>' + chips + '</span>';
+    }).join('');
+  }
+  function activeRanking() {
+    var rankings = state.catalog.rankings || [];
+    return rankings.filter(function (r) { return r.key === state.rankingId; })[0] || rankings[0] || null;
+  }
   function activeCategoryName() {
     var found = state.catalog.categories.filter(function (c) { return c.key === state.categoryKey; })[0];
     return found ? found.name : '';
   }
+  function filterPayload(request) {
+    if (state.filters.year) request.year = state.filters.year;
+    if (state.filters.region) request.region = state.filters.region;
+    if (state.filters.genre) request.genre = state.filters.genre;
+    return request;
+  }
   function buildViewRequest(page) {
     if (state.tab === 'search') {
-      var request = { q: state.q, page: page };
+      var request = filterPayload({ q: state.q, page: page });
       if (state.searchSiteId !== 'all') request.siteIds = [state.searchSiteId];
       return { action: 'vodSearch', payload: request };
     }
-    if (state.tab === 'rank') return { action: 'vodRank', payload: { page: page } };
+    if (state.tab === 'rank') return { action: 'vodRank', payload: { page: page, rankingId: state.rankingId } };
     if (state.tab === 'category') {
-      var category = { key: state.categoryKey, page: page };
+      var category = filterPayload({ key: state.categoryKey, page: page });
       if (state.secondaryKey) category.secondaryKey = state.secondaryKey;
       return { action: 'vodCategory', payload: category };
     }
-    return { action: 'vodHome', payload: { siteId: state.homeSiteId, page: page } };
+    return { action: 'vodHome', payload: filterPayload({ siteId: state.homeSiteId, page: page }) };
   }
   async function loadView(options) {
     options = options || {};
@@ -604,7 +658,8 @@
     if (state.tab === 'library' && state.ready && !state.unavailable) { renderLibrary(); return; }
     refs.grid.className = state.tab === 'rank' ? 'rank-grid' : 'poster-grid';
     var isHome = state.tab === 'home', isSearch = state.tab === 'search', isCategory = state.tab === 'category', isRank = state.tab === 'rank';
-    refs.resultEyebrow.textContent = state.unavailable ? '点播' : isSearch ? '搜索' : isCategory ? '分类' : isRank ? '榜单 · 豆瓣 Top 250' : '片库 · 随心发现';
+    var ranking = isRank ? activeRanking() : null;
+    refs.resultEyebrow.textContent = state.unavailable ? '点播' : isSearch ? '搜索' : isCategory ? '分类' : isRank ? '榜单 · 豆瓣' : '片库 · 随心发现';
     if (state.unavailable) {
       refs.resultTitle.textContent = state.unavailable.title; refs.resultActions.textContent = '';
       refs.statusLine.hidden = true; refs.featured.innerHTML = ''; refs.grid.innerHTML = ''; refs.loadMoreWrap.hidden = true; refs.emptyState.hidden = false;
@@ -617,7 +672,7 @@
     var title;
     if (isSearch) title = '「' + state.q + '」的搜索结果';
     else if (isCategory) { var sub = state.subCategories.filter(function (s) { return s.key === state.secondaryKey; })[0]; title = (activeCategoryName() || '分类') + (state.secondaryKey && sub ? ' · ' + sub.name : ''); }
-    else if (isRank) title = '本周口碑榜';
+    else if (isRank) title = ranking ? ranking.name : '排行榜';
     else title = '发现好片';
     refs.resultTitle.textContent = title;
     var initialLoading = state.loading && state.items.length === 0;
@@ -1120,9 +1175,26 @@
       }
     });
     refs.subCategoryBar.addEventListener('click', function (event) {
+      if (state.tab === 'rank') {
+        var rankingButton = event.target.closest('[data-ranking-key]'); if (!rankingButton) return;
+        var rankingKey = rankingButton.getAttribute('data-ranking-key') || '';
+        if (rankingKey === state.rankingId) return;
+        state.rankingId = rankingKey; renderSubcategoryBar(); loadView({ reset: true });
+        return;
+      }
       var button = event.target.closest('[data-secondary-key]'); if (!button || state.tab !== 'category') return;
       var key = button.getAttribute('data-secondary-key') || ''; if (key === state.secondaryKey) return;
       state.secondaryKey = key; renderSubcategoryBar(); loadView({ reset: true });
+    });
+    refs.filterBar.addEventListener('click', function (event) {
+      var button = event.target.closest('[data-filter-group]'); if (!button || !state.ready) return;
+      var group = button.getAttribute('data-filter-group');
+      var key = button.getAttribute('data-filter-key') || '';
+      if (group !== 'year' && group !== 'region' && group !== 'genre') return;
+      if ((state.filters[group] || '') === key) return;
+      state.filters[group] = key;
+      renderFilterBar();
+      if (state.tab !== 'library') loadView({ reset: true });
     });
     refs.grid.addEventListener('click', function (event) {
       var remove = event.target.closest('[data-remove-history]');

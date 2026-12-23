@@ -97,9 +97,9 @@
             </Grid>
 
             <!-- Site chips (search view only; they mean nothing while browsing history) -->
-            <Grid Grid.Row="3">
-                <Grid.Style>
-                    <Style TargetType="Grid">
+            <StackPanel Grid.Row="3">
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel">
                         <Setter Property="Visibility" Value="Collapsed"/>
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding IsSearchView}" Value="True">
@@ -107,34 +107,57 @@
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
-                </Grid.Style>
-                <ScrollViewer x:Name="DrawerSiteScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
-                              PreviewMouseWheel="ChipScroller_PreviewMouseWheel"
-                              ScrollChanged="ChipScroll_ScrollChanged" SizeChanged="ChipScroll_SizeChanged">
-                    <ItemsControl ItemsSource="{Binding SiteFilters}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <StackPanel Orientation="Horizontal"/>
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Content="{Binding Name}" Style="{StaticResource VodChipButton}"
-                                        Command="{Binding DataContext.SelectSiteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                        CommandParameter="{Binding Id}"/>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </ScrollViewer>
-                <Button x:Name="DrawerSiteScrollLeft" Content="&#xE76B;" Style="{StaticResource VodChipScrollButton}"
-                        HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,4"
-                        Background="#DD14151A" Foreground="#E6FFFFFF" Visibility="Collapsed"
-                        Tag="{Binding ElementName=DrawerSiteScroll}" Click="ChipScrollLeftClick"/>
-                <Button x:Name="DrawerSiteScrollRight" Content="&#xE76C;" Style="{StaticResource VodChipScrollButton}"
-                        HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,4"
-                        Background="#DD14151A" Foreground="#E6FFFFFF" Visibility="Collapsed"
-                        Tag="{Binding ElementName=DrawerSiteScroll}" Click="ChipScrollRightClick"/>
-            </Grid>
+                </StackPanel.Style>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Setter Property="Visibility" Value="Visible"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ShowFilterBar}" Value="False">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <ComboBox Width="80" Style="{StaticResource VodFilterCombo}"
+                              ItemsSource="{Binding YearOptionTexts}" SelectedIndex="{Binding YearIndex}"
+                              ToolTip="{DynamicResource Vod_Dock_YearHint}"/>
+                    <ComboBox Width="80" Style="{StaticResource VodFilterCombo}"
+                              ItemsSource="{Binding RegionOptionTexts}" SelectedIndex="{Binding RegionIndex}"
+                              ToolTip="{DynamicResource Vod_Filter_RegionHint}"/>
+                    <ComboBox Width="78" Style="{StaticResource VodFilterCombo}" Margin="0"
+                              ItemsSource="{Binding GenreOptionTexts}" SelectedIndex="{Binding GenreIndex}"
+                              ToolTip="{DynamicResource Vod_Filter_TypeHint}"/>
+                </StackPanel>
+                <Grid>
+                    <ScrollViewer x:Name="DrawerSiteScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+                                  PreviewMouseWheel="ChipScroller_PreviewMouseWheel"
+                                  ScrollChanged="ChipScroll_ScrollChanged" SizeChanged="ChipScroll_SizeChanged">
+                        <ItemsControl ItemsSource="{Binding SiteFilters}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Content="{Binding Name}" Style="{StaticResource VodChipButton}"
+                                            Command="{Binding DataContext.SelectSiteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding Id}"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <Button x:Name="DrawerSiteScrollLeft" Content="&#xE76B;" Style="{StaticResource VodChipScrollButton}"
+                            HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,4"
+                            Background="#DD14151A" Foreground="#E6FFFFFF" Visibility="Collapsed"
+                            Tag="{Binding ElementName=DrawerSiteScroll}" Click="ChipScrollLeftClick"/>
+                    <Button x:Name="DrawerSiteScrollRight" Content="&#xE76C;" Style="{StaticResource VodChipScrollButton}"
+                            HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,4"
+                            Background="#DD14151A" Foreground="#E6FFFFFF" Visibility="Collapsed"
+                            Tag="{Binding ElementName=DrawerSiteScroll}" Click="ChipScrollRightClick"/>
+                </Grid>
+            </StackPanel>
 
             <!-- Category + secondary category chips (category view only) -->
             <StackPanel Grid.Row="3" Margin="0,0,0,4">

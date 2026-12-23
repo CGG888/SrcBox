@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
@@ -42,6 +42,16 @@ namespace LibmpvIptvClient.Services.Vod
             int count,
             int timeoutSeconds,
             CancellationToken cancellationToken);
+
+        /// <summary>Loads one page of any Douban subject collection from <see cref="DoubanRankingCatalog"/>.</summary>
+        Task<IReadOnlyList<DoubanSubject>> LoadRankingAsync(
+            VodSettings settings,
+            string rankingId,
+            int start,
+            int count,
+            int timeoutSeconds,
+            CancellationToken cancellationToken)
+            => LoadTop250Async(settings, start, count, timeoutSeconds, cancellationToken);
     }
 
     /// <summary>
@@ -53,7 +63,7 @@ namespace LibmpvIptvClient.Services.Vod
     {
         const string SearchUrl = "https://m.douban.com/rexxar/api/v2/search?q={0}&type={1}";
         const string DetailUrl = "https://m.douban.com/rexxar/api/v2/subject/{0}";
-        const string Top250Url = "https://m.douban.com/rexxar/api/v2/subject_collection/movie_top250/items?start={0}&count={1}";
+        const string RankingUrl = "https://m.douban.com/rexxar/api/v2/subject_collection/{0}/items?start={1}&count={2}";
         const string UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36";
         static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(30);
         static readonly ConcurrentDictionary<string, CacheEntry> Cache = new(StringComparer.Ordinal);
@@ -141,25 +151,37 @@ namespace LibmpvIptvClient.Services.Vod
             }
         }
 
-        public async Task<IReadOnlyList<DoubanSubject>> LoadTop250Async(
+        public Task<IReadOnlyList<DoubanSubject>> LoadTop250Async(
             VodSettings settings,
+            int start,
+            int count,
+            int timeoutSeconds,
+            CancellationToken cancellationToken)
+            => LoadRankingAsync(settings, DoubanRankingCatalog.Top250Key, start, count, timeoutSeconds, cancellationToken);
+
+        public async Task<IReadOnlyList<DoubanSubject>> LoadRankingAsync(
+            VodSettings settings,
+            string rankingId,
             int start,
             int count,
             int timeoutSeconds,
             CancellationToken cancellationToken)
         {
             var list = new List<DoubanSubject>();
+            var ranking = DoubanRankingCatalog.Find(rankingId);
+            if (ranking == null) return list;
             var timeout = Math.Clamp(timeoutSeconds <= 0 ? 8 : timeoutSeconds, 3, 15);
             try
             {
                 var url = string.Format(
                     CultureInfo.InvariantCulture,
-                    Top250Url,
+                    RankingUrl,
+                    ranking.Slug,
                     Math.Max(0, start),
                     Math.Clamp(count, 1, 50));
                 var json = await GetJsonAsync(settings, url, timeout, cancellationToken).ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(json))
-                    list.AddRange(ParseTop250Json(json!));
+                    list.AddRange(ParseRankingJson(json!));
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -259,7 +281,10 @@ namespace LibmpvIptvClient.Services.Vod
         }
 
         /// <summary>Parses the Douban Top 250 collection response (<c>subject_collection_items</c>).</summary>
-        public static IReadOnlyList<DoubanSubject> ParseTop250Json(string json)
+        public static IReadOnlyList<DoubanSubject> ParseTop250Json(string json) => ParseRankingJson(json);
+
+        /// <summary>Parses any Douban subject collection response (<c>subject_collection_items</c>).</summary>
+        public static IReadOnlyList<DoubanSubject> ParseRankingJson(string json)
         {
             var list = new List<DoubanSubject>();
             try
@@ -306,6 +331,7 @@ namespace LibmpvIptvClient.Services.Vod
                 Poster = ReadPoster(element),
                 Rating = ReadRating(element),
                 Genres = genres,
+                Area = ReadAreaFromSubtitle(subtitle),
                 Rank = ReadInt(element, "rank")
             };
         }
@@ -325,6 +351,26 @@ namespace LibmpvIptvClient.Services.Vod
         }
 
         /// <summary>Card subtitle shape: "1994 / 美国 / 剧情 犯罪 / 导演 / 演员".</summary>
+        static string ReadAreaFromSubtitle(string subtitle)
+        {
+            if (string.IsNullOrWhiteSpace(subtitle)) return "";
+            var parts = subtitle.Split('/')
+                .Select(part => part.Trim())
+                .Where(part => part.Length > 0)
+                .ToArray();
+            if (parts.Length < 2) return "";
+            var index = 0;
+            if (parts[index].Length == 4
+                && int.TryParse(parts[index], NumberStyles.None, CultureInfo.InvariantCulture, out var year)
+                && year >= 1900 && year <= 2100)
+            {
+                index++;
+            }
+            if (index >= parts.Length - 1) return "";
+            var text = parts[index];
+            return text.Any(char.IsDigit) ? "" : text;
+        }
+
         static string ReadGenresFromSubtitle(string subtitle)
         {
             if (string.IsNullOrWhiteSpace(subtitle)) return "";

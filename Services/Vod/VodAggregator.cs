@@ -60,7 +60,9 @@ namespace LibmpvIptvClient.Services.Vod
             CancellationToken cancellationToken,
             IReadOnlyCollection<string>? siteIds = null,
             string? yearToken = null,
-            int page = 1)
+            int page = 1,
+            string? regionToken = null,
+            string? genreToken = null)
         {
             var needle = VodText.Normalize(keyword);
             var sites = settings?.GetAvailableSites() ?? (IReadOnlyList<VodSite>)Array.Empty<VodSite>();
@@ -70,7 +72,7 @@ namespace LibmpvIptvClient.Services.Vod
                 return new VodSearchResult { Keyword = keyword ?? string.Empty };
 
             var currentPage = Math.Max(1, page);
-            var key = BuildCacheKey(settings, needle, sites, primaryOnly, yearToken, currentPage);
+            var key = BuildCacheKey(settings, needle, sites, primaryOnly, yearToken, regionToken, genreToken, currentPage);
             if (_cache.TryGetValue(key, out var cached) && !cached.Expired)
                 return new VodSearchResult
                 {
@@ -114,7 +116,7 @@ namespace LibmpvIptvClient.Services.Vod
                 .ToList();
 
             var merged = Merge(outcomes, needle);
-            var filtered = ApplyYearFilter(merged, yearToken);
+            var filtered = ApplyFilters(merged, yearToken, regionToken, genreToken);
             var sorted = Sort(filtered, settings.Sort, needle).Take(Math.Clamp(settings.PageSize, 10, 60)).ToList();
             var hasMore = currentPage < 20 && outcomes.Any(o => o.Error == null && o.Items.Count > 0);
             var result = new VodSearchResult { Keyword = keyword!, Items = sorted, Statuses = statuses, HasMore = hasMore };
@@ -131,7 +133,10 @@ namespace LibmpvIptvClient.Services.Vod
             VodSettings settings,
             string? siteId,
             CancellationToken cancellationToken,
-            int page = 1)
+            int page = 1,
+            string? yearToken = null,
+            string? regionToken = null,
+            string? genreToken = null)
         {
             var sites = settings?.GetAvailableSites() ?? (IReadOnlyList<VodSite>)Array.Empty<VodSite>();
             if (!string.IsNullOrEmpty(siteId))
@@ -159,7 +164,8 @@ namespace LibmpvIptvClient.Services.Vod
                 var currentPage = Math.Max(1, page);
                 var items = await provider.SearchAsync(site, string.Empty, currentPage, settings.TimeoutSeconds, cts.Token).ConfigureAwait(false);
                 items = VodAdultContentFilter.Filter(items, settings);
-                var limited = items.Take(Math.Clamp(settings.PageSize, 10, 60)).ToList();
+                var filtered = ApplyFilters(items, yearToken, regionToken, genreToken).ToList();
+                var limited = filtered.Take(Math.Clamp(settings.PageSize, 10, 60)).ToList();
                 return new VodSearchResult
                 {
                     Items = limited,
@@ -241,7 +247,10 @@ namespace LibmpvIptvClient.Services.Vod
             string categoryKey,
             int page,
             CancellationToken cancellationToken,
-            string? secondaryKey = null)
+            string? secondaryKey = null,
+            string? yearToken = null,
+            string? regionToken = null,
+            string? genreToken = null)
         {
             var canonical = VodCategoryCatalog.All.FirstOrDefault(c => string.Equals(c.Key, categoryKey, StringComparison.Ordinal))
                             ?? VodCategoryCatalog.All[0];
@@ -276,7 +285,8 @@ namespace LibmpvIptvClient.Services.Vod
                 .ToList();
 
             var merged = Merge(outcomes, string.Empty);
-            var sorted = Sort(merged, settings.Sort, string.Empty)
+            var filtered = ApplyFilters(merged, yearToken, regionToken, genreToken);
+            var sorted = Sort(filtered, settings.Sort, string.Empty)
                 .Take(Math.Clamp(settings.PageSize, 10, 60))
                 .ToList();
             var hasMore = currentPage < 20 && outcomes.Any(o => o.Error == null && o.Items.Count > 0);
@@ -513,19 +523,30 @@ namespace LibmpvIptvClient.Services.Vod
             return 3;
         }
 
-        static IEnumerable<VodItem> ApplyYearFilter(IEnumerable<VodItem> items, string? yearToken)
+        static IEnumerable<VodItem> ApplyFilters(
+            IEnumerable<VodItem> items,
+            string? yearToken,
+            string? regionToken,
+            string? genreToken)
         {
-            var token = (yearToken ?? string.Empty).Trim();
-            if (token.Length == 0) return items;
             var oldest = DateTime.Now.Year - 5;
-            return items.Where(item => VodSearchFilter.MatchesYear(item, token, oldest));
+            return VodSearchFilter.Apply(items, yearToken, regionToken, genreToken, oldest);
         }
 
-        static string BuildCacheKey(VodSettings settings, string needle, IReadOnlyList<VodSite> sites, bool primaryOnly, string? yearToken, int page)
+        static string BuildCacheKey(
+            VodSettings settings,
+            string needle,
+            IReadOnlyList<VodSite> sites,
+            bool primaryOnly,
+            string? yearToken,
+            string? regionToken,
+            string? genreToken,
+            int page)
         {
             var signature = string.Join(",", sites.Select(s => s.Id + ":" + s.Order + ":" + (s.Primary ? "1" : "0")));
             return needle + "|" + (primaryOnly ? "p" : "a") + "|" + (int)settings.Sort + "|" + settings.PageSize + "|"
-                   + (yearToken ?? string.Empty) + "|" + page + "|" + signature;
+                   + (yearToken ?? string.Empty) + "|" + (regionToken ?? string.Empty) + "|" + (genreToken ?? string.Empty)
+                   + "|" + page + "|" + signature;
         }
 
         void Store(string key, VodSearchResult result)

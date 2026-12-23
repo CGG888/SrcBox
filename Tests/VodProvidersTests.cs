@@ -417,5 +417,31 @@ namespace LibmpvIptvClient.Tests
             Assert.IsTrue(VodSearchFilter.MatchesYear(old, "older", oldest));
             Assert.IsFalse(VodSearchFilter.MatchesYear(new VodItem(), "older", oldest));
         }
+
+        [TestMethod]
+        public void SearchFilter_RegionAndGenreTokens()
+        {
+            var cnAction = new VodItem { Area = "中国大陆", TypeName = "动作 / 犯罪", CategoryName = "动作片" };
+            var usScifi = new VodItem { Area = "美国", TypeName = "科幻", CategoryName = "科幻片" };
+            var hkDrama = new VodItem { Area = "", TypeName = "港台剧", CategoryName = "香港剧" };
+
+            Assert.IsTrue(VodSearchFilter.MatchesRegion(cnAction, ""));
+            Assert.IsTrue(VodSearchFilter.MatchesRegion(cnAction, "cn"));
+            Assert.IsFalse(VodSearchFilter.MatchesRegion(cnAction, "us"));
+            Assert.IsTrue(VodSearchFilter.MatchesRegion(usScifi, "us"));
+            Assert.IsTrue(VodSearchFilter.MatchesRegion(hkDrama, "hk"), "site type/category names carry region hints too");
+            Assert.IsTrue(VodSearchFilter.MatchesRegion(hkDrama, "tw"), "港台剧 matches both Hong Kong and Taiwan");
+            Assert.IsFalse(VodSearchFilter.MatchesRegion(new VodItem(), "cn"));
+
+            Assert.IsTrue(VodSearchFilter.MatchesGenre(cnAction, "动作"));
+            Assert.IsTrue(VodSearchFilter.MatchesGenre(cnAction, "犯罪"));
+            Assert.IsFalse(VodSearchFilter.MatchesGenre(cnAction, "科幻"));
+            Assert.IsTrue(VodSearchFilter.MatchesGenre(usScifi, "科幻"));
+            Assert.IsFalse(VodSearchFilter.MatchesGenre(new VodItem(), "动作"));
+
+            var filtered = VodSearchFilter.Apply(new[] { cnAction, usScifi }, "", "us", "科幻", DateTime.Now.Year - 5).ToList();
+            Assert.AreEqual(1, filtered.Count);
+            Assert.AreEqual("美国", filtered[0].Area);
+        }
     }
 }
