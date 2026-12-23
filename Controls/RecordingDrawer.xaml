@@ -26,40 +26,40 @@
         </ComboBox>
 
         <TextBlock Text="{DynamicResource UI_Recording_DirTemplate}" FontWeight="SemiBold" Margin="0,12,0,8"/>
-        <TextBox x:Name="TbDirTemplate" Height="24" Padding="4"/>
+        <TextBox x:Name="TbDirTemplate" Height="28" Padding="6,0" VerticalContentAlignment="Center"/>
         <TextBlock Text="{DynamicResource UI_Recording_FileTemplate}" FontWeight="SemiBold" Margin="0,12,0,8"/>
-        <TextBox x:Name="TbFileTemplate" Height="24" Padding="4"/>
+        <TextBox x:Name="TbFileTemplate" Height="28" Padding="6,0" VerticalContentAlignment="Center"/>
 
         <TextBlock Text="{DynamicResource UI_Recording_Reliability}" FontWeight="SemiBold" Margin="0,16,0,8"/>
         <CheckBox x:Name="CbVerifyDir" Content="{DynamicResource UI_Recording_VerifyDir}" IsChecked="True"/>
         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
             <TextBlock Text="{DynamicResource UI_Recording_GrowthTimeout}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-            <TextBox x:Name="TbGrowthTimeout" Width="80" Height="24"/>
+            <TextBox x:Name="TbGrowthTimeout" Width="80" Height="28" VerticalContentAlignment="Center"/>
             <TextBlock Text="{DynamicResource UI_Recording_RetryCount}" VerticalAlignment="Center" Margin="16,0,12,0"/>
-            <TextBox x:Name="TbRetryCount" Width="80" Height="24"/>
+            <TextBox x:Name="TbRetryCount" Width="80" Height="28" VerticalContentAlignment="Center"/>
         </StackPanel>
 
         <TextBlock Text="{DynamicResource UI_Recording_Upload}" FontWeight="SemiBold" Margin="0,16,0,8"/>
         <StackPanel Orientation="Horizontal">
             <TextBlock Text="{DynamicResource UI_Recording_UploadConcurrency}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-            <TextBox x:Name="TbUploadCc" Width="60" Height="24"/>
+            <TextBox x:Name="TbUploadCc" Width="60" Height="28" VerticalContentAlignment="Center"/>
             <TextBlock Text="{DynamicResource UI_Recording_UploadRetry}" VerticalAlignment="Center" Margin="16,0,12,0"/>
-            <TextBox x:Name="TbUploadRetry" Width="60" Height="24"/>
+            <TextBox x:Name="TbUploadRetry" Width="60" Height="28" VerticalContentAlignment="Center"/>
             <TextBlock Text="{DynamicResource UI_Recording_UploadKbps}" VerticalAlignment="Center" Margin="16,0,12,0"/>
-            <TextBox x:Name="TbUploadKbps" Width="80" Height="24"/>
+            <TextBox x:Name="TbUploadKbps" Width="80" Height="28" VerticalContentAlignment="Center"/>
         </StackPanel>
         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
             <TextBlock Text="{DynamicResource UI_Recording_RealtimeInterval}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-            <TextBox x:Name="TbRealtimeInterval" Width="80" Height="24"/>
+            <TextBox x:Name="TbRealtimeInterval" Width="80" Height="28" VerticalContentAlignment="Center"/>
             <TextBlock Text="{DynamicResource UI_Recording_RemoteTempSuffix}" VerticalAlignment="Center" Margin="16,0,12,0"/>
-            <TextBox x:Name="TbRemoteTempSuffix" Width="100" Height="24"/>
+            <TextBox x:Name="TbRemoteTempSuffix" Width="100" Height="28" VerticalContentAlignment="Center"/>
         </StackPanel>
         <CheckBox x:Name="CbFinalize" Content="{DynamicResource UI_Recording_Finalize}" Margin="0,8,0,0"/>
         <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
             <TextBlock Text="{DynamicResource UI_Recording_FinalizeDelay}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-            <TextBox x:Name="TbFinalizeDelay" Width="80" Height="24"/>
+            <TextBox x:Name="TbFinalizeDelay" Width="80" Height="28" VerticalContentAlignment="Center"/>
             <TextBlock Text="{DynamicResource UI_Recording_FinalizeKbps}" VerticalAlignment="Center" Margin="16,0,12,0"/>
-            <TextBox x:Name="TbFinalizeKbps" Width="100" Height="24"/>
+            <TextBox x:Name="TbFinalizeKbps" Width="100" Height="28" VerticalContentAlignment="Center"/>
         </StackPanel>
         <CheckBox x:Name="CbResume" Content="{DynamicResource UI_Recording_Resume}" Margin="0,8,0,0"/>
 

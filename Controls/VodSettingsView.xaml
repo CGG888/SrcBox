@@ -64,15 +64,12 @@
     <!-- The settings tabs style plain ComboBox controls white with dark text, so this one has to
          repeat those setters: an explicit style replaces the tab level implicit style, which is
          what made the 点播 dropdowns look different from the other tabs. -->
-    <Style x:Key="VodFieldCombo" TargetType="ComboBox">
+    <Style x:Key="VodFieldCombo" TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}">
       <Setter Property="Width" Value="210"/>
       <Setter Property="HorizontalAlignment" Value="Left"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
       <Setter Property="FontSize" Value="12"/>
       <Setter Property="HorizontalContentAlignment" Value="Left"/>
-      <Setter Property="Background" Value="#FFFFFF"/>
-      <Setter Property="Foreground" Value="#111111"/>
-      <Setter Property="BorderBrush" Value="#D9D9D9"/>
       <Setter Property="MaxDropDownHeight" Value="240"/>
     </Style>
     <Style x:Key="VodTableCombo" TargetType="ComboBox" BasedOn="{StaticResource VodFieldCombo}">
@@ -89,9 +86,9 @@
       <Setter Property="HorizontalAlignment" Value="Left"/>
       <Setter Property="VerticalContentAlignment" Value="Center"/>
       <Setter Property="FontSize" Value="12"/>
-      <Setter Property="Background" Value="#FFFFFF"/>
-      <Setter Property="Foreground" Value="#111111"/>
-      <Setter Property="BorderBrush" Value="#D9D9D9"/>
+      <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource InputTextBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushCommon}"/>
     </Style>
   </UserControl.Resources>
 

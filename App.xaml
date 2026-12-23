@@ -12,6 +12,7 @@
         <ResourceDictionary Source="Styles/MenuStyles.xaml"/>
         <ResourceDictionary Source="Styles/PlayerStyles.xaml"/>
       </ResourceDictionary.MergedDictionaries>
+      <FontFamily x:Key="ContentControlThemeFontFamily">Microsoft YaHei UI, Microsoft YaHei, Segoe UI</FontFamily>
     </ResourceDictionary>
   </Application.Resources>
 </Application>
