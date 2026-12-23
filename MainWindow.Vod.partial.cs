@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading;
@@ -783,6 +783,7 @@ namespace LibmpvIptvClient
                 Title = entry.Title,
                 Year = entry.Year,
                 TypeName = entry.TypeName,
+                CategoryName = entry.CategoryName,
                 Remarks = entry.Remarks,
                 Pic = entry.PosterUrl,
                 DetailApiUrl = entry.DetailApiUrl,
@@ -823,7 +824,8 @@ namespace LibmpvIptvClient
                     detail.Year,
                     detail.TypeName,
                     detail.Remarks,
-                    detail.Description);
+                    detail.Description,
+                    detail.CategoryName);
                 _vodLastSavedPos = seconds;
                 _vodLastSavedUtc = DateTime.UtcNow;
             }

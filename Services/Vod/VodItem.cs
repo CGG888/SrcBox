@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
@@ -23,6 +23,8 @@ namespace LibmpvIptvClient.Services.Vod
         public string Title { get; init; } = string.Empty;
         public string Year { get; init; } = string.Empty;
         public string TypeName { get; init; } = string.Empty;
+        /// <summary>Site category name (AppleCMS <c>type_name</c>), used by the adult filter.</summary>
+        public string CategoryName { get; init; } = string.Empty;
         public string Area { get; init; } = string.Empty;
         public string Lang { get; init; } = string.Empty;
         public string Remarks { get; init; } = string.Empty;
@@ -71,6 +73,7 @@ namespace LibmpvIptvClient.Services.Vod
             Title = Title,
             Year = FirstNonEmpty(Year, fallback?.Year),
             TypeName = FirstNonEmpty(TypeName, fallback?.TypeName),
+            CategoryName = FirstNonEmpty(CategoryName, fallback?.CategoryName),
             Area = FirstNonEmpty(Area, fallback?.Area),
             Lang = FirstNonEmpty(Lang, fallback?.Lang),
             Remarks = FirstNonEmpty(Remarks, fallback?.Remarks),

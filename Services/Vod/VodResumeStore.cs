@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
@@ -20,6 +20,7 @@ namespace LibmpvIptvClient.Services.Vod
         public string PosterUrl { get; set; } = "";
         public string Year { get; set; } = "";
         public string TypeName { get; set; } = "";
+        public string CategoryName { get; set; } = "";
         public string Remarks { get; set; } = "";
         public string Description { get; set; } = "";
         public int LineIndex { get; set; }
@@ -94,7 +95,8 @@ namespace LibmpvIptvClient.Services.Vod
             string? year = null,
             string? typeName = null,
             string? remarks = null,
-            string? description = null)
+            string? description = null,
+            string? categoryName = null)
         {
             var key = KeyFor(title);
             if (key.Length == 0) return;
@@ -114,6 +116,7 @@ namespace LibmpvIptvClient.Services.Vod
                     PosterUrl = posterUrl ?? string.Empty,
                     Year = year ?? string.Empty,
                     TypeName = typeName ?? string.Empty,
+                    CategoryName = categoryName ?? string.Empty,
                     Remarks = remarks ?? string.Empty,
                     Description = description ?? string.Empty,
                     LineIndex = Math.Max(0, lineIndex),

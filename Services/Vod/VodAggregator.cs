@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -253,8 +253,9 @@ namespace LibmpvIptvClient.Services.Vod
             var currentPage = Math.Max(1, page);
             using var gate = new SemaphoreSlim(MaxConcurrency, MaxConcurrency);
             var timeout = Math.Clamp(settings!.TimeoutSeconds, 3, 30);
+            var filterAdult = VodAdultProtection.IsActive(settings);
             var tasks = sites.Select(site =>
-                LoadCategorySiteAsync(site, canonical, currentPage, timeout, gate, cancellationToken, secondaryKey)).ToList();
+                LoadCategorySiteAsync(site, canonical, currentPage, timeout, gate, cancellationToken, secondaryKey, filterAdult)).ToList();
 
             var outcomes = await Task.WhenAll(tasks).ConfigureAwait(false);
             if (VodAdultProtection.IsActive(settings))
@@ -280,6 +281,8 @@ namespace LibmpvIptvClient.Services.Vod
                 .ToList();
             var hasMore = currentPage < 20 && outcomes.Any(o => o.Error == null && o.Items.Count > 0);
             var subCategories = CollectSubCategories(outcomes);
+            if (filterAdult)
+                subCategories = subCategories.Where(s => !VodAdultContentFilter.IsAdultCategory(s.Name)).ToList();
             return new VodCategoryResult
             {
                 Items = sorted,
@@ -296,7 +299,8 @@ namespace LibmpvIptvClient.Services.Vod
             int timeoutSeconds,
             SemaphoreSlim gate,
             CancellationToken cancellationToken,
-            string? secondaryKey)
+            string? secondaryKey,
+            bool filterAdult)
         {
             var watch = Stopwatch.StartNew();
             await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -312,6 +316,7 @@ namespace LibmpvIptvClient.Services.Vod
                 var byId = categories.Where(c => !string.IsNullOrEmpty(c.Id)).ToDictionary(c => c.Id, c => c.Name, StringComparer.Ordinal);
                 var candidates = categories
                     .Where(c => string.Equals(ClassifyCategory(c, byId), canonical.Key, StringComparison.Ordinal))
+                    .Where(c => !filterAdult || !VodAdultContentFilter.IsAdultCategory(c.Name))
                     .ToList();
                 var subs = CollectSiteSubCategories(candidates);
                 VodSiteCategory? matched;

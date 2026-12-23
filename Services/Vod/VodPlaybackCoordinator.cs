@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -238,7 +238,8 @@ namespace LibmpvIptvClient.Services.Vod
             var seconds = previous != null && previous.EpisodeIndex == episodeIndex ? previous.Seconds : 0;
             _resume.Save(detail.Title, detail.SiteId, detail.SiteName, detail.VodId, detail.DetailApiUrl,
                 lineIndex, episodeIndex, seconds,
-                VodText.ResolveUrl(detail.Pic, detail.DetailApiUrl));
+                VodText.ResolveUrl(detail.Pic, detail.DetailApiUrl),
+                detail.Year, detail.TypeName, detail.Remarks, detail.Description, detail.CategoryName);
 
             Started?.Invoke(result);
             return result;
