@@ -605,10 +605,10 @@
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource ChipButtonBorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="Padding" Value="4,2"/>
-        <Setter Property="MinWidth" Value="40"/>
-        <Setter Property="Height" Value="20"/>
-        <Setter Property="FontSize" Value="10"/>
+        <Setter Property="Padding" Value="10,0"/>
+        <Setter Property="MinWidth" Value="48"/>
+        <Setter Property="Height" Value="28"/>
+        <Setter Property="FontSize" Value="12"/>
         <Setter Property="HorizontalAlignment" Value="Right"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
         <Setter Property="Cursor" Value="Hand"/>
