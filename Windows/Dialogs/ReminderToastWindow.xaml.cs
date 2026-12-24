@@ -205,14 +205,30 @@ namespace LibmpvIptvClient
                 }
                 catch { }
             }
-            public void EnableAutoPlayManualClose()
+            /// <summary>
+            /// Arms scheduled playback for the end of the visible countdown. The countdown owns
+            /// dismissal here; informational toasts use EnableAutoPlayManualClose instead.
+            /// </summary>
+            public void EnableCountdownAutoplay()
             {
                 _autoPlayOnCountdown = true;
-                _autoHideMs = 5000; // Auto hide after 5 seconds
+                _autoPlayed = false;
+                _autoHideMs = -1;
+                try { BtnPlay.Visibility = Visibility.Collapsed; } catch { }
+                try { BtnDismiss.Visibility = Visibility.Collapsed; } catch { }
+            }
+
+            /// <summary>Informational recording reminders still dismiss themselves after five seconds.</summary>
+            public void EnableAutoPlayManualClose()
+            {
+                _autoPlayOnCountdown = false;
+                _autoHideMs = 5000;
                 try { BtnPlay.Visibility = Visibility.Collapsed; } catch { }
                 try { BtnDismiss.Visibility = Visibility.Collapsed; } catch { }
                 try { TxtCountdown.Visibility = Visibility.Collapsed; } catch { }
             }
+
+            internal bool IsCountdownAutoplayArmed => _autoPlayOnCountdown && _autoHideMs < 0 && !_autoPlayed;
         void BeginFadeAndClose()
         {
             if (_fadeClosing) return;

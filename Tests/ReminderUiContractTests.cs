@@ -43,5 +43,33 @@ namespace LibmpvIptvClient.Tests
                 win.Close();
             });
         }
+
+        [TestMethod]
+        public void CountdownAutoplay_IsNotDismissedByInformationalAutoHide()
+        {
+            WpfTestHost.Invoke(() =>
+            {
+                var win = new ReminderToastWindow("", "", "p", DateTime.Now, null, true, null, null, true, "default", 3);
+                win.EnableCountdownAutoplay();
+
+                Assert.IsTrue(win.IsCountdownAutoplayArmed);
+                Assert.AreEqual(System.Windows.Visibility.Visible,
+                    ((System.Windows.Controls.TextBlock)win.FindName("TxtCountdown")).Visibility);
+                win.Close();
+            });
+        }
+
+        [TestMethod]
+        public void RecordingReminder_RemainsInformationalAutoHide()
+        {
+            WpfTestHost.Invoke(() =>
+            {
+                var win = new ReminderToastWindow("", "", "p", DateTime.Now, null, true);
+                win.EnableAutoPlayManualClose();
+
+                Assert.IsFalse(win.IsCountdownAutoplayArmed);
+                win.Close();
+            });
+        }
     }
 }

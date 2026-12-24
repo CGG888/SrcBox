@@ -45,8 +45,10 @@ namespace LibmpvIptvClient.Services
                 var owner = Helpers.OwnerWindowResolver.MainWindow as System.Windows.Window;
                 var win = new ReminderToastWindow(channelId, channelName, program, startLocal, logoPath, true, null, null, true, playMode ?? "default", countdownSec);
                 try { if (owner != null) { win.Owner = owner; win.Topmost = true; } } catch { }
-                ApplyKind(win, ToastKind.ProgramStart, null);
-                try { win.EnableAutoPlayManualClose(); } catch { }
+                // Playback countdowns must stay visible until the countdown expires. Applying the
+                // informational ProgramStart auto-hide here used to close the toast before autoplay.
+                win.SetSound("program_start");
+                try { win.EnableCountdownAutoplay(); } catch { }
                 win.Show();
             });
         }
