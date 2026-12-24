@@ -1280,8 +1280,6 @@
   <sys:String x:Key="Vod_Settings_ParseInterfaceUrl">解析接口地址</sys:String>
   <sys:String x:Key="Vod_Settings_ParseInterfaceHint">可选。填写后，点播的 m3u8 或播放页地址会先交给解析接口换取实际可播放地址；留空即不启用。解析失败或未返回地址时会自动按原地址播放，不影响原本能播的源。</sys:String>
   <sys:String x:Key="Vod_Settings_ParseInterfaceExample">示例：https://example.com/?url= 或 https://example.com/?url={url}</sys:String>
-  <sys:String x:Key="Vod_Settings_ParseInterfaceOpenList">解析接口列表…</sys:String>
-  <sys:String x:Key="Vod_Settings_ParseInterfaceOpenListHint">在浏览器中打开常用解析接口列表，复制地址后粘贴到左侧输入框</sys:String>
   <sys:String x:Key="Vod_Settings_ErrParseInterface">请填写有效的解析接口地址，例如 https://example.com/?url=</sys:String>
 
 </ResourceDictionary>

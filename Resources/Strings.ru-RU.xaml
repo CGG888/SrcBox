@@ -1283,8 +1283,6 @@
   <sys:String x:Key="Vod_Settings_ParseInterfaceUrl">Адрес интерфейса разбора</sys:String>
   <sys:String x:Key="Vod_Settings_ParseInterfaceHint">Необязательно. Если указан, URL m3u8 или страница плеера VOD сначала передаются интерфейсу разбора для получения адреса воспроизведения; пустое значение отключает функцию. При ошибке или пустом ответе используется исходный URL, поэтому рабочие источники не ломаются.</sys:String>
   <sys:String x:Key="Vod_Settings_ParseInterfaceExample">Примеры: https://example.com/?url= или https://example.com/?url={url}</sys:String>
-  <sys:String x:Key="Vod_Settings_ParseInterfaceOpenList">Список интерфейсов разбора…</sys:String>
-  <sys:String x:Key="Vod_Settings_ParseInterfaceOpenListHint">Открыть публичный список интерфейсов разбора в браузере и вставить адрес в поле</sys:String>
   <sys:String x:Key="Vod_Settings_ErrParseInterface">Укажите корректный адрес интерфейса разбора, например https://example.com/?url=</sys:String>
 
 </ResourceDictionary>
