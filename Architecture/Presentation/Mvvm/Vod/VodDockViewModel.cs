@@ -405,7 +405,6 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             try
             {
                 if (string.IsNullOrWhiteSpace(item.Pic)) return;
-                var context = SynchronizationContext.Current;
                 var bitmap = await VodPosterLoader.GetAsync(item.Pic).ConfigureAwait(false);
                 if (bitmap == null) return;
                 void Apply()
@@ -414,7 +413,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                     _nowPlayingPoster = bitmap;
                     RefreshBackdropPosters();
                 }
-                context?.Post(_ => Apply(), null);
+                // Poster loading runs off the UI thread; marshal back through the WPF dispatcher
+                // (a plain SynchronizationContext may be absent for non-UI callers).
+                var dispatcher = System.Windows.Application.Current?.Dispatcher;
+                if (dispatcher != null && !dispatcher.CheckAccess())
+                    dispatcher.BeginInvoke(new Action(Apply));
+                else
+                    Apply();
             }
             catch { }
         }
@@ -1811,6 +1816,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         public void SetNowPlaying(VodItem item, int episodeNumber, string sourceName)
         {
             if (item == null) return;
+            // Switching to another title: drop the previous title's poster and collage so the
+            // loading page never shows the old show's artwork while the new poster downloads.
+            if (!ReferenceEquals(NowPlayingItem, item))
+            {
+                _nowPlayingPoster = null;
+                BackdropPosters.Clear();
+            }
             NowPlayingItem = item;
             NowPlayingEpisode = episodeNumber;
             NowSourceName = string.IsNullOrWhiteSpace(sourceName) ? item.SiteName : sourceName;
@@ -1822,6 +1834,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             IsVisible = _settingsProvider()?.HasLegalConsent == true;
             IsVodPlaying = true;
             IsBrowsingWhilePlaying = IsExpanded;
+            RefreshBackdropPosters();
             _ = LoadNowPlayingPosterAsync(item);
         }
 
@@ -1833,6 +1846,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         {
             NowPlayingItem = null;
             _nowPlayingPoster = null;
+            BackdropPosters.Clear();
             NowPlayingEpisode = 0;
             IsVodPlaying = false;
             IsBrowsingWhilePlaying = false;

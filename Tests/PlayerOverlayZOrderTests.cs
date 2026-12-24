@@ -187,6 +187,13 @@ namespace LibmpvIptvClient.Tests
             StringAssert.Contains(shell, "var keepVodLoadingPage = _vodStartupBuffering");
             StringAssert.Contains(vod, "_shell.BeginVodBufferingNotice();");
             StringAssert.Contains(vod, "try { _shell.EndVodBufferingNotice(); } catch { }");
+
+            // Switching titles must not leave the previous show's collage behind, and a poster
+            // finishing download off the UI thread must be marshalled back through the dispatcher.
+            var dockViewModel = File.ReadAllText(Path.Combine(root, "Architecture", "Presentation", "Mvvm", "Vod", "VodDockViewModel.cs"));
+            StringAssert.Contains(dockViewModel, "_nowPlayingPoster = null;");
+            StringAssert.Contains(dockViewModel, "BackdropPosters.Clear();");
+            StringAssert.Contains(dockViewModel, "System.Windows.Application.Current?.Dispatcher");
         }
 
         static void RunOnStaThread(Action action)
