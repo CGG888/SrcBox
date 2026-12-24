@@ -565,7 +565,7 @@ namespace LibmpvIptvClient
             catch { }
         }
         
-        public void SetPlaybackStatus(string text, System.Windows.Media.Brush foreground)
+        public void SetPlaybackStatus(string text, System.Windows.Media.Brush statusBrush)
         {
             try
             {
@@ -576,8 +576,9 @@ namespace LibmpvIptvClient
                 else
                 {
                     StatusIndicatorInner.Visibility = Visibility.Visible;
+                    // Match the title bar: a solid status-coloured badge with a white label.
+                    StatusIndicatorInner.Background = statusBrush;
                     TxtStatusInner.Text = text;
-                    TxtStatusInner.Foreground = foreground;
                 }
             }
             catch { }

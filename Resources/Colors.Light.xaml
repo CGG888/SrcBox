@@ -50,7 +50,7 @@
   <SolidColorBrush x:Key="StatusVodBrush" Color="#FF35C759"/>
   <SolidColorBrush x:Key="StatusRecordingBrush" Color="#FF9B7BD4"/>
   <SolidColorBrush x:Key="StatusLocalBrush" Color="#FF8E8E93"/>
-  <SolidColorBrush x:Key="StatusBookBrush" Color="#0050C0"/>
+  <SolidColorBrush x:Key="StatusBookBrush" Color="#FF35C759"/>
   
   <!-- Filled Chips -->
   <SolidColorBrush x:Key="StatusLiveFillBrush" Color="#FFE5484D"/>

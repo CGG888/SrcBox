@@ -118,7 +118,7 @@
             <StackPanel Grid.Column="0" Orientation="Horizontal">
                 <!-- Status Indicator (Left of controls) -->
                 <Border x:Name="StatusIndicatorInner" Style="{StaticResource StatusIndicatorStyle}" VerticalAlignment="Center" Margin="0,0,16,0" Visibility="Collapsed">
-                    <TextBlock x:Name="TxtStatusInner" Text="{DynamicResource EPG_Status_Live}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="Bold"/>
+                    <TextBlock x:Name="TxtStatusInner" Text="{DynamicResource EPG_Status_Live}" Foreground="White" FontSize="14" FontWeight="Bold"/>
                 </Border>
 
                 <Button x:Name="BtnPlayPause" Style="{StaticResource OverlayIconButton}" Click="BtnPlayPause_Click">

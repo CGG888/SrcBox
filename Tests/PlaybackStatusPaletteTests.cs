@@ -54,6 +54,57 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void BookingMarkers_UseTheSharedGreenInBothThemes()
+        {
+            foreach (var file in new[] { "Colors.Dark.xaml", "Colors.Light.xaml" })
+            {
+                var colors = ReadPalette(file);
+                Assert.AreEqual("#FF35C759", colors["StatusBookBrush"], $"{file}: booking markers must be green");
+                Assert.AreEqual(colors["StatusVodBrush"], colors["StatusBookBrush"], $"{file}: booking and VOD share the palette green");
+            }
+        }
+
+        [TestMethod]
+        public void OverlayPlaybackStatus_RendersAsAFilledBadgeWithWhiteText()
+        {
+            WpfTestHost.EnsureAppResources();
+            WpfTestHost.Invoke(() =>
+            {
+                var overlay = new OverlayControls();
+                var badge = (System.Windows.Controls.Border)overlay.FindName("StatusIndicatorInner");
+                var label = (System.Windows.Controls.TextBlock)overlay.FindName("TxtStatusInner");
+                var statusBrush = new SolidColorBrush(Color.FromRgb(0xE5, 0x48, 0x4D));
+
+                overlay.SetPlaybackStatus("Live", statusBrush);
+
+                Assert.AreEqual(System.Windows.Visibility.Visible, badge.Visibility);
+                Assert.AreSame(statusBrush, badge.Background, "the overlay badge must be filled with the playback status colour");
+                Assert.AreEqual(Colors.White, ((SolidColorBrush)label.Foreground).Color, "the badge label must match the white title-bar label");
+
+                overlay.SetPlaybackStatus("", statusBrush);
+                Assert.AreEqual(System.Windows.Visibility.Collapsed, badge.Visibility);
+            });
+        }
+
+        [TestMethod]
+        public void WindowPlaybackStatusBadges_UseTheSameFilledTreatmentAsTheTitleBar()
+        {
+            var xaml = XDocument.Load(Path.Combine(RepoRoot(), "MainWindow.xaml"));
+            XNamespace presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+            foreach (var name in new[] { "PlaybackStatusIndicator", "BottomStatusIndicator" })
+            {
+                var badge = xaml.Descendants(presentation + "Border")
+                    .Single(e => (string?)e.Attribute(x + "Name") == name);
+                Assert.AreEqual("{Binding PlaybackStatusBrush}", (string?)badge.Attribute("Background"), $"{name} must be filled with the playback status colour");
+
+                var label = badge.Elements(presentation + "TextBlock").Single();
+                Assert.AreEqual("White", (string?)label.Attribute("Foreground"), $"{name} must use a white label like the title bar");
+            }
+        }
+
+        [TestMethod]
         public void PlaybackModeBrushes_ShareTheTitleBarAndLegacyIndicatorPalette()
         {
             WpfTestHost.Invoke(() =>
@@ -126,6 +177,16 @@ namespace LibmpvIptvClient.Tests
                 .ToDictionary(
                     e => e.Attributes().First(a => a.Name.LocalName == "Key").Value,
                     e => e.Attributes().First(a => a.Name.LocalName == "Color").Value);
+        }
+
+        private static string RepoRoot()
+        {
+            var directory = new DirectoryInfo(Path.GetDirectoryName(typeof(PlaybackStatusPaletteTests).Assembly.Location) ?? AppContext.BaseDirectory);
+            for (var i = 0; i < 10 && directory != null; i++, directory = directory.Parent)
+            {
+                if (File.Exists(Path.Combine(directory.FullName, "LibmpvIptvClient.csproj"))) return directory.FullName;
+            }
+            throw new DirectoryNotFoundException("repository root not found");
         }
     }
 }
