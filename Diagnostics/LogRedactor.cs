@@ -58,13 +58,9 @@ namespace LibmpvIptvClient.Diagnostics
                             var fragment = uri.Fragment;
                             var userInfo = uri.UserInfo;
 
-                            // Redact Host (Domain or Public IP)
-                            // Allow localhost to remain visible for debugging local issues
-                            string redactedHost = "***";
-                            if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host == "127.0.0.1" || host == "::1") 
-                            {
-                                redactedHost = host;
-                            }
+                            // Keep the host visible so playback URLs in logs stay diagnosable
+                            // (e.g. whether a request went through a proxy/parse interface).
+                            string redactedHost = host;
 
                             // Redact UserInfo
                             string redactedUserInfo = "";

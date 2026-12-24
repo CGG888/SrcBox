@@ -63,6 +63,18 @@ namespace LibmpvIptvClient.Tests
 
             Assert.IsFalse(redacted.Contains("abc"), redacted);
             StringAssert.Contains(redacted, "***");
+            // Host stays visible so playback URLs remain diagnosable in logs.
+            StringAssert.Contains(redacted, "example.com");
+        }
+
+        [TestMethod]
+        public void Redactor_KeepsPlaybackUrlHostVisible()
+        {
+            var url = "https://play.srcbox.top/?url=https://b3.bdzybf22.com/videos/1/index.m3u8";
+            var redacted = LogRedactor.Redact("[Playback] URL=" + url);
+
+            StringAssert.Contains(redacted, "play.srcbox.top");
+            StringAssert.Contains(redacted, "b3.bdzybf22.com");
         }
     }
 }
