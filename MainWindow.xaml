@@ -1125,6 +1125,36 @@
             </Border>
         </Popup>
 
+        <!-- Center play button shown while paused. Hosted in a clickable Popup (unlike the notice) so it
+             renders above the WinForms video surface; visibility is managed from MainWindow.PauseOverlay.partial.cs. -->
+        <Popup x:Name="PausePlayPopup" Placement="Relative" PlacementTarget="{Binding ElementName=VideoArea}"
+               HorizontalOffset="0" VerticalOffset="0" StaysOpen="True" AllowsTransparency="True"
+               PopupAnimation="Fade" Focusable="False" IsOpen="False">
+            <Button x:Name="BtnCentralPlay" Width="84" Height="84" Click="BtnCentralPlay_Click"
+                    Cursor="Hand" Focusable="False" Background="Transparent" BorderThickness="0"
+                    ToolTip="{DynamicResource Menu_PlayPause}" ToolTipService.InitialShowDelay="600">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Background="Transparent">
+                            <Ellipse x:Name="Circle" Fill="#59000000" Stroke="#66FFFFFF" StrokeThickness="1.5"/>
+                            <Path x:Name="Triangle" Fill="#E6FFFFFF" Data="M 35,24 L 64,42 L 35,60 Z"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" Margin="5,0,0,0"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Circle" Property="Fill" Value="#80000000"/>
+                                <Setter TargetName="Circle" Property="Stroke" Value="#B3FFFFFF"/>
+                                <Setter TargetName="Triangle" Property="Fill" Value="#FFFFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Circle" Property="Fill" Value="#99000000"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
+        </Popup>
+
         <!-- Browse mode: rotating live previews replace the player surface while active. -->
         <browse:BrowseGridView x:Name="BrowseGrid" Visibility="Collapsed" Panel.ZIndex="20"/>
         </Grid>
