@@ -1024,8 +1024,12 @@ namespace LibmpvIptvClient
                         return;
                     }
                     ScheduledRecordingManager.Instance.Add(info);
+                    var previousPlaybackPath = "";
+                    var previousPlaybackUrl = _shell.CurrentUrl ?? "";
+                    try { previousPlaybackPath = _shell.PlayerEngine?.GetPropertyString("path") ?? ""; } catch { }
                     JumpToChannelByIdOrName(channel.Id, channel.Name);
-                    _recordingManager?.StartScheduledFrontRecording(info, channel);
+                    var samePlaybackRequest = string.Equals(previousPlaybackUrl, _shell.CurrentUrl ?? "", StringComparison.OrdinalIgnoreCase);
+                    _recordingManager?.StartScheduledFrontRecording(info, channel, previousPlaybackPath, requirePlaybackPathChange: !samePlaybackRequest);
                     e.Accept();
                 }
                 else if (e.Action == "record_back")

@@ -424,7 +424,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             catch { }
         }
 
-        public async void StartScheduledFrontRecording(Models.ScheduledRecordingInfo info, Models.Channel channel)
+        public async void StartScheduledFrontRecording(
+            Models.ScheduledRecordingInfo info,
+            Models.Channel channel,
+            string? previousPlaybackPath = null,
+            bool requirePlaybackPathChange = false)
         {
             var attempt = 0;
             var token = CancellationToken.None;
@@ -524,6 +528,16 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 }
                 catch { }
 
+                // PlayChannel updates CurrentChannel before mpv has opened the new stream. Setting
+                // stream-record at that point misses the live demuxer and leaves an empty capture.
+                // Wait for the target stream to be audible/video-active before attaching the recorder.
+                if (!await WaitForScheduledPlaybackAsync(info, channel, previousPlaybackPath, requirePlaybackPathChange, attempt, token))
+                {
+                    if (RecordingTiming.IsAttemptCurrent(attempt, _recordingAttempt, token))
+                        FailCurrentRecording(attempt, "Target channel playback did not start before recording deadline");
+                    return;
+                }
+
                 var grew = await TryStartStreamRecord(_recordFilePath, attempt, token);
                 if (!grew || !IsCaptureCurrent(attempt, token)) return;
 
@@ -537,6 +551,51 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 else
                     ScheduledRecordingManager.Instance.UpdateStatus(info.Id, Models.ScheduledRecordingStatus.Failed, ex.Message);
             }
+        }
+
+        private async Task<bool> WaitForScheduledPlaybackAsync(
+            Models.ScheduledRecordingInfo info,
+            Models.Channel expected,
+            string? previousPlaybackPath,
+            bool requirePlaybackPathChange,
+            int attempt,
+            CancellationToken token)
+        {
+            var timeoutSeconds = Math.Max(1, AppSettings.Current?.Recording?.GrowthTimeoutSec ?? 20);
+            var deadlineUtc = DateTime.UtcNow.AddSeconds(timeoutSeconds);
+            var scheduledEndUtc = info.ScheduledEnd.ToUniversalTime();
+            if (scheduledEndUtc < deadlineUtc) deadlineUtc = scheduledEndUtc;
+
+            while (DateTime.UtcNow < deadlineUtc)
+            {
+                if (_closed || !RecordingTiming.IsAttemptCurrent(attempt, _recordingAttempt, token))
+                    return false;
+
+                var engine = _shell.PlayerEngine;
+                var current = _shell.CurrentChannel;
+                if (engine != null
+                    && RecordingTiming.IsScheduledChannelCurrent(
+                        expected.Id, expected.TvgId, expected.Name,
+                        current?.Id, current?.TvgId, current?.Name))
+                {
+                    try
+                    {
+                        var path = engine.GetPropertyString("path");
+                        var timePos = engine.GetTimePos();
+                        if (RecordingTiming.IsPlaybackReadyForScheduledCapture(
+                                previousPlaybackPath, path, timePos, requirePlaybackPathChange))
+                        {
+                            LibmpvIptvClient.Diagnostics.Logger.Info($"[ScheduledRecord] target playback ready: {expected.Name}, time-pos={timePos:0.##}");
+                            return true;
+                        }
+                    }
+                    catch { }
+                }
+
+                try { await Task.Delay(150, token); }
+                catch (OperationCanceledException) { return false; }
+            }
+            return false;
         }
 
         public async void StopOwnedRecording(string recordingId)

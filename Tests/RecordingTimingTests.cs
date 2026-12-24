@@ -48,5 +48,23 @@ namespace LibmpvIptvClient.Tests
             cts.Cancel();
             Assert.IsFalse(RecordingTiming.IsAttemptCurrent(2, 2, cts.Token));
         }
+
+        [TestMethod]
+        public void ScheduledCapture_WaitsForTheTargetChannel()
+        {
+            Assert.IsTrue(RecordingTiming.IsScheduledChannelCurrent("chan-2", "tvg-2", "CCTV2", "chan-2", "tvg-2", "CCTV2"));
+            Assert.IsFalse(RecordingTiming.IsScheduledChannelCurrent("chan-2", "tvg-2", "CCTV2", "chan-1", "tvg-1", "CCTV2"));
+            Assert.IsFalse(RecordingTiming.IsScheduledChannelCurrent("chan-2", "tvg-2", "CCTV2", null, null, null));
+        }
+
+        [TestMethod]
+        public void ScheduledCapture_DoesNotAttachToThePreviousChannelsActiveStream()
+        {
+            Assert.IsFalse(RecordingTiming.IsPlaybackReadyForScheduledCapture("http://old/live", "http://old/live", 12.0, requirePathChange: true));
+            Assert.IsTrue(RecordingTiming.IsPlaybackReadyForScheduledCapture("http://old/live", "http://new/live", 0.1, requirePathChange: true));
+            Assert.IsFalse(RecordingTiming.IsPlaybackReadyForScheduledCapture("", "http://new/live", 0, requirePathChange: true));
+            Assert.IsFalse(RecordingTiming.IsPlaybackReadyForScheduledCapture("", "http://new/live", null, requirePathChange: true));
+            Assert.IsTrue(RecordingTiming.IsPlaybackReadyForScheduledCapture("http://same/live", "http://same/live", 8.0, requirePathChange: false));
+        }
     }
 }
