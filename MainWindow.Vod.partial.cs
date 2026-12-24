@@ -36,12 +36,6 @@ namespace LibmpvIptvClient
         bool _vodProxyAttempted;
         bool _vodDirectFallbackDone;
         DateTime _vodLoadStartedUtc;
-        // Parse-interface startup fallback: when the parse URL passed the HTTP probe but mpv still
-        // fails to start (e.g. Cloudflare Worker egress blocked by the CDN), retry the original
-        // media URL once instead of leaving the user stuck on a buffering screen.
-        bool _vodParseUrlAttempted;
-        bool _vodParseFallbackDone;
-        string? _lastVodFallbackUrl;
 
         // ---- startup state machine (P1: buffering UI + watchdog, P2: recovery chain) ----
         const int VodStartTimeoutSeconds = 45;
@@ -409,17 +403,6 @@ namespace LibmpvIptvClient
                     }
                 }
 
-                if (!_vodStarted && _vodParseUrlAttempted && !_vodParseFallbackDone)
-                {
-                    var idle = _shell.PlayerEngine?.GetPropertyBool("idle-active") == true;
-                    var elapsed = (DateTime.UtcNow - _vodLoadStartedUtc).TotalSeconds;
-                    if (VodProxyFallbackRules.ShouldFallbackToDirect(
-                            _vodParseUrlAttempted, _vodParseFallbackDone, _vodStarted, elapsed, idle))
-                    {
-                        if (TryVodParseFallback()) return;
-                    }
-                }
-
                 // Seek to the remembered minute once the stream actually produced frames; seeking
                 // earlier would race the demuxer and get overwritten by the initial seek-to-zero.
                 if (_vodStarted && _vodResumeSeekSeconds > 0 && !_vodResumeSeekApplied)
@@ -601,9 +584,7 @@ namespace LibmpvIptvClient
                 }
 
                 // 1) Another line of the preferred site (same episode number).
-                // Before switching away, retry the parse-fallback/original URL and the same URL
-                // without the VOD HTTP proxy once.
-                if (_vodRecoveryStage == 0 && TryVodParseFallback()) return;
+                // Before switching away, retry the same URL without the VOD HTTP proxy once.
                 if (_vodRecoveryStage == 0 && TryVodDirectFallback()) return;
 
                 if (_vodRecoveryStage == 0)
@@ -702,24 +683,6 @@ namespace LibmpvIptvClient
             _vodDirectFallbackDone = true;
             Diagnostics.Logger.Warn(
                 $"[VodProxy] 代理播放未能起播，自动改用直连重试 - {_currentVodItem.Title} #{_currentVodEpisode}");
-            RestartVodStreamAtCurrentPosition();
-            return true;
-        }
-
-        /// <summary>
-        /// Switches the current episode to its original media URL after the parse-interface URL
-        /// failed to start (for example a Cloudflare Worker egress blocked by the origin CDN).
-        /// One-shot per episode so a broken parse interface cannot loop the retry.
-        /// </summary>
-        bool TryVodParseFallback()
-        {
-            if (!_vodParseUrlAttempted || _vodParseFallbackDone) return false;
-            if (string.IsNullOrWhiteSpace(_lastVodFallbackUrl) || _currentVodItem == null) return false;
-            _vodParseFallbackDone = true;
-            _vodParseUrlAttempted = false;
-            _lastVodMediaUrl = _lastVodFallbackUrl;
-            Diagnostics.Logger.Warn(
-                $"[VodParse] 解析接口播放未能起播，自动改用原始地址重试 - {_currentVodItem.Title} #{_currentVodEpisode}");
             RestartVodStreamAtCurrentPosition();
             return true;
         }
@@ -1004,9 +967,6 @@ namespace LibmpvIptvClient
             _vodEndHandled = false;
             _vodProxyAttempted = false;
             _vodDirectFallbackDone = false;
-            _vodParseUrlAttempted = false;
-            _vodParseFallbackDone = false;
-            _lastVodFallbackUrl = null;
             _vodLoadStartedUtc = default;
             _currentVodItem = null;
             _currentVodSource = null;
@@ -1111,10 +1071,6 @@ namespace LibmpvIptvClient
 
             _vodDirectFallbackDone = false;
             _vodProxyAttempted = false;
-            _vodParseFallbackDone = false;
-            _vodParseUrlAttempted = !string.IsNullOrWhiteSpace(result.FallbackUrl) &&
-                !string.Equals(result.FallbackUrl, result.MediaUrl, StringComparison.OrdinalIgnoreCase);
-            _lastVodFallbackUrl = result.FallbackUrl;
             _shell.ChannelPlaybackActions.PlayVodUrl(result.MediaUrl!, result.Detail.Title, _currentVodEpisode);
             _vodProxyAttempted = _shell.ChannelPlaybackActions.LastVodProxyUsed;
             _vodLoadStartedUtc = DateTime.UtcNow;

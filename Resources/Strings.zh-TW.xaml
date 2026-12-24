@@ -1277,10 +1277,5 @@
   <sys:String x:Key="Vod_Settings_PlaybackProxyHint">支援 HTTP 代理，可帶使用者名稱與密碼（輸入 主機:連接埠 時可省略 http://）。僅點播影片播放使用此代理；直播、回看、時移與錄製仍保持直連。若透過代理無法起播，會自動改用直連重試；修改後會在下一次點播播放或重試時生效。</sys:String>
   <sys:String x:Key="Vod_Settings_ErrPlaybackProxy">請填寫有效的 HTTP 代理位址，例如 http://127.0.0.1:7890</sys:String>
   <sys:String x:Key="Vod_Menu_PlaybackProxySettings">點播代理設定…</sys:String>
-  <sys:String x:Key="Vod_Settings_ParseInterface">解析介面</sys:String>
-  <sys:String x:Key="Vod_Settings_ParseInterfaceUrl">解析介面位址</sys:String>
-  <sys:String x:Key="Vod_Settings_ParseInterfaceHint">可選。填寫後，點播的 m3u8 位址會與解析介面位址拼接後交給播放器；若介面只回傳網頁播放頁（mpv 無法執行腳本）會自動回退原 m3u8 位址。留空即不啟用。</sys:String>
-  <sys:String x:Key="Vod_Settings_ParseInterfaceExample">範例：https://example.com/?url= 或 https://example.com/?url={url}</sys:String>
-  <sys:String x:Key="Vod_Settings_ErrParseInterface">請填寫有效的解析介面位址，例如 https://example.com/?url=</sys:String>
 
 </ResourceDictionary>

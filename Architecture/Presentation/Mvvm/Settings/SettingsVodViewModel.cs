@@ -78,7 +78,6 @@ public sealed class SettingsVodViewModel : ViewModelBase
     private string _doubanImageProxyUrl = "";
     private bool _playbackProxyEnabled;
     private string _playbackProxyUrl = "";
-    private string _parseInterfaceUrl = "";
     private bool _adultFilterEnabled;
     private string _adultPasswordSalt = "";
     private string _adultPasswordHash = "";
@@ -119,7 +118,6 @@ public sealed class SettingsVodViewModel : ViewModelBase
     public string DoubanImageProxyUrl { get => _doubanImageProxyUrl; set => SetProperty(ref _doubanImageProxyUrl, value ?? ""); }
     public bool PlaybackProxyEnabled { get => _playbackProxyEnabled; set => SetProperty(ref _playbackProxyEnabled, value); }
     public string PlaybackProxyUrl { get => _playbackProxyUrl; set => SetProperty(ref _playbackProxyUrl, value ?? ""); }
-    public string ParseInterfaceUrl { get => _parseInterfaceUrl; set => SetProperty(ref _parseInterfaceUrl, value ?? ""); }
     public bool AdultFilterEnabled => _adultFilterEnabled;
     public bool AdultFilterConfigured => _adultFilterEnabled && VodAdultProtection.IsCredentialValid(BuildAdultCredential());
     public bool LegalConsentAccepted { get => _legalConsentAccepted; set => SetProperty(ref _legalConsentAccepted, value); }
@@ -153,7 +151,6 @@ public sealed class SettingsVodViewModel : ViewModelBase
         DoubanImageProxyUrl = source.DoubanImageProxyUrl;
         PlaybackProxyEnabled = source.PlaybackProxyEnabled;
         PlaybackProxyUrl = source.PlaybackProxyUrl;
-        ParseInterfaceUrl = source.ParseInterfaceUrl;
         _adultFilterEnabled = source.AdultFilterEnabled;
         _adultPasswordSalt = source.AdultPasswordSalt ?? "";
         _adultPasswordHash = source.AdultPasswordHash ?? "";
@@ -188,9 +185,6 @@ public sealed class SettingsVodViewModel : ViewModelBase
             PlaybackProxyUrl = VodPlaybackProxy.TryNormalize(PlaybackProxyUrl, out var normalizedProxy)
                 ? normalizedProxy
                 : (PlaybackProxyUrl ?? "").Trim(),
-            ParseInterfaceUrl = VodParseInterface.TryNormalize(ParseInterfaceUrl, out var normalizedParse)
-                ? normalizedParse
-                : (ParseInterfaceUrl ?? "").Trim(),
             AdultFilterEnabled = _adultFilterEnabled,
             AdultPasswordSalt = _adultPasswordSalt,
             AdultPasswordHash = _adultPasswordHash,
@@ -337,8 +331,6 @@ public sealed class SettingsVodViewModel : ViewModelBase
             return Localizer.S("Vod_Settings_ErrDoubanImageProxy", "自定义豆瓣图片代理地址必须是 http/https 链接");
         if (PlaybackProxyEnabled && !VodPlaybackProxy.TryNormalize(PlaybackProxyUrl, out _))
             return Localizer.S("Vod_Settings_ErrPlaybackProxy", "请填写有效的 HTTP 代理地址，例如 http://127.0.0.1:7890");
-        if (!string.IsNullOrWhiteSpace(ParseInterfaceUrl) && !VodParseInterface.TryNormalize(ParseInterfaceUrl, out _))
-            return Localizer.S("Vod_Settings_ErrParseInterface", "请填写有效的解析接口地址，例如 https://example.com/?url=");
         return null;
     }
 
