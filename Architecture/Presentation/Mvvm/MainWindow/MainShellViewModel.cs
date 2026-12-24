@@ -428,6 +428,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         private bool _upstreamProbeInFlight;
         private DateTime _probeStartedUtc;
         private PlaybackNoticeKind _playbackNoticeKind = PlaybackNoticeKind.None;
+        // True while the VOD loading page is shown from play-start until the first frame arrives or
+        // the session ends; keeps the short healthy gap from hiding the notice before the stall grace.
+        private bool _vodStartupBuffering;
 
         public bool IsTimeshiftActive
         {
@@ -1701,6 +1704,29 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             if (kindChanged) OnPropertyChanged(nameof(PlaybackNoticeKind));
         }
 
+        /// <summary>
+        /// Shows the VOD loading/buffering page immediately after "播放" is pressed instead of waiting
+        /// for the generic stall grace. It reuses the playback notice so it carries the VOD poster
+        /// collage; the stall watchdog keeps updating its progress and transfer rate.
+        /// </summary>
+        public void BeginVodBufferingNotice()
+        {
+            _vodStartupBuffering = true;
+            ShowPlaybackNotice(
+                PlaybackNoticeKind.Buffering,
+                NoticeText("PlaybackNotice_Buffering_Title", "正在缓冲"),
+                NoticeText("PlaybackNotice_Buffering_Message", "网络较慢或上游数据暂时中断，正在等待更多数据…"));
+        }
+
+        /// <summary>Drops the VOD loading page once the first frame arrived or the session ended.</summary>
+        public void EndVodBufferingNotice()
+        {
+            if (!_vodStartupBuffering) return;
+            _vodStartupBuffering = false;
+            if (_playbackNoticeKind == PlaybackNoticeKind.Buffering)
+                HidePlaybackNotice();
+        }
+
         /// <summary>Formats a transfer rate for the buffering notice, e.g. "1.2 MB/s".</summary>
         internal static string FormatTransferRate(double bytesPerSecond)
         {
@@ -1775,10 +1801,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             if (engine == null) return;
             if (PlaybackMode == PlaybackMode.Stopped)
             {
+                _vodStartupBuffering = false;
                 _playbackStallWatchdog.Reset();
                 _lastStallState = PlaybackStallState.Healthy;
                 return;
             }
+            if (PlaybackMode != PlaybackMode.Vod) _vodStartupBuffering = false;
             if (IsSeeking)
             {
                 // Seeking legitimately freezes the reported position; do not treat it as a stall
@@ -1800,7 +1828,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             var channel = NoticeChannelName();
             if (state == PlaybackStallState.Healthy)
             {
-                if (_lastStallState != PlaybackStallState.Healthy || IsStallNotice(_playbackNoticeKind))
+                var keepVodLoadingPage = _vodStartupBuffering
+                    && PlaybackMode == PlaybackMode.Vod
+                    && _playbackNoticeKind == PlaybackNoticeKind.Buffering;
+                if (!keepVodLoadingPage
+                    && (_lastStallState != PlaybackStallState.Healthy || IsStallNotice(_playbackNoticeKind)))
                 {
                     if (!signals.UserPaused)
                     {

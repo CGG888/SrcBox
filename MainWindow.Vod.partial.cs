@@ -373,7 +373,7 @@ namespace LibmpvIptvClient
             {
                 if (_shell.PlaybackMode != PlaybackMode.Vod) return;
                 if (!_shell.VodDock.IsVodPlaying || _currentVodItem == null) return;
-                if (VodBufferingOverlay.Visibility == Visibility.Visible)
+                if (_shell.PlaybackNoticeVisible && _shell.PlaybackMode == PlaybackMode.Vod)
                     _shell.VodDock.RefreshBackdropPosters();
 
                 // Remember every valid clock report before any pause/buffering/seek gating below.
@@ -495,11 +495,11 @@ namespace LibmpvIptvClient
                 var stalled = (now - _vodLastProgressUtc).TotalSeconds >= 1.5;
                 if (!pausedForCache && !stalled) return;
                 if (_vodStallHintVisible) return;
-                if (!_vodStarted && VodBufferingOverlay.Visibility == Visibility.Visible) return;
+                // The startup loading page is owned by the playback notice until frames arrive.
+                if (!_vodStarted) return;
 
                 _vodStallHintVisible = true;
                 _shell.VodDock.RefreshBackdropPosters();
-                VodBufferingOverlay.Visibility = Visibility.Visible;
                 _shell.VodDock.VodBufferingText = Localize("Vod_Playback_BufferingHint", "网络较慢，正在缓冲…");
             }
             catch (Exception ex)
@@ -511,9 +511,8 @@ namespace LibmpvIptvClient
         void HideVodBufferHint()
         {
             _vodStallHintVisible = false;
-            // During the startup window the watchdog owns the overlay; it hides it when frames arrive.
+            // During the startup window the playback notice owns the loading page; it hides it when frames arrive.
             if (!_vodStarted) return;
-            try { VodBufferingOverlay.Visibility = Visibility.Collapsed; } catch { }
             try { _shell.VodDock.VodBufferingText = string.Empty; } catch { }
         }
 
@@ -531,7 +530,7 @@ namespace LibmpvIptvClient
                 _vodStartDeadlineUtc = DateTime.UtcNow.AddSeconds(VodStartTimeoutSeconds);
 
                 _shell.VodDock.RefreshBackdropPosters();
-                VodBufferingOverlay.Visibility = Visibility.Visible;
+                _shell.BeginVodBufferingNotice();
                 _shell.VodDock.VodBufferingText = Localize("Vod_Playback_BufferingHint", "网络较慢，正在缓冲…");
 
                 _vodStartTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -548,7 +547,7 @@ namespace LibmpvIptvClient
         void EndVodStartupWatchdog()
         {
             try { _vodStartTimer?.Stop(); } catch { }
-            try { VodBufferingOverlay.Visibility = Visibility.Collapsed; } catch { }
+            try { _shell.EndVodBufferingNotice(); } catch { }
             try { _shell.VodDock.VodBufferingText = string.Empty; } catch { }
         }
 

@@ -122,6 +122,51 @@ namespace LibmpvIptvClient.Tests
             });
         }
 
+        [TestMethod]
+        public void PausePlayPopup_PositionsNativelyAndStaysOutOfNativeMoveLoop()
+        {
+            var root = RepoRoot();
+            var pause = File.ReadAllText(Path.Combine(root, "MainWindow.PauseOverlay.partial.cs"));
+            var xaml = File.ReadAllText(Path.Combine(root, "MainWindow.xaml"));
+
+            // WPF placement offsets drift under per-monitor DPI; the popup must be centered with
+            // native screen pixels and hidden during Windows' modal move/resize loop.
+            StringAssert.Contains(pause, "GetWindowRect(popupHandle, out var rect)");
+            StringAssert.Contains(pause, "VideoArea.PointToScreen(new System.Windows.Point(");
+            StringAssert.Contains(pause, "SetWindowPos(popupHandle, IntPtr.Zero, left, top, 0, 0,");
+            StringAssert.Contains(pause, "SwpNoSize | SwpNoZOrder | SwpNoActivate");
+            StringAssert.Contains(pause, "if (msg == WmEnterSizeMove)");
+            StringAssert.Contains(pause, "PausePlayPopup.IsOpen = false;");
+            StringAssert.Contains(pause, "if (msg == WmExitSizeMove)");
+            StringAssert.Contains(pause, "Dispatcher.BeginInvoke(new Action(UpdatePausePlayPopup)");
+            StringAssert.Contains(pause, "else if (msg == WmWindowPosChanged && !_pausePlayMoveLoopActive)");
+            StringAssert.Contains(pause, "if (!_pausePlayMoveLoopActive && PausePlayPopup.IsOpen) MovePausePlayPopup();");
+            Assert.AreEqual(0, CountOccurrences(pause, "CompositionTarget.Rendering"),
+                "per-frame native repositioning inside the move loop keeps the mouse captured");
+            StringAssert.Contains(xaml, "<Popup x:Name=\"PausePlayPopup\"");
+        }
+
+        [TestMethod]
+        public void VODLoadingPage_PosterCollageLivesInPlaybackNoticePopup()
+        {
+            var root = RepoRoot();
+            var xaml = File.ReadAllText(Path.Combine(root, "MainWindow.xaml"));
+            var shell = File.ReadAllText(Path.Combine(root, "Architecture", "Presentation", "Mvvm", "MainWindow", "MainShellViewModel.cs"));
+            var vod = File.ReadAllText(Path.Combine(root, "MainWindow.Vod.partial.cs"));
+
+            // A WPF Border inside the window is covered by the WinForms video host; the loading page
+            // with its poster collage must use the Popup that renders above the video surface.
+            Assert.AreEqual(0, CountOccurrences(xaml, "x:Name=\"VodBufferingOverlay\""),
+                "the in-window VOD overlay is hidden behind the WinForms video host");
+            StringAssert.Contains(xaml, "ItemsSource=\"{Binding VodDock.BackdropPosters}\"");
+            StringAssert.Contains(xaml, "<DataTrigger Binding=\"{Binding PlaybackMode}\" Value=\"Vod\">");
+            StringAssert.Contains(shell, "public void BeginVodBufferingNotice()");
+            StringAssert.Contains(shell, "public void EndVodBufferingNotice()");
+            StringAssert.Contains(shell, "var keepVodLoadingPage = _vodStartupBuffering");
+            StringAssert.Contains(vod, "_shell.BeginVodBufferingNotice();");
+            StringAssert.Contains(vod, "try { _shell.EndVodBufferingNotice(); } catch { }");
+        }
+
         static void RunOnStaThread(Action action)
         {
             Exception? failure = null;

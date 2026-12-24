@@ -1,6 +1,8 @@
 using System;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Media;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
 
 namespace LibmpvIptvClient
@@ -9,10 +11,29 @@ namespace LibmpvIptvClient
     /// Center play button shown over the video while playback is paused. It lives in a small
     /// clickable Popup so it can float above the WinForms video surface without covering the rest
     /// of the video area (right-click menu, drag, double-click fullscreen stay untouched).
+    /// Like the playback notice, the Popup is a separate top-level HWND: it is positioned natively
+    /// in screen pixels (DPI independent) and kept out of the native move/size loop.
     /// </summary>
     public partial class MainWindow
     {
+        const int PausePlayButtonSize = 84;
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct PausePlayRect
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        [DllImport("user32.dll")]
+        static extern bool GetWindowRect(IntPtr hWnd, out PausePlayRect rect);
+
         bool _pausePlayOverlayHooked;
+        bool _pausePlayMoveHooked;
+        bool _pausePlayMoveLoopActive;
+        HwndSource? _pausePlayWindowSource;
         HwndSource? _pausePlayPopupSource;
 
         void InitPausePlayOverlay()
@@ -28,11 +49,15 @@ namespace LibmpvIptvClient
             };
             VideoArea.SizeChanged += (_, _) =>
             {
-                if (PausePlayPopup.IsOpen) PositionPausePlayPopup();
+                if (!_pausePlayMoveLoopActive && PausePlayPopup.IsOpen) MovePausePlayPopup();
             };
             LocationChanged += (_, _) =>
             {
-                if (PausePlayPopup.IsOpen) PositionPausePlayPopup();
+                if (!_pausePlayMoveLoopActive && PausePlayPopup.IsOpen) MovePausePlayPopup();
+            };
+            SizeChanged += (_, _) =>
+            {
+                if (!_pausePlayMoveLoopActive && PausePlayPopup.IsOpen) MovePausePlayPopup();
             };
             StateChanged += (_, _) => UpdatePausePlayPopup();
             IsVisibleChanged += (_, _) => UpdatePausePlayPopup();
@@ -40,6 +65,7 @@ namespace LibmpvIptvClient
             Deactivated += (_, _) => UpdatePausePlayPopup();
             Closed += (_, _) =>
             {
+                DetachPausePlayMoveHook();
                 try { PausePlayPopup.IsOpen = false; } catch { }
                 try
                 {
@@ -50,10 +76,69 @@ namespace LibmpvIptvClient
                 _pausePlayPopupSource = null;
             };
             try { PausePlayPopup.PlacementTarget = VideoArea; } catch { }
+            if (new WindowInteropHelper(this).Handle != IntPtr.Zero) AttachPausePlayMoveHook();
+            else SourceInitialized += (_, __) => AttachPausePlayMoveHook();
+        }
+
+        void AttachPausePlayMoveHook()
+        {
+            if (_pausePlayMoveHooked) return;
+            try
+            {
+                var handle = new WindowInteropHelper(this).Handle;
+                if (handle == IntPtr.Zero) return;
+                _pausePlayWindowSource = HwndSource.FromHwnd(handle);
+                if (_pausePlayWindowSource == null) return;
+                _pausePlayWindowSource.AddHook(PausePlayWindowProc);
+                _pausePlayMoveHooked = true;
+            }
+            catch { }
+        }
+
+        void DetachPausePlayMoveHook()
+        {
+            try
+            {
+                if (_pausePlayWindowSource != null && _pausePlayMoveHooked)
+                    _pausePlayWindowSource.RemoveHook(PausePlayWindowProc);
+            }
+            catch { }
+            _pausePlayWindowSource = null;
+            _pausePlayMoveHooked = false;
+        }
+
+        /// <summary>
+        /// Moving a separate top-level popup from inside Windows' modal move/size loop stalls the
+        /// loop and keeps the mouse captured after release. Hide the button for the duration of the
+        /// drag/resize and restore it once the interactive loop ends.
+        /// </summary>
+        IntPtr PausePlayWindowProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            try
+            {
+                if (msg == WmEnterSizeMove)
+                {
+                    _pausePlayMoveLoopActive = true;
+                    PausePlayPopup.IsOpen = false;
+                }
+                else if (msg == WmExitSizeMove)
+                {
+                    _pausePlayMoveLoopActive = false;
+                    Dispatcher.BeginInvoke(new Action(UpdatePausePlayPopup),
+                        System.Windows.Threading.DispatcherPriority.Background);
+                }
+                else if (msg == WmWindowPosChanged && !_pausePlayMoveLoopActive)
+                {
+                    if (PausePlayPopup.IsOpen) MovePausePlayPopup();
+                }
+            }
+            catch { }
+            return IntPtr.Zero;
         }
 
         bool CanShowPausePlayPopup()
         {
+            if (_pausePlayMoveLoopActive) return false;
             if (_isBrowsing || !_shell.IsPaused) return false;
             if (_shell.PlaybackMode == PlaybackMode.Stopped) return false;
             if (_shell.PlaybackNoticeVisible) return false;
@@ -71,18 +156,21 @@ namespace LibmpvIptvClient
                     if (PausePlayPopup.IsOpen) PausePlayPopup.IsOpen = false;
                     return;
                 }
-                PositionPausePlayPopup();
+                PausePlayPopup.PlacementTarget = VideoArea;
+                PausePlayPopup.HorizontalOffset = 0;
+                PausePlayPopup.VerticalOffset = 0;
                 if (!PausePlayPopup.IsOpen)
                 {
                     PausePlayPopup.IsOpen = true;
+                    MovePausePlayPopup();
                     // The popup HWND can be created asynchronously on the first open; re-assert the
-                    // non-activating style after the dispatcher has attached its child window.
+                    // non-activating style and the final position once the child window exists.
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
                         try
                         {
                             if (!PausePlayPopup.IsOpen) return;
-                            PositionPausePlayPopup();
+                            MovePausePlayPopup();
                             ApplyPausePlayNoActivate();
                         }
                         catch { }
@@ -90,23 +178,9 @@ namespace LibmpvIptvClient
                 }
                 else
                 {
+                    MovePausePlayPopup();
                     ApplyPausePlayNoActivate();
                 }
-            }
-            catch { }
-        }
-
-        void PositionPausePlayPopup()
-        {
-            try
-            {
-                var child = PausePlayPopup.Child as FrameworkElement;
-                var width = child?.ActualWidth ?? BtnCentralPlay.Width;
-                var height = child?.ActualHeight ?? BtnCentralPlay.Height;
-                if (double.IsNaN(width) || width <= 0) width = BtnCentralPlay.Width;
-                if (double.IsNaN(height) || height <= 0) height = BtnCentralPlay.Height;
-                PausePlayPopup.HorizontalOffset = Math.Max(0, (VideoArea.ActualWidth - width) / 2);
-                PausePlayPopup.VerticalOffset = Math.Max(0, (VideoArea.ActualHeight - height) / 2);
             }
             catch { }
         }
@@ -125,11 +199,58 @@ namespace LibmpvIptvClient
             }
         }
 
-        void ApplyPausePlayNoActivate()
+        /// <summary>
+        /// Centers the popup on the video area using native screen pixels. WPF placement offsets
+        /// are applied in device-independent units and drift under per-monitor DPI scaling; moving
+        /// the popup HWND directly with the same pixel coordinate space as PointToScreen is exact.
+        /// Call this only outside Windows' interactive move/size loop.
+        /// </summary>
+        void MovePausePlayPopup()
         {
             try
             {
-                var handle = GetPausePlayPopupHandle();
+                if (!PausePlayPopup.IsOpen) return;
+                if (!CanShowPausePlayPopup())
+                {
+                    PausePlayPopup.IsOpen = false;
+                    return;
+                }
+                var popupHandle = GetPausePlayPopupHandle();
+                if (popupHandle == IntPtr.Zero) return;
+                ApplyPausePlayNoActivate(popupHandle);
+                var center = VideoArea.PointToScreen(new System.Windows.Point(
+                    VideoArea.ActualWidth / 2, VideoArea.ActualHeight / 2));
+                int width;
+                int height;
+                if (GetWindowRect(popupHandle, out var rect) && rect.Right > rect.Left && rect.Bottom > rect.Top)
+                {
+                    width = rect.Right - rect.Left;
+                    height = rect.Bottom - rect.Top;
+                }
+                else
+                {
+                    var dpi = VisualTreeHelper.GetDpi(VideoArea);
+                    width = (int)Math.Round(PausePlayButtonSize * dpi.DpiScaleX);
+                    height = (int)Math.Round(PausePlayButtonSize * dpi.DpiScaleY);
+                }
+                var left = (int)Math.Round(center.X - width / 2.0);
+                var top = (int)Math.Round(center.Y - height / 2.0);
+                SetWindowPos(popupHandle, IntPtr.Zero, left, top, 0, 0,
+                    SwpNoSize | SwpNoZOrder | SwpNoActivate);
+            }
+            catch { }
+        }
+
+        void ApplyPausePlayNoActivate()
+        {
+            var handle = GetPausePlayPopupHandle();
+            if (handle != IntPtr.Zero) ApplyPausePlayNoActivate(handle);
+        }
+
+        void ApplyPausePlayNoActivate(IntPtr handle)
+        {
+            try
+            {
                 if (handle == IntPtr.Zero) return;
                 if (_pausePlayPopupSource == null)
                 {

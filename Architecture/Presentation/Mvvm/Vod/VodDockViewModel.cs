@@ -392,12 +392,38 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         /// </summary>
         public ObservableCollection<ImageSource> BackdropPosters { get; } = new();
 
+        ImageSource? _nowPlayingPoster;
+
         const int BackdropPosterTargetCount = 18;
 
         /// <summary>
-        /// Rebuilds <see cref="BackdropPosters"/> from the cached posters of search results, favourites
-        /// and history. When fewer unique posters exist they are repeated so the collage still fills
-        /// the wall; an empty pool keeps the previous collage instead of flashing to blank.
+        /// Loads the poster of the episode that just started so the loading page already has a
+        /// backdrop even when search results / favourites / history have no cached posters yet.
+        /// </summary>
+        async Task LoadNowPlayingPosterAsync(VodItem item)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(item.Pic)) return;
+                var context = SynchronizationContext.Current;
+                var bitmap = await VodPosterLoader.GetAsync(item.Pic).ConfigureAwait(false);
+                if (bitmap == null) return;
+                void Apply()
+                {
+                    if (!ReferenceEquals(NowPlayingItem, item)) return;
+                    _nowPlayingPoster = bitmap;
+                    RefreshBackdropPosters();
+                }
+                context?.Post(_ => Apply(), null);
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// Rebuilds <see cref="BackdropPosters"/> from the now-playing poster plus the cached posters
+        /// of search results, favourites and history. When fewer unique posters exist they are
+        /// repeated so the collage still fills the wall; an empty pool keeps the previous collage
+        /// instead of flashing to blank.
         /// </summary>
         public void RefreshBackdropPosters()
         {
@@ -408,6 +434,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 if (unique.Any(existing => ReferenceEquals(existing, image))) return;
                 unique.Add(image);
             }
+            Add(_nowPlayingPoster);
             foreach (var card in Cards) Add(card.PosterImage);
             foreach (var fav in FavoriteCards) Add(fav.PosterImage);
             foreach (var row in HistoryItems) Add(row.PosterImage);
@@ -1795,6 +1822,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             IsVisible = _settingsProvider()?.HasLegalConsent == true;
             IsVodPlaying = true;
             IsBrowsingWhilePlaying = IsExpanded;
+            _ = LoadNowPlayingPosterAsync(item);
         }
 
         /// <summary>
@@ -1804,6 +1832,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         public void ClearNowPlaying()
         {
             NowPlayingItem = null;
+            _nowPlayingPoster = null;
             NowPlayingEpisode = 0;
             IsVodPlaying = false;
             IsBrowsingWhilePlaying = false;
