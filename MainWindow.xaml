@@ -1162,27 +1162,41 @@
         <Popup x:Name="PausePlayPopup" Placement="Relative" PlacementTarget="{Binding ElementName=VideoArea}"
                HorizontalOffset="0" VerticalOffset="0" StaysOpen="True" AllowsTransparency="True"
                PopupAnimation="Fade" Focusable="False" IsOpen="False">
-            <Button x:Name="BtnCentralPlay" Width="84" Height="84" Click="BtnCentralPlay_Click"
+            <Button x:Name="BtnCentralPlay" Width="88" Height="88" Click="BtnCentralPlay_Click"
                     Cursor="Hand" Focusable="False" Background="Transparent" BorderThickness="0"
+                    UseLayoutRounding="True" SnapsToDevicePixels="True"
                     ToolTip="{DynamicResource Menu_PlayPause}" ToolTipService.InitialShowDelay="600">
                 <Button.Template>
                     <ControlTemplate TargetType="Button">
                         <Grid Background="Transparent">
-                            <Ellipse x:Name="Circle" Fill="#59000000" Stroke="#66FFFFFF" StrokeThickness="1.5"/>
-                            <!-- Geometry starts at the origin and is given an explicit box, otherwise WPF
-                                 lays it out from its own bounds and pushes the glyph off-center. -->
-                            <Path x:Name="Triangle" Fill="#E6FFFFFF" Data="M 0,0 L 28,18 L 0,36 Z"
-                                  Width="28" Height="36" Stretch="Fill"
-                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Ellipse x:Name="Circle" Stroke="#80FFFFFF" StrokeThickness="1.5">
+                                <Ellipse.Fill>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Offset="0" Color="#59000000"/>
+                                        <GradientStop Offset="1" Color="#99000000"/>
+                                    </LinearGradientBrush>
+                                </Ellipse.Fill>
+                            </Ellipse>
+                            <!-- Material Symbols Rounded "play_arrow" (Apache-2.0), normalized to absolute
+                                 cubic curves for WPF. Keep the 24x24 grid centered through a Viewbox instead of
+                                 stretching the raw geometry: the glyph sits 1.06 units right of the grid center,
+                                 which is the icon set's optical centering for a play triangle. -->
+                            <Viewbox Width="64" Height="64" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Canvas Width="24" Height="24">
+                                    <Path x:Name="Triangle" Fill="#F5FFFFFF"
+                                          Data="M 8 17.175 L 8 6.825 C 8 6.542 8.1 6.304 8.3 6.112 C 8.5 5.92 8.733 5.824 9 5.825 C 9.083 5.825 9.171 5.837 9.263 5.862 C 9.355 5.887 9.442 5.924 9.525 5.975 L 17.675 11.15 C 17.825 11.25 17.938 11.375 18.013 11.525 C 18.088 11.675 18.126 11.833 18.125 12 C 18.124 12.167 18.087 12.325 18.013 12.475 C 17.939 12.625 17.826 12.75 17.675 12.85 L 9.525 18.025 C 9.442 18.075 9.354 18.113 9.263 18.138 C 9.172 18.163 9.084 18.176 9 18.175 C 8.733 18.175 8.5 18.079 8.3 17.887 C 8.1 17.695 8 17.458 8 17.175"/>
+                                </Canvas>
+                            </Viewbox>
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Circle" Property="Fill" Value="#80000000"/>
-                                <Setter TargetName="Circle" Property="Stroke" Value="#B3FFFFFF"/>
+                                <Setter TargetName="Circle" Property="Stroke" Value="#F2FFFFFF"/>
+                                <Setter TargetName="Circle" Property="Fill" Value="#73000000"/>
                                 <Setter TargetName="Triangle" Property="Fill" Value="#FFFFFFFF"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Circle" Property="Fill" Value="#99000000"/>
+                                <Setter TargetName="Circle" Property="Stroke" Value="#CCFFFFFF"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

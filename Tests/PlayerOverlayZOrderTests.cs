@@ -144,10 +144,23 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual(0, CountOccurrences(pause, "CompositionTarget.Rendering"),
                 "per-frame native repositioning inside the move loop keeps the mouse captured");
             StringAssert.Contains(xaml, "<Popup x:Name=\"PausePlayPopup\"");
-            // The play glyph must be an origin-based geometry with an explicit box; absolute
-            // coordinates inside the 84px circle made WPF lay it out off-center.
-            StringAssert.Contains(xaml, "Data=\"M 0,0 L 28,18 L 0,36 Z\"");
-            StringAssert.Contains(xaml, "Width=\"28\" Height=\"36\" Stretch=\"Fill\"");
+            // The play glyph is a rounded Material Symbols triangle kept inside a centered 24x24
+            // Viewbox so its built-in optical offset survives; the previous raw-geometry sizing
+            // rendered a sharp, lopsided triangle inside the circle.
+            StringAssert.Contains(xaml, "Material Symbols Rounded \"play_arrow\"");
+            StringAssert.Contains(xaml, "<Viewbox Width=\"64\" Height=\"64\"");
+            StringAssert.Contains(xaml, "<Canvas Width=\"24\" Height=\"24\">");
+            StringAssert.Contains(xaml, "Data=\"M 8 17.175 L 8 6.825 C 8 6.542 8.1 6.304 8.3 6.112");
+
+            // WPF converts Path.Data at runtime; make sure the normalized glyph parses and stays
+            // inside its 24x24 grid.
+            var match = System.Text.RegularExpressions.Regex.Match(
+                xaml, "x:Name=\"Triangle\"[\\s\\S]*?Data=\"([^\"]+)\"");
+            Assert.IsTrue(match.Success, "play glyph geometry not found");
+            var geometry = System.Windows.Media.Geometry.Parse(match.Groups[1].Value);
+            var bounds = geometry.Bounds;
+            Assert.IsTrue(bounds.Left >= 0 && bounds.Top >= 0 && bounds.Right <= 24 && bounds.Bottom <= 24,
+                $"play glyph bounds {bounds} must stay inside the 24x24 grid");
         }
 
         [TestMethod]

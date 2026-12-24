@@ -16,7 +16,7 @@ namespace LibmpvIptvClient
     /// </summary>
     public partial class MainWindow
     {
-        const int PausePlayButtonSize = 84;
+        const int PausePlayButtonSize = 88;
 
         [StructLayout(LayoutKind.Sequential)]
         struct PausePlayRect
