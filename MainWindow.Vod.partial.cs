@@ -63,6 +63,7 @@ namespace LibmpvIptvClient
         bool _vodResumeSeekApplied;
         double _vodLastSavedPos = -1;
         DateTime _vodLastSavedUtc = DateTime.MinValue;
+        bool _vodHistorySuppressedForCurrent;
 
         /// <summary>Creates the narrow VOD-only bridge used by the web player.</summary>
         internal Services.WebRemote.VodWeb.IVodDesktopHost CreateWebVodDesktopHost()
@@ -325,6 +326,17 @@ namespace LibmpvIptvClient
                     Dispatcher.InvokeAsync(() =>
                     {
                         _vodResumeStore.Clear(historyItem.Title);
+                        if (_currentVodItem != null &&
+                            string.Equals(
+                                VodResumeStore.KeyFor(_currentVodItem.Title),
+                                VodResumeStore.KeyFor(historyItem.Title),
+                                StringComparison.Ordinal))
+                        {
+                            _vodHistorySuppressedForCurrent = true;
+                            _vodResumeSeekSeconds = 0;
+                            _vodResumeSeekApplied = true;
+                            _vodPendingJumpTarget = -1;
+                        }
                         _shell.VodDock.SetHistory(_vodResumeStore.All());
                     });
                 }
@@ -385,14 +397,20 @@ namespace LibmpvIptvClient
                     EndVodStartupWatchdog();
                 }
 
+                var canAutoSeek = IsVodStreamFullySeekable();
+
                 // Seek to the remembered minute once the stream actually produced frames; seeking
                 // earlier would race the demuxer and get overwritten by the initial seek-to-zero.
+                // Never seek unseekable or cache-only streams (e.g. RTSP-over-HTTP TS): mpv reports
+                // seekable=yes + partially-seekable=yes when demuxer cache is enabled, and seeking
+                // beyond the tiny live buffer pins time-pos to the tail and stalls playback.
                 if (_vodStarted && _vodResumeSeekSeconds > 0 && !_vodResumeSeekApplied)
                 {
                     _vodResumeSeekApplied = true;
                     var target = _vodResumeSeekSeconds;
                     _vodResumeSeekSeconds = 0;
-                    if ((timePos ?? 0) < target - 3)
+                    var durVal = duration ?? 0;
+                    if (canAutoSeek && durVal > 0 && target < durVal - 2 && (timePos ?? 0) < target - 3)
                     {
                         _vodPendingJumpTarget = target;
                         try { _shell.PlayerEngine?.SeekAbsolute(target); } catch { _vodPendingJumpTarget = -1; }
@@ -423,14 +441,17 @@ namespace LibmpvIptvClient
                 if (introTarget.HasValue)
                 {
                     _vodIntroSeekApplied = true;
-                    _vodPendingJumpTarget = introTarget.Value;
-                    try { _shell.PlayerEngine?.SeekAbsolute(introTarget.Value); } catch { _vodPendingJumpTarget = -1; }
-                    return;
+                    if (canAutoSeek && introTarget.Value < dur - 2)
+                    {
+                        _vodPendingJumpTarget = introTarget.Value;
+                        try { _shell.PlayerEngine?.SeekAbsolute(introTarget.Value); } catch { _vodPendingJumpTarget = -1; }
+                        return;
+                    }
                 }
 
                 if (_vodEndHandled) return;
 
-                var inOutro = VodSkipPlaybackRules.IsInOutro(skipEntry, pos, dur);
+                var inOutro = canAutoSeek && VodSkipPlaybackRules.IsInOutro(skipEntry, pos, dur);
                 var eof = _shell.PlayerEngine?.IsEofReached() == true;
                 if (!inOutro && !eof) return;
 
@@ -442,6 +463,20 @@ namespace LibmpvIptvClient
             {
                 Diagnostics.Logger.Warn($"[Vod] playback tick failed: {ex.Message}");
             }
+        }
+
+        /// <summary>
+        /// True only when the underlying VOD stream itself supports random seeking (not merely the
+        /// local RAM demuxer cache). Unseekable HTTP MPEG-TS / RTSP-over-HTTP streams report
+        /// seekable=yes alongside partially-seekable=yes whenever mpv's cache is enabled.
+        /// </summary>
+        bool IsVodStreamFullySeekable()
+        {
+            var engine = _shell.PlayerEngine;
+            if (engine == null) return false;
+            if (engine.GetPropertyBool("seekable") == false) return false;
+            if (engine.GetPropertyBool("partially-seekable") == true) return false;
+            return true;
         }
 
         /// <summary>
@@ -805,6 +840,7 @@ namespace LibmpvIptvClient
         /// <summary>Persists the current minute so the history tab and the next open can resume it.</summary>
         void SaveVodProgress(double seconds)
         {
+            if (_vodHistorySuppressedForCurrent) return;
             var detail = _currentVodItem;
             var source = _currentVodSource;
             if (detail == null || source == null || string.IsNullOrWhiteSpace(detail.Title)) return;
@@ -921,6 +957,7 @@ namespace LibmpvIptvClient
             _vodResumeSeekApplied = false;
             _vodLastSavedPos = -1;
             _vodLastSavedUtc = DateTime.MinValue;
+            _vodHistorySuppressedForCurrent = false;
             _vodEpisodeCount = 0;
             _vodIntroSeekApplied = false;
             _vodEndHandled = false;
@@ -976,6 +1013,7 @@ namespace LibmpvIptvClient
             {
                 try { SaveVodProgress(ResolveVodFinalSeconds()); } catch { }
             }
+            _vodHistorySuppressedForCurrent = false;
 
             // Keep the live channel from before the first episode only: switching episodes must not
             // overwrite it with null once the live selection has been cleared.

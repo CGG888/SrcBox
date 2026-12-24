@@ -243,6 +243,45 @@
         </Setter>
     </Style>
 
+    <!-- Remove-from-history overlay button for history cards/rows (also available via right-click). -->
+    <Style x:Key="VodRemoveHistoryButton" TargetType="Button">
+        <Setter Property="Width" Value="22"/>
+        <Setter Property="Height" Value="22"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="Background" Value="#99000000"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Command" Value="{Binding DataContext.RemoveHistoryCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"/>
+        <Setter Property="CommandParameter" Value="{Binding}"/>
+        <Setter Property="ToolTip" Value="{DynamicResource Vod_Menu_RemoveHistory}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" CornerRadius="11"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            SnapsToDevicePixels="True">
+                        <TextBlock Text="×" FontSize="14" FontWeight="SemiBold"
+                                   Foreground="#F2FFFFFF"
+                                   Margin="0,-1,0,0"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="#D9D32F2F"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="#FFB71C1C"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- One search result row: large poster matching the bottom cards, title/meta/badges, chevron. -->
     <DataTemplate x:Key="VodSearchRow">
         <Button Style="{StaticResource VodRowButton}"
@@ -343,6 +382,8 @@
                         <TextBlock Text="{Binding PosterInitial}" FontSize="34" Opacity="0.16"
                                    Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         <Image Source="{Binding PosterImage}" Stretch="Uniform"/>
+                        <Button Style="{StaticResource VodRemoveHistoryButton}"
+                                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,5,5,0"/>
                         <Button Style="{StaticResource VodFavoriteButton}"
                                 HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,5,5"/>
                     </Grid>
@@ -441,6 +482,8 @@
                             <TextBlock Text="{Binding Remarks}" FontSize="10" Foreground="#E6FFFFFF"
                                        MaxWidth="80" TextTrimming="CharacterEllipsis"/>
                         </Border>
+                        <Button Style="{StaticResource VodRemoveHistoryButton}"
+                                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,5,5,0"/>
                         <Button Style="{StaticResource VodFavoriteButton}"
                                 HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,5,5"/>
                     </Grid>

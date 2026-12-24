@@ -58,30 +58,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     var mb = brKbit.Value / 8000.0; // kbit/s -> MB/s
                     brStr = $"{mb:0.0}MB/s";
                 }
-                else if (brRaw.HasValue)
+                else if (brRaw.HasValue && brRaw.Value > 0)
                 {
-                    double v = brRaw.Value;
-                    double mbps;
-                    if (v < 900)
-                    {
-                        mbps = v;
-                    }
-                    else if (v < 9000)
-                    {
-                        mbps = v / 1000.0;
-                    }
-                    else if (v < 2_000_000)
-                    {
-                        mbps = v / 8000.0;
-                    }
-                    else
-                    {
-                        mbps = v / 8_000_000.0;
-                    }
-                    
+                    // mpv reports video-bitrate in bits/s; convert directly to MB/s.
+                    var mbps = brRaw.Value / 8_000_000.0;
                     if (double.IsFinite(mbps) && mbps > 0)
                     {
-                        if (mbps > 500) mbps = v / 8_000_000.0; // sanity check
                         brStr = $"{mbps:0.0}MB/s";
                     }
                     else
