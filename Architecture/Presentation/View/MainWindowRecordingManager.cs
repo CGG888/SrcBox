@@ -38,7 +38,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         private bool _closed;
         
         // Scheduled Recording Tracking
-        private string? _scheduledFrontRecordingId = null;
+        private string? _activeRecordingId = null;
 
         // Recording Size Update Timer
         private DispatcherTimer? _recordingSizeTimer;
@@ -83,7 +83,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         {
             try { StartRecordingsWatcher(); } catch { }
             try { _ = LoadRecordingsLocalGrouped(); } catch { }
-            // Note: StopFrontRecordingRequested is handled in MainWindow.EventsAndStartup.partial.cs
+            // Stop requests for window-owned captures are handled in MainWindow.EventsAndStartup.partial.cs.
 
             // Initialize recording size update timer
             _recordingSizeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -134,7 +134,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         {
             try
             {
-                if (!_recordingNow || string.IsNullOrEmpty(_scheduledFrontRecordingId))
+                if (!_recordingNow || string.IsNullOrEmpty(_activeRecordingId))
                 {
                     _recordingSizeTimer?.Stop();
                     return;
@@ -146,7 +146,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     ? DateTime.UtcNow - _recordFirstWriteUtc.Value
                     : TimeSpan.Zero;
                 Services.ScheduledRecordingManager.Instance.UpdateProgress(
-                    _scheduledFrontRecordingId!, new FileInfo(path).Length, elapsed);
+                    _activeRecordingId!, new FileInfo(path).Length, elapsed);
             }
             catch { }
         }
@@ -172,7 +172,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         private void FinalizeRecordingForClose()
         {
             if (!_recordingNow && !_stopInProgress) return;
-            var scheduledId = _scheduledFrontRecordingId;
+            var activeId = _activeRecordingId;
             var path = _recordFilePath;
             var startUtc = _recordStartUtc;
             _recordingNow = false;
@@ -197,22 +197,22 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 try { WriteRecordingMeta(path, startUtc, DateTime.UtcNow, true); } catch { }
                 try { TryUploadRecording(path, _shell.CurrentChannel?.Logo); } catch { }
             }
-            if (!string.IsNullOrEmpty(scheduledId))
+            if (!string.IsNullOrEmpty(activeId))
             {
                 try
                 {
-                    var info = ScheduledRecordingManager.Instance.Get(scheduledId);
+                    var info = ScheduledRecordingManager.Instance.Get(activeId);
                     if (info != null && info.Status == ScheduledRecordingStatus.Recording)
                     {
                         if (sizeBytes > 0)
-                            ScheduledRecordingManager.Instance.CompleteFrontRecording(scheduledId, sizeBytes);
+                            ScheduledRecordingManager.Instance.CompleteForegroundRecording(activeId, sizeBytes);
                         else
-                            ScheduledRecordingManager.Instance.UpdateStatus(scheduledId, ScheduledRecordingStatus.Failed, "Recording stopped before any media was written");
+                            ScheduledRecordingManager.Instance.UpdateStatus(activeId, ScheduledRecordingStatus.Failed, "Recording stopped before any media was written");
                     }
                 }
                 catch { }
             }
-            _scheduledFrontRecordingId = null;
+            _activeRecordingId = null;
             _recordFilePath = "";
             _recordStartUtc = null;
             _recordFirstWriteUtc = null;
@@ -410,11 +410,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 {
                     await StartRecording();
                 }
-                else if (!string.IsNullOrEmpty(_scheduledFrontRecordingId))
+                else if (!string.IsNullOrEmpty(_activeRecordingId))
                 {
                     // Route through the manager so the user's stop is recorded as Stopped,
                     // not mistaken for a natural end of the scheduled programme.
-                    ScheduledRecordingManager.Instance.StopRecording(_scheduledFrontRecordingId);
+                    ScheduledRecordingManager.Instance.StopRecording(_activeRecordingId);
                 }
                 else
                 {
@@ -430,6 +430,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             var token = CancellationToken.None;
             try
             {
+                // A cancelled or already settled reservation must never start a late capture.
+                if (info.Status != ScheduledRecordingStatus.Waiting) return;
                 if (_closed)
                 {
                     ScheduledRecordingManager.Instance.UpdateStatus(info.Id, Models.ScheduledRecordingStatus.Failed, "Application is closing");
@@ -492,18 +494,21 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 _recordProgramTitle = info.ProgramTitle ?? "";
                 try { WriteRecordingMeta(_recordFilePath, _recordStartUtc, null, false); } catch { }
 
-                // Update status BEFORE starting stream record to ensure UI shows "录制中"
-                info.Status = Models.ScheduledRecordingStatus.Recording;
-                info.StatusLabel = Services.ScheduledRecordingManager.GetStatusLabelCore(info.Status);
-                info.ActualStartTime = nowSetup;
+                // Register before starting mpv so the capture appears as "recording" immediately
+                // and a startup failure updates this same row to Failed.
+                if (!ScheduledRecordingManager.Instance.TryStartForegroundRecording(info))
+                {
+                    _recordingAttempt++;
+                    try { _captureCts?.Cancel(); } catch { }
+                    ScheduledRecordingManager.Instance.UpdateStatus(info.Id, ScheduledRecordingStatus.Failed, "Another recording is already in progress");
+                    return;
+                }
+                _recordingNow = true;
+                _activeRecordingId = info.Id;
+                _recordingSizeTimer?.Start();
 
                 // Enable recording mode for larger cache
                 _shell.PlayerEngine?.SetRecordingMode(true);
-                _recordingNow = true;
-                ScheduledRecordingManager.Instance.Add(info);
-
-                _scheduledFrontRecordingId = info.Id;
-                _recordingSizeTimer?.Start();
 
                 // Every finite scheduled recording needs the deadline timer, including short programmes.
                 _frontRecordingEndTime = info.ScheduledEnd;
@@ -534,12 +539,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             }
         }
 
-        public async void StopScheduledFrontRecording(string recordingId)
+        public async void StopOwnedRecording(string recordingId)
         {
             try
             {
                 if (!string.IsNullOrEmpty(recordingId)
-                    && !string.Equals(recordingId, _scheduledFrontRecordingId, StringComparison.Ordinal))
+                    && !string.Equals(recordingId, _activeRecordingId, StringComparison.Ordinal))
                     return;
                 await StopRecording(userInitiated: true);
             }
@@ -575,13 +580,39 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             _recordFilePath = Path.Combine(dir, name).Replace("\\", "/");
             _recordStartUtc = DateTime.UtcNow;
             _recordFirstWriteUtc = null;
-            _scheduledFrontRecordingId = null;
+            _activeRecordingId = null;
             _frontRecordingEndTime = null;
             _frontRecordingTimer?.Stop();
             _recordingSizeTimer?.Stop();
             _recordProgramLocalTime = _shell.GetPlaybackLocalTime();
             _recordProgramTitle = _shell.CurrentPlayingProgram?.Title ?? "";
             if (string.IsNullOrWhiteSpace(_recordProgramTitle)) _recordProgramTitle = ResolveProgramTitleNow();
+
+            var startedAt = DateTime.Now;
+            var realtimeInfo = new ScheduledRecordingInfo
+            {
+                Type = RecordingType.Realtime,
+                ChannelId = _shell.CurrentChannel?.TvgId ?? _shell.CurrentChannel?.Id ?? key ?? "",
+                ChannelName = _shell.CurrentChannel?.Name ?? "",
+                ChannelLogo = _shell.CurrentChannel?.Logo ?? "",
+                ProgramTitle = string.IsNullOrWhiteSpace(_recordProgramTitle)
+                    ? ResxLocalizer.Get("Overlay_RecordNow", "实时录播")
+                    : _recordProgramTitle,
+                ScheduledStart = startedAt,
+                ScheduledEnd = startedAt,
+                ScheduledDurationMin = 0,
+                FilePath = _recordFilePath
+            };
+            if (!ScheduledRecordingManager.Instance.TryStartForegroundRecording(realtimeInfo))
+            {
+                _recordingAttempt++;
+                try { _captureCts?.Cancel(); } catch { }
+                UpdateRecordButtonState(false);
+                try { LibmpvIptvClient.Diagnostics.Logger.Warn("[Record] realtime capture was not registered"); } catch { }
+                return;
+            }
+            _activeRecordingId = realtimeInfo.Id;
+            _recordingSizeTimer?.Start();
             try { WriteRecordingMeta(_recordFilePath, _recordStartUtc, null, false); } catch { }
 
             try { LibmpvIptvClient.Diagnostics.Logger.Info("开始录制: " + Path.GetFileName(_recordFilePath)); } catch { }
@@ -628,7 +659,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         {
             if (!_recordingNow) return;
             _stopInProgress = true;
-            var scheduledId = _scheduledFrontRecordingId;
+            var scheduledId = _activeRecordingId;
             var path = _recordFilePath;
             var startUtc = _recordStartUtc;
 
@@ -725,13 +756,17 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 try
                 {
                     var info = ScheduledRecordingManager.Instance.Get(scheduledId);
-                    if (info != null && info.Status == ScheduledRecordingStatus.Recording)
+                    if (info != null)
                     {
                         if (userInitiated)
-                            ScheduledRecordingManager.Instance.UpdateStatus(scheduledId, ScheduledRecordingStatus.Stopped, "Stopped by user");
-                        else if (sizeBytes > 0)
-                            ScheduledRecordingManager.Instance.CompleteFrontRecording(scheduledId, sizeBytes);
-                        else
+                        {
+                            ScheduledRecordingManager.Instance.UpdateStoppedForegroundSize(scheduledId, sizeBytes);
+                            if (info.Status == ScheduledRecordingStatus.Recording)
+                                ScheduledRecordingManager.Instance.UpdateStatus(scheduledId, ScheduledRecordingStatus.Stopped, "Stopped by user");
+                        }
+                        else if (info.Status == ScheduledRecordingStatus.Recording && sizeBytes > 0)
+                            ScheduledRecordingManager.Instance.CompleteForegroundRecording(scheduledId, sizeBytes);
+                        else if (info.Status == ScheduledRecordingStatus.Recording)
                             ScheduledRecordingManager.Instance.UpdateStatus(scheduledId, ScheduledRecordingStatus.Failed, "Recording stopped before any media was written");
                     }
                 }
@@ -739,7 +774,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 {
                     try { LibmpvIptvClient.Diagnostics.Logger.Error($"[StopRecording] failed to update scheduled recording status: {ex.Message}"); } catch { }
                 }
-                _scheduledFrontRecordingId = null;
+                _activeRecordingId = null;
             }
 
             // Reset stream if needed (e.g. if recording caused issues)
@@ -758,7 +793,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             _recordFirstWriteUtc = null;
             _recordProgramLocalTime = null;
             _recordProgramTitle = "";
-            _scheduledFrontRecordingId = null;
+            _activeRecordingId = null;
             _stopInProgress = false;
         }
 
@@ -775,8 +810,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             try { _shell.PlayerEngine?.SetPropertyString("stream-record", "no"); } catch { }
             try { _shell.PlayerEngine?.SetRecordingMode(false); } catch { }
 
-            var scheduledId = _scheduledFrontRecordingId;
-            _scheduledFrontRecordingId = null;
+            var scheduledId = _activeRecordingId;
+            _activeRecordingId = null;
             _recordFilePath = "";
             _recordStartUtc = null;
             _recordFirstWriteUtc = null;
@@ -977,9 +1012,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                             var name2 = DateTime.Now.ToString("yyyyMMdd_HHmmss") + $"_r{retry}.ts";
                             activePath = Path.Combine(dir2, name2).Replace("\\", "/");
                             _recordFilePath = activePath;
-                            if (!string.IsNullOrEmpty(_scheduledFrontRecordingId))
+                            if (!string.IsNullOrEmpty(_activeRecordingId))
                             {
-                                var info = ScheduledRecordingManager.Instance.Get(_scheduledFrontRecordingId);
+                                var info = ScheduledRecordingManager.Instance.Get(_activeRecordingId);
                                 if (info != null) info.FilePath = activePath;
                             }
                             _recordFirstWriteUtc = null;

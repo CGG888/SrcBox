@@ -708,9 +708,9 @@ namespace LibmpvIptvClient
             _recordingManager = new LibmpvIptvClient.Architecture.Presentation.View.MainWindowRecordingManager(this, _shell, _epgService);
             _epgManager = new LibmpvIptvClient.Architecture.Presentation.View.MainWindowEpgManager(this, _shell, _overlayManager, _epgService);
 
-            Services.ScheduledRecordingManager.Instance.StopFrontRecordingRequested += (sender, id) =>
+            Services.ScheduledRecordingManager.Instance.StopOwnedRecordingRequested += (sender, id) =>
             {
-                Dispatcher.BeginInvoke(new Action(() => { try { _recordingManager?.StopScheduledFrontRecording(id); } catch { } }));
+                Dispatcher.BeginInvoke(new Action(() => { try { _recordingManager?.StopOwnedRecording(id); } catch { } }));
             };
 
             _shell.InitializeServices();

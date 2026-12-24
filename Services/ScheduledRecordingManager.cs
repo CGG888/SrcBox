@@ -21,14 +21,18 @@ namespace LibmpvIptvClient.Services
         public event EventHandler<ScheduledRecordingInfo>? RecordingStopped;
         public event EventHandler<ScheduledRecordingInfo>? RecordingUpdated;
         public event EventHandler<(string Id, bool Success, string? Error)>? RecordingCompleted;
-        public event EventHandler<string>? StopFrontRecordingRequested;
+        // Front and realtime captures are owned by the main window. The list asks its owner to
+        // stop them; background captures are cancelled directly through their instance.
+        public event EventHandler<string>? StopOwnedRecordingRequested;
 
         public int ActiveFrontRecordingCount
         {
             get
             {
                 lock (_gate)
-                    return _recordings.Values.Count(r => r.Type == RecordingType.Front && r.Status == ScheduledRecordingStatus.Recording);
+                    return _recordings.Values.Count(r =>
+                        (r.Type == RecordingType.Front || r.Type == RecordingType.Realtime)
+                        && r.Status == ScheduledRecordingStatus.Recording);
             }
         }
 
@@ -50,7 +54,7 @@ namespace LibmpvIptvClient.Services
             }
         }
 
-        private ScheduledRecordingManager()
+        internal ScheduledRecordingManager()
         {
             RefreshMaxBackgroundRecordings();
         }
@@ -162,29 +166,42 @@ namespace LibmpvIptvClient.Services
             RecordingUpdated?.Invoke(this, info);
         }
 
-        public void StartFrontRecording(ScheduledRecordingInfo info, Action<string> onRecordingStarted, Action<string> onRecordingStopped)
+        /// <summary>
+        /// Registers a capture owned by the main window (scheduled front or manual realtime).
+        /// Registration happens before capture startup so every attempt is visible in the live list;
+        /// failures then settle the same row as Failed instead of disappearing.
+        /// </summary>
+        public bool TryStartForegroundRecording(ScheduledRecordingInfo info)
         {
+            if (info.Type is not (RecordingType.Front or RecordingType.Realtime)
+                || info.Status != ScheduledRecordingStatus.Waiting)
+                return false;
+
             lock (_gate)
             {
+                if (_disposed || IsTerminal(info.Status))
+                    return false;
+                // A future reservation does not prevent a manual realtime capture from starting.
+                // It still blocks any other capture from taking over the foreground slot while active.
                 if (_recordings.Values.Any(r => !ReferenceEquals(r, info)
                         && (r.Type == RecordingType.Front || r.Type == RecordingType.Realtime)
-                        && (r.Status == ScheduledRecordingStatus.Recording || r.Status == ScheduledRecordingStatus.Waiting)))
-                    return;
-                if (info.Status is ScheduledRecordingStatus.Completed or ScheduledRecordingStatus.Failed
-                    or ScheduledRecordingStatus.Cancelled or ScheduledRecordingStatus.Stopped)
-                    return;
+                        && (r.Status == ScheduledRecordingStatus.Recording
+                            || (info.Type == RecordingType.Front && r.Status == ScheduledRecordingStatus.Waiting))))
+                    return false;
 
-                info.Type = RecordingType.Front;
                 info.Status = ScheduledRecordingStatus.Recording;
                 info.ActualStartTime = DateTime.Now;
+                info.ActualEndTime = null;
+                info.ActualDurationMin = null;
                 info.StatusLabel = GetStatusLabelCore(info.Status);
+                info.SizeBytes = 0;
                 info.SizeLabel = FormatSizeCore(0);
                 _recordings[info.Id] = info;
             }
 
-            onRecordingStarted?.Invoke(info.Id);
             RecordingStarted?.Invoke(this, info);
             RecordingUpdated?.Invoke(this, info);
+            return true;
         }
 
         public string? StartBackRecording(ScheduledRecordingInfo info, Func<string, string, int, BackgroundRecordingInstance> createInstance)
@@ -230,7 +247,7 @@ namespace LibmpvIptvClient.Services
             if (instance == null)
             {
                 RecordingUpdated?.Invoke(this, info);
-                return info.Id;
+                return null;
             }
 
             // Progress may arrive on a worker thread; the manager owns all terminal publication.
@@ -309,6 +326,27 @@ namespace LibmpvIptvClient.Services
             RecordingUpdated?.Invoke(this, info);
         }
 
+        /// <summary>
+        /// Publishes the measured size when a foreground capture is stopped externally through
+        /// StopRecording. Its status is already Stopped, but the live list still needs final size.
+        /// </summary>
+        public void UpdateStoppedForegroundSize(string id, long sizeBytes)
+        {
+            if (sizeBytes <= 0) return;
+            ScheduledRecordingInfo? info;
+            lock (_gate)
+            {
+                if (!_recordings.TryGetValue(id, out info)
+                    || info.Status is not (ScheduledRecordingStatus.Recording or ScheduledRecordingStatus.Stopped)
+                    || info.Type is not (RecordingType.Front or RecordingType.Realtime))
+                    return;
+                info.SizeBytes = sizeBytes;
+                info.SizeLabel = FormatSizeCore(sizeBytes);
+                if (info.Status == ScheduledRecordingStatus.Recording) return;
+            }
+            RecordingUpdated?.Invoke(this, info);
+        }
+
         public void StopRecording(string id)
         {
             BackgroundRecordingInstance? instance = null;
@@ -325,7 +363,7 @@ namespace LibmpvIptvClient.Services
                 if (info.ActualStartTime.HasValue)
                     info.ActualDurationMin = RecordingTiming.ActualDurationMinutes(info.ActualStartTime.Value, info.ActualEndTime.Value);
 
-                if (info.Type == RecordingType.Front)
+                if (info.Type is RecordingType.Front or RecordingType.Realtime)
                 {
                     isFront = true;
                 }
@@ -338,7 +376,7 @@ namespace LibmpvIptvClient.Services
 
             if (isFront)
             {
-                StopFrontRecordingRequested?.Invoke(this, id);
+                StopOwnedRecordingRequested?.Invoke(this, id);
                 RecordingStopped?.Invoke(this, info!);
                 RecordingUpdated?.Invoke(this, info!);
             }
@@ -350,14 +388,16 @@ namespace LibmpvIptvClient.Services
             }
         }
 
-        public void CompleteFrontRecording(string id, long sizeBytes)
+        public void CompleteForegroundRecording(string id, long sizeBytes)
         {
             if (sizeBytes <= 0) return;
             ScheduledRecordingInfo? info;
             lock (_gate)
             {
                 if (!_recordings.TryGetValue(id, out info)) return;
-                if (info.Type != RecordingType.Front || info.Status != ScheduledRecordingStatus.Recording) return;
+                if (info.Type is not (RecordingType.Front or RecordingType.Realtime)
+                    || info.Status != ScheduledRecordingStatus.Recording)
+                    return;
 
                 info.Status = ScheduledRecordingStatus.Completed;
                 info.StatusLabel = GetStatusLabelCore(info.Status);
