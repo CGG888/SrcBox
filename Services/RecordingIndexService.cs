@@ -35,46 +35,148 @@ namespace LibmpvIptvClient.Services
 
     public class RecordingIndexService
     {
+        private readonly string? _baseDirectory;
+        private readonly string? _directoryTemplate;
+
+        public RecordingIndexService(string? baseDirectory = null, string? directoryTemplate = null)
+        {
+            _baseDirectory = baseDirectory;
+            _directoryTemplate = directoryTemplate;
+        }
+
+        public static bool IsSupportedVideoExtension(string? ext)
+        {
+            if (string.IsNullOrWhiteSpace(ext)) return false;
+            var e = ext.Trim().TrimStart('.').ToUpperInvariant();
+            return e == "TS" || e == "MP4" || e == "MKV" || e == "MOV" || e == "M4V";
+        }
+
+        public static bool IsSupportedVideoPath(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return false;
+            try
+            {
+                var target = path!;
+                if (Uri.TryCreate(target, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+                    target = uri.AbsolutePath;
+                return IsSupportedVideoExtension(Path.GetExtension(target));
+            }
+            catch { return false; }
+        }
+
+        public static string ChannelKeyFromPath(string? fullPath)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(fullPath)) return "";
+                var p = fullPath!.Trim();
+                if (Uri.TryCreate(p, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+                    p = uri.AbsolutePath;
+                p = p.Replace('\\', '/').TrimEnd('/');
+                var end = p.LastIndexOf('/');
+                if (end <= 0) return "";
+                var start = p.LastIndexOf('/', end - 1);
+                var leaf = Uri.UnescapeDataString(p.Substring(start + 1, end - start - 1)).Trim();
+                if (string.IsNullOrWhiteSpace(leaf)) return "";
+                return leaf;
+            }
+            catch { }
+            return "";
+        }
+
+        public static string ResolveLocalScanRoot(string? baseDirectory = null, string? directoryTemplate = null)
+        {
+            var root = string.IsNullOrWhiteSpace(baseDirectory)
+                ? System.AppDomain.CurrentDomain.BaseDirectory
+                : baseDirectory!;
+            var cfg = directoryTemplate ?? LibmpvIptvClient.AppSettings.Current?.RecordingLocalDir ?? "recordings/{channel}";
+            // Placeholders are variable path segments. Everything before the first one is the
+            // common scan root; taking the separator (not the prefix) also handles names like
+            // recordings/prefix_{channel} and layouts with literal folders after {channel}.
+            var placeholder = cfg.IndexOf('{');
+            string scanBase;
+            if (placeholder >= 0)
+            {
+                var separator = placeholder > 0 ? cfg.LastIndexOfAny(new[] { '\\', '/' }, placeholder - 1) : -1;
+                scanBase = separator >= 0 ? cfg.Substring(0, separator) : ".";
+            }
+            else
+            {
+                scanBase = cfg.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            }
+            if (string.IsNullOrWhiteSpace(scanBase)) scanBase = ".";
+            return Path.GetFullPath(Path.IsPathRooted(scanBase) ? scanBase : Path.Combine(root, scanBase));
+        }
+
+        private string LocalScanRoot() => ResolveLocalScanRoot(_baseDirectory, _directoryTemplate);
+
+        private List<RecordingGroup> ScanLocalGroups()
+        {
+            var groups = new Dictionary<string, RecordingGroup>(StringComparer.OrdinalIgnoreCase);
+            var recRoot = LocalScanRoot();
+            if (!Directory.Exists(recRoot)) return new List<RecordingGroup>();
+            IEnumerable<string> files;
+            try { files = Directory.EnumerateFiles(recRoot, "*.*", SearchOption.AllDirectories); }
+            catch { return new List<RecordingGroup>(); }
+            foreach (var f in files)
+            {
+                var ext = Path.GetExtension(f).Trim('.');
+                if (!IsSupportedVideoExtension(ext)) continue;
+                var parent = Path.GetDirectoryName(f);
+                var channel = string.IsNullOrWhiteSpace(parent) ? "" : Path.GetFileName(parent);
+                if (string.IsNullOrWhiteSpace(channel)) channel = "unknown";
+                if (!groups.TryGetValue(channel, out var group))
+                {
+                    group = new RecordingGroup { Channel = channel };
+                    groups[channel] = group;
+                }
+                FileInfo fi;
+                try { fi = new FileInfo(f); } catch { continue; }
+                var name = Path.GetFileNameWithoutExtension(f);
+                var start = ParseStart(name);
+                var item = new RecordingEntry
+                {
+                    Title = "",
+                    StartTime = start,
+                    Source = "Local",
+                    PathOrUrl = f,
+                    SizeBytes = fi.Length
+                };
+                try { item.SourceLabel = LibmpvIptvClient.Helpers.ResxLocalizer.Get("Drawer_Recordings_Access_Local", "本地存取"); } catch { item.SourceLabel = "本地存取"; }
+                TryLoadMeta(f, item);
+                if (string.IsNullOrWhiteSpace(item.Title)) item.Title = name;
+                FillLabels(item, ext.ToUpperInvariant());
+                group.Items.Add(item);
+            }
+            foreach (var g in groups.Values)
+                g.Items = g.Items.OrderByDescending(x => x.StartTime ?? DateTime.MinValue).ToList();
+            return groups.Values.OrderBy(x => x.Channel, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
         public async Task<List<RecordingEntry>> GetForChannelAsync(string channelIdOrName, Func<DateTime?, (string? title, TimeSpan?)>? resolver = null)
         {
             var list = new List<RecordingEntry>();
             try
             {
-                // Local scan: ./recordings/{channelIdOrName}
-                var localRoot = System.AppDomain.CurrentDomain.BaseDirectory;
-                var chanDir = Path.Combine(localRoot, "recordings", San(channelIdOrName));
-                if (Directory.Exists(chanDir))
+                // Use the same configurable, recursive scan as the grouped view so channel refreshes
+                // cannot silently drop recordings stored outside ./recordings/{channel}.
+                var safeChannel = San(channelIdOrName);
+                var localGroup = ScanLocalGroups().FirstOrDefault(g =>
+                    string.Equals(g.Channel, channelIdOrName, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(g.Channel, safeChannel, StringComparison.OrdinalIgnoreCase));
+                if (localGroup != null)
                 {
-                    IEnumerable<string> files;
-                    try { files = Directory.EnumerateFiles(chanDir, "*.*", SearchOption.AllDirectories); }
-                    catch { files = Directory.GetFiles(chanDir); }
-                    foreach (var f in files)
+                    foreach (var item in localGroup.Items)
                     {
-                        var fi = new FileInfo(f);
-                        var name = Path.GetFileNameWithoutExtension(f);
-                        var ext = Path.GetExtension(f).Trim('.').ToUpperInvariant();
-                        if (!IsVideoExt(ext)) continue;
-                        DateTime? start = ParseStart(name);
-                        var item = new RecordingEntry
-                        {
-                            Title = name,
-                            StartTime = start,
-                            Source = "Local",
-                            PathOrUrl = f,
-                            SizeBytes = fi.Length
-                        };
-                         try { item.SourceLabel = LibmpvIptvClient.Helpers.ResxLocalizer.Get("Drawer_Recordings_Access_Local", "本地存取"); } catch { item.SourceLabel = "本地存取"; }
-                        var hasMetaTitle = TryLoadMeta(f, item);
-                        if (resolver != null)
+                        if (resolver != null && string.Equals(item.Title, Path.GetFileNameWithoutExtension(item.PathOrUrl), StringComparison.Ordinal))
                         {
                             try
                             {
-                                var tup = resolver(start);
-                                if (!hasMetaTitle && !string.IsNullOrWhiteSpace(tup.Item1)) item.Title = tup.Item1!;
+                                var tup = resolver(item.StartTime);
+                                if (!string.IsNullOrWhiteSpace(tup.Item1)) item.Title = tup.Item1!;
                             }
                             catch { }
                         }
-                        FillLabels(item, ext);
                         list.Add(item);
                     }
                 }
@@ -123,7 +225,7 @@ namespace LibmpvIptvClient.Services
                         var ext = Path.GetExtension(baseName).Trim('.').ToUpperInvariant();
                         // 尝试从文件名解析开始时间，便于与本地条目按文件名/时间一致聚合
                         try { r.StartTime = ParseStart(titleNoExt); } catch { }
-                        if (!IsVideoExt(ext)) continue;
+                        if (!IsSupportedVideoExtension(ext)) continue;
                         videoCount++;
                         try
                         {
@@ -187,91 +289,29 @@ namespace LibmpvIptvClient.Services
         }
         public Task<List<RecordingGroup>> GetAllLocalGroupedAsync(Func<string, DateTime?, string?>? titleResolver = null, Func<string, DateTime?, TimeSpan?>? durationResolver = null)
         {
-            var res = new List<RecordingGroup>();
             try
             {
-                var root = System.AppDomain.CurrentDomain.BaseDirectory;
-                var recRootCfg = LibmpvIptvClient.AppSettings.Current?.RecordingLocalDir ?? "recordings/{channel}";
-                var recScanBase = recRootCfg.Replace("{source}", "").Replace("{channel}", "");
-                if (string.IsNullOrWhiteSpace(recScanBase)) recScanBase = "recordings";
-                var recRoot = Path.IsPathRooted(recScanBase) ? recScanBase : Path.Combine(root, recScanBase);
-                if (!Directory.Exists(recRoot)) return Task.FromResult(res);
-                foreach (var dir in Directory.GetDirectories(recRoot))
+                var groups = ScanLocalGroups();
+                foreach (var group in groups)
                 {
-                    var ch = Path.GetFileName(dir);
-                    var subdirs = new List<string>();
-                    try { subdirs = Directory.GetDirectories(dir).ToList(); } catch { }
-                    if (subdirs.Count > 0)
+                    foreach (var item in group.Items)
                     {
-                        foreach (var sd in subdirs)
+                        // Resolver titles fill only entries that did not carry a recorded title.
+                        if (titleResolver != null && string.Equals(item.Title, Path.GetFileNameWithoutExtension(item.PathOrUrl), StringComparison.Ordinal))
                         {
-                            var ch2 = Path.GetFileName(sd);
-                            var g2 = new RecordingGroup { Channel = ch2 };
-                            foreach (var f in Directory.GetFiles(sd))
+                            try
                             {
-                                var fi = new FileInfo(f);
-                                var name = Path.GetFileNameWithoutExtension(f);
-                                var ext = Path.GetExtension(f).Trim('.').ToUpperInvariant();
-                                if (ext == "JSON") continue;
-                                DateTime? start = ParseStart(name);
-                                string title = name;
-                                if (titleResolver != null)
-                                {
-                                    try { title = titleResolver(ch2, start) ?? title; } catch { }
-                                }
-                                var item = new RecordingEntry
-                                {
-                                    Title = title,
-                                    StartTime = start,
-                                    Source = "Local",
-                                    PathOrUrl = f,
-                                    SizeBytes = fi.Length
-                                };
-                            try { item.SourceLabel = LibmpvIptvClient.Helpers.ResxLocalizer.Get("Drawer_Recordings_Access_Local", "本地存取"); } catch { item.SourceLabel = "本地存取"; }
-                            TryLoadMeta(f, item);
-                                FillLabels(item, ext);
-                                g2.Items.Add(item);
+                                var title = titleResolver(group.Channel, item.StartTime);
+                                if (!string.IsNullOrWhiteSpace(title)) item.Title = title!;
                             }
-                            g2.Items = g2.Items.OrderByDescending(x => x.StartTime ?? DateTime.MinValue).ToList();
-                            res.Add(g2);
+                            catch { }
                         }
-                    }
-                    else
-                    {
-                        var g = new RecordingGroup { Channel = ch };
-                        foreach (var f in Directory.GetFiles(dir))
-                        {
-                            var fi = new FileInfo(f);
-                            var name = Path.GetFileNameWithoutExtension(f);
-                            var ext = Path.GetExtension(f).Trim('.').ToUpperInvariant();
-                            if (ext == "JSON") continue;
-                            DateTime? start = ParseStart(name);
-                            string title = name;
-                            if (titleResolver != null)
-                            {
-                                try { title = titleResolver(ch, start) ?? title; } catch { }
-                            }
-                            var item = new RecordingEntry
-                            {
-                                Title = title,
-                                StartTime = start,
-                                Source = "Local",
-                                PathOrUrl = f,
-                                SizeBytes = fi.Length
-                            };
-                            try { item.SourceLabel = LibmpvIptvClient.Helpers.ResxLocalizer.Get("Drawer_Recordings_Access_Local", "本地存取"); } catch { item.SourceLabel = "本地存取"; }
-                            TryLoadMeta(f, item);
-                            FillLabels(item, ext);
-                            g.Items.Add(item);
-                        }
-                        g.Items = g.Items.OrderByDescending(x => x.StartTime ?? DateTime.MinValue).ToList();
-                        res.Add(g);
                     }
                 }
-                res = res.OrderBy(x => x.Channel).ToList();
+                return Task.FromResult(groups);
             }
             catch { }
-            return Task.FromResult(res);
+            return Task.FromResult(new List<RecordingGroup>());
         }
         DateTime? ParseStart(string name)
         {
@@ -288,12 +328,6 @@ namespace LibmpvIptvClient.Services
             }
             catch { }
             return null;
-        }
-        bool IsVideoExt(string ext)
-        {
-            if (string.IsNullOrWhiteSpace(ext)) return false;
-            var e = ext.ToUpperInvariant();
-            return e == "TS" || e == "MP4" || e == "MKV" || e == "MOV" || e == "M4V";
         }
         bool TryLoadMeta(string filePath, RecordingEntry item)
         {

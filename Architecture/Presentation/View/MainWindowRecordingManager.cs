@@ -269,11 +269,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         {
             try
             {
-                var root = AppDomain.CurrentDomain.BaseDirectory;
-                var recRoot = Path.Combine(root, "recordings");
+                var recRoot = RecordingIndexService.ResolveLocalScanRoot();
                 if (!Directory.Exists(recRoot)) Directory.CreateDirectory(recRoot);
                 
-                _recordingsWatcher = new FileSystemWatcher(recRoot, "*.ts");
+                _recordingsWatcher = new FileSystemWatcher(recRoot, "*.*");
                 _recordingsWatcher.IncludeSubdirectories = true;
                 _recordingsWatcher.EnableRaisingEvents = true;
                 
@@ -281,6 +280,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 { 
                     try 
                     { 
+                        if (!RecordingIndexService.IsSupportedVideoPath(e.FullPath)) return;
                         LibmpvIptvClient.Diagnostics.Logger.Debug($"[Recordings] 文件监控: {e.ChangeType} {Path.GetFileName(e.FullPath)}");
                         var ch = ChannelFromFullPath(e.FullPath); 
                         if (!string.IsNullOrWhiteSpace(ch)) ScheduleRecordingsRefresh(ch); 
@@ -320,19 +320,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
 
         private string ChannelFromFullPath(string fullPath)
         {
-            try
-            {
-                var p = fullPath.Replace('\\', '/');
-                var idx = p.LastIndexOf("/recordings/", StringComparison.OrdinalIgnoreCase);
-                if (idx >= 0)
-                {
-                    var sub = p.Substring(idx + "/recordings/".Length);
-                    var parts = sub.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
-                    if (parts.Length > 0) return parts[0];
-                }
-            }
-            catch { }
-            return "";
+            // Both local and remote layouts put the channel in the recording file's parent folder.
+            // Using the immediate parent also handles optional {source} segments and custom roots.
+            return RecordingIndexService.ChannelKeyFromPath(fullPath);
         }
 
         public async Task LoadRecordingsLocalGrouped()
