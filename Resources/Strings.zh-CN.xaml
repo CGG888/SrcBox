@@ -1,4 +1,4 @@
-﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
   <sys:String x:Key="UI_TabApplication">应用</sys:String>
@@ -815,9 +815,14 @@
   <sys:String x:Key="Err_StartupFailed">启动失败</sys:String>
   <sys:String x:Key="Link_GitHubRepo">访问 GitHub 项目主页</sys:String>
   <sys:String x:Key="Msg_Delete_Both">全部删除</sys:String>
+  <sys:String x:Key="Msg_Delete_Failed">删除失败</sys:String>
   <sys:String x:Key="Msg_Delete_Local">本地删除</sys:String>
   <sys:String x:Key="Msg_Delete_Remote">网络删除</sys:String>
+  <sys:String x:Key="Msg_Download_Failed">下载失败</sys:String>
   <sys:String x:Key="Msg_Download_Success">下载成功</sys:String>
+  <sys:String x:Key="Msg_Metadata_Save_Failed">录制信息保存失败</sys:String>
+  <sys:String x:Key="Msg_Operation_Failed">操作失败</sys:String>
+  <sys:String x:Key="Msg_Upload_Failed">上传失败</sys:String>
   <sys:String x:Key="Msg_Upload_Queued">已加入上传</sys:String>
   <sys:String x:Key="Msg_Upload_Success">上传成功</sys:String>
   <sys:String x:Key="Prompt_InputName">请输入名称</sys:String>

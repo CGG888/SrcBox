@@ -1082,21 +1082,24 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             catch { }
         }
 
-        private void WriteRecordingMeta(string path, DateTime? startUtc, DateTime? endUtc, bool requireMediaExists)
+        private bool WriteRecordingMeta(string path, DateTime? startUtc, DateTime? endUtc, bool requireMediaExists)
         {
+            var written = false;
+            var channelForToast = "SrcBox";
             try
             {
-                if (string.IsNullOrWhiteSpace(path)) return;
+                if (string.IsNullOrWhiteSpace(path)) return false;
                 var exists = File.Exists(path);
-                if (requireMediaExists && !exists) return;
+                if (requireMediaExists && !exists) return false;
                 DateTime? end = endUtc;
                 if (!end.HasValue && exists)
                 {
                     try { end = new FileInfo(path).LastWriteTimeUtc; } catch { }
                 }
                 var start = _recordFirstWriteUtc ?? startUtc;
-                if (!start.HasValue) return;
+                if (!start.HasValue) return false;
                 var ch = ResolveChannelKey();
+                if (!string.IsNullOrWhiteSpace(ch)) channelForToast = ch!;
                 var source = GetSelectedSourceName();
                 string title = "";
                 try
@@ -1121,33 +1124,61 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     title = title
                 };
                 var json = JsonSerializer.Serialize(meta, new JsonSerializerOptions { WriteIndented = false });
-                try { File.WriteAllText(Path.ChangeExtension(path, ".json"), json); } catch { }
+                try
+                {
+                    var sidecar = Path.ChangeExtension(path, ".json");
+                    File.WriteAllText(sidecar, json);
+                    written = File.Exists(sidecar);
+                    if (!written)
+                        LibmpvIptvClient.Diagnostics.Logger.Error($"[Recording] Metadata sidecar was not written: {sidecar}");
+                }
+                catch (Exception ex)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Error($"[Recording] Failed to write metadata sidecar for {Path.GetFileName(path)}: {ex.Message}");
+                }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                try { LibmpvIptvClient.Diagnostics.Logger.Error($"[Recording] Failed to build metadata for {(string.IsNullOrWhiteSpace(path) ? "<empty>" : Path.GetFileName(path))}: {ex.Message}"); } catch { }
+            }
             try
             {
                 _window.Dispatcher?.Invoke(() => { try { _ = LoadRecordingsLocalGrouped(); } catch { } });
             }
             catch { }
+            if (!written)
+            {
+                try { ToastService.ShowSimple(ToastKind.MetadataFailed, channelForToast, _recordProgramTitle, null, 8000); } catch { }
+            }
+            return written;
         }
 
-        private async void TryUploadRecording(string path, string? logoForToast)
+        private void TryUploadRecording(string path, string? logoForToast)
         {
+            var channelKey = ResolveChannelKey();
+            var channelLabel = string.IsNullOrWhiteSpace(channelKey) ? "unknown" : channelKey!;
             try
             {
-                if (string.IsNullOrWhiteSpace(path)) return;
-                if (!File.Exists(path)) return;
+                if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+                {
+                    TryShowOperationToast(ToastKind.UploadFailed, channelLabel, Path.GetFileName(path ?? ""), logoForToast);
+                    return;
+                }
                 var recCfg = AppSettings.Current?.Recording ?? new RecordingConfig();
                 var mode = recCfg.SaveMode ?? "local_then_upload";
                 if (string.Equals(mode, "local_only", StringComparison.OrdinalIgnoreCase)) return;
                 var wd = AppSettings.Current.WebDav;
-                if (wd == null || !wd.Enabled || string.IsNullOrWhiteSpace(wd.BaseUrl)) return;
-                
-                var key = ResolveChannelKey();
-                var safe = SanName(string.IsNullOrWhiteSpace(key) ? "unknown" : key);
+                if (wd == null || !wd.Enabled || string.IsNullOrWhiteSpace(wd.BaseUrl))
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Upload] SaveMode={mode} requires WebDAV, but it is not configured");
+                    TryShowOperationToast(ToastKind.UploadFailed, channelLabel, Path.GetFileName(path), logoForToast);
+                    return;
+                }
+
+                var safe = SanName(channelLabel);
                 var remoteDir = (wd.RecordingsPath ?? "/srcbox/recordings/").TrimEnd('/') + "/" + safe + "/";
                 var fileName = Path.GetFileName(path);
-                
+
                 // Use UploadQueueService directly for standard uploads
                 if (!string.Equals(mode, "dual_realtime", StringComparison.OrdinalIgnoreCase))
                 {
@@ -1158,24 +1189,30 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                         Math.Max(0, recCfg.UploadMaxKBps)
                     );
                     var deleteLocal = string.Equals(mode, "remote_only", StringComparison.OrdinalIgnoreCase);
-                    UploadQueueService.Instance.Enqueue(path, remoteDir, fileName, wd, deleteLocal, null, logoForToast);
+                    if (!UploadQueueService.Instance.Enqueue(path, remoteDir, fileName, wd, deleteLocal, null, logoForToast))
+                        TryShowOperationToast(ToastKind.UploadFailed, channelLabel, fileName, logoForToast);
                     return;
                 }
 
-                // Dual realtime finalize logic
-                // ... (Simplified: trigger async finalize)
-                _ = Task.Run(async () => 
+                _ = Task.Run(() =>
                 {
-                    // Basic finalize logic for dual_realtime...
-                    // For brevity, we might want to rely on UploadQueueService even here, 
-                    // but dual_realtime has special temp suffix handling.
-                    // Let's just use UploadQueueService for now as it is robust.
-                    // Or keep the complex logic? To save space, let's delegate to UploadQueueService 
-                    // and handle cleanup separately if needed.
-                    
-                    // Actually, let's just use UploadQueueService. It's much cleaner.
-                    UploadQueueService.Instance.Enqueue(path, remoteDir, fileName, wd, false, null, logoForToast);
+                    if (!UploadQueueService.Instance.Enqueue(path, remoteDir, fileName, wd, false, null, logoForToast))
+                        TryShowOperationToast(ToastKind.UploadFailed, channelLabel, fileName, logoForToast);
                 });
+            }
+            catch (Exception ex)
+            {
+                try { LibmpvIptvClient.Diagnostics.Logger.Error($"[Upload] Failed to queue recording: {ex.Message}"); } catch { }
+                TryShowOperationToast(ToastKind.UploadFailed, channelLabel, Path.GetFileName(path ?? ""), logoForToast);
+            }
+        }
+
+        private void TryShowOperationToast(ToastKind kind, string? channelKey, string? subtitle, string? logoPath = null, int autoHideMs = 8000)
+        {
+            try
+            {
+                var title = string.IsNullOrWhiteSpace(channelKey) ? "SrcBox" : channelKey!;
+                ToastService.ShowSimple(kind, title, subtitle ?? "", logoPath, autoHideMs);
             }
             catch { }
         }
@@ -1203,16 +1240,31 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
 
         public async void DownloadRecording(RecordingEntry item)
         {
+            var channelLabel = ChannelFromFullPath(item.PathOrUrl ?? "");
+            if (string.IsNullOrWhiteSpace(channelLabel)) channelLabel = ResolveChannelKey() ?? "unknown";
+            string? logoForToast = null;
             try
             {
-                if (!string.Equals(item.Source ?? "", "Remote", StringComparison.OrdinalIgnoreCase)) return;
+                if (!string.Equals(item.Source ?? "", "Remote", StringComparison.OrdinalIgnoreCase))
+                {
+                    TryShowOperationToast(ToastKind.DownloadFailed, channelLabel, item.Title);
+                    return;
+                }
                 var wd = AppSettings.Current.WebDav;
-                if (wd == null || !wd.Enabled || string.IsNullOrWhiteSpace(wd.BaseUrl)) return;
+                if (wd == null || !wd.Enabled || string.IsNullOrWhiteSpace(wd.BaseUrl))
+                {
+                    TryShowOperationToast(ToastKind.DownloadFailed, channelLabel, item.Title);
+                    return;
+                }
                 var cli = new WebDavClient(wd);
                 var tsUrl = BuildRemoteUrlForRecording(wd, item, false);
                 var jsonUrl = BuildRemoteUrlForRecording(wd, item, true);
-                if (string.IsNullOrWhiteSpace(tsUrl)) return;
-                
+                if (string.IsNullOrWhiteSpace(tsUrl))
+                {
+                    TryShowOperationToast(ToastKind.DownloadFailed, channelLabel, item.Title);
+                    return;
+                }
+
                 string channel = ChannelFromFullPath(item.PathOrUrl ?? "") ?? "";
                 if (string.IsNullOrWhiteSpace(channel))
                 {
@@ -1227,16 +1279,41 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     }
                     catch { }
                 }
+                channelLabel = string.IsNullOrWhiteSpace(channel) ? channelLabel : channel;
                 var safe = SanName(string.IsNullOrWhiteSpace(channel) ? "unknown" : channel);
                 var dir = ResolveRecordingDir(safe);
                 await EnsureRecordingDirReady(dir);
                 var fileName = Path.GetFileName(new Uri(tsUrl).AbsolutePath);
                 var path = Path.Combine(dir, fileName);
-                
+                var tempPath = path + ".part";
+                logoForToast = TryResolveChannelLogo(safe) ?? _shell.CurrentChannel?.Logo;
+
                 try { LibmpvIptvClient.Diagnostics.Logger.Info("正在下载录制文件..."); } catch { }
                 var res = await cli.GetBytesAsync(tsUrl);
-                if (res.ok && res.bytes != null && res.bytes.Length > 0) { File.WriteAllBytes(path, res.bytes); }
-                
+                if (!res.ok || res.bytes == null || res.bytes.Length == 0)
+                {
+                    try { LibmpvIptvClient.Diagnostics.Logger.Error($"[Download] Failed to download recording: {fileName}"); } catch { }
+                    TryShowOperationToast(ToastKind.DownloadFailed, channelLabel, item.Title, logoForToast);
+                    return;
+                }
+                try
+                {
+                    File.WriteAllBytes(tempPath, res.bytes);
+                    File.Move(tempPath, path, true);
+                    if (!File.Exists(path))
+                    {
+                        TryShowOperationToast(ToastKind.DownloadFailed, channelLabel, item.Title, logoForToast);
+                        return;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    try { LibmpvIptvClient.Diagnostics.Logger.Error($"[Download] Failed to save recording: {ex.Message}"); } catch { }
+                    try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                    TryShowOperationToast(ToastKind.DownloadFailed, channelLabel, item.Title, logoForToast);
+                    return;
+                }
+
                 if (!string.IsNullOrWhiteSpace(jsonUrl))
                 {
                     try
@@ -1249,50 +1326,77 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                             File.WriteAllBytes(sidePath, sideRes.bytes);
                         }
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Download] Metadata download failed: {ex.Message}"); } catch { }
+                    }
                 }
-                try
-                {
-                    var logo = TryResolveChannelLogo(safe) ?? _shell.CurrentChannel?.Logo;
-                    var subtitle = item.Title; 
-                    ToastService.ShowSimple(ToastKind.DownloadSuccess, safe, subtitle, logo, 10000);
-                }
-                catch { }
+                TryShowOperationToast(ToastKind.DownloadSuccess, channelLabel, item.Title, logoForToast, 10000);
                 try { ScheduleRecordingsRefresh(safe); } catch { }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                try { LibmpvIptvClient.Diagnostics.Logger.Error($"[Download] Unexpected failure: {ex.Message}"); } catch { }
+                TryShowOperationToast(ToastKind.DownloadFailed, channelLabel, item.Title, logoForToast);
+            }
         }
 
         public async void UploadRecording(RecordingEntry item)
         {
+            var channelLabel = ChannelFromFullPath(item.PathOrUrl ?? "");
+            if (string.IsNullOrWhiteSpace(channelLabel)) channelLabel = ResolveChannelKey() ?? "unknown";
+            string? logoForToast = null;
             try
             {
-                if (!string.Equals(item.Source ?? "", "Local", StringComparison.OrdinalIgnoreCase)) return;
+                if (!string.Equals(item.Source ?? "", "Local", StringComparison.OrdinalIgnoreCase))
+                {
+                    TryShowOperationToast(ToastKind.UploadFailed, channelLabel, item.Title);
+                    return;
+                }
                 var wd = AppSettings.Current.WebDav;
-                if (wd == null || !wd.Enabled || string.IsNullOrWhiteSpace(wd.BaseUrl)) return;
-                
+                if (wd == null || !wd.Enabled || string.IsNullOrWhiteSpace(wd.BaseUrl))
+                {
+                    TryShowOperationToast(ToastKind.UploadFailed, channelLabel, item.Title);
+                    return;
+                }
+
                 var hrefTs = BuildRemoteUrlForRecording(wd, item, false);
                 var cli = new WebDavClient(wd);
                 var existsRemote = false;
                 try { var head = await cli.HeadAsync(hrefTs); existsRemote = head.ok; } catch { existsRemote = false; }
-                if (existsRemote) return;
-                
-                var channel = ChannelFromFullPath(item.PathOrUrl ?? "") ?? "unknown";
+                if (existsRemote)
+                {
+                    TryShowOperationToast(ToastKind.UploadFailed, channelLabel, item.Title);
+                    return;
+                }
+
+                var channel = string.IsNullOrWhiteSpace(channelLabel) ? "unknown" : channelLabel;
                 var safe = SanName(channel);
                 var remoteDir = (wd.RecordingsPath ?? "/srcbox/recordings/").TrimEnd('/') + "/" + safe + "/";
                 var fileName = Path.GetFileName(item.PathOrUrl ?? "");
-                if (string.IsNullOrWhiteSpace(fileName) || !File.Exists(item.PathOrUrl ?? "")) return;
-                
-                UploadQueueService.Instance.Enqueue(item.PathOrUrl!, remoteDir, fileName, wd, false, null, _shell.CurrentChannel?.Logo);
+                if (string.IsNullOrWhiteSpace(fileName) || !File.Exists(item.PathOrUrl ?? ""))
+                {
+                    TryShowOperationToast(ToastKind.UploadFailed, channelLabel, item.Title);
+                    return;
+                }
+
+                logoForToast = TryResolveChannelLogo(safe) ?? _shell.CurrentChannel?.Logo;
+                if (!UploadQueueService.Instance.Enqueue(item.PathOrUrl!, remoteDir, fileName, wd, false, null, logoForToast))
+                {
+                    TryShowOperationToast(ToastKind.UploadFailed, channelLabel, item.Title, logoForToast);
+                    return;
+                }
                 try
                 {
-                    var logo = TryResolveChannelLogo(safe) ?? _shell.CurrentChannel?.Logo;
-                    var subtitle = item.Title;
-                    ToastService.ShowSimple(ToastKind.UploadQueued, safe, subtitle, logo, 3000);
+                    ToastService.ShowSimple(ToastKind.UploadQueued, channelLabel, item.Title, logoForToast, 3000);
                 }
                 catch { }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                try { LibmpvIptvClient.Diagnostics.Logger.Error($"[Upload] Unexpected failure: {ex.Message}"); } catch { }
+                TryShowOperationToast(ToastKind.UploadFailed, channelLabel, item.Title, logoForToast);
+            }
         }
 
         public void ShowContextMenu(FrameworkElement fe, RecordingEntry item)
@@ -1351,12 +1455,21 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                                 File.Move(sideOld, sideNew, true);
                             }
                         }
-                        catch { }
+                        catch (Exception ex)
+                        {
+                            try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Recording] Failed to move metadata sidecar after rename: {ex.Message}"); } catch { }
+                        }
                         item.PathOrUrl = newPath;
                         item.Title = Path.GetFileNameWithoutExtension(newPath);
                         ScheduleRecordingsRefresh(ChannelFromFullPath(newPath));
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        try { LibmpvIptvClient.Diagnostics.Logger.Error($"[Recording] Failed to rename local recording: {ex.Message}"); } catch { }
+                        var key = ChannelFromFullPath(item.PathOrUrl ?? "");
+                        if (string.IsNullOrWhiteSpace(key)) key = ResolveChannelKey() ?? "SrcBox";
+                        TryShowOperationToast(ToastKind.Error, key, item.Title, _shell.CurrentChannel?.Logo);
+                    }
                 }, string.Equals(item.Source ?? "", "Local", StringComparison.OrdinalIgnoreCase));
                 
                 Add("UI_Delete", "删除…", async () =>
@@ -1367,27 +1480,23 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                         var ok = dlg.ShowDialog() == true;
                         if (!ok) return;
                         var choice = dlg.Choice;
-                        var chKeyForToast = ResolveChannelKey() ?? "SrcBox";
+                        var chKeyForToast = ResolveChannelKey();
+                        var itemChannel = ChannelFromFullPath(item.PathOrUrl ?? "");
+                        if (!string.IsNullOrWhiteSpace(itemChannel)) chKeyForToast = itemChannel;
+                        if (string.IsNullOrWhiteSpace(chKeyForToast)) chKeyForToast = "SrcBox";
+                        var allPartsDeleted = true;
                         if (choice == "local" || choice == "both")
                         {
-                            try
+                            var outcome = RecordingFileOperations.DeleteLocal(item.PathOrUrl, out var deleteError);
+                            if (outcome != LocalRecordingDeleteOutcome.Deleted)
                             {
-                                var path = item.PathOrUrl ?? "";
-                                if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
-                                {
-                                    try { File.Delete(path); } catch { }
-                                    try
-                                    {
-                                        var side = Path.ChangeExtension(path, ".json");
-                                        if (File.Exists(side)) File.Delete(side);
-                                    }
-                                    catch { }
-                                }
+                                allPartsDeleted = false;
+                                try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Recording] Local delete {outcome} for {Path.GetFileName(item.PathOrUrl ?? "")}: {deleteError}"); } catch { }
                             }
-                            catch { }
                         }
                         if (choice == "remote" || choice == "both")
                         {
+                            var remoteDeleted = false;
                             try
                             {
                                 var wd = AppSettings.Current.WebDav;
@@ -1399,32 +1508,35 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                                     {
                                         var cli = new WebDavClient(wd);
                                         try { LibmpvIptvClient.Diagnostics.Logger.Info("正在删除远程录制..."); } catch { }
-                                        try { await cli.DeleteAsync(hrefTs); } catch { }
-                                        if (!string.IsNullOrWhiteSpace(hrefJson))
+                                        var mediaDeleted = await cli.DeleteAsync(hrefTs);
+                                        var metadataDeleted = true;
+                                        if (mediaDeleted && !string.IsNullOrWhiteSpace(hrefJson))
                                         {
                                             try { LibmpvIptvClient.Diagnostics.Logger.Info("正在删除远程元数据..."); } catch { }
-                                            try { await cli.DeleteAsync(hrefJson); } catch { }
+                                            metadataDeleted = await cli.DeleteAsync(hrefJson);
                                         }
+                                        remoteDeleted = mediaDeleted && metadataDeleted;
+                                        if (!remoteDeleted)
+                                            try { LibmpvIptvClient.Diagnostics.Logger.Error($"[Recording] Remote delete failed for {item.Title}"); } catch { }
                                     }
                                 }
                             }
-                            catch { }
+                            catch (Exception ex)
+                            {
+                                try { LibmpvIptvClient.Diagnostics.Logger.Error($"[Recording] Remote delete threw for {item.Title}: {ex.Message}"); } catch { }
+                                remoteDeleted = false;
+                            }
+                            if (!remoteDeleted) allPartsDeleted = false;
                         }
                         try
                         {
-                            var chKey = ResolveChannelKey() ?? "";
-                            if (!string.IsNullOrWhiteSpace(item.PathOrUrl)) chKey = ChannelFromFullPath(item.PathOrUrl);
-                            try
-                            {
-                                var kind = choice == "local" ? ToastKind.DeleteLocal
-                                          : (choice == "remote" ? ToastKind.DeleteRemote
-                                            : ToastKind.DeleteBoth);
-                                var logo = TryResolveChannelLogo(chKeyForToast) ?? _shell.CurrentChannel?.Logo;
-                                var subtitle = item.Title; 
-                                ToastService.ShowSimple(kind, chKeyForToast, subtitle, logo, 3000);
-                            }
-                            catch { }
-                            ScheduleRecordingsRefresh(chKey);
+                            var kind = !allPartsDeleted ? ToastKind.DeleteFailed
+                                     : choice == "local" ? ToastKind.DeleteLocal
+                                     : choice == "remote" ? ToastKind.DeleteRemote
+                                     : ToastKind.DeleteBoth;
+                            var logo = TryResolveChannelLogo(chKeyForToast) ?? _shell.CurrentChannel?.Logo;
+                            TryShowOperationToast(kind, chKeyForToast, item.Title, logo, allPartsDeleted ? 3000 : 8000);
+                            ScheduleRecordingsRefresh(chKeyForToast);
                         }
                         catch { }
                     }

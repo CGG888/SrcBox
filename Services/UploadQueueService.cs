@@ -41,9 +41,9 @@ namespace LibmpvIptvClient.Services
             _sem = new SemaphoreSlim(_maxConcurrency, _maxConcurrency);
         }
 
-        public void Enqueue(string localPath, string remoteDir, string fileName, LibmpvIptvClient.WebDavConfig wd, bool deleteLocalOnSuccess = false, string? remoteTempUrl = null, string? logoPath = null)
+        public bool Enqueue(string localPath, string remoteDir, string fileName, LibmpvIptvClient.WebDavConfig wd, bool deleteLocalOnSuccess = false, string? remoteTempUrl = null, string? logoPath = null)
         {
-            if (string.IsNullOrWhiteSpace(localPath) || !File.Exists(localPath)) return;
+            if (string.IsNullOrWhiteSpace(localPath) || !File.Exists(localPath)) return false;
             var item = new UploadItem
             {
                 Id = Guid.NewGuid().ToString("N"),
@@ -65,6 +65,7 @@ namespace LibmpvIptvClient.Services
             _ = TrySaveAsync(); // non-blocking async save
             _lastWebDav = wd;
             _ = RunAsync(wd);
+            return true;
         }
         public List<UploadItem> GetSnapshot()
         {
@@ -204,6 +205,16 @@ namespace LibmpvIptvClient.Services
             it.Error = ok ? null : (ex?.Message ?? "upload failed");
             _dirty = true;
             _ = TrySaveAsync();
+            if (!ok)
+            {
+                try
+                {
+                    var channel = ChannelFromRemoteDir(it.RemoteDir);
+                    LibmpvIptvClient.Diagnostics.Logger.Error($"[Upload] Failed for {it.FileName} after {it.Attempts + 1} attempt(s): {it.Error}");
+                    ToastService.ShowSimple(ToastKind.UploadFailed, channel, it.Error, it.LogoPath, 10000);
+                }
+                catch { }
+            }
             // 上传 sidecar（同名 .json）
             if (ok)
             {
@@ -271,20 +282,23 @@ namespace LibmpvIptvClient.Services
                         catch { }
                         if (string.IsNullOrWhiteSpace(subtitle)) subtitle = Path.GetFileNameWithoutExtension(it.FileName);
                         // 标题改为频道名（从 RemoteDir 取末级目录名）
-                        string titleChan = "SrcBox";
-                        try
-                        {
-                            var rd = (it.RemoteDir ?? "").TrimEnd('/', '\\');
-                            var parts = rd.Split(new[] { '/', '\\' }, StringSplitOptions.RemoveEmptyEntries);
-                            if (parts.Length > 0) titleChan = Uri.UnescapeDataString(parts.Last());
-                        }
-                        catch { }
+                        string titleChan = ChannelFromRemoteDir(it.RemoteDir);
                         LibmpvIptvClient.Services.ToastService.ShowSimple(LibmpvIptvClient.Services.ToastKind.UploadSuccess, titleChan, subtitle, it.LogoPath, 10000);
                         _notified[url] = now;
                     }
                 }
             }
             catch { }
+        }
+        static string ChannelFromRemoteDir(string? remoteDir)
+        {
+            try
+            {
+                var parts = (remoteDir ?? "").TrimEnd('/', '\\').Split(new[] { '/', '\\' }, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length > 0) return Uri.UnescapeDataString(parts.Last());
+            }
+            catch { }
+            return "SrcBox";
         }
         static string FormatSize(long bytes)
         {

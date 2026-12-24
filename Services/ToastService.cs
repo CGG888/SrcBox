@@ -14,7 +14,12 @@ namespace LibmpvIptvClient.Services
         DeleteLocal,
         DeleteRemote,
         DeleteBoth,
-        UploadQueued
+        UploadQueued,
+        Error,
+        UploadFailed,
+        DownloadFailed,
+        DeleteFailed,
+        MetadataFailed
     }
     public class ToastService
     {
@@ -89,6 +94,11 @@ namespace LibmpvIptvClient.Services
                     ToastKind.DeleteRemote => LibmpvIptvClient.Helpers.ResxLocalizer.Get("Msg_Delete_Remote", "网络删除"),
                     ToastKind.DeleteBoth => LibmpvIptvClient.Helpers.ResxLocalizer.Get("Msg_Delete_Both", "全部删除"),
                     ToastKind.UploadQueued => LibmpvIptvClient.Helpers.ResxLocalizer.Get("Msg_Upload_Queued", "已加入上传"),
+                    ToastKind.Error => LibmpvIptvClient.Helpers.ResxLocalizer.Get("Msg_Operation_Failed", "操作失败"),
+                    ToastKind.UploadFailed => LibmpvIptvClient.Helpers.ResxLocalizer.Get("Msg_Upload_Failed", "上传失败"),
+                    ToastKind.DownloadFailed => LibmpvIptvClient.Helpers.ResxLocalizer.Get("Msg_Download_Failed", "下载失败"),
+                    ToastKind.DeleteFailed => LibmpvIptvClient.Helpers.ResxLocalizer.Get("Msg_Delete_Failed", "删除失败"),
+                    ToastKind.MetadataFailed => LibmpvIptvClient.Helpers.ResxLocalizer.Get("Msg_Metadata_Save_Failed", "录制信息保存失败"),
                     ToastKind.ProgramStart => LibmpvIptvClient.Helpers.ResxLocalizer.Get("Reminder_Status_Start", "节目开播"),
                     _ => LibmpvIptvClient.Helpers.ResxLocalizer.Get("Reminder_Status_Booked", "预约成功")
                 };
@@ -136,6 +146,13 @@ namespace LibmpvIptvClient.Services
                     case ToastKind.UploadQueued:
                         w.SetAutoHide((autoHideMs ?? 3000));
                         w.SetSound("upload_queued");
+                        break;
+                    case ToastKind.Error:
+                    case ToastKind.UploadFailed:
+                    case ToastKind.DownloadFailed:
+                    case ToastKind.DeleteFailed:
+                    case ToastKind.MetadataFailed:
+                        w.SetAutoHide((autoHideMs ?? 8000));
                         break;
                 }
             }
