@@ -33,6 +33,10 @@ namespace LibmpvIptvClient.Tests
 
             Assert.AreEqual(ScheduledRecordingStatus.Failed,
                 RecordingOutcome.Resolve(false, null, ScheduledRecordingStatus.Recording));
+
+            Assert.AreEqual(ScheduledRecordingStatus.Failed,
+                RecordingOutcome.Resolve(false, "The request was canceled due to the configured HttpClient.Timeout", ScheduledRecordingStatus.Failed),
+                "HTTP timeout cancellation is a failure, not a user stop");
         }
 
         [TestMethod]

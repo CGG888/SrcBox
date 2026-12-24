@@ -23,6 +23,9 @@ namespace LibmpvIptvClient.Services
             // StopRecording already recorded the stop before cancelling, so keep that status instead of
             // overwriting it with the "Cancelled" the recorder reports.
             if (IsUserStopped(current)) return current;
+            // A failed recorder may report an OperationCanceledException from an HTTP timeout. Its
+            // terminal failure status is authoritative and must not be reclassified by error wording.
+            if (current is ScheduledRecordingStatus.Failed or ScheduledRecordingStatus.Completed) return current;
             if (IsCancellation(errorMessage)) return ScheduledRecordingStatus.Cancelled;
             return ScheduledRecordingStatus.Failed;
         }
