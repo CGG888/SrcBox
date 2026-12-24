@@ -461,8 +461,7 @@ namespace LibmpvIptvClient
                 if (_shell.CurrentChannel == null) return;
                 if (sender is FrameworkElement fe && fe.DataContext is EpgProgram p)
                 {
-                    var liveLabel = LibmpvIptvClient.Helpers.ResxLocalizer.Get("EPG_Status_Live", "直播");
-                    if (string.Equals(p.Status, liveLabel, StringComparison.OrdinalIgnoreCase) || p.Status == "直播")
+                    if (p.IsLiveSlot)
                     {
                         PlayChannel(_shell.CurrentChannel);
                     }

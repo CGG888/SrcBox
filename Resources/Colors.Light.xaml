@@ -42,16 +42,20 @@
   <SolidColorBrush x:Key="OverlayBackgroundBrush" Color="#CCFFFFFF"/>
   <SolidColorBrush x:Key="StatusIndicatorBackgroundBrush" Color="#80FFFFFF"/>
   
-  <!-- Status Colors -->
-  <SolidColorBrush x:Key="StatusLiveBrush" Color="#D70000"/>
-  <SolidColorBrush x:Key="StatusReplayBrush" Color="#00A000"/>
-  <SolidColorBrush x:Key="StatusTimeshiftBrush" Color="#00A8A8"/>
+  <!-- Playback status colors. These are the single palette for every desktop state surface;
+       the values match the title-bar reference colors. -->
+  <SolidColorBrush x:Key="StatusLiveBrush" Color="#FFE5484D"/>
+  <SolidColorBrush x:Key="StatusReplayBrush" Color="#FF3B82F6"/>
+  <SolidColorBrush x:Key="StatusTimeshiftBrush" Color="#FFD99A2B"/>
+  <SolidColorBrush x:Key="StatusVodBrush" Color="#FF35C759"/>
+  <SolidColorBrush x:Key="StatusRecordingBrush" Color="#FF9B7BD4"/>
+  <SolidColorBrush x:Key="StatusLocalBrush" Color="#FF8E8E93"/>
   <SolidColorBrush x:Key="StatusBookBrush" Color="#0050C0"/>
   
   <!-- Filled Chips -->
-  <SolidColorBrush x:Key="StatusLiveFillBrush" Color="#D70000"/>
-  <SolidColorBrush x:Key="StatusReplayFillBrush" Color="#00A000"/>
-  <SolidColorBrush x:Key="StatusTimeshiftFillBrush" Color="#00A8A8"/>
+  <SolidColorBrush x:Key="StatusLiveFillBrush" Color="#FFE5484D"/>
+  <SolidColorBrush x:Key="StatusReplayFillBrush" Color="#FF3B82F6"/>
+  <SolidColorBrush x:Key="StatusTimeshiftFillBrush" Color="#FFD99A2B"/>
   
   <!-- Translucent scrim for the surfaces that float over the video: the fullscreen EPG / channel list windows
        and the top / bottom bars. Mirrors the dark theme gradient, so light mode is not painted solid. -->

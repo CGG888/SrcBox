@@ -804,7 +804,7 @@ namespace LibmpvIptvClient
                     TxtModeChip.Text = _currentProgramme != null && _currentProgramme.Start > _stateNow
                         ? _segmentLabels.Scheduled
                         : _segmentLabels.Replay;
-                    SetBrush(ModeChip, Border.BackgroundProperty, "SegmentScheduledBrush");
+                    SetBrush(ModeChip, Border.BackgroundProperty, BrushKeyFor(TimelineSegmentMode.Unavailable));
                     ModeChip.Visibility = Visibility.Visible;
                     return;
                 }
@@ -817,12 +817,12 @@ namespace LibmpvIptvClient
             catch { }
         }
 
-        static string BrushKeyFor(TimelineSegmentMode mode) => mode switch
+        internal static string BrushKeyFor(TimelineSegmentMode mode) => mode switch
         {
-            TimelineSegmentMode.Live => "SegmentLiveOnAirBrush",
-            TimelineSegmentMode.Timeshift => "SegmentTimeshiftBrush",
-            TimelineSegmentMode.Replay => "SegmentReplayBrush",
-            _ => "SegmentScheduledBrush"
+            TimelineSegmentMode.Live => "StatusLiveBrush",
+            TimelineSegmentMode.Timeshift => "StatusTimeshiftBrush",
+            TimelineSegmentMode.Replay => "StatusReplayBrush",
+            _ => "StatusBookBrush"
         };
 
         /// <summary>Applies a theme brush by key, staying silent when a host runs without the palette merged.</summary>

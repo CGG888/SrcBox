@@ -62,9 +62,9 @@
                 BorderBrush="{DynamicResource BorderBrushCommon}"/>
         <Border x:Name="BlockLiveTint" CornerRadius="3" Opacity="0" Background="{DynamicResource StatusLiveBrush}"/>
         <Border x:Name="BlockAccentTint" CornerRadius="3" Opacity="0" Background="{DynamicResource AccentBrush}"/>
-        <!-- 可回看段底部 2px 主色条，与直播段的玫红底边区分开 -->
+        <!-- 可回看段底部 2px 回放色条，与直播段的直播色底边区分开 -->
         <Rectangle x:Name="BlockReplayBar" Height="2" Opacity="0" VerticalAlignment="Bottom"
-                   Fill="{DynamicResource AccentBrush}"/>
+                   Fill="{DynamicResource StatusReplayBrush}"/>
         <!-- 时移段左侧 3px 竖条 -->
         <Rectangle x:Name="BlockTimeshiftBar" Width="3" Opacity="0" HorizontalAlignment="Left"
                    Fill="{DynamicResource StatusTimeshiftBrush}"/>
@@ -92,7 +92,7 @@
               </Style>
             </Border.Style>
             <Viewbox Width="16" Height="16">
-              <Path Fill="{DynamicResource TextSecondaryBrush}"
+              <Path Fill="{DynamicResource StatusReplayBrush}"
                     Data="M12,5 V1 L7,6 L12,11 V7 A5,5 0 1 1 7,12 H4 A8,8 0 1 0 12,5 Z"/>
             </Viewbox>
           </Border>
@@ -248,7 +248,7 @@
         <!-- 当前模式角标（直播 / 回看 / 时移），颜色随模式切换 -->
         <Border x:Name="ModeChip" Grid.Column="2" CornerRadius="2" Padding="5,1" Margin="0,0,8,0"
                 VerticalAlignment="Center" Visibility="Collapsed"
-                Background="{DynamicResource StatusTimeshiftBrush}">
+                Background="{DynamicResource StatusLiveBrush}">
           <TextBlock x:Name="TxtModeChip" FontSize="10" Foreground="#FFFFFFFF"/>
         </Border>
         <TextBlock x:Name="TxtWindowRange" Grid.Column="3" VerticalAlignment="Center" Margin="0,0,8,0"
@@ -283,7 +283,7 @@
           <Border x:Name="ProgressFill" CornerRadius="2" Visibility="Collapsed" Opacity="0.35"
                   Background="{DynamicResource AccentBrush}"/>
           <Rectangle x:Name="LiveEdge" Width="2" Visibility="Collapsed"
-                     Fill="{DynamicResource StatusTimeshiftBrush}"/>
+                     Fill="{DynamicResource StatusLiveBrush}"/>
           <Rectangle x:Name="Playhead" Width="2" Visibility="Collapsed"
                      Fill="{DynamicResource AccentBrush}"/>
           <Rectangle x:Name="PlayheadHandle" Width="7" Height="7" RadiusX="1" RadiusY="1" Visibility="Collapsed"

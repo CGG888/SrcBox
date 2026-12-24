@@ -158,7 +158,10 @@ public enum PlaybackStatusBrushKind
     Live = 0,
     Replay = 1,
     Timeshift = 2,
-    Orange = 3
+    Orange = 3, // Legacy alias for the timeshift colour.
+    Vod = 4,
+    Recording = 5,
+    Local = 6
 }
 
 public sealed record PlaybackStatusState(string Text, PlaybackStatusBrushKind BrushKind);
@@ -214,7 +217,7 @@ public sealed class MainWindowPlaybackStatusOverlaySyncActionsViewModel : ViewMo
         {
             PlaybackStatusKind.Timeshift => PlaybackStatusBrushKind.Timeshift,
             PlaybackStatusKind.Playback => preferOrangeForPlayback ? PlaybackStatusBrushKind.Orange : PlaybackStatusBrushKind.Replay,
-            PlaybackStatusKind.Record => PlaybackStatusBrushKind.Replay,
+            PlaybackStatusKind.Record => PlaybackStatusBrushKind.Recording,
             _ => PlaybackStatusBrushKind.Live
         };
     }

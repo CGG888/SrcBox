@@ -672,14 +672,15 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             };
         }
 
-        private PlaybackStatusBrushKind ResolvePlaybackStatusBrushKind(PlaybackMode mode)
+        internal PlaybackStatusBrushKind ResolvePlaybackStatusBrushKind(PlaybackMode mode)
         {
             return mode switch
             {
                 PlaybackMode.Timeshift => PlaybackStatusBrushKind.Timeshift,
                 PlaybackMode.Replay => PlaybackStatusBrushKind.Replay,
-                PlaybackMode.RecordingPlayback => PlaybackStatusBrushKind.Replay,
-                PlaybackMode.LocalFile => PlaybackStatusBrushKind.Replay,
+                PlaybackMode.Vod => PlaybackStatusBrushKind.Vod,
+                PlaybackMode.RecordingPlayback => PlaybackStatusBrushKind.Recording,
+                PlaybackMode.LocalFile => PlaybackStatusBrushKind.Local,
                 _ => PlaybackStatusBrushKind.Live
             };
         }
@@ -698,9 +699,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             {
                 return kind switch
                 {
-                    PlaybackStatusBrushKind.Orange => System.Windows.Media.Brushes.Orange,
+                    PlaybackStatusBrushKind.Orange => (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("StatusTimeshiftBrush"),
                     PlaybackStatusBrushKind.Timeshift => (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("StatusTimeshiftBrush"),
                     PlaybackStatusBrushKind.Replay => (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("StatusReplayBrush"),
+                    PlaybackStatusBrushKind.Vod => (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("StatusVodBrush"),
+                    PlaybackStatusBrushKind.Recording => (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("StatusRecordingBrush"),
+                    PlaybackStatusBrushKind.Local => (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("StatusLocalBrush"),
                     _ => (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("StatusLiveBrush")
                 };
             }
@@ -1537,15 +1541,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
             var mode = PlaybackMode;
             PlaybackInfoModeText = ResolvePlaybackStatusText(mode);
-            PlaybackInfoModeBrush = mode switch
-            {
-                PlaybackMode.Timeshift => MakeInfoBrush("#D99A2B"),
-                PlaybackMode.Replay => MakeInfoBrush("#3B82F6"),
-                PlaybackMode.Vod => MakeInfoBrush("#35C759"),
-                PlaybackMode.RecordingPlayback => MakeInfoBrush("#9B7BD4"),
-                PlaybackMode.LocalFile => MakeInfoBrush("#8E8E93"),
-                _ => MakeInfoBrush("#E5484D"),
-            };
+            // The title bar is the visual reference for every desktop playback-status surface.
+            PlaybackInfoModeBrush = ResolvePlaybackStatusBrush(ResolvePlaybackStatusBrushKind(mode));
 
             string title = "";
             string subtitle = "";
@@ -2082,19 +2079,5 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             catch { return ""; }
         }
 
-        static System.Windows.Media.Brush MakeInfoBrush(string hex)
-        {
-            try
-            {
-                var color = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex);
-                var brush = new System.Windows.Media.SolidColorBrush(color);
-                brush.Freeze();
-                return brush;
-            }
-            catch
-            {
-                return System.Windows.Media.Brushes.Gray;
-            }
-        }
     }
 }

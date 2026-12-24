@@ -423,7 +423,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         {
             if (sender is System.Windows.Controls.ListBoxItem item && item.DataContext is EpgProgram prog)
             {
-                if ((prog.Status == "回放" || prog.Status == ResxLocalizer.Get("EPG_Status_Playback", "回放")) && _shell.CurrentChannel != null)
+                if (prog.IsReplayableSlot && _shell.CurrentChannel != null)
                 {
                     _shell.ChannelPlaybackActions.PlayCatchup(_shell.CurrentChannel, prog);
                     e.Handled = true;

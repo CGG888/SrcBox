@@ -751,7 +751,7 @@
                                         <MultiDataTrigger>
                                             <MultiDataTrigger.Conditions>
                                                 <Condition Binding="{Binding IsPlaying}" Value="True"/>
-                                                <Condition Binding="{Binding Status}" Value="回放"/>
+                                                <Condition Binding="{Binding IsReplayableSlot}" Value="True"/>
                                             </MultiDataTrigger.Conditions>
                                             <Setter TargetName="RowBd" Property="BorderBrush" Value="{DynamicResource StatusReplayBrush}"/>
                                             <Setter TargetName="RowBd" Property="BorderThickness" Value="4,0,0,1"/>
@@ -760,7 +760,7 @@
                                         <MultiDataTrigger>
                                             <MultiDataTrigger.Conditions>
                                                 <Condition Binding="{Binding IsPlaying}" Value="True"/>
-                                                <Condition Binding="{Binding Status}" Value="直播"/>
+                                                <Condition Binding="{Binding IsLiveSlot}" Value="True"/>
                                             </MultiDataTrigger.Conditions>
                                             <Setter TargetName="RowBd" Property="BorderBrush" Value="{DynamicResource StatusLiveBrush}"/>
                                             <Setter TargetName="RowBd" Property="BorderThickness" Value="4,0,0,1"/>
@@ -813,19 +813,19 @@
                                             </Border>
                                             <ControlTemplate.Triggers>
                                                 <!-- 预约状态隐藏（由预约按钮接管） -->
-                                                <DataTrigger Binding="{Binding Status}" Value="预约">
+                                                <DataTrigger Binding="{Binding IsScheduledSlot}" Value="True">
                                                     <Setter Property="UIElement.Visibility" Value="Collapsed"/>
                                                 </DataTrigger>
-                                                <!-- 回放：绿色填充，禁用点击，指针正常 -->
-                                                <DataTrigger Binding="{Binding Status}" Value="回放">
+                                                <!-- 回放：回放色填充，禁用点击，指针正常 -->
+                                                <DataTrigger Binding="{Binding IsReplayableSlot}" Value="True">
                                                     <Setter TargetName="Chip" Property="Background" Value="{DynamicResource StatusReplayFillBrush}"/>
                                                     <Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource StatusReplayFillBrush}"/>
                                                     <Setter TargetName="TxtStatusChip" Property="Foreground" Value="#FFFFFFFF"/>
                                                     <Setter Property="IsHitTestVisible" Value="False"/>
                                                     <Setter Property="Cursor" Value="Arrow"/>
                                                 </DataTrigger>
-                                                <!-- 直播：红色填充，可点击播放，指针为手形 -->
-                                                <DataTrigger Binding="{Binding Status}" Value="直播">
+                                                <!-- 直播：直播色填充，可点击播放，指针为手形 -->
+                                                <DataTrigger Binding="{Binding IsLiveSlot}" Value="True">
                                                     <Setter TargetName="Chip" Property="Background" Value="{DynamicResource StatusLiveFillBrush}"/>
                                                     <Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource StatusLiveFillBrush}"/>
                                                     <Setter TargetName="TxtStatusChip" Property="Foreground" Value="#FFFFFFFF"/>
@@ -884,7 +884,7 @@
                                                 </Setter.Value>
                                             </Setter>
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding Status}" Value="预约">
+                                                <DataTrigger Binding="{Binding IsScheduledSlot}" Value="True">
                                                     <Setter Property="Visibility" Value="Visible"/>
                                                     <Setter Property="Foreground" Value="#FFFFFFFF"/>
                                                     <Setter Property="Background" Value="{DynamicResource StatusBookBrush}"/>
@@ -1369,10 +1369,10 @@
                                                                 </TextBlock.Style>
                                                             </TextBlock>
                                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Top" Margin="4,0,0,0">
-                                                                <TextBlock Text="R" Foreground="{DynamicResource AccentBrush}" FontSize="10" FontWeight="SemiBold" 
+                                                                <TextBlock Text="R" Foreground="{DynamicResource StatusReplayBrush}" FontSize="10" FontWeight="SemiBold"
                                                                            Margin="0,2,0,0"
                                                                            Visibility="{Binding HasCatchup, Converter={StaticResource BoolToVis}}" ToolTip="{DynamicResource Channel_CatchupAvailable}"/>
-                                                                <TextBlock Text="T" Foreground="{DynamicResource AccentBrush}" FontSize="10" FontWeight="SemiBold" 
+                                                                <TextBlock Text="T" Foreground="{DynamicResource StatusTimeshiftBrush}" FontSize="10" FontWeight="SemiBold"
                                                                            Margin="4,2,0,0"
                                                                            Visibility="{Binding HasTimeshift, Converter={StaticResource BoolToVis}}" ToolTip="{DynamicResource Channel_TimeshiftAvailable}"/>
                                                             </StackPanel>
@@ -1467,10 +1467,10 @@
                                                                             </TextBlock.Style>
                                                                         </TextBlock>
                                                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Top" Margin="4,0,0,0">
-                                                                            <TextBlock Text="R" Foreground="{DynamicResource AccentBrush}" FontSize="10" FontWeight="SemiBold" 
+                                                                            <TextBlock Text="R" Foreground="{DynamicResource StatusReplayBrush}" FontSize="10" FontWeight="SemiBold"
                                                                                        Margin="0,2,0,0"
                                                                                        Visibility="{Binding HasCatchup, Converter={StaticResource BoolToVis}}" ToolTip="{DynamicResource Channel_CatchupAvailable}"/>
-                                                                            <TextBlock Text="T" Foreground="{DynamicResource AccentBrush}" FontSize="10" FontWeight="SemiBold" 
+                                                                            <TextBlock Text="T" Foreground="{DynamicResource StatusTimeshiftBrush}" FontSize="10" FontWeight="SemiBold"
                                                                                        Margin="4,2,0,0"
                                                                                        Visibility="{Binding HasTimeshift, Converter={StaticResource BoolToVis}}" ToolTip="{DynamicResource Channel_TimeshiftAvailable}"/>
                                                                         </StackPanel>
