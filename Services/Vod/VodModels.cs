@@ -147,6 +147,12 @@ public sealed class VodSettings
     /// <summary>HTTP proxy address (http://[user:password@]host:port) for VOD playback only.</summary>
     public string PlaybackProxyUrl { get; set; } = "";
 
+    /// <summary>
+    /// Optional third-party parse interface (解析接口) used to turn a media or player-page URL into a
+    /// playable stream, e.g. <c>https://host/?url=</c> or <c>https://host/?url={url}</c>. Empty = off.
+    /// </summary>
+    public string ParseInterfaceUrl { get; set; } = "";
+
     /// <summary>When enabled, suspected adult titles and active playback sessions are filtered. The password gates changes only.</summary>
     public bool AdultFilterEnabled { get; set; }
     public string AdultPasswordSalt { get; set; } = "";
@@ -191,6 +197,7 @@ public sealed class VodSettings
         DoubanImageProxyUrl = DoubanImageProxyUrl,
         PlaybackProxyEnabled = PlaybackProxyEnabled,
         PlaybackProxyUrl = PlaybackProxyUrl,
+        ParseInterfaceUrl = ParseInterfaceUrl,
         AdultFilterEnabled = AdultFilterEnabled,
         AdultPasswordSalt = AdultPasswordSalt,
         AdultPasswordHash = AdultPasswordHash,
@@ -216,6 +223,7 @@ public sealed class VodSettings
         DoubanDataProxyUrl = (DoubanDataProxyUrl ?? "").Trim();
         DoubanImageProxyUrl = (DoubanImageProxyUrl ?? "").Trim();
         PlaybackProxyUrl = (PlaybackProxyUrl ?? "").Trim();
+        ParseInterfaceUrl = (ParseInterfaceUrl ?? "").Trim();
         Sites ??= new List<VodSite>();
 
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

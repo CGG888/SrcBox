@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings;
@@ -40,6 +41,23 @@ namespace LibmpvIptvClient.Controls
         private void OnMoveUpClick(object sender, RoutedEventArgs e) => _viewModel.MoveSite(ResolveRow(sender), -1);
 
         private void OnMoveDownClick(object sender, RoutedEventArgs e) => _viewModel.MoveSite(ResolveRow(sender), 1);
+
+        // Opens the public list of parse interfaces referenced by the hint, so users can copy one.
+        private void OnOpenParseInterfaceListClick(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "https://www.yszzq.com/ziyuan/jiexi/",
+                    UseShellExecute = true
+                });
+            }
+            catch (System.Exception ex)
+            {
+                Diagnostics.Logger.Warn($"[VodParse] open parse interface list failed: {ex.Message}");
+            }
+        }
 
         private async void OnTestClick(object sender, RoutedEventArgs e) => await _viewModel.TestSiteAsync(ResolveRow(sender));
 

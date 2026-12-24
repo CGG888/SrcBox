@@ -865,7 +865,17 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         /// Plays an aggregated VOD episode. The live retry/zap timers are stopped first, because they
         /// would otherwise treat the episode as a live stream and retry the last channel URL.
         /// </summary>
+        /// <summary>True when the last VOD load was started through the configured HTTP proxy.</summary>
+        public bool LastVodProxyUsed { get; private set; }
+
         public void PlayVodUrl(string url, string title, int episodeNumber)
+            => PlayVodUrl(url, title, episodeNumber, allowProxy: true);
+
+        /// <summary>
+        /// Plays a VOD URL. <paramref name="allowProxy"/> is false on the automatic direct retry after
+        /// a proxied attempt failed to start, so a working direct source is never blocked by the proxy.
+        /// </summary>
+        public void PlayVodUrl(string url, string title, int episodeNumber, bool allowProxy)
         {
             if (_shell.PlayerEngine == null || string.IsNullOrWhiteSpace(url)) return;
 
@@ -879,8 +889,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             _shell.PlayerEngine.SetPlaybackBufferMode(PlaybackBufferMode.Vod);
             _shell.PlayerEngine.EnsureReadyForLoad();
             string? playbackProxy = null;
-            if (VodPlaybackProxy.TryResolve(AppSettings.Current.Vod, out var proxyUrl))
+            if (allowProxy && VodPlaybackProxy.TryResolve(AppSettings.Current.Vod, out var proxyUrl))
                 playbackProxy = proxyUrl;
+            LastVodProxyUsed = playbackProxy != null;
             _shell.PlayerEngine.PlayVod(url, playbackProxy);
             _shell.CurrentUrl = url;
             _shell.CurrentPlayingProgram = null;

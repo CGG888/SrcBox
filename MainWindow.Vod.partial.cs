@@ -31,6 +31,11 @@ namespace LibmpvIptvClient
         int _vodEpisodeCount;
         bool _vodIntroSeekApplied;
         bool _vodEndHandled;
+        // Proxy startup fallback: when a proxied load failed to start (mpv went idle), retry the
+        // same episode directly once instead of switching lines/sites with the proxy still enabled.
+        bool _vodProxyAttempted;
+        bool _vodDirectFallbackDone;
+        DateTime _vodLoadStartedUtc;
 
         // ---- startup state machine (P1: buffering UI + watchdog, P2: recovery chain) ----
         const int VodStartTimeoutSeconds = 45;
@@ -385,6 +390,19 @@ namespace LibmpvIptvClient
                     EndVodStartupWatchdog();
                 }
 
+                // A proxied load that fails immediately makes mpv go idle while time-pos stays 0.
+                // Retry the same episode direct once so a working direct source is not blocked.
+                if (!_vodStarted && _vodProxyAttempted && !_vodDirectFallbackDone)
+                {
+                    var idle = _shell.PlayerEngine?.GetPropertyBool("idle-active") == true;
+                    var elapsed = (DateTime.UtcNow - _vodLoadStartedUtc).TotalSeconds;
+                    if (VodProxyFallbackRules.ShouldFallbackToDirect(
+                            _vodProxyAttempted, _vodDirectFallbackDone, _vodStarted, elapsed, idle))
+                    {
+                        if (TryVodDirectFallback()) return;
+                    }
+                }
+
                 // Seek to the remembered minute once the stream actually produced frames; seeking
                 // earlier would race the demuxer and get overwritten by the initial seek-to-zero.
                 if (_vodStarted && _vodResumeSeekSeconds > 0 && !_vodResumeSeekApplied)
@@ -566,6 +584,9 @@ namespace LibmpvIptvClient
                 }
 
                 // 1) Another line of the preferred site (same episode number).
+                // Before switching away, retry the same URL without the VOD HTTP proxy once.
+                if (_vodRecoveryStage == 0 && TryVodDirectFallback()) return;
+
                 if (_vodRecoveryStage == 0)
                 {
                     _vodRecoveryStage = 1;
@@ -652,6 +673,21 @@ namespace LibmpvIptvClient
         }
 
         /// <summary>
+        /// Switches the current episode to a direct load after a proxied attempt failed to start.
+        /// One-shot per episode/line/site so a broken proxy cannot loop the retry.
+        /// </summary>
+        bool TryVodDirectFallback()
+        {
+            if (!_vodProxyAttempted || _vodDirectFallbackDone) return false;
+            if (string.IsNullOrWhiteSpace(_lastVodMediaUrl) || _currentVodItem == null) return false;
+            _vodDirectFallbackDone = true;
+            Diagnostics.Logger.Warn(
+                $"[VodProxy] 代理播放未能起播，自动改用直连重试 - {_currentVodItem.Title} #{_currentVodEpisode}");
+            RestartVodStreamAtCurrentPosition();
+            return true;
+        }
+
+        /// <summary>
         /// Shell retry hook for VOD. Reloading the raw URL would reset mpv to zero, so a retry always
         /// goes through the resume-aware reload instead of the generic player restart path.
         /// </summary>
@@ -662,8 +698,10 @@ namespace LibmpvIptvClient
                 return false;
             try
             {
-                // A manual retry starts a fresh recovery chain if the fresh attempt stalls as well.
+                // A manual retry starts a fresh recovery chain (and tries the proxy again) if the
+                // fresh attempt stalls as well.
                 _vodRecoveryStage = 0;
+                _vodDirectFallbackDone = false;
                 RestartVodStreamAtCurrentPosition();
                 return true;
             }
@@ -703,7 +741,10 @@ namespace LibmpvIptvClient
 
             Diagnostics.Logger.Info(
                 $"[Vod] reconnect at {target:0.###}s - {_currentVodItem.Title} #{_currentVodEpisode}");
-            _shell.ChannelPlaybackActions.PlayVodUrl(_lastVodMediaUrl!, _currentVodItem.Title, _currentVodEpisode);
+            _shell.ChannelPlaybackActions.PlayVodUrl(
+                _lastVodMediaUrl!, _currentVodItem.Title, _currentVodEpisode, allowProxy: !_vodDirectFallbackDone);
+            _vodProxyAttempted = _shell.ChannelPlaybackActions.LastVodProxyUsed;
+            _vodLoadStartedUtc = DateTime.UtcNow;
             BeginVodStartupWatchdog();
         }
 
@@ -924,6 +965,9 @@ namespace LibmpvIptvClient
             _vodEpisodeCount = 0;
             _vodIntroSeekApplied = false;
             _vodEndHandled = false;
+            _vodProxyAttempted = false;
+            _vodDirectFallbackDone = false;
+            _vodLoadStartedUtc = default;
             _currentVodItem = null;
             _currentVodSource = null;
             _lastLiveChannelBeforeVod = null;
@@ -1025,7 +1069,11 @@ namespace LibmpvIptvClient
             }
             catch { }
 
+            _vodDirectFallbackDone = false;
+            _vodProxyAttempted = false;
             _shell.ChannelPlaybackActions.PlayVodUrl(result.MediaUrl!, result.Detail.Title, _currentVodEpisode);
+            _vodProxyAttempted = _shell.ChannelPlaybackActions.LastVodProxyUsed;
+            _vodLoadStartedUtc = DateTime.UtcNow;
             _shell.VodDock.SetNowPlaying(result.Detail, _currentVodEpisode, result.Source.SiteName);
             _shell.RefreshPlaybackInfo();
 

@@ -95,11 +95,49 @@ namespace LibmpvIptvClient.Tests
                 AppSettings.Current.Vod.PlaybackProxyUrl = "socks5://127.0.0.1:1080";
                 shell.ChannelPlaybackActions.PlayVodUrl("https://cdn.example/episode3.m3u8", "Demo", 3);
                 Assert.IsNull(engine.VodLoads[2].ProxyUrl);
+                Assert.IsFalse(shell.ChannelPlaybackActions.LastVodProxyUsed);
             }
             finally
             {
                 AppSettings.Current.Vod = original;
             }
+        }
+
+        [TestMethod]
+        public void PlayVodUrl_DirectFallbackOverloadBypassesConfiguredProxy()
+        {
+            var original = AppSettings.Current.Vod;
+            try
+            {
+                var shell = new MainShellViewModel();
+                var engine = new FakePlayerEngine();
+                shell.InjectServices(new EpgService(), engine, null!);
+                AppSettings.Current.Vod = new VodSettings { PlaybackProxyEnabled = true, PlaybackProxyUrl = "127.0.0.1:7890" };
+
+                shell.ChannelPlaybackActions.PlayVodUrl("https://cdn.example/episode.m3u8", "Demo", 1, allowProxy: false);
+                Assert.AreEqual(1, engine.VodLoads.Count);
+                Assert.IsNull(engine.VodLoads[0].ProxyUrl);
+                Assert.IsFalse(shell.ChannelPlaybackActions.LastVodProxyUsed);
+
+                shell.ChannelPlaybackActions.PlayVodUrl("https://cdn.example/episode.m3u8", "Demo", 1);
+                Assert.AreEqual("http://127.0.0.1:7890", engine.VodLoads[1].ProxyUrl);
+                Assert.IsTrue(shell.ChannelPlaybackActions.LastVodProxyUsed);
+            }
+            finally
+            {
+                AppSettings.Current.Vod = original;
+            }
+        }
+
+        [TestMethod]
+        public void ProxyFallbackRules_OnlyTriggersOnceWhenProxiedLoadGoesIdle()
+        {
+            Assert.IsTrue(VodProxyFallbackRules.ShouldFallbackToDirect(true, false, false, 1.5, true));
+            Assert.IsFalse(VodProxyFallbackRules.ShouldFallbackToDirect(true, false, false, 0.5, true), "too early");
+            Assert.IsFalse(VodProxyFallbackRules.ShouldFallbackToDirect(true, false, true, 10, true), "already playing");
+            Assert.IsFalse(VodProxyFallbackRules.ShouldFallbackToDirect(true, true, false, 10, true), "already retried");
+            Assert.IsFalse(VodProxyFallbackRules.ShouldFallbackToDirect(false, false, false, 10, true), "proxy not used");
+            Assert.IsFalse(VodProxyFallbackRules.ShouldFallbackToDirect(true, false, false, 10, false), "not idle");
         }
     }
 }

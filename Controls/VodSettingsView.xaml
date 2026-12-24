@@ -452,6 +452,35 @@
                  Style="{StaticResource VodHint}" VerticalAlignment="Center" TextWrapping="Wrap"/>
     </Grid>
 
+    <!-- Optional parse interface (解析接口): empty by default, never required -->
+    <TextBlock Text="{DynamicResource Vod_Settings_ParseInterface}" Style="{StaticResource VodSectionTitle}" Margin="0,20,0,8"/>
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="180"/>
+        <ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+
+      <TextBlock Grid.Row="0" Text="{DynamicResource Vod_Settings_ParseInterfaceUrl}" Style="{StaticResource VodLabel}"/>
+      <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal">
+        <TextBox Style="{StaticResource VodFieldText}"
+                 Text="{Binding ParseInterfaceUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 ToolTip="{DynamicResource Vod_Settings_ParseInterfaceExample}"/>
+        <Button Content="{DynamicResource Vod_Settings_ParseInterfaceOpenList}" Style="{StaticResource VodRowButton}"
+                Height="26" Margin="8,0,0,0" Click="OnOpenParseInterfaceListClick"
+                ToolTip="{DynamicResource Vod_Settings_ParseInterfaceOpenListHint}"/>
+      </StackPanel>
+
+      <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Margin="0,8,0,0" Style="{StaticResource VodHint}"
+                 Text="{DynamicResource Vod_Settings_ParseInterfaceHint}"/>
+      <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Margin="0,4,0,0" Style="{StaticResource VodHint}"
+                 Text="{DynamicResource Vod_Settings_ParseInterfaceExample}"/>
+    </Grid>
+
     <!-- VOD-only playback proxy -->
     <TextBlock Text="{DynamicResource Vod_Settings_PlaybackProxy}" Style="{StaticResource VodSectionTitle}" Margin="0,20,0,8"/>
     <Grid>

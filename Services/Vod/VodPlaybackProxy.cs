@@ -46,3 +46,19 @@ public static class VodPlaybackProxy
         return $"{uri.Scheme}://{credentials}{host}:{uri.Port}";
     }
 }
+
+/// <summary>
+/// Decides when a proxied VOD startup should be retried directly. mpv reports a failed load by
+/// going idle; after a short grace period that is the signal to try the same episode without the
+/// proxy, because some CDNs reject the proxy egress while the direct source works.
+/// </summary>
+public static class VodProxyFallbackRules
+{
+    public const double IdleFallbackSeconds = 1.2;
+
+    public static bool ShouldFallbackToDirect(
+        bool proxyAttempted, bool directFallbackDone, bool playbackStarted,
+        double elapsedSeconds, bool idleActive)
+        => proxyAttempted && !directFallbackDone && !playbackStarted
+           && elapsedSeconds >= IdleFallbackSeconds && idleActive;
+}

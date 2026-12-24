@@ -1276,7 +1276,15 @@
   <sys:String x:Key="Vod_Settings_PlaybackProxyOnlyVod">Только для воспроизведения VOD</sys:String>
   <sys:String x:Key="Vod_Settings_PlaybackProxyUrl">Адрес прокси</sys:String>
   <sys:String x:Key="Vod_Settings_PlaybackProxyExample">Примеры: http://127.0.0.1:7890 или http://пользователь:пароль@хост:порт</sys:String>
-  <sys:String x:Key="Vod_Settings_PlaybackProxyHint">Укажите адрес HTTP-прокси; для host:port можно опустить http://. Прокси используется только при воспроизведении VOD — эфирное ТВ, архив, сдвиг во времени и запись остаются прямыми. Изменения вступят в силу при следующем воспроизведении или повторе VOD.</sys:String>
+  <sys:String x:Key="Vod_Settings_PlaybackProxyHint">Укажите адрес HTTP-прокси; для host:port можно опустить http://. Прокси используется только при воспроизведении VOD — эфирное ТВ, архив, сдвиг во времени и запись остаются прямыми. Если через прокси воспроизведение не запускается, автоматически выполняется повторное подключение напрямую. Изменения вступят в силу при следующем воспроизведении или повторе VOD.</sys:String>
   <sys:String x:Key="Vod_Settings_ErrPlaybackProxy">Укажите корректный адрес HTTP-прокси, например http://127.0.0.1:7890</sys:String>
   <sys:String x:Key="Vod_Menu_PlaybackProxySettings">Настройки прокси для VOD…</sys:String>
+  <sys:String x:Key="Vod_Settings_ParseInterface">Интерфейс разбора</sys:String>
+  <sys:String x:Key="Vod_Settings_ParseInterfaceUrl">Адрес интерфейса разбора</sys:String>
+  <sys:String x:Key="Vod_Settings_ParseInterfaceHint">Необязательно. Если указан, URL m3u8 или страница плеера VOD сначала передаются интерфейсу разбора для получения адреса воспроизведения; пустое значение отключает функцию. При ошибке или пустом ответе используется исходный URL, поэтому рабочие источники не ломаются.</sys:String>
+  <sys:String x:Key="Vod_Settings_ParseInterfaceExample">Примеры: https://example.com/?url= или https://example.com/?url={url}</sys:String>
+  <sys:String x:Key="Vod_Settings_ParseInterfaceOpenList">Список интерфейсов разбора…</sys:String>
+  <sys:String x:Key="Vod_Settings_ParseInterfaceOpenListHint">Открыть публичный список интерфейсов разбора в браузере и вставить адрес в поле</sys:String>
+  <sys:String x:Key="Vod_Settings_ErrParseInterface">Укажите корректный адрес интерфейса разбора, например https://example.com/?url=</sys:String>
+
 </ResourceDictionary>

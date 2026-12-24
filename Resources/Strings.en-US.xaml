@@ -1274,7 +1274,15 @@
   <sys:String x:Key="Vod_Settings_PlaybackProxyOnlyVod">Use only for VOD playback</sys:String>
   <sys:String x:Key="Vod_Settings_PlaybackProxyUrl">Proxy address</sys:String>
   <sys:String x:Key="Vod_Settings_PlaybackProxyExample">Examples: http://127.0.0.1:7890 or http://user:password@host:port</sys:String>
-  <sys:String x:Key="Vod_Settings_PlaybackProxyHint">Accepts an HTTP proxy address with optional credentials (http:// may be omitted for host:port). Only VOD playback uses this proxy; live TV, replay, timeshift and recording stay direct. Changes take effect on the next VOD playback or retry.</sys:String>
+  <sys:String x:Key="Vod_Settings_PlaybackProxyHint">Accepts an HTTP proxy address with optional credentials (http:// may be omitted for host:port). Only VOD playback uses this proxy; live TV, replay, timeshift and recording stay direct. If playback cannot start through the proxy, it automatically retries directly. Changes take effect on the next VOD playback or retry.</sys:String>
   <sys:String x:Key="Vod_Settings_ErrPlaybackProxy">Enter a valid HTTP proxy address, for example http://127.0.0.1:7890</sys:String>
   <sys:String x:Key="Vod_Menu_PlaybackProxySettings">VOD proxy settings…</sys:String>
+  <sys:String x:Key="Vod_Settings_ParseInterface">Parse interface</sys:String>
+  <sys:String x:Key="Vod_Settings_ParseInterfaceUrl">Parse interface URL</sys:String>
+  <sys:String x:Key="Vod_Settings_ParseInterfaceHint">Optional. When set, VOD m3u8 or player-page URLs are resolved through the parse interface before playback; leave empty to disable. If the interface fails or returns nothing usable, playback falls back to the original URL so sources that already worked keep working.</sys:String>
+  <sys:String x:Key="Vod_Settings_ParseInterfaceExample">Examples: https://example.com/?url= or https://example.com/?url={url}</sys:String>
+  <sys:String x:Key="Vod_Settings_ParseInterfaceOpenList">Parse interface list…</sys:String>
+  <sys:String x:Key="Vod_Settings_ParseInterfaceOpenListHint">Open the public parse interface list in your browser, then paste an address into the field</sys:String>
+  <sys:String x:Key="Vod_Settings_ErrParseInterface">Enter a valid parse interface address, for example https://example.com/?url=</sys:String>
+
 </ResourceDictionary>
