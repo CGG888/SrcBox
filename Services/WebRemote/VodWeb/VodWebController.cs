@@ -201,7 +201,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                     siteId = (available.FirstOrDefault(s => s.Primary) ?? available.FirstOrDefault())?.Id ?? "";
                 else if (available.All(s => !string.Equals(s.Id, siteId, StringComparison.Ordinal)))
                     return Fail("source_unavailable");
-                var page = Math.Clamp(ReadInt(json, "page", 1), 1, 20);
+                var page = Math.Clamp(ReadInt(json, "page", 1), 1, VodAggregator.MaxPage);
                 var year = ReadYearToken(json);
                 var region = ReadRegionToken(json);
                 var genre = ReadGenreToken(json);
@@ -238,7 +238,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 siteIds = requestedSites.Where(enabled.Contains).Distinct(StringComparer.Ordinal).ToList();
                 if (siteIds.Count == 0) return Fail("source_unavailable");
             }
-            var page = Math.Clamp(ReadInt(json, "page", 1), 1, 20);
+            var page = Math.Clamp(ReadInt(json, "page", 1), 1, VodAggregator.MaxPage);
             var year = ReadYearToken(json);
             var region = ReadRegionToken(json);
             var genre = ReadGenreToken(json);
@@ -267,7 +267,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             var canonical = VodCategoryCatalog.All.FirstOrDefault(c => string.Equals(c.Key, key, StringComparison.Ordinal));
             if (canonical == null) return Fail("unknown_category");
             var secondary = ReadString(json, "secondaryKey", 80);
-            var page = Math.Clamp(ReadInt(json, "page", 1), 1, 20);
+            var page = Math.Clamp(ReadInt(json, "page", 1), 1, VodAggregator.MaxPage);
             var year = ReadYearToken(json);
             var region = ReadRegionToken(json);
             var genre = ReadGenreToken(json);

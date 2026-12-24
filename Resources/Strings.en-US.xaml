@@ -1007,6 +1007,10 @@
     <sys:String x:Key="Vod_Dock_FindingSource">Finding a playable source…</sys:String>
     <sys:String x:Key="Vod_Dock_CategoryResults">{0} results · {1} sites</sys:String>
     <sys:String x:Key="Vod_Dock_LoadMore">Load more</sys:String>
+    <sys:String x:Key="Vod_Dock_FirstPage">First</sys:String>
+    <sys:String x:Key="Vod_Dock_PrevPage">Prev</sys:String>
+    <sys:String x:Key="Vod_Dock_NextPage">Next</sys:String>
+    <sys:String x:Key="Vod_Dock_PageNumber">Page {0}</sys:String>
     <sys:String x:Key="Vod_Dock_NoSynopsis">No synopsis available</sys:String>
     <sys:String x:Key="Vod_Cat_Movie">Movies</sys:String>
     <sys:String x:Key="Vod_Cat_Tv">TV Series</sys:String>

@@ -123,6 +123,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             SelectCategoryCommand = new RelayCommand<string?>(SelectCategory);
             SelectSecondaryCommand = new RelayCommand<string?>(SelectSecondary);
             LoadMoreCommand = new RelayCommand(LoadMore, () => CanLoadMore);
+            FirstPageCommand = new RelayCommand(GoFirstPage, () => CanGoPrevPage);
+            PrevPageCommand = new RelayCommand(GoPrevPage, () => CanGoPrevPage);
+            NextPageCommand = new RelayCommand(GoNextPage, () => CanGoNextPage);
             HistoryOpenCommand = new RelayCommand<VodHistoryItem?>(item =>
             {
                 if (item != null) HistoryOpenRequested?.Invoke(item);
@@ -322,6 +325,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         public ICommand SelectCategoryCommand { get; }
         public ICommand SelectSecondaryCommand { get; }
         public ICommand LoadMoreCommand { get; }
+        public ICommand FirstPageCommand { get; }
+        public ICommand PrevPageCommand { get; }
+        public ICommand NextPageCommand { get; }
         public ICommand HistoryOpenCommand { get; }
         public ICommand RemoveHistoryCommand { get; }
 
@@ -377,9 +383,26 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         /// <summary>Time/region/genre filters only apply to search and site category pages, not rankings.</summary>
         public bool ShowFilterBar => !IsRankingCategory;
 
+        public int CurrentPage =>
+            IsCategoryView ? Math.Max(1, _categoryPage + 1)
+            : (IsSearchView ? Math.Max(1, _searchPage) : 1);
+
+        public string PageText => string.Format(Localize("Vod_Dock_PageNumber", "第 {0} 页"), CurrentPage);
+
         public bool CanLoadMore =>
             !IsSearching
             && ((IsCategoryView && _categoryHasMore) || (IsSearchView && _searchHasMore));
+
+        public bool CanGoPrevPage =>
+            !IsSearching
+            && (IsCategoryView || IsSearchView)
+            && CurrentPage > 1;
+
+        public bool CanGoNextPage => CanLoadMore;
+
+        public bool ShowPagination =>
+            (IsCategoryView || IsSearchView)
+            && (CurrentPage > 1 || (IsCategoryView && _categoryHasMore) || (IsSearchView && _searchHasMore));
 
         public ObservableCollection<VodHistoryItem> HistoryItems { get; } = new();
 
@@ -765,8 +788,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             OnPropertyChanged(nameof(HasFavorites));
             OnPropertyChanged(nameof(ShowHistoryEmpty));
             OnPropertyChanged(nameof(ShowFavoritesEmpty));
-            OnPropertyChanged(nameof(CanLoadMore));
-            (LoadMoreCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            RaiseLoadMore();
             RequestScrollReset();
             if (leftCategory)
             {
@@ -796,8 +818,16 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
         void RaiseLoadMore()
         {
+            OnPropertyChanged(nameof(CurrentPage));
+            OnPropertyChanged(nameof(PageText));
             OnPropertyChanged(nameof(CanLoadMore));
+            OnPropertyChanged(nameof(CanGoPrevPage));
+            OnPropertyChanged(nameof(CanGoNextPage));
+            OnPropertyChanged(nameof(ShowPagination));
             (LoadMoreCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (FirstPageCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (PrevPageCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (NextPageCommand as RelayCommand)?.RaiseCanExecuteChanged();
         }
 
         /// <summary>
@@ -1182,7 +1212,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 }
                 finally
                 {
-                    if (generation == _searchGeneration) IsSearching = false;
+                    if (generation == _searchGeneration)
+                    {
+                        IsSearching = false;
+                        RaiseLoadMore();
+                    }
                 }
                 return;
             }
@@ -1241,7 +1275,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             }
             finally
             {
-                if (generation == _searchGeneration) IsSearching = false;
+                if (generation == _searchGeneration)
+                {
+                    IsSearching = false;
+                    RaiseLoadMore();
+                }
             }
         }
 
@@ -1329,12 +1367,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             _ = SearchNowAsync();
         }
 
-        async Task LoadCategoryAsync(int page, bool reset)
+        async Task LoadCategoryAsync(int page, bool reset, bool replacePage = false)
         {
             var settings = _settingsProvider();
             if (settings == null || !settings.Enabled || !settings.HasLegalConsent || !IsVisible)
             {
-                if (reset)
+                if (reset && !replacePage)
                 {
                     Cards.Clear();
                     HasSearched = false;
@@ -1345,7 +1383,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             }
 
             var ranking = IsRankingCategory ? DoubanRankingCatalog.Find(_selectedSecondaryKey) : null;
-            if (reset) RequestScrollReset();
+            if (reset && !replacePage) RequestScrollReset();
             CancellationToken token;
             int generation;
             lock (_searchGate)
@@ -1355,7 +1393,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 _runningSearch = new CancellationTokenSource();
                 token = _runningSearch.Token;
                 generation = ++_searchGeneration;
-                if (reset)
+                if (reset && !replacePage)
                 {
                     _categoryPage = 0;
                     _categoryHasMore = false;
@@ -1374,7 +1412,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 {
                     if (_douban == null)
                     {
-                        if (reset) Cards.Clear();
+                        if (reset && !replacePage) Cards.Clear();
                         HasSearched = true;
                         SetCategoryStatus(string.Format(
                             Localize("Vod_Dock_Error", "搜索失败：{0}"),
@@ -1393,7 +1431,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                         || !string.Equals(_selectedSecondaryKey, ranking.Key, StringComparison.Ordinal))
                         return;
 
-                    if (reset) Cards.Clear();
+                    if (replacePage && page > 0 && subjects.Count == 0)
+                    {
+                        _categoryHasMore = false;
+                        return;
+                    }
+
+                    if (reset || replacePage) Cards.Clear();
                     foreach (var subject in subjects)
                     {
                         var card = BuildRankingCard(ranking, subject);
@@ -1406,6 +1450,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                     _categoryHasMore = subjects.Count >= RankingPageSize
                         && (ranking.MaxItems == null || (page + 1) * RankingPageSize < ranking.MaxItems);
                     HasSearched = true;
+                    if (replacePage) RequestScrollReset();
                     SetCategoryStatus(string.Format(
                         Localize("Vod_Dock_RankingResults", "{0} · 已加载 {1} 部"),
                         Localize(ranking.ResourceKey, ranking.FallbackName),
@@ -1417,6 +1462,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 var nextPage = Math.Max(0, page);
                 var attempts = 0;
                 VodCategoryResult? result = null;
+                var replacedCards = false;
                 for (; attempts < 3; attempts++)
                 {
                     var requestedPage = nextPage + 1;
@@ -1431,7 +1477,22 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                         CurrentGenreToken()).ConfigureAwait(true);
                     if (generation != _searchGeneration || !IsCategoryView || IsRankingCategory) return;
 
-                    if (reset && attempts == 0)
+                    if (replacePage)
+                    {
+                        if (result.Items.Count == 0)
+                        {
+                            if (!result.HasMore) break;
+                            nextPage++;
+                            continue;
+                        }
+                        if (!replacedCards)
+                        {
+                            Cards.Clear();
+                            if (nextPage == 0) ApplySubCategories(result.SubCategories, true);
+                            replacedCards = true;
+                        }
+                    }
+                    else if (reset && attempts == 0)
                     {
                         Cards.Clear();
                         ApplySubCategories(result.SubCategories, true);
@@ -1444,8 +1505,26 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                     if (added.Count > 0 || !result.HasMore) break;
                 }
                 if (result == null) return;
+                if (replacePage && !replacedCards)
+                {
+                    if (page == 0)
+                    {
+                        Cards.Clear();
+                        ApplySubCategories(result.SubCategories, true);
+                        _categoryPage = 0;
+                    }
+                    _categoryHasMore = false;
+                    HasSearched = true;
+                    SetCategoryStatus(BuildResultStatus(
+                        new VodSearchResult { Items = result.Items, Statuses = result.Statuses },
+                        Cards.Count,
+                        "Vod_Dock_CategoryResults",
+                        "{0} 条结果 · {1} 个采集站"));
+                    return;
+                }
                 _categoryHasMore = _categoryHasMore && newCards.Count > 0;
                 HasSearched = true;
+                if (replacePage) RequestScrollReset();
                 SetCategoryStatus(BuildResultStatus(
                     new VodSearchResult { Items = result.Items, Statuses = result.Statuses },
                     Cards.Count,
@@ -1459,7 +1538,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             catch (Exception ex)
             {
                 if (generation != _searchGeneration || !IsCategoryView) return;
-                if (reset) Cards.Clear();
+                if (reset && !replacePage) Cards.Clear();
                 HasSearched = true;
                 _categoryHasMore = false;
                 SetCategoryStatus(string.Format(
@@ -1532,6 +1611,144 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             if (!CanLoadMore) return;
             if (IsCategoryView) _ = LoadCategoryAsync(_categoryPage + 1, false);
             else if (IsSearchView) _ = LoadMoreSearchAsync();
+        }
+
+        void GoFirstPage()
+        {
+            if (!CanGoPrevPage) return;
+            if (IsCategoryView) _ = LoadCategoryAsync(0, true, replacePage: true);
+            else if (IsSearchView) _ = GoToSearchPageAsync(1);
+        }
+
+        void GoPrevPage()
+        {
+            if (!CanGoPrevPage) return;
+            if (IsCategoryView) _ = LoadCategoryAsync(Math.Max(0, _categoryPage - 1), true, replacePage: true);
+            else if (IsSearchView) _ = GoToSearchPageAsync(Math.Max(1, _searchPage - 1));
+        }
+
+        void GoNextPage()
+        {
+            if (!CanGoNextPage) return;
+            if (IsCategoryView) _ = LoadCategoryAsync(_categoryPage + 1, true, replacePage: true);
+            else if (IsSearchView) _ = GoToSearchPageAsync(Math.Max(1, _searchPage) + 1);
+        }
+
+        async Task GoToSearchPageAsync(int targetPage)
+        {
+            var settings = _settingsProvider();
+            var keyword = (SearchText ?? string.Empty).Trim();
+            if (settings == null || !settings.Enabled || !settings.HasLegalConsent || !IsVisible || !IsSearchView) return;
+            if (keyword.Length == 0 && !settings.ShowPrimaryWhenEmpty) return;
+
+            var page = Math.Max(1, targetPage);
+            CancellationToken token;
+            int generation;
+            lock (_searchGate)
+            {
+                CancelDebounce();
+                CancelRunningSearch();
+                _runningSearch = new CancellationTokenSource();
+                token = _runningSearch.Token;
+                generation = ++_searchGeneration;
+                IsSearching = true;
+                RaiseLoadMore();
+            }
+
+            try
+            {
+                var addedCards = new List<VodDockCard>();
+                var hasMore = false;
+                if (keyword.Length == 0)
+                {
+                    var idleSite = string.IsNullOrEmpty(SelectedSiteId) ? null : SelectedSiteId;
+                    var loadedPage = page;
+                    IReadOnlyList<VodItem> pageItems = Array.Empty<VodItem>();
+                    for (var attempt = 0; attempt < 3; attempt++)
+                    {
+                        var latest = await _aggregator.LoadLatestAsync(
+                            settings,
+                            idleSite,
+                            token,
+                            loadedPage,
+                            CurrentYearToken(),
+                            CurrentRegionToken(),
+                            CurrentGenreToken()).ConfigureAwait(true);
+                        if (generation != _searchGeneration || !IsSearchView) return;
+                        pageItems = latest.Items;
+                        hasMore = latest.HasMore;
+                        if (pageItems.Count > 0 || !hasMore) break;
+                        loadedPage++;
+                    }
+                    if (pageItems.Count == 0 && page > 1)
+                    {
+                        _searchHasMore = false;
+                        return;
+                    }
+                    Cards.Clear();
+                    addedCards.AddRange(AppendUniqueItems(pageItems));
+                    _searchPage = loadedPage;
+                    _searchHasMore = hasMore && addedCards.Count > 0;
+                    RequestScrollReset();
+                    StatusText = Cards.Count > 0
+                        ? string.Format(Localize("Vod_Dock_Latest", "主源最新 · {0} 部"), Cards.Count)
+                        : Localize("Vod_Dock_LatestEmpty", "主源暂时没有可展示的资源");
+                    _ = EnrichCardsAsync(addedCards, settings, generation, token);
+                    return;
+                }
+
+                var siteIds = string.IsNullOrEmpty(SelectedSiteId) ? null : new[] { SelectedSiteId };
+                var primaryOnly = settings.OnlyPrimary && siteIds == null;
+                var currentPage = page;
+                VodSearchResult? result = null;
+                for (var attempt = 0; attempt < 3; attempt++)
+                {
+                    result = await _aggregator.SearchAsync(
+                        settings,
+                        keyword,
+                        primaryOnly,
+                        token,
+                        siteIds,
+                        CurrentYearToken(),
+                        currentPage,
+                        CurrentRegionToken(),
+                        CurrentGenreToken()).ConfigureAwait(true);
+                    if (generation != _searchGeneration || !IsSearchView) return;
+                    hasMore = result.HasMore;
+                    if (result.Items.Count > 0 || !hasMore) break;
+                    currentPage++;
+                }
+                if (result == null) return;
+                if (result.Items.Count == 0 && page > 1)
+                {
+                    _searchHasMore = false;
+                    return;
+                }
+                Cards.Clear();
+                addedCards.AddRange(AppendUniqueItems(result.Items));
+                _searchPage = currentPage;
+                _searchHasMore = hasMore && addedCards.Count > 0;
+                HasSearched = true;
+                RequestScrollReset();
+                StatusText = BuildResultStatus(result, Cards.Count);
+                _ = EnrichCardsAsync(addedCards, settings, generation, token);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                if (generation == _searchGeneration)
+                    StatusText = string.Format(Localize("Vod_Dock_Error", "搜索失败：{0}"), ex.Message);
+            }
+            finally
+            {
+                if (generation == _searchGeneration)
+                {
+                    IsSearching = false;
+                    RaiseLoadMore();
+                }
+            }
         }
 
         async Task LoadMoreSearchAsync()
