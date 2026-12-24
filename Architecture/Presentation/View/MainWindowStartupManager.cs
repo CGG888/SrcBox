@@ -43,7 +43,6 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 NotificationService.Instance.SetTrayTooltip("SrcBox");
             }
             catch { }
-            try { ReminderService.Instance.Start(); } catch { }
             try { ReminderService.Instance.RecordingTriggered += OnRecordingTriggered; } catch { }
             try
             {
@@ -103,6 +102,15 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             // No full-list source health scan on startup: sources are probed only when their
             // channel starts playing (SourceHealthService.ProbeChannelSourcesAsync) so ONU /
             // modem line limits are not consumed at launch.
+        }
+
+        /// <summary>
+        /// Starts timer processing only after playback, the recording manager and the trigger
+        /// subscriber are ready. A due reminder is retried briefly while the playlist is loading.
+        /// </summary>
+        public void StartReminders()
+        {
+            try { ReminderService.Instance.Start(); } catch { }
         }
 
         private bool _resumeScheduled;

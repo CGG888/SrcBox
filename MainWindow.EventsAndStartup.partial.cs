@@ -499,6 +499,7 @@ namespace LibmpvIptvClient
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     _recordingManager?.Initialize();
+                    _startupManager?.StartReminders();
                     InitializeAutoLoad();
                     StartBackgroundUpdateCheck();
                 }), System.Windows.Threading.DispatcherPriority.Background);

@@ -1020,11 +1020,13 @@ namespace LibmpvIptvClient
                     if (!ScheduledRecordingManager.Instance.CanStartFrontRecording())
                     {
                         try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[ScheduledRecord] front recording conflict"); } catch { }
+                        e.Reject("front_recording_busy");
                         return;
                     }
                     ScheduledRecordingManager.Instance.Add(info);
                     JumpToChannelByIdOrName(channel.Id, channel.Name);
                     _recordingManager?.StartScheduledFrontRecording(info, channel);
+                    e.Accept();
                 }
                 else if (e.Action == "record_back")
                 {
@@ -1034,26 +1036,31 @@ namespace LibmpvIptvClient
                     {
                         try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[ScheduledRecord] back recording disabled for protected gateway channel: {channel.Name}"); } catch { }
                         try { Services.ToastService.ShowSimple(Services.ToastKind.RecordStop, channel.Name, "受保护的 rtp2httpd 网关源不支持后台录制"); } catch { }
+                        e.Reject("protected_gateway");
                         return;
                     }
                     if (!ScheduledRecordingManager.Instance.CanStartBackRecording())
                     {
                         try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[ScheduledRecord] back recording limit reached"); } catch { }
+                        e.Reject("back_recording_limit");
                         return;
                     }
                     var source = SelectBestSource(channel.Sources);
                     if (source == null)
                     {
                         try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[ScheduledRecord] no source available for {channel.Name}"); } catch { }
+                        e.Reject("no_source");
                         return;
                     }
                     info.FilePath = ResolveScheduledRecordingPath(channel, info);
                     ScheduledRecordingManager.Instance.Add(info);
                     var sourceUrl = source.Url;
-                    ScheduledRecordingManager.Instance.StartBackRecording(info, (id, url, duration) =>
+                    var instance = ScheduledRecordingManager.Instance.StartBackRecording(info, (id, url, duration) =>
                     {
                         return new Services.BackgroundRecordingInstance(id, sourceUrl, info.FilePath!, duration);
                     });
+                    if (instance == null) e.Reject("back_recording_limit");
+                    else e.Accept();
                 }
             }
             catch (Exception ex)

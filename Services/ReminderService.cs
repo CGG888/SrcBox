@@ -7,6 +7,13 @@ using LibmpvIptvClient.Models;
 
 namespace LibmpvIptvClient.Services
 {
+    public enum RecordingTriggerDisposition
+    {
+        Retry,
+        Accepted,
+        Rejected
+    }
+
     public class ScheduledRecordingTriggerArgs : EventArgs
     {
         public string ReminderId { get; }
@@ -20,6 +27,16 @@ namespace LibmpvIptvClient.Services
         public string? Url { get; }
         public string? RecordMode { get; }
         public int? RecordDurationMin { get; }
+        public RecordingTriggerDisposition Disposition { get; private set; } = RecordingTriggerDisposition.Retry;
+        public string? RejectionReason { get; private set; }
+
+        public void Accept() => Disposition = RecordingTriggerDisposition.Accepted;
+
+        public void Reject(string? reason = null)
+        {
+            Disposition = RecordingTriggerDisposition.Rejected;
+            RejectionReason = reason;
+        }
 
         public ScheduledRecordingTriggerArgs(string reminderId, string action, string channelId, string channelName, string? channelLogo,
             string programTitle, DateTime scheduledStart, DateTime scheduledEnd, string? url, string? recordMode, int? recordDurationMin)
@@ -43,8 +60,9 @@ namespace LibmpvIptvClient.Services
         private static readonly Lazy<ReminderService> _lazy = new Lazy<ReminderService>(() => new ReminderService());
         public static ReminderService Instance => _lazy.Value;
         private readonly System.Timers.Timer _timer = new System.Timers.Timer(1000) { AutoReset = false };
-        private const int GraceSeconds = 120;
         private List<ScheduledReminder> _list = new List<ScheduledReminder>();
+        private readonly HashSet<string> _preAlertsShown = new HashSet<string>(StringComparer.Ordinal);
+        private readonly HashSet<string> _recordingToastsShown = new HashSet<string>(StringComparer.Ordinal);
 
         public event EventHandler<ScheduledRecordingTriggerArgs>? RecordingTriggered;
 
@@ -66,7 +84,7 @@ namespace LibmpvIptvClient.Services
             }
             catch { _list = new List<ScheduledReminder>(); }
             // 先处理已经到点或刚过点（宽限内）的预约，然后再安排下一次
-            ProcessDue(includeGrace: true);
+            ProcessDue();
             ScheduleNext();
         }
 
@@ -91,21 +109,15 @@ namespace LibmpvIptvClient.Services
             {
                 var now = DateTime.UtcNow;
                 var next = _list.Where(x => x.Enabled && !x.Completed)
-                    .Select(x =>
-                    {
-                        bool isPlay = string.Equals(x.Action, "play", StringComparison.OrdinalIgnoreCase);
-                        bool isRecord = IsRecordAction(x.Action);
-                        var dueAt = isPlay
-                            ? (x.PreAlertSeconds > 0 ? x.StartAtUtc.AddSeconds(-x.PreAlertSeconds) : x.StartAtUtc)
-                            : (isRecord ? x.StartAtUtc : x.StartAtUtc.AddSeconds(-x.PreAlertSeconds));
-                        return new { Item = x, Due = dueAt };
-                    })
-                    .Where(p => p.Due > now)
+                    .Select(x => new { Item = x, Due = ReminderSchedulePolicy.GetDueAtUtc(x, IsPreAlertShown(x)) })
                     .OrderBy(p => p.Due)
                     .FirstOrDefault();
                 if (next == null) { _timer.Stop(); return; }
                 var due = next.Due;
-                var ms = Math.Max(500, (int)(due - now).TotalMilliseconds);
+                // An overdue item here is waiting for its consumer (for example the channel
+                // list is still loading). Retry once per second while it is inside the grace window.
+                var remainingMs = (due - now).TotalMilliseconds;
+                var ms = remainingMs >= int.MaxValue ? int.MaxValue : Math.Max(500, (int)remainingMs);
                 _timer.Interval = ms;
                 _timer.Start();
                 try
@@ -118,10 +130,15 @@ namespace LibmpvIptvClient.Services
             catch { }
         }
 
-        private static bool IsRecordAction(string? action)
+        private static string ReminderKey(ScheduledReminder reminder)
         {
-            if (string.IsNullOrEmpty(action)) return false;
-            return action.StartsWith("record", StringComparison.OrdinalIgnoreCase);
+            return $"{reminder.Id}|{reminder.StartAtUtc.Ticks}|{reminder.Action}|{reminder.PreAlertSeconds}";
+        }
+
+        private bool IsPreAlertShown(ScheduledReminder reminder)
+        {
+            return !ReminderSchedulePolicy.IsRecordingAction(reminder.Action) ||
+                   _preAlertsShown.Contains(ReminderKey(reminder));
         }
 
         /// <summary>
@@ -155,51 +172,85 @@ namespace LibmpvIptvClient.Services
             catch { return logo; }
         }
 
-        private void FireRecordingTrigger(ScheduledReminder r, string action, DateTime local, string? logoLocal)
+        private RecordingTriggerDisposition FireRecordingTrigger(ScheduledReminder r, string action, DateTime local, string? logoLocal)
         {
-            try
+            var key = ReminderKey(r);
+            if (_recordingToastsShown.Add(key))
             {
-                LibmpvIptvClient.Services.ToastService.ShowRecordingAppointment(
-                    r.ChannelId ?? "", r.ChannelName ?? "", r.Note ?? "", local, logoLocal,
-                    action == "record_front" ? "front" : "back",
-                    r.PlayMode ?? "default", 0);
+                try
+                {
+                    LibmpvIptvClient.Services.ToastService.ShowRecordingAppointment(
+                        r.ChannelId ?? "", r.ChannelName ?? "", r.Note ?? "", local, logoLocal,
+                        action == "record_front" ? "front" : "back",
+                        r.PlayMode ?? "default", 0);
+                }
+                catch { }
             }
-            catch { }
-            r.Completed = true;
             // Use custom duration if set, otherwise use EPG program end time
             var scheduledEnd = r.RecordDurationMin.HasValue
                 ? r.StartAtUtc.ToLocalTime().AddMinutes(r.RecordDurationMin.Value)
                 : r.EndTimeUtc.ToLocalTime();
-            RecordingTriggered?.Invoke(this, new ScheduledRecordingTriggerArgs(
+            var args = new ScheduledRecordingTriggerArgs(
                 r.Id, action, r.ChannelId ?? "", r.ChannelName ?? "", logoLocal,
                 r.Note ?? "", r.StartAtUtc.ToLocalTime(), scheduledEnd,
-                null, r.RecordMode, r.RecordDurationMin));
-            try { LibmpvIptvClient.Diagnostics.Logger.Info($"[Reminder] fired recording id={r.Id} ch={r.ChannelName} action={action}"); } catch { }
+                null, r.RecordMode, r.RecordDurationMin);
+            try { RecordingTriggered?.Invoke(this, args); }
+            catch (Exception ex)
+            {
+                try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Reminder] recording handler failed id={r.Id}: {ex.Message}"); } catch { }
+            }
+
+            if (args.Disposition == RecordingTriggerDisposition.Accepted)
+            {
+                r.Completed = true;
+                ForgetReminderKeys(r);
+                try { LibmpvIptvClient.Diagnostics.Logger.Info($"[Reminder] recording accepted id={r.Id} ch={r.ChannelName} action={action}"); } catch { }
+            }
+            else if (args.Disposition == RecordingTriggerDisposition.Rejected)
+            {
+                r.Completed = true;
+                ForgetReminderKeys(r);
+                try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Reminder] recording rejected id={r.Id} ch={r.ChannelName} action={action} reason={args.RejectionReason}"); } catch { }
+            }
+            else
+            {
+                try { LibmpvIptvClient.Diagnostics.Logger.Debug($"[Reminder] recording pending consumer id={r.Id} action={action}"); } catch { }
+            }
+            return args.Disposition;
+        }
+
+        private void ForgetReminderKeys(ScheduledReminder reminder)
+        {
+            var key = ReminderKey(reminder);
+            _preAlertsShown.Remove(key);
+            _recordingToastsShown.Remove(key);
         }
 
         void Tick()
         {
             try
             {
-                ProcessDue(includeGrace: false);
+                ProcessDue();
             }
             catch { }
             ScheduleNext();
         }
-        void ProcessDue(bool includeGrace)
+
+        void ProcessDue()
         {
             var now = DateTime.UtcNow;
-            int ok = 0, miss = 0;
-            foreach (var r in _list.Where(x => x.Enabled && !x.Completed).OrderBy(x => x.StartAtUtc))
+            int ok = 0, miss = 0, rejected = 0, deferred = 0;
+            bool changed = false;
+            foreach (var r in _list.Where(x => x.Enabled && !x.Completed).OrderBy(x => x.StartAtUtc).ToList())
             {
-                bool doPlay = string.Equals(r.Action, "play", StringComparison.OrdinalIgnoreCase);
+                bool doPlay = ReminderSchedulePolicy.IsAutoplayAction(r.Action);
                 bool doRecordFront = string.Equals(r.Action, "record_front", StringComparison.OrdinalIgnoreCase);
                 bool doRecordBack = string.Equals(r.Action, "record_back", StringComparison.OrdinalIgnoreCase);
                 bool isRecord = doRecordFront || doRecordBack;
 
                 var preAt = r.StartAtUtc.AddSeconds(-r.PreAlertSeconds);
 
-                if ((doPlay || isRecord) && r.PreAlertSeconds > 0 && now >= preAt && now < r.StartAtUtc)
+                if (doPlay && r.PreAlertSeconds > 0 && now >= preAt && now < r.StartAtUtc)
                 {
                     try
                     {
@@ -215,23 +266,45 @@ namespace LibmpvIptvClient.Services
                         }
                         catch { }
 
-                        if (doPlay)
+                        try
                         {
-                            try
-                            {
-                                LibmpvIptvClient.Services.ToastService.ShowPlayAppointment(
-                                    r.ChannelId ?? "", r.ChannelName ?? "", r.Note ?? "", local, logoLocal, r.PlayMode ?? "default", r.PreAlertSeconds);
-                            }
-                            catch { }
-                            r.Completed = true; ok++;
-                            try { LibmpvIptvClient.Diagnostics.Logger.Info($"[Reminder] pre-alert scheduled autoplay id={r.Id} ch={r.ChannelName} at={preAt.ToLocalTime():yyyy-MM-dd HH:mm:ss}"); } catch { }
+                            LibmpvIptvClient.Services.ToastService.ShowPlayAppointment(
+                                r.ChannelId ?? "", r.ChannelName ?? "", r.Note ?? "", local, logoLocal, r.PlayMode ?? "default", r.PreAlertSeconds);
                         }
-                        else if (isRecord)
-                        {
-                            FireRecordingTrigger(r, doRecordFront ? "record_front" : "record_back", local, logoLocal);
-                        }
+                        catch { }
+                        r.Completed = true; changed = true; ok++;
+                        try { LibmpvIptvClient.Diagnostics.Logger.Info($"[Reminder] pre-alert scheduled autoplay id={r.Id} ch={r.ChannelName} at={preAt.ToLocalTime():yyyy-MM-dd HH:mm:ss}"); } catch { }
                     }
                     catch { }
+                    continue;
+                }
+
+                // A recording pre-alert is informational only. Keep the reminder pending until
+                // StartAtUtc, and remember that its notification was already shown.
+                if (isRecord && ReminderSchedulePolicy.IsWithinPreAlertWindow(r, now))
+                {
+                    var key = ReminderKey(r);
+                    if (_preAlertsShown.Add(key))
+                    {
+                        try
+                        {
+                            var local = r.StartAtUtc.ToLocalTime();
+                            string? logoLocal = null;
+                            try
+                            {
+                                if (!string.IsNullOrWhiteSpace(r.ChannelLogo))
+                                {
+                                    if (System.IO.File.Exists(r.ChannelLogo)) logoLocal = r.ChannelLogo;
+                                    else logoLocal = ResolveLogoNonBlocking(r.ChannelName, r.ChannelLogo);
+                                }
+                            }
+                            catch { }
+                            LibmpvIptvClient.Services.ToastService.ShowReminder(
+                                r.ChannelId ?? "", r.ChannelName ?? "", r.Note ?? "", local, logoLocal, false);
+                            LibmpvIptvClient.Diagnostics.Logger.Info($"[Reminder] pre-alert recording id={r.Id} ch={r.ChannelName} start={local:yyyy-MM-dd HH:mm:ss}");
+                        }
+                        catch { }
+                    }
                     continue;
                 }
 
@@ -239,8 +312,15 @@ namespace LibmpvIptvClient.Services
                 if (triggerAt <= now)
                 {
                     var delta = (now - triggerAt).TotalSeconds;
-                    if (!includeGrace && delta > 5) continue;
-                    if (includeGrace && delta > GraceSeconds) { r.Completed = true; miss++; try { LibmpvIptvClient.Diagnostics.Logger.Info($"[Reminder] missed id={r.Id} ch={r.ChannelName} action={r.Action} due={triggerAt.ToLocalTime():yyyy-MM-dd HH:mm:ss} delta={delta:F1}s"); } catch { } continue; }
+                    if (!ReminderSchedulePolicy.IsWithinGrace(triggerAt, now))
+                    {
+                        r.Completed = true;
+                        changed = true;
+                        miss++;
+                        ForgetReminderKeys(r);
+                        try { LibmpvIptvClient.Diagnostics.Logger.Info($"[Reminder] missed id={r.Id} ch={r.ChannelName} action={r.Action} due={triggerAt.ToLocalTime():yyyy-MM-dd HH:mm:ss} delta={delta:F1}s"); } catch { }
+                        continue;
+                    }
                     try
                     {
                         var local = r.StartAtUtc.ToLocalTime();
@@ -255,6 +335,7 @@ namespace LibmpvIptvClient.Services
                         }
                         catch { }
 
+                        var disposition = RecordingTriggerDisposition.Retry;
                         if (doPlay)
                         {
                             try
@@ -265,22 +346,37 @@ namespace LibmpvIptvClient.Services
                         }
                         else if (doRecordFront)
                         {
-                            FireRecordingTrigger(r, "record_front", local, logoLocal);
+                            disposition = FireRecordingTrigger(r, "record_front", local, logoLocal);
                         }
                         else if (doRecordBack)
                         {
-                            FireRecordingTrigger(r, "record_back", local, logoLocal);
+                            disposition = FireRecordingTrigger(r, "record_back", local, logoLocal);
                         }
                         else
                         {
                             LibmpvIptvClient.Services.ToastService.ShowReminder(r.ChannelId ?? "", r.ChannelName ?? "", r.Note ?? "", local, logoLocal, true);
                         }
-                        r.Completed = true; ok++;
-                        try
+                        if (!isRecord)
                         {
-                            LibmpvIptvClient.Diagnostics.Logger.Info($"[Reminder] fired id={r.Id} ch={r.ChannelName} action={r.Action} local={local:yyyy-MM-dd HH:mm:ss}");
+                            r.Completed = true;
+                            changed = true;
+                            ok++;
+                            try
+                            {
+                                LibmpvIptvClient.Diagnostics.Logger.Info($"[Reminder] fired id={r.Id} ch={r.ChannelName} action={r.Action} local={local:yyyy-MM-dd HH:mm:ss}");
+                            }
+                            catch { }
                         }
-                        catch { }
+                        else if (disposition != RecordingTriggerDisposition.Retry)
+                        {
+                            changed = true;
+                            if (disposition == RecordingTriggerDisposition.Accepted) ok++;
+                            else rejected++;
+                        }
+                        else
+                        {
+                            deferred++;
+                        }
                     }
                     catch { }
                 }
@@ -295,14 +391,17 @@ namespace LibmpvIptvClient.Services
             }
             try
             {
-                if (ok + miss > 0)
+                if (ok + miss + rejected + deferred > 0)
                 {
-                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Reminder] summary ok={ok} missed={miss}");
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Reminder] summary ok={ok} missed={miss} rejected={rejected} deferred={deferred}");
                 }
             }
             catch { }
-            AppSettings.Current.ScheduledReminders = _list;
-            AppSettings.Current.Save();
+            if (changed)
+            {
+                AppSettings.Current.ScheduledReminders = _list;
+                AppSettings.Current.Save();
+            }
         }
 
         public void Dispose()
