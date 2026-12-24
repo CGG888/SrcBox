@@ -120,6 +120,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 var tpos = _window.PlayerInterop.GetTimePos();
                 var dur = _window.PlayerInterop.GetDuration();
                 _shell.HandlePlaybackTick(tpos, dur, _window.FirstFrameLoggedForManager);
+                _window.TickPauseResumeGuard(tpos);
             }
             catch { }
         }

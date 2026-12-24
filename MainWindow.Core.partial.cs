@@ -91,6 +91,7 @@ namespace LibmpvIptvClient
             _windowedInputManager = new LibmpvIptvClient.Architecture.Presentation.View.MainWindowWindowedInputManager(this);
             _channelContextMenuManager = new MainWindowChannelContextMenuManager(_shell);
             _shell.PropertyChanged += OnShellPropertyChanged;
+            InitPauseResumeGuard();
             _shell.RequestClose += () => Close();
             _shell.EpgLoaded += OnEpgLoaded;
             Loaded += OnLoaded;
