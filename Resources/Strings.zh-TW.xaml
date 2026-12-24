@@ -1260,12 +1260,17 @@
 
   <sys:String x:Key="PlaybackNotice_Buffering_Title">正在緩衝</sys:String>
   <sys:String x:Key="PlaybackNotice_Buffering_Message">網路較慢或上游資料暫時中斷，正在等待更多資料…</sys:String>
+  <sys:String x:Key="PlaybackNotice_Buffering_Slow_Message">正在以較慢的速度接收資料，請稍候…</sys:String>
+  <sys:String x:Key="PlaybackNotice_ProgressFormat">緩衝 {0}%</sys:String>
+  <sys:String x:Key="PlaybackNotice_RateFormat">網速 {0}</sys:String>
+  <sys:String x:Key="PlaybackNotice_BufferedFormat">已緩衝 {0} 秒</sys:String>
   <sys:String x:Key="PlaybackNotice_Unresponsive_Title">上游無回應</sys:String>
   <sys:String x:Key="PlaybackNotice_Unresponsive_Message">長時間沒有收到影音資料，正在偵測網路連線…</sys:String>
   <sys:String x:Key="PlaybackNotice_Offline_Title">上游網路不可用</sys:String>
   <sys:String x:Key="PlaybackNotice_Offline_Message">無法連線到上游伺服器 {0}，網路可能已斷線或源站不可用。請檢查網路連線後重試。</sys:String>
   <sys:String x:Key="PlaybackNotice_SourceSilent_Title">上游無回應</sys:String>
   <sys:String x:Key="PlaybackNotice_SourceSilent_Message">已連線到上游伺服器 {0}，但長時間沒有收到影音資料。可能是源站異常、限流或該頻道暫時停播。</sys:String>
+  <sys:String x:Key="PlaybackNotice_SourceSilent_Vod_Message">已連線到上游伺服器 {0}，但長時間沒有收到影音資料。可能是源站異常或連線受到限制。</sys:String>
   <sys:String x:Key="PlaybackNotice_Inconclusive_Title">播放中斷</sys:String>
   <sys:String x:Key="PlaybackNotice_Inconclusive_Message">長時間沒有收到影音資料，可能是上游網路中斷或源站異常。請檢查網路連線後重試。</sys:String>
   <sys:String x:Key="PlaybackNotice_Retry">重試</sys:String>

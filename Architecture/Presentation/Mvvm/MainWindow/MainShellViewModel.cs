@@ -1635,21 +1635,55 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             private set => SetProperty(ref _playbackNoticeMessage, value);
         }
 
+        /// <summary>Buffering percentage (0-100) shown on the notice progress bar; 0 when unavailable.</summary>
+        private double _playbackNoticeProgress;
+        public double PlaybackNoticeProgress
+        {
+            get => _playbackNoticeProgress;
+            private set => SetProperty(ref _playbackNoticeProgress, value);
+        }
+
+        /// <summary>True when no real buffering percentage is known and the bar should animate.</summary>
+        private bool _playbackNoticeProgressIndeterminate = true;
+        public bool PlaybackNoticeProgressIndeterminate
+        {
+            get => _playbackNoticeProgressIndeterminate;
+            private set => SetProperty(ref _playbackNoticeProgressIndeterminate, value);
+        }
+
+        /// <summary>Live transfer detail (speed, buffered seconds) shown under the notice message.</summary>
+        private string _playbackNoticeDetail = "";
+        public string PlaybackNoticeDetail
+        {
+            get => _playbackNoticeDetail;
+            private set => SetProperty(ref _playbackNoticeDetail, value);
+        }
+
         /// <summary>Reloads the current stream after a stall or upstream failure.</summary>
         public RelayCommand RetryPlaybackCommand { get; }
 
         /// <summary>Identifies the notice currently shown; <see cref="PlaybackNoticeKind.None"/> when hidden.</summary>
         public PlaybackNoticeKind PlaybackNoticeKind => _playbackNoticeKind;
 
-        private void ShowPlaybackNotice(PlaybackNoticeKind kind, string title, string message)
+        private void ShowPlaybackNotice(PlaybackNoticeKind kind, string title, string message,
+            double? progress = null, string? detail = null)
         {
+            var nextProgress = progress ?? 0;
+            var nextIndeterminate = !progress.HasValue;
+            var nextDetail = detail ?? "";
             if (_playbackNoticeKind == kind && PlaybackNoticeVisible
-                && PlaybackNoticeTitle == title && PlaybackNoticeMessage == message)
+                && PlaybackNoticeTitle == title && PlaybackNoticeMessage == message
+                && Math.Abs(_playbackNoticeProgress - nextProgress) < 0.5
+                && _playbackNoticeProgressIndeterminate == nextIndeterminate
+                && _playbackNoticeDetail == nextDetail)
                 return;
             var kindChanged = _playbackNoticeKind != kind;
             _playbackNoticeKind = kind;
             PlaybackNoticeTitle = title;
             PlaybackNoticeMessage = message;
+            PlaybackNoticeProgress = nextProgress;
+            PlaybackNoticeProgressIndeterminate = nextIndeterminate;
+            PlaybackNoticeDetail = nextDetail;
             PlaybackNoticeVisible = true;
             if (kindChanged) OnPropertyChanged(nameof(PlaybackNoticeKind));
         }
@@ -1661,7 +1695,61 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             PlaybackNoticeVisible = false;
             PlaybackNoticeTitle = "";
             PlaybackNoticeMessage = "";
+            PlaybackNoticeProgress = 0;
+            PlaybackNoticeProgressIndeterminate = true;
+            PlaybackNoticeDetail = "";
             if (kindChanged) OnPropertyChanged(nameof(PlaybackNoticeKind));
+        }
+
+        /// <summary>Formats a transfer rate for the buffering notice, e.g. "1.2 MB/s".</summary>
+        internal static string FormatTransferRate(double bytesPerSecond)
+        {
+            if (double.IsNaN(bytesPerSecond) || double.IsInfinity(bytesPerSecond) || bytesPerSecond < 0)
+                bytesPerSecond = 0;
+            if (bytesPerSecond >= 1024 * 1024)
+                return (bytesPerSecond / (1024 * 1024)).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB/s";
+            if (bytesPerSecond >= 1024)
+                return (bytesPerSecond / 1024).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " KB/s";
+            return bytesPerSecond.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " B/s";
+        }
+
+        /// <summary>Builds the per-tick detail line (percentage, speed, buffered duration) for buffering notices.</summary>
+        internal static string BuildBufferingDetail(PlaybackStallObservation observation)
+        {
+            var parts = new System.Collections.Generic.List<string>(3);
+            if (observation.BufferingPercent.HasValue)
+            {
+                parts.Add(string.Format(
+                    NoticeText("PlaybackNotice_ProgressFormat", "缓冲 {0}%"),
+                    (int)Math.Round(observation.BufferingPercent.Value)));
+            }
+            if (observation.InputRateBytesPerSec.HasValue)
+            {
+                parts.Add(string.Format(
+                    NoticeText("PlaybackNotice_RateFormat", "网速 {0}"),
+                    FormatTransferRate(observation.InputRateBytesPerSec.Value)));
+            }
+            if (observation.CacheDurationSeconds.HasValue)
+            {
+                parts.Add(string.Format(
+                    NoticeText("PlaybackNotice_BufferedFormat", "已缓冲 {0} 秒"),
+                    observation.CacheDurationSeconds.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)));
+            }
+            return string.Join(" · ", parts);
+        }
+
+        private void ShowBufferingNotice(PlaybackStallObservation observation)
+        {
+            var messageKey = observation.DataFlowing ? "PlaybackNotice_Buffering_Slow_Message" : "PlaybackNotice_Buffering_Message";
+            var fallback = observation.DataFlowing
+                ? "正在以较慢的速度接收数据，请稍候…"
+                : "网络较慢或上游数据暂时中断，正在等待更多数据…";
+            ShowPlaybackNotice(
+                PlaybackNoticeKind.Buffering,
+                NoticeText("PlaybackNotice_Buffering_Title", "正在缓冲"),
+                NoticeText(messageKey, fallback),
+                observation.BufferingPercent,
+                BuildBufferingDetail(observation));
         }
 
         private static string NoticeText(string key, string fallback)
@@ -1731,17 +1819,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 if (_lastStallState != PlaybackStallState.Buffering)
                 {
                     LibmpvIptvClient.Diagnostics.Logger.Info(
-                        $"[Playback] 检测到缓冲 - 频道={channel}, 模式={PlaybackMode}, 停顿={observation.StalledSeconds:0.0}s");
+                        $"[Playback] 检测到缓冲 - 频道={channel}, 模式={PlaybackMode}, 停顿={observation.StalledSeconds:0.0}s, 仍在接收数据={observation.DataFlowing}, 网速={FormatTransferRate(observation.InputRateBytesPerSec ?? 0)}");
                 }
                 _lastStallState = state;
-                ShowPlaybackNotice(
-                    PlaybackNoticeKind.Buffering,
-                    NoticeText("PlaybackNotice_Buffering_Title", "正在缓冲"),
-                    NoticeText("PlaybackNotice_Buffering_Message", "网络较慢或上游数据暂时中断，正在等待更多数据…"));
+                ShowBufferingNotice(observation);
                 return;
             }
 
-            // Unresponsive: the stream has been frozen long enough that a source/network failure is likely.
+            // Unresponsive: no bytes arrived for a sustained period and the startup grace passed.
             if (_lastStallState != PlaybackStallState.Unresponsive)
             {
                 var rawUrl = CurrentUrl ?? "";
@@ -1772,7 +1857,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     ShowPlaybackNotice(
                         PlaybackNoticeKind.Unresponsive,
                         NoticeText("PlaybackNotice_Unresponsive_Title", "上游无响应"),
-                        NoticeText("PlaybackNotice_Unresponsive_Message", "长时间没有收到音视频数据，正在检测网络连接…"));
+                        NoticeText("PlaybackNotice_Unresponsive_Message", "长时间没有收到音视频数据，正在检测网络连接…"),
+                        observation.BufferingPercent,
+                        BuildBufferingDetail(observation));
                 }
                 return;
             }
@@ -1792,7 +1879,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 ShowPlaybackNotice(
                     PlaybackNoticeKind.Unresponsive,
                     NoticeText("PlaybackNotice_Unresponsive_Title", "上游无响应"),
-                    NoticeText("PlaybackNotice_Unresponsive_Message", "长时间没有收到音视频数据，正在检测网络连接…"));
+                    NoticeText("PlaybackNotice_Unresponsive_Message", "长时间没有收到音视频数据，正在检测网络连接…"),
+                    observation.BufferingPercent,
+                    BuildBufferingDetail(observation));
             }
             try
             {
@@ -1849,12 +1938,18 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                             result.Endpoint));
                     break;
                 case UpstreamProbeOutcome.Reachable:
-                    ShowPlaybackNotice(
-                        PlaybackNoticeKind.SourceSilent,
-                        NoticeText("PlaybackNotice_SourceSilent_Title", "上游无响应"),
-                        string.Format(
-                            NoticeText("PlaybackNotice_SourceSilent_Message", "已连接到上游服务器 {0}，但长时间没有收到音视频数据。可能是源站异常、限流或该频道暂时停播。"),
-                            result.Endpoint));
+                    {
+                        // Live wording mentions the channel being off air; VOD faults are source or rate-limit issues.
+                        var isVod = PlaybackMode == PlaybackMode.Vod || PlaybackMode == PlaybackMode.LocalFile;
+                        var messageKey = isVod ? "PlaybackNotice_SourceSilent_Vod_Message" : "PlaybackNotice_SourceSilent_Message";
+                        var fallback = isVod
+                            ? "已连接到上游服务器 {0}，但长时间没有收到音视频数据。可能是源站异常或连接受到限制。"
+                            : "已连接到上游服务器 {0}，但长时间没有收到音视频数据。可能是源站异常、限流或该频道暂时停播。";
+                        ShowPlaybackNotice(
+                            PlaybackNoticeKind.SourceSilent,
+                            NoticeText("PlaybackNotice_SourceSilent_Title", "上游无响应"),
+                            string.Format(NoticeText(messageKey, fallback), result.Endpoint));
+                    }
                     break;
                 default:
                     ShowPlaybackNotice(

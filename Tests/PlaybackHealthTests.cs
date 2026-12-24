@@ -36,7 +36,7 @@ namespace LibmpvIptvClient.Tests
             Assert.IsFalse(buffering.ShouldProbe);
             Assert.AreEqual(2.0, buffering.StalledSeconds, 0.001);
 
-            var unresponsive = watchdog.Observe(T0.AddSeconds(6.5), Frozen());
+            var unresponsive = watchdog.Observe(T0.AddSeconds(10.5), Frozen());
             Assert.AreEqual(PlaybackStallState.Unresponsive, unresponsive.State);
             Assert.IsTrue(unresponsive.ShouldProbe, "the first unresponsive tick asks for a probe");
         }
@@ -47,10 +47,10 @@ namespace LibmpvIptvClient.Tests
             var watchdog = new PlaybackStallWatchdog();
             watchdog.Observe(T0, Frozen());
 
-            Assert.IsTrue(watchdog.Observe(T0.AddSeconds(6.5), Frozen()).ShouldProbe);
-            Assert.IsFalse(watchdog.Observe(T0.AddSeconds(7.0), Frozen()).ShouldProbe);
-            Assert.IsFalse(watchdog.Observe(T0.AddSeconds(16.0), Frozen()).ShouldProbe);
-            Assert.IsTrue(watchdog.Observe(T0.AddSeconds(16.6), Frozen()).ShouldProbe, "a new probe after the 10s interval");
+            Assert.IsTrue(watchdog.Observe(T0.AddSeconds(10.5), Frozen()).ShouldProbe);
+            Assert.IsFalse(watchdog.Observe(T0.AddSeconds(11.0), Frozen()).ShouldProbe);
+            Assert.IsFalse(watchdog.Observe(T0.AddSeconds(20.0), Frozen()).ShouldProbe);
+            Assert.IsTrue(watchdog.Observe(T0.AddSeconds(20.6), Frozen()).ShouldProbe, "a new probe after the 10s interval");
         }
 
         [TestMethod]
@@ -58,14 +58,14 @@ namespace LibmpvIptvClient.Tests
         {
             var watchdog = new PlaybackStallWatchdog();
             watchdog.Observe(T0, Frozen(100));
-            Assert.AreEqual(PlaybackStallState.Unresponsive, watchdog.Observe(T0.AddSeconds(7), Frozen(100)).State);
+            Assert.AreEqual(PlaybackStallState.Unresponsive, watchdog.Observe(T0.AddSeconds(11), Frozen(100)).State);
 
-            var recovered = watchdog.Observe(T0.AddSeconds(8), Frozen(101));
+            var recovered = watchdog.Observe(T0.AddSeconds(12), Frozen(101));
             Assert.AreEqual(PlaybackStallState.Healthy, recovered.State);
             Assert.AreEqual(0, recovered.StalledSeconds);
 
             // A new stall after recovery must probe immediately (the previous cycle was reset).
-            var stalledAgain = watchdog.Observe(T0.AddSeconds(15), Frozen(101));
+            var stalledAgain = watchdog.Observe(T0.AddSeconds(22.5), Frozen(101));
             Assert.AreEqual(PlaybackStallState.Unresponsive, stalledAgain.State);
             Assert.IsTrue(stalledAgain.ShouldProbe);
         }
@@ -154,23 +154,23 @@ namespace LibmpvIptvClient.Tests
         {
             var watchdog = new PlaybackStallWatchdog();
             watchdog.Observe(T0, Frozen());
-            Assert.AreEqual(PlaybackStallState.Unresponsive, watchdog.Observe(T0.AddSeconds(7), Frozen()).State);
+            Assert.AreEqual(PlaybackStallState.Unresponsive, watchdog.Observe(T0.AddSeconds(11), Frozen()).State);
 
             var paused = new PlaybackStreamSignals(100, UserPaused: true, EofReached: false, PausedForCache: false, CoreIdle: false, IdleActive: false);
-            var observation = watchdog.Observe(T0.AddSeconds(8), paused);
+            var observation = watchdog.Observe(T0.AddSeconds(12), paused);
             Assert.AreEqual(PlaybackStallState.Healthy, observation.State);
 
-            watchdog.Observe(T0.AddSeconds(9), Frozen());
-            Assert.AreEqual(PlaybackStallState.Unresponsive, watchdog.Observe(T0.AddSeconds(16), Frozen()).State);
+            watchdog.Observe(T0.AddSeconds(13), Frozen());
+            Assert.AreEqual(PlaybackStallState.Unresponsive, watchdog.Observe(T0.AddSeconds(23.5), Frozen()).State);
 
             var eof = new PlaybackStreamSignals(100, false, EofReached: true, false, false, false);
-            Assert.AreEqual(PlaybackStallState.Healthy, watchdog.Observe(T0.AddSeconds(17), eof).State);
+            Assert.AreEqual(PlaybackStallState.Healthy, watchdog.Observe(T0.AddSeconds(24), eof).State);
 
-            watchdog.Observe(T0.AddSeconds(18), Frozen());
-            Assert.AreEqual(PlaybackStallState.Unresponsive, watchdog.Observe(T0.AddSeconds(25), Frozen()).State);
+            watchdog.Observe(T0.AddSeconds(25), Frozen());
+            Assert.AreEqual(PlaybackStallState.Unresponsive, watchdog.Observe(T0.AddSeconds(35.5), Frozen()).State);
 
             var idle = new PlaybackStreamSignals(100, false, false, false, false, IdleActive: true);
-            Assert.AreEqual(PlaybackStallState.Healthy, watchdog.Observe(T0.AddSeconds(26), idle).State);
+            Assert.AreEqual(PlaybackStallState.Healthy, watchdog.Observe(T0.AddSeconds(36), idle).State);
         }
 
         [TestMethod]
@@ -178,13 +178,13 @@ namespace LibmpvIptvClient.Tests
         {
             var watchdog = new PlaybackStallWatchdog();
             watchdog.Observe(T0, Frozen());
-            watchdog.Observe(T0.AddSeconds(7), Frozen());
+            watchdog.Observe(T0.AddSeconds(11), Frozen());
             Assert.AreEqual(PlaybackStallState.Unresponsive, watchdog.State);
 
             watchdog.Reset();
             Assert.AreEqual(PlaybackStallState.Healthy, watchdog.State);
             Assert.AreEqual(0, watchdog.StalledSeconds);
-            Assert.AreEqual(PlaybackStallState.Healthy, watchdog.Observe(T0.AddSeconds(20), Frozen()).State);
+            Assert.AreEqual(PlaybackStallState.Healthy, watchdog.Observe(T0.AddSeconds(21), Frozen()).State);
         }
 
         [TestMethod]
@@ -212,6 +212,94 @@ namespace LibmpvIptvClient.Tests
             Assert.IsTrue(signals.IdleActive);
             var observation = new PlaybackStallWatchdog().Observe(T0, signals);
             Assert.AreEqual(PlaybackStallState.Healthy, observation.State);
+        }
+
+        [TestMethod]
+        public void SlowSourceWithIncomingBytes_StaysBufferingAndNeverProbes()
+        {
+            var watchdog = new PlaybackStallWatchdog();
+            PlaybackStreamSignals Slow(double pos = 100) =>
+                new PlaybackStreamSignals(pos, false, false, false, false, false, 35, 512 * 1024, 2.4);
+
+            watchdog.Observe(T0, Slow());
+            var later = watchdog.Observe(T0.AddSeconds(12), Slow());
+
+            Assert.AreEqual(PlaybackStallState.Buffering, later.State);
+            Assert.IsFalse(later.ShouldProbe);
+            Assert.IsTrue(later.DataFlowing);
+            Assert.AreEqual(35, later.BufferingPercent);
+            Assert.AreEqual(512d * 1024, later.InputRateBytesPerSec);
+            Assert.AreEqual(2.4, later.CacheDurationSeconds);
+
+            var evenLater = watchdog.Observe(T0.AddSeconds(30), Slow());
+            Assert.AreEqual(PlaybackStallState.Buffering, evenLater.State,
+                "a source that keeps delivering bytes must never be called unresponsive");
+            Assert.IsFalse(evenLater.ShouldProbe);
+        }
+
+        [TestMethod]
+        public void StartupWithoutFirstFrame_StaysBufferingDuringStartupGrace()
+        {
+            var watchdog = new PlaybackStallWatchdog();
+            Assert.AreEqual(PlaybackStallState.Healthy, watchdog.Observe(T0, Frozen(0)).State);
+
+            var buffering = watchdog.Observe(T0.AddSeconds(11), Frozen(0));
+            Assert.AreEqual(PlaybackStallState.Buffering, buffering.State,
+                "no frame decoded yet: startup grace suppresses probing");
+            Assert.IsFalse(buffering.ShouldProbe);
+
+            var unresponsive = watchdog.Observe(T0.AddSeconds(PlaybackStallWatchdog.StartupGraceSeconds + 0.5), Frozen(0));
+            Assert.AreEqual(PlaybackStallState.Unresponsive, unresponsive.State);
+            Assert.IsTrue(unresponsive.ShouldProbe);
+        }
+
+        [TestMethod]
+        public void DataStopsAfterPlaying_EscalatesOnlyAfterNoDataWindow()
+        {
+            var watchdog = new PlaybackStallWatchdog();
+            PlaybackStreamSignals Flow(double pos) =>
+                new PlaybackStreamSignals(pos, false, false, false, false, false, 80, 1_000_000, 5);
+
+            watchdog.Observe(T0, Flow(100));
+            watchdog.Observe(T0.AddSeconds(1), Flow(100.5)); // a frame decoded, stream now frozen
+
+            // Network still delivers: buffering only.
+            var flowing = watchdog.Observe(T0.AddSeconds(12), Flow(100.5));
+            Assert.AreEqual(PlaybackStallState.Buffering, flowing.State);
+
+            // Bytes stop after T0+12; escalation waits for the full no-data window.
+            var stillBuffering = watchdog.Observe(T0.AddSeconds(21.5), Frozen(100.5));
+            Assert.AreEqual(PlaybackStallState.Buffering, stillBuffering.State);
+            Assert.IsFalse(stillBuffering.ShouldProbe);
+
+            var unresponsive = watchdog.Observe(T0.AddSeconds(22.5), Frozen(100.5));
+            Assert.AreEqual(PlaybackStallState.Unresponsive, unresponsive.State);
+            Assert.IsTrue(unresponsive.ShouldProbe);
+        }
+
+        [TestMethod]
+        public void Capture_ReadsBufferingProgressAndTransferRate()
+        {
+            var engine = new FakePlayerEngine();
+            engine.Properties["paused-for-cache"] = true;
+            engine.Properties["cache-buffering-state"] = 62.5d;
+            engine.Properties["raw-input-rate"] = 1048576d;
+            engine.Properties["demuxer-cache-time"] = 3.5d;
+
+            var signals = PlaybackStallWatchdog.Capture(engine, 10, userPaused: false);
+
+            Assert.AreEqual(62.5, signals.BufferingPercent);
+            Assert.AreEqual(1048576d, signals.InputRateBytesPerSec);
+            Assert.AreEqual(3.5, signals.CacheDurationSeconds);
+        }
+
+        [TestMethod]
+        public void FormatTransferRate_ScalesByUnit()
+        {
+            Assert.AreEqual("512 KB/s", MainShellViewModel.FormatTransferRate(512 * 1024));
+            Assert.AreEqual("1.5 MB/s", MainShellViewModel.FormatTransferRate(1572864));
+            Assert.AreEqual("900 B/s", MainShellViewModel.FormatTransferRate(900));
+            Assert.AreEqual("0 B/s", MainShellViewModel.FormatTransferRate(double.NaN));
         }
     }
 
@@ -428,14 +516,14 @@ namespace LibmpvIptvClient.Tests
             Assert.IsTrue(shell.RetryPlaybackCommand.CanExecute(null));
 
             // Still frozen at 7s: unresponsive and a probe is requested exactly once.
-            shell.ObservePlaybackHealth(100, T0.AddSeconds(7.0));
+            shell.ObservePlaybackHealth(100, T0.AddSeconds(11.0));
             Assert.AreEqual(PlaybackNoticeKind.Unresponsive, shell.PlaybackNoticeKind);
             Assert.AreEqual(1, requests.Count);
             Assert.AreEqual("http://upstream.test/live.m3u8", requests[0].Url);
             Assert.AreEqual("CCTV1", requests[0].ChannelName);
             Assert.AreEqual("Live", requests[0].PlaybackModeName);
 
-            shell.ObservePlaybackHealth(100, T0.AddSeconds(7.5));
+            shell.ObservePlaybackHealth(100, T0.AddSeconds(11.5));
             Assert.AreEqual(1, requests.Count, "probe must not be re-issued on every tick");
 
             // The probe found the host unreachable: the notice names the endpoint and the reason.
@@ -446,7 +534,7 @@ namespace LibmpvIptvClient.Tests
             StringAssert.Contains(shell.PlaybackNoticeMessage, "upstream.test:80");
 
             // Subsequent frozen ticks keep the detailed explanation until the next probe cycle.
-            shell.ObservePlaybackHealth(100, T0.AddSeconds(8.0));
+            shell.ObservePlaybackHealth(100, T0.AddSeconds(12.0));
             Assert.AreEqual(PlaybackNoticeKind.UpstreamOffline, shell.PlaybackNoticeKind);
             Assert.AreEqual(1, requests.Count);
 
@@ -456,7 +544,7 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual(PlaybackNoticeKind.UpstreamOffline, shell.PlaybackNoticeKind);
 
             // Position advances again: the notice disappears.
-            shell.ObservePlaybackHealth(101, T0.AddSeconds(9.0));
+            shell.ObservePlaybackHealth(101, T0.AddSeconds(13.0));
             Assert.IsFalse(shell.PlaybackNoticeVisible);
             Assert.AreEqual(PlaybackNoticeKind.None, shell.PlaybackNoticeKind);
         }
@@ -470,7 +558,7 @@ namespace LibmpvIptvClient.Tests
             shell.PlaybackStallProbeRequested += r => requests.Add(r);
 
             shell.ObservePlaybackHealth(50, T0);
-            shell.ObservePlaybackHealth(50, T0.AddSeconds(7.0));
+            shell.ObservePlaybackHealth(50, T0.AddSeconds(11.0));
             Assert.AreEqual(1, requests.Count);
 
             shell.ReportUpstreamProbeResult(requests[0].Generation,
@@ -479,7 +567,7 @@ namespace LibmpvIptvClient.Tests
             StringAssert.Contains(shell.PlaybackNoticeMessage, "upstream.test:80");
 
             // Recovery clears the source notice as well.
-            shell.ObservePlaybackHealth(51, T0.AddSeconds(8.0));
+            shell.ObservePlaybackHealth(51, T0.AddSeconds(12.0));
             Assert.IsFalse(shell.PlaybackNoticeVisible);
         }
 
@@ -492,7 +580,7 @@ namespace LibmpvIptvClient.Tests
             shell.PlaybackStallProbeRequested += r => requests.Add(r);
 
             shell.ObservePlaybackHealth(50, T0);
-            shell.ObservePlaybackHealth(50, T0.AddSeconds(7.0));
+            shell.ObservePlaybackHealth(50, T0.AddSeconds(11.0));
             shell.ReportUpstreamProbeResult(requests[0].Generation,
                 new UpstreamProbeResult(UpstreamProbeOutcome.Inconclusive, "upstream.test", 80, "weird"));
 
@@ -508,7 +596,7 @@ namespace LibmpvIptvClient.Tests
             var shell = MakeShell(engine);
 
             shell.ObservePlaybackHealth(50, T0);
-            shell.ObservePlaybackHealth(50, T0.AddSeconds(7.0));
+            shell.ObservePlaybackHealth(50, T0.AddSeconds(11.0));
 
             Assert.AreEqual(PlaybackNoticeKind.ProbeInconclusive, shell.PlaybackNoticeKind);
             Assert.IsTrue(shell.PlaybackNoticeVisible);
@@ -527,12 +615,12 @@ namespace LibmpvIptvClient.Tests
 
             shell.IsPaused = false;
             shell.ObservePlaybackHealth(50, T0.AddSeconds(11.0));
-            shell.ObservePlaybackHealth(50, T0.AddSeconds(18.0));
+            shell.ObservePlaybackHealth(50, T0.AddSeconds(21.5));
             Assert.AreEqual(PlaybackNoticeKind.ProbeInconclusive, shell.PlaybackNoticeKind);
 
             // IsSeeking suppresses the watchdog (seeking legitimately freezes time-pos).
             shell.IsSeeking = true;
-            shell.ObservePlaybackHealth(50, T0.AddSeconds(19.0));
+            shell.ObservePlaybackHealth(50, T0.AddSeconds(22.0));
             Assert.IsFalse(shell.PlaybackNoticeVisible);
         }
 
@@ -547,7 +635,7 @@ namespace LibmpvIptvClient.Tests
             shell.PlaybackStallProbeRequested += r => requests.Add(r);
 
             shell.ObservePlaybackHealth(10, T0);
-            shell.ObservePlaybackHealth(10, T0.AddSeconds(7.0));
+            shell.ObservePlaybackHealth(10, T0.AddSeconds(11.0));
             var pending = requests[0];
 
             shell.RetryPlaybackCommand.Execute(null);
@@ -575,7 +663,7 @@ namespace LibmpvIptvClient.Tests
             shell.RetryVodPlaybackRequested += () => { calls++; return true; };
 
             shell.ObservePlaybackHealth(10, T0);
-            shell.ObservePlaybackHealth(10, T0.AddSeconds(7.0));
+            shell.ObservePlaybackHealth(10, T0.AddSeconds(11.0));
             Assert.IsTrue(shell.PlaybackNoticeVisible);
 
             shell.RetryPlaybackCommand.Execute(null);
@@ -597,7 +685,7 @@ namespace LibmpvIptvClient.Tests
             shell.RetryVodPlaybackRequested += () => false;
 
             shell.ObservePlaybackHealth(10, T0);
-            shell.ObservePlaybackHealth(10, T0.AddSeconds(7.0));
+            shell.ObservePlaybackHealth(10, T0.AddSeconds(11.0));
             shell.RetryPlaybackCommand.Execute(null);
 
             Assert.AreEqual(1, engine.Loads.Count);
@@ -610,7 +698,7 @@ namespace LibmpvIptvClient.Tests
             var engine = new FakePlayerEngine();
             var shell = MakeShell(engine);
             shell.ObservePlaybackHealth(10, T0);
-            shell.ObservePlaybackHealth(10, T0.AddSeconds(7.0));
+            shell.ObservePlaybackHealth(10, T0.AddSeconds(11.0));
             Assert.IsTrue(shell.PlaybackNoticeVisible);
 
             shell.DispatchPlaybackEvent(new StartVodPlayback("http://upstream.test/other.m3u8", "Other", 1));
@@ -637,6 +725,68 @@ namespace LibmpvIptvClient.Tests
 
             Assert.IsFalse(shell.PlaybackNoticeVisible, "the notice must track mpv's actual buffering state");
             Assert.AreEqual(PlaybackNoticeKind.None, shell.PlaybackNoticeKind);
+        }
+
+        [TestMethod]
+        public void SlowBuffering_ShowsProgressSpeedAndNeverReportsUpstreamUnresponsive()
+        {
+            var engine = new FakePlayerEngine();
+            engine.Properties["raw-input-rate"] = 512 * 1024d;
+            engine.Properties["cache-buffering-state"] = 42d;
+            engine.Properties["demuxer-cache-time"] = 3.2d;
+            var shell = MakeShell(engine);
+            var requests = new List<PlaybackStallProbeRequest>();
+            shell.PlaybackStallProbeRequested += r => requests.Add(r);
+
+            shell.ObservePlaybackHealth(100, T0);
+            shell.ObservePlaybackHealth(100, T0.AddSeconds(2));
+
+            Assert.AreEqual(PlaybackNoticeKind.Buffering, shell.PlaybackNoticeKind);
+            Assert.AreEqual(42d, shell.PlaybackNoticeProgress, 0.01);
+            Assert.IsFalse(shell.PlaybackNoticeProgressIndeterminate, "a real percentage drives the bar");
+            StringAssert.Contains(shell.PlaybackNoticeDetail, "42%");
+            StringAssert.Contains(shell.PlaybackNoticeDetail, "512 KB/s");
+            StringAssert.Contains(shell.PlaybackNoticeDetail, "3.2");
+            Assert.IsFalse(shell.PlaybackNoticeMessage.Contains("暂时中断"),
+                "slow-but-alive wording must not claim the upstream stopped");
+
+            shell.ObservePlaybackHealth(100, T0.AddSeconds(15));
+            Assert.AreEqual(PlaybackNoticeKind.Buffering, shell.PlaybackNoticeKind);
+            Assert.AreEqual(0, requests.Count, "bytes are still arriving: no upstream probe");
+            Assert.IsTrue(shell.PlaybackNoticeVisible);
+        }
+
+        [TestMethod]
+        public void FrozenStream_WithoutMetrics_UsesIndeterminateProgress()
+        {
+            var engine = new FakePlayerEngine();
+            var shell = MakeShell(engine);
+
+            shell.ObservePlaybackHealth(100, T0);
+            shell.ObservePlaybackHealth(100, T0.AddSeconds(2));
+
+            Assert.AreEqual(PlaybackNoticeKind.Buffering, shell.PlaybackNoticeKind);
+            Assert.IsTrue(shell.PlaybackNoticeProgressIndeterminate);
+            Assert.AreEqual("", shell.PlaybackNoticeDetail);
+        }
+
+        [TestMethod]
+        public void VodSourceSilent_UsesVodWordingWithoutChannelOffAir()
+        {
+            var engine = new FakePlayerEngine();
+            var shell = MakeShell(engine);
+            shell.PlaybackMode = PlaybackMode.Vod;
+            var requests = new List<PlaybackStallProbeRequest>();
+            shell.PlaybackStallProbeRequested += r => requests.Add(r);
+
+            shell.ObservePlaybackHealth(50, T0);
+            shell.ObservePlaybackHealth(50, T0.AddSeconds(11));
+            shell.ReportUpstreamProbeResult(requests[0].Generation,
+                new UpstreamProbeResult(UpstreamProbeOutcome.Reachable, "upstream.test", 80, "tcp-connected"));
+
+            Assert.AreEqual(PlaybackNoticeKind.SourceSilent, shell.PlaybackNoticeKind);
+            StringAssert.Contains(shell.PlaybackNoticeMessage, "upstream.test:80");
+            Assert.IsFalse(shell.PlaybackNoticeMessage.Contains("停播"));
         }
 
         [TestMethod]

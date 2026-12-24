@@ -12,7 +12,11 @@ namespace LibmpvIptvClient.Architecture.Application.Player
     public readonly record struct PlaybackStallObservation(
         PlaybackStallState State,
         double StalledSeconds,
-        bool ShouldProbe);
+        bool ShouldProbe,
+        bool DataFlowing = false,
+        double? BufferingPercent = null,
+        double? InputRateBytesPerSec = null,
+        double? CacheDurationSeconds = null);
 
     public readonly record struct PlaybackStreamSignals(
         double? TimePos,
@@ -20,25 +24,35 @@ namespace LibmpvIptvClient.Architecture.Application.Player
         bool EofReached,
         bool PausedForCache,
         bool CoreIdle,
-        bool IdleActive);
+        bool IdleActive,
+        double? BufferingPercent = null,
+        double? InputRateBytesPerSec = null,
+        double? CacheDurationSeconds = null);
 
     /// <summary>
     /// Watches playback progress without any I/O. A stream is considered healthy while its
-    /// position advances; it becomes "buffering" after a short freeze and "unresponsive" once
-    /// the freeze exceeds the probe threshold. The owner decides how to probe the upstream.
+    /// position advances; it becomes "buffering" after a short freeze. It only escalates to
+    /// "unresponsive" once the upstream has delivered no bytes for a sustained period and the
+    /// startup grace window has passed, so a slow source that is still downloading is never
+    /// reported as dead. The owner decides how to probe the upstream.
     /// </summary>
     public sealed class PlaybackStallWatchdog
     {
         public const double BufferingThresholdSeconds = 1.5;
-        public const double ProbeThresholdSeconds = 6.0;
+        /// <summary>How long the upstream may deliver no bytes at all before the stall is considered a failure.</summary>
+        public const double ProbeThresholdSeconds = 10.0;
         public const double ProbeIntervalSeconds = 10.0;
         public const double PositionEpsilonSeconds = 0.05;
+        /// <summary>Grace window before the first decoded frame: a slow start stays "buffering".</summary>
+        public const double StartupGraceSeconds = 20.0;
 
         private bool _hasAnchor;
         private double _anchorPos;
         private DateTime _anchorUtc;
         private DateTime _lastProbeUtc = DateTime.MinValue;
+        private DateTime _lastDataUtc;
         private bool _cachePaused;
+        private bool _hasStarted;
 
         public PlaybackStallState State { get; private set; } = PlaybackStallState.Healthy;
         public double StalledSeconds { get; private set; }
@@ -49,7 +63,9 @@ namespace LibmpvIptvClient.Architecture.Application.Player
             _anchorPos = 0;
             _anchorUtc = default;
             _lastProbeUtc = DateTime.MinValue;
+            _lastDataUtc = default;
             _cachePaused = false;
+            _hasStarted = false;
             State = PlaybackStallState.Healthy;
             StalledSeconds = 0;
         }
@@ -75,6 +91,15 @@ namespace LibmpvIptvClient.Architecture.Application.Player
             var pos = signals.TimePos;
             var moved = pos.HasValue && _hasAnchor && !double.IsNaN(_anchorPos)
                 && Math.Abs(pos.Value - _anchorPos) > PositionEpsilonSeconds;
+            // Any non-zero time-pos means at least one frame was decoded; only a stream that has
+            // never left 0 is still in its startup window.
+            if (pos.HasValue && pos.Value > PositionEpsilonSeconds)
+                _hasStarted = true;
+
+            // Bytes arrived from upstream: remember it so a slow-but-alive source is never
+            // escalated to "unresponsive".
+            var dataFlowing = (signals.InputRateBytesPerSec ?? 0) > 0;
+            if (dataFlowing) _lastDataUtc = nowUtc;
 
             // mpv's paused-for-cache is the authoritative "not playable yet" signal. Release it
             // before waiting for the first advancing time-pos sample, so the notice disappears as
@@ -95,16 +120,16 @@ namespace LibmpvIptvClient.Architecture.Application.Player
 
                 var cacheStalled = Math.Max(0, (nowUtc - _anchorUtc).TotalSeconds);
                 StalledSeconds = cacheStalled;
-                if (cacheStalled < ProbeThresholdSeconds)
+                if (!ShouldEscalate(nowUtc, cacheStalled, dataFlowing))
                 {
                     State = PlaybackStallState.Buffering;
-                    return new PlaybackStallObservation(PlaybackStallState.Buffering, cacheStalled, false);
+                    return Observation(PlaybackStallState.Buffering, cacheStalled, false, dataFlowing, signals);
                 }
 
                 State = PlaybackStallState.Unresponsive;
                 var shouldProbeCache = (nowUtc - _lastProbeUtc).TotalSeconds >= ProbeIntervalSeconds;
                 if (shouldProbeCache) _lastProbeUtc = nowUtc;
-                return new PlaybackStallObservation(PlaybackStallState.Unresponsive, cacheStalled, shouldProbeCache);
+                return Observation(PlaybackStallState.Unresponsive, cacheStalled, shouldProbeCache, dataFlowing, signals);
             }
 
             if (cachePauseReleased)
@@ -141,10 +166,10 @@ namespace LibmpvIptvClient.Architecture.Application.Player
                 return new PlaybackStallObservation(PlaybackStallState.Healthy, stalled, false);
             }
 
-            if (stalled < ProbeThresholdSeconds)
+            if (!ShouldEscalate(nowUtc, stalled, dataFlowing))
             {
                 State = PlaybackStallState.Buffering;
-                return new PlaybackStallObservation(PlaybackStallState.Buffering, stalled, false);
+                return Observation(PlaybackStallState.Buffering, stalled, false, dataFlowing, signals);
             }
 
             State = PlaybackStallState.Unresponsive;
@@ -153,13 +178,47 @@ namespace LibmpvIptvClient.Architecture.Application.Player
             {
                 _lastProbeUtc = nowUtc;
             }
-            return new PlaybackStallObservation(PlaybackStallState.Unresponsive, stalled, shouldProbe);
+            return Observation(PlaybackStallState.Unresponsive, stalled, shouldProbe, dataFlowing, signals);
         }
+
+        private bool ShouldEscalate(DateTime nowUtc, double stalledSeconds, bool dataFlowing)
+        {
+            if (dataFlowing) return false;
+            if (stalledSeconds < ProbeThresholdSeconds) return false;
+            // No byte has arrived for the probe threshold; also wait out the startup grace
+            // window when no frame has been decoded yet so a slow first load is not called dead.
+            if (!_hasStarted && stalledSeconds < StartupGraceSeconds) return false;
+            var noDataSeconds = _lastDataUtc == default
+                ? stalledSeconds
+                : Math.Max(0, (nowUtc - _lastDataUtc).TotalSeconds);
+            return noDataSeconds >= ProbeThresholdSeconds;
+        }
+
+        private static PlaybackStallObservation Observation(
+            PlaybackStallState state,
+            double stalledSeconds,
+            bool shouldProbe,
+            bool dataFlowing,
+            PlaybackStreamSignals signals)
+            => new PlaybackStallObservation(
+                state,
+                stalledSeconds,
+                shouldProbe,
+                dataFlowing,
+                NormalizePercent(signals.BufferingPercent),
+                signals.InputRateBytesPerSec is > 0 ? signals.InputRateBytesPerSec : null,
+                signals.CacheDurationSeconds is >= 0 ? signals.CacheDurationSeconds : null);
+
+        private static double? NormalizePercent(double? percent)
+            => percent.HasValue && !double.IsNaN(percent.Value) && percent.Value >= 0 && percent.Value <= 100
+                ? percent.Value
+                : null;
 
         private void Anchor(DateTime nowUtc, double pos)
         {
             // A fresh anchor (progress, pause, end of file) starts a new probe cycle.
             _lastProbeUtc = DateTime.MinValue;
+            _lastDataUtc = nowUtc;
             _hasAnchor = true;
             _anchorPos = pos;
             _anchorUtc = nowUtc;
@@ -181,12 +240,20 @@ namespace LibmpvIptvClient.Architecture.Application.Player
                 eof,
                 SafeBool(engine, "paused-for-cache"),
                 SafeBool(engine, "core-idle"),
-                SafeBool(engine, "idle-active"));
+                SafeBool(engine, "idle-active"),
+                SafeDouble(engine, "cache-buffering-state"),
+                SafeDouble(engine, "raw-input-rate"),
+                SafeDouble(engine, "demuxer-cache-time"));
         }
 
         private static bool SafeBool(IPlayerEngine engine, string name)
         {
             try { return engine.GetPropertyBool(name) == true; } catch { return false; }
+        }
+
+        private static double? SafeDouble(IPlayerEngine engine, string name)
+        {
+            try { return engine.GetPropertyDouble(name); } catch { return null; }
         }
     }
 }

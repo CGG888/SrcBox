@@ -1259,12 +1259,17 @@
 
   <sys:String x:Key="PlaybackNotice_Buffering_Title">正在缓冲</sys:String>
   <sys:String x:Key="PlaybackNotice_Buffering_Message">网络较慢或上游数据暂时中断，正在等待更多数据…</sys:String>
+  <sys:String x:Key="PlaybackNotice_Buffering_Slow_Message">正在以较慢的速度接收数据，请稍候…</sys:String>
+  <sys:String x:Key="PlaybackNotice_ProgressFormat">缓冲 {0}%</sys:String>
+  <sys:String x:Key="PlaybackNotice_RateFormat">网速 {0}</sys:String>
+  <sys:String x:Key="PlaybackNotice_BufferedFormat">已缓冲 {0} 秒</sys:String>
   <sys:String x:Key="PlaybackNotice_Unresponsive_Title">上游无响应</sys:String>
   <sys:String x:Key="PlaybackNotice_Unresponsive_Message">长时间没有收到音视频数据，正在检测网络连接…</sys:String>
   <sys:String x:Key="PlaybackNotice_Offline_Title">上游网络不可用</sys:String>
   <sys:String x:Key="PlaybackNotice_Offline_Message">无法连接上游服务器 {0}，网络可能已断开或源站不可用。请检查网络连接后重试。</sys:String>
   <sys:String x:Key="PlaybackNotice_SourceSilent_Title">上游无响应</sys:String>
   <sys:String x:Key="PlaybackNotice_SourceSilent_Message">已连接到上游服务器 {0}，但长时间没有收到音视频数据。可能是源站异常、限流或该频道暂时停播。</sys:String>
+  <sys:String x:Key="PlaybackNotice_SourceSilent_Vod_Message">已连接到上游服务器 {0}，但长时间没有收到音视频数据。可能是源站异常或连接受到限制。</sys:String>
   <sys:String x:Key="PlaybackNotice_Inconclusive_Title">播放中断</sys:String>
   <sys:String x:Key="PlaybackNotice_Inconclusive_Message">长时间没有收到音视频数据，可能是上游网络中断或源站异常。请检查网络连接后重试。</sys:String>
   <sys:String x:Key="PlaybackNotice_Retry">重试</sys:String>

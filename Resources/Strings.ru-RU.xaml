@@ -1262,12 +1262,17 @@
 
   <sys:String x:Key="PlaybackNotice_Buffering_Title">Буферизация</sys:String>
   <sys:String x:Key="PlaybackNotice_Buffering_Message">Сеть медленная или поток данных от источника прервался. Ожидание данных…</sys:String>
+  <sys:String x:Key="PlaybackNotice_Buffering_Slow_Message">Данные поступают медленно, подождите…</sys:String>
+  <sys:String x:Key="PlaybackNotice_ProgressFormat">Буферизация {0}%</sys:String>
+  <sys:String x:Key="PlaybackNotice_RateFormat">Скорость {0}</sys:String>
+  <sys:String x:Key="PlaybackNotice_BufferedFormat">Буферизовано {0} с</sys:String>
   <sys:String x:Key="PlaybackNotice_Unresponsive_Title">Источник не отвечает</sys:String>
   <sys:String x:Key="PlaybackNotice_Unresponsive_Message">Долго не поступают аудио- и видеоданные. Проверка сетевого подключения…</sys:String>
   <sys:String x:Key="PlaybackNotice_Offline_Title">Сеть источника недоступна</sys:String>
   <sys:String x:Key="PlaybackNotice_Offline_Message">Не удаётся подключиться к серверу источника {0}. Возможно, сеть отключена или источник недоступен. Проверьте подключение и повторите попытку.</sys:String>
   <sys:String x:Key="PlaybackNotice_SourceSilent_Title">Источник не отвечает</sys:String>
   <sys:String x:Key="PlaybackNotice_SourceSilent_Message">Соединение с сервером источника {0} установлено, но аудио- и видеоданные долго не поступают. Возможно, источник неисправен, ограничивает скорость или временно не вещает.</sys:String>
+  <sys:String x:Key="PlaybackNotice_SourceSilent_Vod_Message">Соединение с сервером источника {0} установлено, но аудио- и видеоданные долго не поступают. Возможно, источник неисправен или соединение ограничено.</sys:String>
   <sys:String x:Key="PlaybackNotice_Inconclusive_Title">Воспроизведение прервано</sys:String>
   <sys:String x:Key="PlaybackNotice_Inconclusive_Message">Долго не поступают аудио- и видеоданные. Возможно, сеть источника отключена или источник неисправен. Проверьте подключение и повторите попытку.</sys:String>
   <sys:String x:Key="PlaybackNotice_Retry">Повторить</sys:String>
