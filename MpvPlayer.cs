@@ -408,16 +408,29 @@ namespace LibmpvIptvClient
             }
 
             // 3. TS / MPEG-TS / UDP Handling
-            var looksTs = u.Contains("/rtp/") || u.EndsWith(".ts") || u.Contains("proto=http") || u.StartsWith("udp://");
+            var looksTs = IsMpegTsUrl(u);
             if (looksTs)
             {
                 SetString("demuxer", "lavf");
                 SetString("demuxer-lavf-format", "mpegts");
-                // Fast-start probing can report incomplete audio parameters. stream-record
-                // has to open its muxer before decoding starts, so give the recorder enough
-                // data to write a valid header; playback keeps the existing low-latency probe.
-                SetString("demuxer-lavf-probesize", _recordingMode ? "5000000" : "32");
-                SetString("demuxer-lavf-analyzeduration", _recordingMode ? "1000000" : "0");
+                // Recording needs a larger initial probe so stream-record can write a valid
+                // header; VOD playback uses a moderate fixed probe to detect tracks without
+                // the 5s default; live playback keeps the minimal low-latency probe.
+                if (_recordingMode)
+                {
+                    SetString("demuxer-lavf-probesize", "5000000");
+                    SetString("demuxer-lavf-analyzeduration", "1000000");
+                }
+                else if (_bufferMode == PlaybackBufferMode.Vod)
+                {
+                    SetString("demuxer-lavf-probesize", "262144");
+                    SetString("demuxer-lavf-analyzeduration", "1.0");
+                }
+                else
+                {
+                    SetString("demuxer-lavf-probesize", "32");
+                    SetString("demuxer-lavf-analyzeduration", "0");
+                }
                 SetString("demuxer-lavf-buffersize", "128000"); // 减小缓冲区
                 if (u.StartsWith("udp://"))
                 {
@@ -505,7 +518,11 @@ namespace LibmpvIptvClient
             SetString("demuxer-readahead-secs", "1");
             SetString("network-timeout", "0");
             SetString("demuxer-lavf-probesize", "5000000");
-            SetString("demuxer-lavf-analyzeduration", "5000000");
+            SetString("demuxer-lavf-analyzeduration", "0");
+            // Live playback enables force-seekable=yes on the shared mpv handle; clear it for VOD
+            // so mpv reports the true seekable/partially-seekable state of HTTP-TS streams.
+            if (_bufferMode == PlaybackBufferMode.Vod)
+                SetString("force-seekable", "no");
         }
 
         /// <summary>
@@ -554,12 +571,20 @@ namespace LibmpvIptvClient
             Logger.Info($"[VodProxy] 点播播放代理已启用: {display}");
         }
 
+        static bool IsMpegTsUrl(string? url)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return false;
+            var u = url.ToLowerInvariant();
+            var pathOnly = u.Split('?')[0];
+            return u.Contains("/rtp/") || pathOnly.EndsWith(".ts") || u.Contains("proto=http") || u.StartsWith("udp://");
+        }
+
         /// <summary>
         /// Applies the resolved cache profile for the active <see cref="_bufferMode"/>. This runs after
         /// <see cref="SetupProtocolOptions"/> so the profile's cache budget wins over the legacy
         /// protocol branches, while protocol-only tuning (headers, HLS readahead) is preserved.
         /// </summary>
-        PlaybackCacheProfile ApplyCacheProfileForLoad(bool log)
+        PlaybackCacheProfile ApplyCacheProfileForLoad(bool log, string? url = null)
         {
             var profile = PlaybackCacheProfiles.For(
                 _bufferMode,
@@ -567,6 +592,11 @@ namespace LibmpvIptvClient
                 _recordingMode && _bufferMode == PlaybackBufferMode.Live);
             foreach (var kv in profile.ToMpvProperties())
                 SetString(kv.Key, kv.Value);
+            // Live-paced MPEG-TS VOD streams (e.g. IPTV RTSP-over-HTTP via rtp2httpd) arrive at
+            // strictly 1.0x real-time, so cache-pause=yes turns normal sub-second keyframe jitter
+            // into a 1s stall + buffering banner. Keep the VOD cache budget, match Live TS pacing.
+            if (_bufferMode == PlaybackBufferMode.Vod && IsMpegTsUrl(url))
+                SetString("cache-pause", "no");
             if (log)
                 Logger.Info($"[Cache] 加载缓存策略 - {profile.Describe()}");
             else
@@ -642,7 +672,7 @@ namespace LibmpvIptvClient
             if (!DisableRawDebugLogForCredentialedUrl(url, proxyUrl)) return;
             ResetBufferingOverrides();
             SetupProtocolOptions(url);
-            ApplyCacheProfileForLoad(log: true);
+            ApplyCacheProfileForLoad(log: true, url: url);
             ApplyPlaybackProxy(proxyUrl);
             // Clear the playlist before loading: a bare "loadfile" keeps the previous entry around,
             // so zapping between two streams that share an upstream port left the old socket alive
