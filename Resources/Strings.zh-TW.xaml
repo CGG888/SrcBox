@@ -1002,6 +1002,10 @@
     <sys:String x:Key="Vod_Dock_FindingSource">正在尋找播放源…</sys:String>
     <sys:String x:Key="Vod_Dock_CategoryResults">{0} 條結果 · {1} 個採集站</sys:String>
     <sys:String x:Key="Vod_Dock_LoadMore">載入更多</sys:String>
+    <sys:String x:Key="Vod_Dock_FirstPage">首頁</sys:String>
+    <sys:String x:Key="Vod_Dock_PrevPage">上一頁</sys:String>
+    <sys:String x:Key="Vod_Dock_NextPage">下一頁</sys:String>
+    <sys:String x:Key="Vod_Dock_PageNumber">第 {0} 頁</sys:String>
     <sys:String x:Key="Vod_Dock_NoSynopsis">暫無簡介</sys:String>
     <sys:String x:Key="Vod_Cat_Movie">電影</sys:String>
     <sys:String x:Key="Vod_Cat_Tv">電視劇</sys:String>

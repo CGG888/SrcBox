@@ -172,6 +172,38 @@
         </Setter>
     </Style>
 
+    <!-- Poster-row edge scroll handles: dark translucent pill so arrows remain clearly visible over bright artwork. -->
+    <Style x:Key="VodCardScrollButton" TargetType="Button" BasedOn="{StaticResource VodChipScrollButton}">
+        <Setter Property="Width" Value="28"/>
+        <Setter Property="Height" Value="64"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="Foreground" Value="#F2FFFFFF"/>
+        <Setter Property="Background" Value="#CC141820"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushCommon}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="ArrowBorder" Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="6" SnapsToDevicePixels="True">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="ArrowBorder" Property="Background" Value="#E6242C3D"/>
+                            <Setter TargetName="ArrowBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="ArrowBorder" Property="Background" Value="#FF2E384D"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- Vertical result/history row: same card surface as the channel drawer's ChannelCard. -->
     <Style x:Key="VodRowButton" TargetType="Button">
         <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>

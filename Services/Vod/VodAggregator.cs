@@ -17,7 +17,9 @@ namespace LibmpvIptvClient.Services.Vod
     {
         public static VodAggregator Instance { get; } = new VodAggregator();
 
+        public const int MaxPage = 200;
         const int MaxConcurrency = 6;
+        const int MaxMergedPageItems = 120;
         static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(10);
         const int MaxCacheEntries = 24;
 
@@ -117,8 +119,8 @@ namespace LibmpvIptvClient.Services.Vod
 
             var merged = Merge(outcomes, needle);
             var filtered = ApplyFilters(merged, yearToken, regionToken, genreToken);
-            var sorted = Sort(filtered, settings.Sort, needle).Take(Math.Clamp(settings.PageSize, 10, 60)).ToList();
-            var hasMore = currentPage < 20 && outcomes.Any(o => o.Error == null && o.Items.Count > 0);
+            var sorted = Sort(filtered, settings.Sort, needle).Take(EffectivePageLimit(settings, sites.Count)).ToList();
+            var hasMore = currentPage < MaxPage && outcomes.Any(o => o.Error == null && o.Items.Count > 0);
             var result = new VodSearchResult { Keyword = keyword!, Items = sorted, Statuses = statuses, HasMore = hasMore };
 
             Store(key, result);
@@ -169,7 +171,7 @@ namespace LibmpvIptvClient.Services.Vod
                 return new VodSearchResult
                 {
                     Items = limited,
-                    HasMore = currentPage < 20 && limited.Count > 0,
+                    HasMore = currentPage < MaxPage && limited.Count > 0,
                     Statuses = new List<VodSearchStatus>
                     {
                         new() { SiteId = site.Id, SiteName = site.Name, Ok = true, Count = limited.Count, ElapsedMs = watch.ElapsedMilliseconds }
@@ -287,9 +289,9 @@ namespace LibmpvIptvClient.Services.Vod
             var merged = Merge(outcomes, string.Empty);
             var filtered = ApplyFilters(merged, yearToken, regionToken, genreToken);
             var sorted = Sort(filtered, settings.Sort, string.Empty)
-                .Take(Math.Clamp(settings.PageSize, 10, 60))
+                .Take(EffectivePageLimit(settings, sites.Count))
                 .ToList();
-            var hasMore = currentPage < 20 && outcomes.Any(o => o.Error == null && o.Items.Count > 0);
+            var hasMore = currentPage < MaxPage && outcomes.Any(o => o.Error == null && o.Items.Count > 0);
             var subCategories = CollectSubCategories(outcomes);
             if (filterAdult)
                 subCategories = subCategories.Where(s => !VodAdultContentFilter.IsAdultCategory(s.Name)).ToList();
@@ -521,6 +523,12 @@ namespace LibmpvIptvClient.Services.Vod
             if (normalized.StartsWith(needle, StringComparison.Ordinal)) return 1;
             if (normalized.Contains(needle, StringComparison.Ordinal)) return 2;
             return 3;
+        }
+
+        static int EffectivePageLimit(VodSettings settings, int siteCount)
+        {
+            var perSite = Math.Clamp(settings.PageSize, VodSettings.MinPageSize, VodSettings.MaxPageSize);
+            return Math.Min(MaxMergedPageItems, perSite * Math.Max(1, siteCount));
         }
 
         static IEnumerable<VodItem> ApplyFilters(
