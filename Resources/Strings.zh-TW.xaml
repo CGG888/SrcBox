@@ -1279,7 +1279,7 @@
   <sys:String x:Key="Vod_Menu_PlaybackProxySettings">點播代理設定…</sys:String>
   <sys:String x:Key="Vod_Settings_ParseInterface">解析介面</sys:String>
   <sys:String x:Key="Vod_Settings_ParseInterfaceUrl">解析介面位址</sys:String>
-  <sys:String x:Key="Vod_Settings_ParseInterfaceHint">可選。填寫後，點播的 m3u8 位址會與解析介面位址拼接後直接播放（例如 介面?url=m3u8位址，播放頁會先擷取 m3u8）；留空即不啟用。</sys:String>
+  <sys:String x:Key="Vod_Settings_ParseInterfaceHint">可選。填寫後，點播的 m3u8 位址會與解析介面位址拼接後交給播放器；若介面只回傳網頁播放頁（mpv 無法執行腳本）會自動回退原 m3u8 位址。留空即不啟用。</sys:String>
   <sys:String x:Key="Vod_Settings_ParseInterfaceExample">範例：https://example.com/?url= 或 https://example.com/?url={url}</sys:String>
   <sys:String x:Key="Vod_Settings_ErrParseInterface">請填寫有效的解析介面位址，例如 https://example.com/?url=</sys:String>
 

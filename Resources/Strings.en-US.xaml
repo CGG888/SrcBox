@@ -1279,7 +1279,7 @@
   <sys:String x:Key="Vod_Menu_PlaybackProxySettings">VOD proxy settings…</sys:String>
   <sys:String x:Key="Vod_Settings_ParseInterface">Parse interface</sys:String>
   <sys:String x:Key="Vod_Settings_ParseInterfaceUrl">Parse interface URL</sys:String>
-  <sys:String x:Key="Vod_Settings_ParseInterfaceHint">Optional. When set, the VOD m3u8 address is concatenated with the parse interface address and played directly (for example interface?url=m3u8; player pages extract the m3u8 first); leave empty to disable.</sys:String>
+  <sys:String x:Key="Vod_Settings_ParseInterfaceHint">Optional. When set, the VOD m3u8 address is concatenated with the parse interface address and handed to the player; if the interface only returns an HTML player page (mpv cannot run scripts) playback falls back to the original m3u8. Leave empty to disable.</sys:String>
   <sys:String x:Key="Vod_Settings_ParseInterfaceExample">Examples: https://example.com/?url= or https://example.com/?url={url}</sys:String>
   <sys:String x:Key="Vod_Settings_ErrParseInterface">Enter a valid parse interface address, for example https://example.com/?url=</sys:String>
 
