@@ -13,13 +13,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         public async Task<(List<Channel> channels, string? tvgUrl)> LoadChannelsAsync(
             ChannelService channelService,
             string m3uUrl,
-            Action<string> logAction)
+            Action<string> logAction,
+            bool forceRefresh = false)
         {
             if (channelService == null || string.IsNullOrWhiteSpace(m3uUrl))
                 return (new List<Channel>(), null);
 
             logAction?.Invoke("加载频道 " + m3uUrl);
-            var (channels, tvgUrl) = await channelService.LoadChannelsAsync(m3uUrl, true);
+            var (channels, tvgUrl) = await channelService.LoadChannelsAsync(m3uUrl, true, forceRefresh);
             
             if (channels.Count == 0)
             {

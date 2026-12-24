@@ -38,12 +38,16 @@ public class M3UCacheService
     private const string MetaFileExt = ".meta";
 
     private M3UCacheService()
-    {
-        _cacheDir = Path.Combine(
+        : this(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "SrcBox",
-            "m3u_cache"
-        );
+            "m3u_cache"))
+    {
+    }
+
+    internal M3UCacheService(string cacheDir)
+    {
+        _cacheDir = cacheDir;
         _http = HttpClientService.Instance.Client;
 
         try

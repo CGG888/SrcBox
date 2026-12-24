@@ -1033,7 +1033,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         /// <summary>True only when the most recent standard channel load produced channels and updated the UI.</summary>
         public bool LastChannelLoadSucceeded { get; private set; }
 
-        public async System.Threading.Tasks.Task LoadChannels(string url)
+        public async System.Threading.Tasks.Task LoadChannels(string url, bool forceRefresh = false)
         {
             LastChannelLoadSucceeded = false;
             CurrentSourceUrl = url;
@@ -1043,7 +1043,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             {
                 LibmpvIptvClient.Diagnostics.Logger.Info("正在加载频道...");
 
-                var (loadedChannels, loadedTvgUrl) = await SourceLoader.LoadChannelsAsync(ChannelService, url, msg => LibmpvIptvClient.Diagnostics.Logger.Log(msg));
+                var (loadedChannels, loadedTvgUrl) = await SourceLoader.LoadChannelsAsync(ChannelService, url, msg => LibmpvIptvClient.Diagnostics.Logger.Log(msg), forceRefresh);
 
                 ChannelListActions.ComputeGlobalIndices(loadedChannels);
                 ApplyFavoritesFromStore(loadedChannels);
@@ -1210,8 +1210,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         public async System.Threading.Tasks.Task ForceRefreshChannels(string url)
         {
             LibmpvIptvClient.Diagnostics.Logger.Info("强制刷新频道列表...");
-            LibmpvIptvClient.Services.M3UCacheService.Instance.RemoveCache(url);
-            await LoadChannels(url);
+            // Do not rely on deleting the cache file: deletion is best-effort and may fail while
+            // the old cache remains readable. Bypass cache reads explicitly and overwrite the cache
+            // only after a successful download so a failed refresh keeps the last good playlist.
+            await LoadChannels(url, forceRefresh: true);
         }
 
         public void LoadSingleStream(string url)
