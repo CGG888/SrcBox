@@ -17,6 +17,17 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void LongPause_StreamBufferedWhilePaused_IsNotRebuiltEagerly()
+        {
+            // VOD keeps buffering in the background while paused, so a long pause must go through
+            // the guard instead of reloading (and showing the buffering page) on resume.
+            Assert.IsFalse(PlaybackResumeRules.ShouldRebuildImmediately(30, bufferedWhilePaused: true));
+            Assert.IsFalse(PlaybackResumeRules.ShouldRebuildImmediately(600, bufferedWhilePaused: true));
+            Assert.IsTrue(PlaybackResumeRules.ShouldRebuildImmediately(30, bufferedWhilePaused: false));
+            Assert.IsTrue(PlaybackResumeRules.PausedReadaheadSeconds >= 600);
+        }
+
+        [TestMethod]
         public void Decide_StreamsShowingProgressOrBytes_StopGuarding()
         {
             Assert.AreEqual(PlaybackResumeAction.None, PlaybackResumeRules.Decide(

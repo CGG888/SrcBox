@@ -172,14 +172,18 @@ namespace LibmpvIptvClient
                 }
                 catch { }
                 try { ApplyWindowHeightForVodPanel(true); } catch { }
-                // 延迟刷新，等 layout 完成后再刷新频道列表
-                Dispatcher.InvokeAsync(() =>
+                // 延迟刷新，等 layout 与渲染完成后再处理，且只在频道列表可见时刷新：
+                // 退出全屏时同步刷新数千条频道会让窗口在恢复尺寸后卡住数百毫秒。
+                Dispatcher.BeginInvoke(new Action(() =>
                 {
                     try { ApplyWindowHeightForVodPanel(true); } catch { }
-                    try { _shell.ApplyChannelFilter(); } catch { }
-                    try { if (ListChannels != null) ListChannels.Items.Refresh(); } catch { }
-                    try { if (ListGroups != null) ListGroups.Items.Refresh(); } catch { }
-                }, System.Windows.Threading.DispatcherPriority.Loaded);
+                    if (DrawerPanel.Visibility == Visibility.Visible)
+                    {
+                        try { _shell.ApplyChannelFilter(); } catch { }
+                        try { if (ListChannels != null) ListChannels.Items.Refresh(); } catch { }
+                        try { if (ListGroups != null) ListGroups.Items.Refresh(); } catch { }
+                    }
+                }), System.Windows.Threading.DispatcherPriority.Background);
             }
         }
 

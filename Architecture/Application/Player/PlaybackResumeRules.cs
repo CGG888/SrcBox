@@ -25,15 +25,21 @@ namespace LibmpvIptvClient.Architecture.Application.Player
         public const double DirectRebuildSeconds = 15.0;
         /// <summary>How long the resumed stream gets to show progress before a rebuild is requested.</summary>
         public const double GuardDetectSeconds = 3.0;
+        /// <summary>Readahead window used while a VOD stream is paused so mpv keeps buffering in the background.</summary>
+        public const int PausedReadaheadSeconds = 3600;
         public const double PositionEpsilonSeconds = 0.05;
 
         /// <summary>True when the pause is long enough to be worth watching after resume.</summary>
         public static bool ShouldArmGuard(double pausedSeconds)
             => pausedSeconds >= MinPausedSecondsForGuard;
 
-        /// <summary>True when the paused stream should be rebuilt outright instead of probed.</summary>
-        public static bool ShouldRebuildImmediately(double pausedSeconds)
-            => pausedSeconds >= DirectRebuildSeconds;
+        /// <summary>
+        /// True when the paused stream should be rebuilt outright instead of probed. A stream that
+        /// kept buffering while paused (VOD) is still alive on resume and must never be rebuilt
+        /// eagerly; the guard decides once it actually stalls.
+        /// </summary>
+        public static bool ShouldRebuildImmediately(double pausedSeconds, bool bufferedWhilePaused = false)
+            => pausedSeconds >= DirectRebuildSeconds && !bufferedWhilePaused;
 
         public static PlaybackResumeAction Decide(
             double elapsedSinceResume,

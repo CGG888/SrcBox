@@ -146,8 +146,8 @@ namespace LibmpvIptvClient.Tests
             StringAssert.Contains(xaml, "<Popup x:Name=\"PausePlayPopup\"");
             // The play glyph must be an origin-based geometry with an explicit box; absolute
             // coordinates inside the 84px circle made WPF lay it out off-center.
-            StringAssert.Contains(xaml, "Data=\"M 0,0 L 26,17 L 0,34 Z\"");
-            StringAssert.Contains(xaml, "Width=\"26\" Height=\"34\" Stretch=\"Fill\"");
+            StringAssert.Contains(xaml, "Data=\"M 0,0 L 28,18 L 0,36 Z\"");
+            StringAssert.Contains(xaml, "Width=\"28\" Height=\"36\" Stretch=\"Fill\"");
         }
 
         [TestMethod]

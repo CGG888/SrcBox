@@ -194,8 +194,6 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             }
             else
             {
-                IsFullscreen = false;
-
                 try
                 {
                     // Fix: Close sidebars FIRST to ensure panels are returned to main window
@@ -234,6 +232,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     }
                     _fullscreenState = null;
                 }
+
+                // Flip the layout flag only after the window geometry is restored: flipping it first
+                // rebuilt the windowed layout at full-screen size and then rebuilt it again at the
+                // restored size, which is what made the exit visibly stutter.
+                IsFullscreen = false;
 
                 TryRun(() => ctx.RestorePanelColumns(), "RestorePanelColumns");
                 TryRun(() => ctx.ResetOverlayForOwner(), "ResetOverlayForOwner");

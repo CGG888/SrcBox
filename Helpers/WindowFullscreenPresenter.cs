@@ -101,9 +101,12 @@ namespace LibmpvIptvClient.Helpers
                 // hides the system caption buttons again. With the chrome set first, Windows draws its own
                 // minimize/maximize/close buttons (and the caption bottom border) on top of the app's own
                 // title bar as soon as the window returns from fullscreen.
-                window.WindowStyle = state.Style;
-                window.ResizeMode = state.ResizeMode;
-                WindowChrome.SetWindowChrome(window, state.Chrome!);
+                // Restore only the properties that actually changed: each style / resize-mode write
+                // repaints the non-client frame, and needless writes make the exit flicker and lag.
+                if (window.WindowStyle != state.Style) window.WindowStyle = state.Style;
+                if (window.ResizeMode != state.ResizeMode) window.ResizeMode = state.ResizeMode;
+                if (state.Chrome != null && !ReferenceEquals(WindowChrome.GetWindowChrome(window), state.Chrome))
+                    WindowChrome.SetWindowChrome(window, state.Chrome);
 
                 if (state.State == WindowState.Maximized)
                 {

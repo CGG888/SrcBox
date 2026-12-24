@@ -36,6 +36,7 @@ namespace LibmpvIptvClient
         bool _playbackNoticeLayoutHooked;
         bool _playbackNoticeMoveHooked;
         bool _playbackNoticeMoveLoopActive;
+        bool _playbackNoticeMoveScheduled;
         HwndSource? _playbackNoticeWindowSource;
         HwndSource? _playbackNoticePopupWindowSource;
 
@@ -121,7 +122,7 @@ namespace LibmpvIptvClient
                 }
                 else if (msg == WmWindowPosChanged && !_playbackNoticeMoveLoopActive)
                 {
-                    if (PlaybackNoticePopup.IsOpen) MovePlaybackNoticePopup();
+                    if (PlaybackNoticePopup.IsOpen) SchedulePlaybackNoticeMove();
                 }
             }
             catch { }
@@ -351,6 +352,27 @@ namespace LibmpvIptvClient
             }
         }
 
+        /// <summary>
+        /// Coalesces popup repositioning onto a dispatcher turn. Moving a top-level popup with
+        /// SetWindowPos synchronously from WM_WINDOWPOSCHANGED / SizeChanged runs during layout and
+        /// native window transitions (maximize, fullscreen), which stalls those transitions.
+        /// </summary>
+        void SchedulePlaybackNoticeMove()
+        {
+            if (_playbackNoticeMoveScheduled) return;
+            _playbackNoticeMoveScheduled = true;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                _playbackNoticeMoveScheduled = false;
+                try
+                {
+                    if (PlaybackNoticePopup.IsOpen && !_playbackNoticeMoveLoopActive)
+                        MovePlaybackNoticePopup();
+                }
+                catch { }
+            }), System.Windows.Threading.DispatcherPriority.Render);
+        }
+
         void RepositionPlaybackNoticePopup()
         {
             try
@@ -364,7 +386,7 @@ namespace LibmpvIptvClient
                 }
                 // Follow the player natively. Re-anchoring PlacementTarget closes/replaces the
                 // popup asynchronously and makes the buffering layer visibly lag behind a drag.
-                MovePlaybackNoticePopup();
+                SchedulePlaybackNoticeMove();
             }
             catch { }
         }

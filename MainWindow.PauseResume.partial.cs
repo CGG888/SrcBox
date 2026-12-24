@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Windows;
 using LibmpvIptvClient.Architecture.Application.Player;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
@@ -19,6 +20,7 @@ namespace LibmpvIptvClient
         string? _pauseUrl;
         DateTime? _pauseLocalTime;
         double _pausePositionSeconds;
+        bool _vodPausePrefetchActive;
 
         bool _resumeGuardActive;
         DateTime _resumeGuardStartedUtc;
@@ -42,13 +44,24 @@ namespace LibmpvIptvClient
             {
                 if (e.PropertyName == nameof(MainShellViewModel.IsPaused))
                 {
-                    if (_shell.IsPaused) CapturePauseAnchor();
-                    else ArmResumeGuardIfNeeded();
+                    if (_shell.IsPaused)
+                    {
+                        CapturePauseAnchor();
+                        ApplyVodPausePrefetch();
+                    }
+                    else
+                    {
+                        var bufferedWhilePaused = _vodPausePrefetchActive;
+                        RestoreVodPausePrefetch();
+                        ArmResumeGuardIfNeeded(bufferedWhilePaused);
+                    }
                 }
-                else if (e.PropertyName == nameof(MainShellViewModel.PlaybackMode)
-                         && _shell.PlaybackMode == PlaybackMode.Stopped)
+                else if (e.PropertyName == nameof(MainShellViewModel.PlaybackMode))
                 {
-                    ResetPauseResumeState();
+                    if (_shell.PlaybackMode == PlaybackMode.Stopped)
+                        ResetPauseResumeState();
+                    else if (_pauseMode == PlaybackMode.Vod && _shell.PlaybackMode != PlaybackMode.Vod)
+                        RestoreVodPausePrefetch();
                 }
             }
             catch (Exception ex)
@@ -89,7 +102,53 @@ namespace LibmpvIptvClient
             return null;
         }
 
-        void ArmResumeGuardIfNeeded()
+        /// <summary>
+        /// VOD pause should keep loading instead of going idle: widen the demuxer readahead window so
+        /// mpv continues downloading ahead in the background (memory stays bounded by demuxer-max-bytes).
+        /// The default VOD window (30s readahead) stops filling quickly, which used to force a reload /
+        /// rebuffer on resume.
+        /// </summary>
+        void ApplyVodPausePrefetch()
+        {
+            try
+            {
+                if (_pauseMode != PlaybackMode.Vod) return;
+                var engine = _shell.PlayerEngine;
+                if (engine == null) return;
+                var secs = PlaybackResumeRules.PausedReadaheadSeconds.ToString(CultureInfo.InvariantCulture);
+                engine.SetPropertyString("demuxer-readahead-secs", secs);
+                engine.SetPropertyString("cache-secs", secs);
+                _vodPausePrefetchActive = true;
+                Diagnostics.Logger.Info("[Resume] 点播暂停：扩大预读窗口，后台继续缓冲 - 模式=Vod");
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Warn($"[Resume] 点播暂停预读设置失败: {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+
+        void RestoreVodPausePrefetch()
+        {
+            if (!_vodPausePrefetchActive) return;
+            _vodPausePrefetchActive = false;
+            try
+            {
+                var engine = _shell.PlayerEngine;
+                if (engine == null) return;
+                var profile = PlaybackCacheProfiles.For(PlaybackBufferMode.Vod, AppSettings.Current);
+                if (profile.CacheSecs > 0)
+                    engine.SetPropertyString("cache-secs", profile.CacheSecs.ToString(CultureInfo.InvariantCulture));
+                if (profile.DemuxerReadaheadSecs.HasValue)
+                    engine.SetPropertyString("demuxer-readahead-secs",
+                        profile.DemuxerReadaheadSecs.Value.ToString("0.###", CultureInfo.InvariantCulture));
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Warn($"[Resume] 点播暂停预读恢复失败: {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+
+        void ArmResumeGuardIfNeeded(bool bufferedWhilePaused = false)
         {
             if (_pauseStartedUtc == default) return;
             var pausedFor = (DateTime.UtcNow - _pauseStartedUtc).TotalSeconds;
@@ -101,7 +160,7 @@ namespace LibmpvIptvClient
             if (!string.Equals(_shell.CurrentUrl, url, StringComparison.Ordinal)) return;
             if (!PlaybackResumeRules.ShouldArmGuard(pausedFor)) return;
 
-            if (PlaybackResumeRules.ShouldRebuildImmediately(pausedFor))
+            if (PlaybackResumeRules.ShouldRebuildImmediately(pausedFor, bufferedWhilePaused))
             {
                 Diagnostics.Logger.Info(
                     $"[Resume] 暂停 {pausedFor:0.#}s 后恢复，直接重建连接 - 模式={mode}, 位置={_pausePositionSeconds:0.#}s");
@@ -146,6 +205,7 @@ namespace LibmpvIptvClient
             _pauseStartedUtc = default;
             _pauseUrl = null;
             _pauseLocalTime = null;
+            RestoreVodPausePrefetch();
             ResetResumeGuard();
         }
 

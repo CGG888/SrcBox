@@ -33,6 +33,7 @@ namespace LibmpvIptvClient
         bool _pausePlayOverlayHooked;
         bool _pausePlayMoveHooked;
         bool _pausePlayMoveLoopActive;
+        bool _pausePlayMoveScheduled;
         HwndSource? _pausePlayWindowSource;
         HwndSource? _pausePlayPopupSource;
 
@@ -129,7 +130,7 @@ namespace LibmpvIptvClient
                 }
                 else if (msg == WmWindowPosChanged && !_pausePlayMoveLoopActive)
                 {
-                    if (PausePlayPopup.IsOpen) MovePausePlayPopup();
+                    if (PausePlayPopup.IsOpen) SchedulePausePlayMove();
                 }
             }
             catch { }
@@ -183,6 +184,26 @@ namespace LibmpvIptvClient
                 }
             }
             catch { }
+        }
+
+        /// <summary>
+        /// Defers the native popup move out of WM_WINDOWPOSCHANGED so window state transitions
+        /// (maximize, fullscreen) are not blocked by synchronous SetWindowPos calls.
+        /// </summary>
+        void SchedulePausePlayMove()
+        {
+            if (_pausePlayMoveScheduled) return;
+            _pausePlayMoveScheduled = true;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                _pausePlayMoveScheduled = false;
+                try
+                {
+                    if (PausePlayPopup.IsOpen && !_pausePlayMoveLoopActive)
+                        MovePausePlayPopup();
+                }
+                catch { }
+            }), System.Windows.Threading.DispatcherPriority.Render);
         }
 
         IntPtr GetPausePlayPopupHandle()
