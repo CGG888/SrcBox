@@ -373,6 +373,8 @@ namespace LibmpvIptvClient
             {
                 if (_shell.PlaybackMode != PlaybackMode.Vod) return;
                 if (!_shell.VodDock.IsVodPlaying || _currentVodItem == null) return;
+                if (VodBufferingOverlay.Visibility == Visibility.Visible)
+                    _shell.VodDock.RefreshBackdropPosters();
 
                 // Remember every valid clock report before any pause/buffering/seek gating below.
                 // Pausing or switching channels can end the session before the next tick arrives.
@@ -496,6 +498,7 @@ namespace LibmpvIptvClient
                 if (!_vodStarted && VodBufferingOverlay.Visibility == Visibility.Visible) return;
 
                 _vodStallHintVisible = true;
+                _shell.VodDock.RefreshBackdropPosters();
                 VodBufferingOverlay.Visibility = Visibility.Visible;
                 _shell.VodDock.VodBufferingText = Localize("Vod_Playback_BufferingHint", "网络较慢，正在缓冲…");
             }
@@ -527,6 +530,7 @@ namespace LibmpvIptvClient
                 _vodStartWatchdogFired = false;
                 _vodStartDeadlineUtc = DateTime.UtcNow.AddSeconds(VodStartTimeoutSeconds);
 
+                _shell.VodDock.RefreshBackdropPosters();
                 VodBufferingOverlay.Visibility = Visibility.Visible;
                 _shell.VodDock.VodBufferingText = Localize("Vod_Playback_BufferingHint", "网络较慢，正在缓冲…");
 

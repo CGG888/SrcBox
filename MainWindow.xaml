@@ -927,14 +927,31 @@
                 <TextBlock x:Name="TxtPlaybackStatus" Text="{Binding PlaybackStatusText}" Foreground="{Binding PlaybackStatusBrush}" FontSize="12" FontWeight="Bold"/>
             </Border>
 
-            <!-- VOD buffering overlay: shown until the first frame arrives, so a slow source is not a black video -->
-            <Border x:Name="VodBufferingOverlay" Visibility="Collapsed" Background="#D9000000" IsHitTestVisible="False">
-                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                    <TextBlock Text="{DynamicResource Vod_Playback_Buffering}" Foreground="White" FontSize="16"
-                               FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                    <TextBlock Text="{Binding VodDock.VodBufferingText}" Foreground="#CCCCCC" FontSize="12"
-                               Margin="0,8,0,0" HorizontalAlignment="Center" MaxWidth="420" TextTrimming="CharacterEllipsis"/>
-                </StackPanel>
+            <!-- VOD buffering overlay: shown until the first frame arrives, so a slow source is not a black video.
+                 The backdrop is a dimmed collage of already cached VOD posters (purely decorative). -->
+            <Border x:Name="VodBufferingOverlay" Visibility="Collapsed" Background="Black" IsHitTestVisible="False" ClipToBounds="True">
+                <Grid>
+                    <ItemsControl ItemsSource="{Binding VodDock.BackdropPosters}" Opacity="0.42" IsHitTestVisible="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Rows="3" Columns="6"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Image Source="{Binding}" Stretch="UniformToFill"
+                                       RenderOptions.BitmapScalingMode="HighQuality"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Border Background="#B8000000"/>
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <TextBlock Text="{DynamicResource Vod_Playback_Buffering}" Foreground="White" FontSize="16"
+                                   FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                        <TextBlock Text="{Binding VodDock.VodBufferingText}" Foreground="#CCCCCC" FontSize="12"
+                                   Margin="0,8,0,0" HorizontalAlignment="Center" MaxWidth="420" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                </Grid>
             </Border>
 
             <!-- Video top info overlay: hosted in a Popup so the WinForms video HWND cannot cover it. -->

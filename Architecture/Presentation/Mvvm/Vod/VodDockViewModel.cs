@@ -386,6 +386,51 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         /// <summary>Favourites newest first, rendered with the same poster-card language as the other tabs.</summary>
         public ObservableCollection<VodDockCard> FavoriteCards { get; } = new();
 
+        /// <summary>
+        /// Poster collage shown behind the VOD loading layer. Reuses already loaded posters only, so
+        /// showing the loading screen never triggers extra downloads.
+        /// </summary>
+        public ObservableCollection<ImageSource> BackdropPosters { get; } = new();
+
+        const int BackdropPosterTargetCount = 18;
+
+        /// <summary>
+        /// Rebuilds <see cref="BackdropPosters"/> from the cached posters of search results, favourites
+        /// and history. When fewer unique posters exist they are repeated so the collage still fills
+        /// the wall; an empty pool keeps the previous collage instead of flashing to blank.
+        /// </summary>
+        public void RefreshBackdropPosters()
+        {
+            var unique = new List<ImageSource>();
+            void Add(ImageSource? image)
+            {
+                if (image == null || unique.Count >= BackdropPosterTargetCount) return;
+                if (unique.Any(existing => ReferenceEquals(existing, image))) return;
+                unique.Add(image);
+            }
+            foreach (var card in Cards) Add(card.PosterImage);
+            foreach (var fav in FavoriteCards) Add(fav.PosterImage);
+            foreach (var row in HistoryItems) Add(row.PosterImage);
+            if (unique.Count == 0) return;
+
+            var next = new List<ImageSource>(BackdropPosterTargetCount);
+            for (var i = 0; i < BackdropPosterTargetCount; i++)
+                next.Add(unique[i % unique.Count]);
+
+            if (BackdropPosters.Count == next.Count)
+            {
+                var same = true;
+                for (var i = 0; i < next.Count; i++)
+                {
+                    if (!ReferenceEquals(BackdropPosters[i], next[i])) { same = false; break; }
+                }
+                if (same) return;
+            }
+
+            BackdropPosters.Clear();
+            foreach (var image in next) BackdropPosters.Add(image);
+        }
+
         /// <summary>True when the dock body shows watch history instead of search results.</summary>
         public bool IsHistoryView
         {
