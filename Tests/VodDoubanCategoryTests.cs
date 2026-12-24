@@ -310,8 +310,8 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual("a", primaryOnly.Statuses[0].SiteId);
             Assert.AreEqual(1, primaryOnly.Items[0].SourceCount);
 
-            var atLastPage = await aggregator.LoadCategoryAsync(settings, "movie", 20, CancellationToken.None);
-            Assert.IsFalse(atLastPage.HasMore, "page 20 is the hard page cap");
+            var atLastPage = await aggregator.LoadCategoryAsync(settings, "movie", VodAggregator.MaxPage, CancellationToken.None);
+            Assert.IsFalse(atLastPage.HasMore, "MaxPage is the hard page cap");
         }
 
         [TestMethod]
@@ -631,6 +631,111 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual(2, vm.Cards.Count);
             Assert.IsFalse(vm.CanLoadMore);
             StringAssert.Contains(vm.StatusText, "2");
+        }
+
+        [TestMethod]
+        public async Task Dock_CategoryPaginationNavigatesPagesAndPreservesCardsAtEnd()
+        {
+            var site = Site("a", "https://a.example/cat", primary: true);
+            var settings = Settings(site);
+            var provider = new CategoryProvider
+            {
+                Categories = _ => new[]
+                {
+                    new VodSiteCategory { SiteId = site.Id, SiteName = site.Name, Id = "1", Name = "电影", Order = 0 }
+                },
+                Items = (s, categoryId, page) => page switch
+                {
+                    1 => new[] { Item(s, "c1", "第一页电影", "2024", 0) },
+                    2 => new[] { Item(s, "c2", "第二页电影", "2024", 0) },
+                    _ => Array.Empty<VodItem>()
+                }
+            };
+            var vm = new VodDockViewModel(() => settings, new VodAggregator(_ => provider), TimeSpan.FromMilliseconds(1), new NullDouban());
+
+            vm.OpenDrawerCommand.Execute(null);
+            vm.ShowCategoryCommand.Execute(null);
+            await WaitUntilAsync(() => vm.IsCategoryView && vm.Cards.Count == 1 && !vm.IsSearching);
+            Assert.AreEqual(1, vm.CurrentPage);
+            Assert.IsTrue(vm.ShowPagination);
+            Assert.IsFalse(vm.CanGoPrevPage);
+            Assert.IsTrue(vm.CanGoNextPage);
+
+            vm.NextPageCommand.Execute(null);
+            await WaitUntilAsync(() => vm.CurrentPage == 2 && !vm.IsSearching);
+            CollectionAssert.AreEqual(new[] { "第二页电影" }, vm.Cards.Select(c => c.Title).ToArray());
+            Assert.IsTrue(vm.CanGoPrevPage);
+            Assert.IsTrue(vm.CanGoNextPage);
+
+            // Stepping past the last page keeps page 2 visible and disables Next.
+            vm.NextPageCommand.Execute(null);
+            await WaitUntilAsync(() => provider.CategoryCalls.Any(c => c.Page == 3) && !vm.IsSearching);
+            Assert.AreEqual(2, vm.CurrentPage);
+            CollectionAssert.AreEqual(new[] { "第二页电影" }, vm.Cards.Select(c => c.Title).ToArray());
+            Assert.IsFalse(vm.CanGoNextPage);
+
+            vm.PrevPageCommand.Execute(null);
+            await WaitUntilAsync(() => vm.CurrentPage == 1 && !vm.IsSearching);
+            CollectionAssert.AreEqual(new[] { "第一页电影" }, vm.Cards.Select(c => c.Title).ToArray());
+            Assert.IsFalse(vm.CanGoPrevPage);
+            Assert.IsTrue(vm.CanGoNextPage);
+        }
+
+        [TestMethod]
+        public async Task Dock_SearchPaginationNavigatesPagesAndFirstPage()
+        {
+            var site = Site("a", "https://a.example/cat", primary: true);
+            var settings = Settings(site);
+            var provider = new CategoryProvider
+            {
+                SearchItemsByPage = (s, keyword, page) => page switch
+                {
+                    1 => new[] { Item(s, "s1", "搜索第一页", "2024", 0) },
+                    2 => new[] { Item(s, "s2", "搜索第二页", "2024", 0) },
+                    3 => new[] { Item(s, "s3", "搜索第三页", "2024", 0) },
+                    _ => Array.Empty<VodItem>()
+                }
+            };
+            var vm = new VodDockViewModel(() => settings, new VodAggregator(_ => provider), TimeSpan.FromMilliseconds(1), new NullDouban());
+
+            vm.SearchText = "测试";
+            await vm.SearchNowAsync();
+            await WaitUntilAsync(() => vm.Cards.Count == 1 && !vm.IsSearching);
+            Assert.AreEqual(1, vm.CurrentPage);
+            Assert.IsFalse(vm.CanGoPrevPage);
+            Assert.IsTrue(vm.CanGoNextPage);
+
+            vm.NextPageCommand.Execute(null);
+            await WaitUntilAsync(() => vm.CurrentPage == 2 && !vm.IsSearching);
+            CollectionAssert.AreEqual(new[] { "搜索第二页" }, vm.Cards.Select(c => c.Title).ToArray());
+
+            vm.NextPageCommand.Execute(null);
+            await WaitUntilAsync(() => vm.CurrentPage == 3 && !vm.IsSearching);
+            CollectionAssert.AreEqual(new[] { "搜索第三页" }, vm.Cards.Select(c => c.Title).ToArray());
+
+            vm.FirstPageCommand.Execute(null);
+            await WaitUntilAsync(() => vm.CurrentPage == 1 && !vm.IsSearching);
+            CollectionAssert.AreEqual(new[] { "搜索第一页" }, vm.Cards.Select(c => c.Title).ToArray());
+            Assert.IsFalse(vm.CanGoPrevPage);
+        }
+
+        [TestMethod]
+        public async Task Aggregator_MultiSiteCategoryKeepsFullPerSitePageWithoutTruncation()
+        {
+            var a = Site("a", "https://a.example/cat", primary: true);
+            var b = Site("b", "https://b.example/cat", primary: false);
+            var settings = Settings(a, b);
+            settings.PageSize = 20;
+            var provider = new CategoryProvider
+            {
+                Categories = site => new[] { new VodSiteCategory { SiteId = site.Id, SiteName = site.Name, Id = "1", Name = "电影", Order = 0 } },
+                Items = (site, _, page) => Enumerable.Range(1, 20)
+                    .Select(i => Item(site, $"{site.Id}-{page}-{i}", $"{site.Id}-影片-{page}-{i}", "2024", site.Order))
+                    .ToArray()
+            };
+            var aggregator = new VodAggregator(_ => provider);
+            var result = await aggregator.LoadCategoryAsync(settings, "movie", 1, CancellationToken.None);
+            Assert.AreEqual(40, result.Items.Count, "two sites returning 20 distinct titles each must not be truncated to 20");
         }
 
         [TestMethod]
