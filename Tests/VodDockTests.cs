@@ -429,6 +429,25 @@ namespace LibmpvIptvClient.Tests
             vm.ClearNowPlaying();
             Assert.IsFalse(vm.IsVodPlaying);
             Assert.IsFalse(vm.IsBrowsingWhilePlaying);
+            Assert.IsTrue(vm.IsExpanded, "stopping VOD keeps the resource panel open");
+            Assert.IsTrue(vm.ShowBottomDock);
+            Assert.IsTrue(vm.ShowDock);
+        }
+
+        [TestMethod]
+        public void Dock_DrawerMode_ClearNowPlayingKeepsOpenDrawer()
+        {
+            var settings = Settings(new[] { Site("a", primary: true) });
+            settings.DockPosition = VodDockPosition.Drawer;
+            var vm = NewDock(settings);
+
+            vm.ResourceCommand.Execute(null);
+            Assert.IsTrue(vm.DrawerVisible);
+
+            vm.ClearNowPlaying();
+            Assert.IsFalse(vm.IsVodPlaying);
+            Assert.IsTrue(vm.IsExpanded, "stopping VOD must not close the right drawer");
+            Assert.IsTrue(vm.DrawerVisible);
         }
 
         [TestMethod]

@@ -1752,14 +1752,16 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             IsBrowsingWhilePlaying = IsExpanded;
         }
 
-        /// <summary>Leaves the VOD strip and returns to the normal collapsed dock.</summary>
+        /// <summary>
+        /// Leaves the VOD strip. The resource panel's expanded state is kept on purpose: a bottom
+        /// dock or right drawer the user opened stays open after VOD playback stops.
+        /// </summary>
         public void ClearNowPlaying()
         {
             NowPlayingItem = null;
             NowPlayingEpisode = 0;
             IsVodPlaying = false;
             IsBrowsingWhilePlaying = false;
-            IsExpanded = false;
             NowTitle = string.Empty;
             NowMeta = string.Empty;
             NowSourceName = string.Empty;
