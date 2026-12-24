@@ -248,7 +248,7 @@ namespace LibmpvIptvClient.Services
                 bool doRecordBack = string.Equals(r.Action, "record_back", StringComparison.OrdinalIgnoreCase);
                 bool isRecord = doRecordFront || doRecordBack;
 
-                var preAt = r.StartAtUtc.AddSeconds(-r.PreAlertSeconds);
+                var preAt = ReminderSchedulePolicy.GetPreAlertAtUtc(r);
 
                 if (doPlay && r.PreAlertSeconds > 0 && now >= preAt && now < r.StartAtUtc)
                 {
@@ -269,7 +269,8 @@ namespace LibmpvIptvClient.Services
                         try
                         {
                             LibmpvIptvClient.Services.ToastService.ShowPlayAppointment(
-                                r.ChannelId ?? "", r.ChannelName ?? "", r.Note ?? "", local, logoLocal, r.PlayMode ?? "default", r.PreAlertSeconds);
+                                r.ChannelId ?? "", r.ChannelName ?? "", r.Note ?? "", local, logoLocal, r.PlayMode ?? "default",
+                                ReminderSchedulePolicy.GetAutoplayCountdownSeconds(r, now));
                         }
                         catch { }
                         r.Completed = true; changed = true; ok++;
@@ -340,7 +341,9 @@ namespace LibmpvIptvClient.Services
                         {
                             try
                             {
-                                LibmpvIptvClient.Services.ToastService.ShowPlayAppointment(r.ChannelId ?? "", r.ChannelName ?? "", r.Note ?? "", local, logoLocal, r.PlayMode ?? "default");
+                                LibmpvIptvClient.Services.ToastService.ShowPlayAppointment(
+                                    r.ChannelId ?? "", r.ChannelName ?? "", r.Note ?? "", local, logoLocal, r.PlayMode ?? "default",
+                                    ReminderSchedulePolicy.GetAutoplayCountdownSeconds(r, now));
                             }
                             catch { NotificationService.Instance.ShowWithLogo(r.ChannelName ?? "", r.Note ?? "", local, logoLocal, 8000); }
                         }

@@ -60,6 +60,23 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void ZeroCountdownAutoplay_StartsImmediatelyInsteadOfUsingDefaultDelay()
+        {
+            WpfTestHost.Invoke(() =>
+            {
+                var win = new ReminderToastWindow("", "", "p", DateTime.Now, null, true, null, null, true, "default", 0);
+                win.EnableCountdownAutoplay();
+                win.Show();
+                win.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+
+                Assert.AreEqual(0, win.RemainingSeconds);
+                Assert.IsTrue(win.IsAutoplayCompleted);
+                Assert.IsFalse(win.IsCountdownAutoplayArmed);
+                win.Close();
+            });
+        }
+
+        [TestMethod]
         public void RecordingReminder_RemainsInformationalAutoHide()
         {
             WpfTestHost.Invoke(() =>

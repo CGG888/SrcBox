@@ -35,6 +35,7 @@ namespace LibmpvIptvClient.Tests
             File.WriteAllBytes(Path.Combine(channelDir, "20261224_100000.pollution.mp4"), new byte[] { 1, 2, 3 });
             File.WriteAllBytes(Path.Combine(channelDir, "20261224_110000.ts"), new byte[] { 1, 2, 3, 4 });
             File.WriteAllBytes(Path.Combine(channelDir, "20261224_120000.ts.part"), new byte[] { 1, 2 });
+            File.WriteAllBytes(Path.Combine(channelDir, "20261224_130000.ts.part.ts"), new byte[] { 1, 2 });
             File.WriteAllText(Path.Combine(channelDir, "notes.txt"), "not a recording");
             File.WriteAllText(Path.Combine(channelDir, "20261224_100000.pollution.json"),
                 "{\"title\":\"晚间新闻\",\"start_utc\":\"2026-12-24T10:00:00Z\",\"end_utc\":\"2026-12-24T11:00:00Z\"}", Encoding.UTF8);
@@ -45,7 +46,7 @@ namespace LibmpvIptvClient.Tests
 
             Assert.AreEqual(1, groups.Count);
             Assert.AreEqual("News", groups[0].Channel);
-            Assert.AreEqual(2, groups[0].Items.Count, ".part、metadata 和非视频文件不应作为录制条目");
+            Assert.AreEqual(2, groups[0].Items.Count, ".part/.part.ts、metadata 和非视频文件不应作为录制条目");
             var mp4 = groups[0].Items.Single(x => x.FormatLabel == "MP4");
             Assert.AreEqual("晚间新闻", mp4.Title, "录制元数据标题应优先于 EPG/文件名回退");
             Assert.AreEqual(DateTime.Parse("2026-12-24T10:00:00Z").ToLocalTime(), mp4.StartTime);
@@ -86,6 +87,7 @@ namespace LibmpvIptvClient.Tests
             Assert.IsTrue(RecordingIndexService.IsSupportedVideoPath("D:\\recordings\\News\\a.TS"));
             Assert.IsTrue(RecordingIndexService.IsSupportedVideoPath("https://host/srcbox/recordings/News/clip.mp4?token=1"));
             Assert.IsFalse(RecordingIndexService.IsSupportedVideoPath("D:\\recordings\\News\\a.ts.part"));
+            Assert.IsFalse(RecordingIndexService.IsSupportedVideoPath("D:\\recordings\\News\\a.ts.part.ts"));
             Assert.IsFalse(RecordingIndexService.IsSupportedVideoPath("D:\\recordings\\News\\a.json"));
             Assert.AreEqual("News", RecordingIndexService.ChannelKeyFromPath("D:\\recordings\\News\\a.ts"));
             Assert.AreEqual("News", RecordingIndexService.ChannelKeyFromPath("D:\\custom\\Provider\\News\\a.ts"));

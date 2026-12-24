@@ -36,7 +36,7 @@ namespace LibmpvIptvClient
             _anchorProvider = anchorProvider;
             _playMode = string.IsNullOrWhiteSpace(playMode) ? "default" : playMode;
             _isRecordBack = isRecordBack;
-            if (countdownSec.HasValue && countdownSec.Value > 0) _remainSec = countdownSec.Value;
+            if (countdownSec.HasValue) _remainSec = Math.Max(0, countdownSec.Value);
             TxtChannel.Text = channelName ?? "";
             TxtProgram.Text = program ?? "";
             TxtTime.Text = startLocal.ToString("yyyy-MM-dd HH:mm");
@@ -108,36 +108,13 @@ namespace LibmpvIptvClient
                             }
                                 if (_remainSec <= 0 && _autoHideMs < 0)
                                 {
-                                    if (_autoPlayOnCountdown && !_autoPlayed && !_isRecordBack)
-                                    {
-                                        _autoPlayed = true;
-                                        try
-                                        {
-                                            var mw = System.Windows.Application.Current?.Windows.OfType<MainWindow>().FirstOrDefault();
-                                            try
-                                            {
-                                                if (mw != null)
-                                                {
-                                                    BringToFront(mw);
-                                                    ApplyPlayMode(mw, _playMode ?? "default");
-                                                    mw.JumpToChannelByIdOrName(_channelId, _channelName);
-                                                }
-                                            }
-                                            catch { }
-                                            var started = LibmpvIptvClient.Helpers.ResxLocalizer.Get("Reminder_Status_AutoPlayed", "已开始播放");
-                                            try { TxtStatus.Text = started; } catch { }
-                                            try { BtnPlay.IsEnabled = false; } catch { }
-                                        }
-                                        catch { }
-                                        try { _autoClose.Stop(); } catch { }
-                                        return;
-                                    }
+                                    if (TryAutoPlayFromCountdown()) return;
                                     BeginFadeAndClose();
                                 }
                         }
                         catch { }
                     };
-                    _autoClose.Start();
+                    if (!TryAutoPlayFromCountdown()) _autoClose.Start();
                     _reposition.Tick += (s3, e3) => { try { CenterToAnchor(); } catch { } };
                     _reposition.Start();
                 }
@@ -229,6 +206,36 @@ namespace LibmpvIptvClient
             }
 
             internal bool IsCountdownAutoplayArmed => _autoPlayOnCountdown && _autoHideMs < 0 && !_autoPlayed;
+
+            internal bool IsAutoplayCompleted => _autoPlayed;
+
+            internal int RemainingSeconds => _remainSec;
+
+            bool TryAutoPlayFromCountdown()
+            {
+                if (!_autoPlayOnCountdown || _autoPlayed || _isRecordBack || _remainSec > 0) return false;
+                _autoPlayed = true;
+                try
+                {
+                    var mw = System.Windows.Application.Current?.Windows.OfType<MainWindow>().FirstOrDefault();
+                    try
+                    {
+                        if (mw != null)
+                        {
+                            BringToFront(mw);
+                            ApplyPlayMode(mw, _playMode ?? "default");
+                            mw.JumpToChannelByIdOrName(_channelId, _channelName);
+                        }
+                    }
+                    catch { }
+                    var started = LibmpvIptvClient.Helpers.ResxLocalizer.Get("Reminder_Status_AutoPlayed", "已开始播放");
+                    try { TxtStatus.Text = started; } catch { }
+                    try { BtnPlay.IsEnabled = false; } catch { }
+                }
+                catch { }
+                try { _autoClose.Stop(); } catch { }
+                return true;
+            }
         void BeginFadeAndClose()
         {
             if (_fadeClosing) return;

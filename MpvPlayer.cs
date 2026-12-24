@@ -200,6 +200,46 @@ namespace LibmpvIptvClient
         }
 
         /// <summary>
+        /// Starts a sink-less mpv for background stream recording. It has no window, audio device
+        /// or overlays, so recording does not depend on the main player or the selected channel.
+        /// Null outputs discard decoded frames while the demuxer feeds stream-record.
+        /// </summary>
+        public void InitializeHeadlessRecording()
+        {
+            EnableDebugLogIfRequested();
+            // Select the recording cache profile on every load; only the demuxer and record sink run.
+            _recordingMode = true;
+            // Track selection and sinks are start-up options; disabling them after initialize can
+            // still leave a decoder or audio device created for the first file.
+            mpv_set_option_string(_handle, "vo", "null");
+            mpv_set_option_string(_handle, "ao", "null");
+            // Keep media tracks selected: with both vid=no and aid=no mpv never pulls packets
+            // from the demuxer, so stream-record stays empty. The null outputs discard decoded
+            // frames; the separate mpv instance still has no window and no audio device.
+            mpv_set_option_string(_handle, "sid", "no");
+            mpv_set_option_string(_handle, "audio-display", "no");
+            mpv_set_option_string(_handle, "osc", "no");
+            mpv_set_option_string(_handle, "osd-level", "0");
+            mpv_set_option_string(_handle, "terminal", "no");
+            mpv_set_option_string(_handle, "input-terminal", "no");
+            mpv_set_option_string(_handle, "input-default-bindings", "no");
+            mpv_set_option_string(_handle, "input-vo-keyboard", "no");
+            mpv_initialize(_handle);
+            SetFlag("keep-open", true);
+            SetFlag("idle", true);
+            SetString("cache-pause", "no");
+            SetString("cache-pause-initial", "no");
+            SetString("ytdl", "no");
+            SetString("user-agent", BuildUserAgent());
+            SetString("tls-verify", "no");
+            if (!string.IsNullOrWhiteSpace(_settings.Alang)) SetString("alang", _settings.Alang);
+            if (!string.IsNullOrWhiteSpace(_settings.Slang)) SetString("slang", _settings.Slang);
+            if (_settings.MpvNetworkTimeoutSec > 0)
+                SetString("network-timeout", _settings.MpvNetworkTimeoutSec.ToString(CultureInfo.InvariantCulture));
+            Logger.Debug("[BackRecord] headless mpv initialized: vo=null, ao=null, video/audio decoding enabled, sid=no");
+        }
+
+        /// <summary>
         /// Applies the audio properties that can change at runtime: the gain (user gain plus the headroom the
         /// "最大音量" ceiling unlocks), the ceiling itself and the audio delay. mpv's "volume" stays at 100 =
         /// unity, so any loudness above the source level has to come from "volume-gain".
@@ -373,8 +413,11 @@ namespace LibmpvIptvClient
             {
                 SetString("demuxer", "lavf");
                 SetString("demuxer-lavf-format", "mpegts");
-                SetString("demuxer-lavf-probesize", "32"); // 极小 probesize，加速首帧
-                SetString("demuxer-lavf-analyzeduration", "0"); // 禁用分析时长，加速首帧
+                // Fast-start probing can report incomplete audio parameters. stream-record
+                // has to open its muxer before decoding starts, so give the recorder enough
+                // data to write a valid header; playback keeps the existing low-latency probe.
+                SetString("demuxer-lavf-probesize", _recordingMode ? "5000000" : "32");
+                SetString("demuxer-lavf-analyzeduration", _recordingMode ? "1000000" : "0");
                 SetString("demuxer-lavf-buffersize", "128000"); // 减小缓冲区
                 if (u.StartsWith("udp://"))
                 {
@@ -789,6 +832,34 @@ namespace LibmpvIptvClient
         {
             return GetPropertyDouble("duration");
         }
+
+        /// <summary>Reads a string mpv property; used by long-running capture health checks.</summary>
+        public string? GetPropertyString(string name)
+        {
+            if (_handle == IntPtr.Zero) return null;
+            var p = mpv_get_property_string(_handle, name);
+            if (p == IntPtr.Zero) return null;
+            try
+            {
+                return Marshal.PtrToStringUTF8(p);
+            }
+            finally
+            {
+                mpv_free(p);
+            }
+        }
+
+        /// <summary>
+        /// Attaches or detaches stream-record at runtime. Empty string clears the target so mpv
+        /// flushes and closes the capture without disturbing playback.
+        /// </summary>
+        public bool SetStreamRecordPath(string? path)
+        {
+            if (_handle == IntPtr.Zero) return false;
+            var rc = mpv_set_property_string(_handle, "stream-record", string.IsNullOrWhiteSpace(path) ? "" : path);
+            return rc >= 0;
+        }
+
         double? GetPropertyDouble(string name)
         {
             var p = mpv_get_property_string(_handle, name);

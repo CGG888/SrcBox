@@ -27,6 +27,19 @@ namespace LibmpvIptvClient.Services
             return reminder.StartAtUtc.AddSeconds(-Math.Max(0, reminder.PreAlertSeconds));
         }
 
+        /// <summary>
+        /// Seconds that a playback toast should stay visible when it is created at <paramref name="utcNow"/>.
+        /// A reminder restored inside its pre-alert window must not restart the full lead time. At or after
+        /// the scheduled start the result is zero, so the toast does not fall back to its informational delay.
+        /// </summary>
+        internal static int GetAutoplayCountdownSeconds(ScheduledReminder reminder, DateTime utcNow)
+        {
+            var remainingSeconds = (reminder.StartAtUtc - utcNow).TotalSeconds;
+            if (remainingSeconds <= 0) return 0;
+            if (remainingSeconds >= int.MaxValue) return int.MaxValue;
+            return (int)Math.Ceiling(remainingSeconds);
+        }
+
         internal static DateTime GetDueAtUtc(ScheduledReminder reminder, bool preAlertShown)
         {
             if (IsAutoplayAction(reminder.Action))

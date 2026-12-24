@@ -51,6 +51,22 @@ namespace LibmpvIptvClient.Services
             return e == "TS" || e == "MP4" || e == "MKV" || e == "MOV" || e == "M4V";
         }
 
+        /// <summary>
+        /// Recorder partials can end in a playable suffix (for example ".part.ts") because mpv
+        /// chooses its muxer from the extension. They are never completed recordings.
+        /// </summary>
+        public static bool IsPartialRecordingPath(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return false;
+            try
+            {
+                var leaf = Path.GetFileName(path!.Trim());
+                return leaf.EndsWith(".part.ts", StringComparison.OrdinalIgnoreCase) ||
+                       leaf.EndsWith(".part", StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+
         public static bool IsSupportedVideoPath(string? path)
         {
             if (string.IsNullOrWhiteSpace(path)) return false;
@@ -59,7 +75,8 @@ namespace LibmpvIptvClient.Services
                 var target = path!;
                 if (Uri.TryCreate(target, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
                     target = uri.AbsolutePath;
-                return IsSupportedVideoExtension(Path.GetExtension(target));
+                return !IsPartialRecordingPath(target) &&
+                       IsSupportedVideoExtension(Path.GetExtension(target));
             }
             catch { return false; }
         }
@@ -122,6 +139,7 @@ namespace LibmpvIptvClient.Services
             {
                 var ext = Path.GetExtension(f).Trim('.');
                 if (!IsSupportedVideoExtension(ext)) continue;
+                if (IsPartialRecordingPath(f)) continue;
                 var parent = Path.GetDirectoryName(f);
                 var channel = string.IsNullOrWhiteSpace(parent) ? "" : Path.GetFileName(parent);
                 if (string.IsNullOrWhiteSpace(channel)) channel = "unknown";
@@ -225,7 +243,7 @@ namespace LibmpvIptvClient.Services
                         var ext = Path.GetExtension(baseName).Trim('.').ToUpperInvariant();
                         // 尝试从文件名解析开始时间，便于与本地条目按文件名/时间一致聚合
                         try { r.StartTime = ParseStart(titleNoExt); } catch { }
-                        if (!IsSupportedVideoExtension(ext)) continue;
+                        if (!IsSupportedVideoExtension(ext) || IsPartialRecordingPath(baseName)) continue;
                         videoCount++;
                         try
                         {

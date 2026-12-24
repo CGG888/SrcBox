@@ -53,6 +53,18 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void AutoplayCountdown_UsesRemainingTimeToStart()
+        {
+            var reminder = Reminder("play", 60);
+
+            Assert.AreEqual(60, ReminderSchedulePolicy.GetAutoplayCountdownSeconds(reminder, StartUtc.AddSeconds(-60)));
+            Assert.AreEqual(30, ReminderSchedulePolicy.GetAutoplayCountdownSeconds(reminder, StartUtc.AddSeconds(-30)));
+            Assert.AreEqual(1, ReminderSchedulePolicy.GetAutoplayCountdownSeconds(reminder, StartUtc.AddMilliseconds(-100)));
+            Assert.AreEqual(0, ReminderSchedulePolicy.GetAutoplayCountdownSeconds(reminder, StartUtc));
+            Assert.AreEqual(0, ReminderSchedulePolicy.GetAutoplayCountdownSeconds(reminder, StartUtc.AddSeconds(1)));
+        }
+
+        [TestMethod]
         public void GraceWindow_AcceptsLateDeliveryButNotExpiredOccurrences()
         {
             Assert.IsTrue(ReminderSchedulePolicy.IsWithinGrace(StartUtc, StartUtc));

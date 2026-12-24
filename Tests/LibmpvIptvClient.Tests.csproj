@@ -28,6 +28,7 @@
     <Content Include="..\Controls\Components\TopOverlay.xaml" Link="Controls\Components\TopOverlay.xaml" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\Controls\Components\OverlayControls.xaml" Link="Controls\Components\OverlayControls.xaml" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\Controls\Components\TimeshiftTimeline.xaml" Link="Controls\Components\TimeshiftTimeline.xaml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="TestAssets\recording-sample.ts" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
