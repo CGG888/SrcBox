@@ -95,3 +95,6 @@ site-redesign-flat/
 # local m3u8 proxy experiments (keep out of GitHub)
 /scripts/m3u8-proxy/
 /scripts/m3u8-proxy-fastedge/
+
+# local agent memory (keep out of GitHub)
+/.workbuddy/
