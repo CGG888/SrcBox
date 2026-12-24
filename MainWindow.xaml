@@ -1068,8 +1068,8 @@
                 <Border HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="560" Margin="24">
                     <StackPanel HorizontalAlignment="Center">
                         <ProgressBar Width="240" Height="4" Margin="0,0,0,20" Minimum="0" Maximum="100"
-                                     Value="{Binding PlaybackNoticeProgress}"
-                                     IsIndeterminate="{Binding PlaybackNoticeProgressIndeterminate}"
+                                     Value="{Binding PlaybackNoticeProgress, Mode=OneWay}"
+                                     IsIndeterminate="{Binding PlaybackNoticeProgressIndeterminate, Mode=OneWay}"
                                      Foreground="White" Background="#33FFFFFF" BorderThickness="0">
                             <ProgressBar.Style>
                                 <Style TargetType="ProgressBar">
