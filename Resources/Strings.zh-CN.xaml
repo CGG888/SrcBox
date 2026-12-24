@@ -1278,7 +1278,7 @@
   <sys:String x:Key="Vod_Menu_PlaybackProxySettings">点播代理设置…</sys:String>
   <sys:String x:Key="Vod_Settings_ParseInterface">解析接口</sys:String>
   <sys:String x:Key="Vod_Settings_ParseInterfaceUrl">解析接口地址</sys:String>
-  <sys:String x:Key="Vod_Settings_ParseInterfaceHint">可选。填写后，点播的 m3u8 或播放页地址会先交给解析接口换取实际可播放地址；留空即不启用。解析失败或未返回地址时会自动按原地址播放，不影响原本能播的源。</sys:String>
+  <sys:String x:Key="Vod_Settings_ParseInterfaceHint">可选。填写后，点播的 m3u8 地址会与解析接口地址拼接后直接播放（例如 接口?url=m3u8地址，播放页会先提取 m3u8）；留空即不启用。</sys:String>
   <sys:String x:Key="Vod_Settings_ParseInterfaceExample">示例：https://example.com/?url= 或 https://example.com/?url={url}</sys:String>
   <sys:String x:Key="Vod_Settings_ErrParseInterface">请填写有效的解析接口地址，例如 https://example.com/?url=</sys:String>
 

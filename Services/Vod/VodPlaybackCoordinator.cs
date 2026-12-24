@@ -40,23 +40,19 @@ namespace LibmpvIptvClient.Services.Vod
         readonly Func<VodSettings?> _settingsProvider;
         readonly Func<string, bool> _openInBrowser;
         readonly Func<string, int, CancellationToken, Task<string>> _extractUrl;
-        readonly Func<string, string, int, CancellationToken, Task<string?>> _resolveParse;
 
         public VodPlaybackCoordinator(
             VodAggregator aggregator,
             VodResumeStore resume,
             Func<VodSettings?>? settingsProvider = null,
             Func<string, bool>? openInBrowser = null,
-            Func<string, int, CancellationToken, Task<string>>? extractUrl = null,
-            Func<string, string, int, CancellationToken, Task<string?>>? resolveParseUrl = null)
+            Func<string, int, CancellationToken, Task<string>>? extractUrl = null)
         {
             _aggregator = aggregator ?? throw new ArgumentNullException(nameof(aggregator));
             _resume = resume ?? throw new ArgumentNullException(nameof(resume));
             _settingsProvider = settingsProvider ?? (() => AppSettings.Current.Vod);
             _openInBrowser = openInBrowser ?? OpenWithShell;
             _extractUrl = extractUrl ?? VodPlayUrlExtractor.ExtractAsync;
-            _resolveParse = resolveParseUrl ??
-                ((template, url, timeout, ct) => VodParseInterface.ResolveAsync(template, url, timeout, ct));
         }
 
         /// <summary>Raised on the thread that called <see cref="PlayAsync"/> when a URL was resolved.</summary>
@@ -133,36 +129,19 @@ namespace LibmpvIptvClient.Services.Vod
                 var hasParse = VodParseInterface.TryResolve(settings, out var parseTemplate);
                 if (resolution.Kind == VodPlayKind.Direct)
                 {
-                    if (hasParse)
-                    {
-                        var parsed = await TryParseAsync(parseTemplate, playUrl, timeout, cancellationToken).ConfigureAwait(false);
-                        if (!string.IsNullOrWhiteSpace(parsed) &&
-                            !string.Equals(parsed, playUrl, StringComparison.OrdinalIgnoreCase))
-                        {
-                            return Finish(VodPlayOutcome.Extracted, request, candidate.Source, detail, lineIndex, episodeIndex,
-                                parsed!, playUrl, tried);
-                        }
-                    }
+                    // Parse interface concatenates with the actual m3u8 address; mpv plays the combined URL.
+                    var mediaUrl = hasParse ? VodParseInterface.BuildPlayUrl(parseTemplate, playUrl) : playUrl;
                     return Finish(VodPlayOutcome.Direct, request, candidate.Source, detail, lineIndex, episodeIndex,
-                        playUrl, playUrl, tried);
-                }
-
-                if (hasParse)
-                {
-                    var parsed = await TryParseAsync(parseTemplate, playUrl, timeout, cancellationToken).ConfigureAwait(false);
-                    if (!string.IsNullOrWhiteSpace(parsed))
-                    {
-                        return Finish(VodPlayOutcome.Extracted, request, candidate.Source, detail, lineIndex, episodeIndex,
-                            parsed!, playUrl, tried);
-                    }
+                        mediaUrl, playUrl, tried);
                 }
 
                 var extracted = await _extractUrl(playUrl, timeout, cancellationToken)
                     .ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(extracted))
                 {
+                    var mediaUrl = hasParse ? VodParseInterface.BuildPlayUrl(parseTemplate, extracted) : extracted;
                     return Finish(VodPlayOutcome.Extracted, request, candidate.Source, detail, lineIndex, episodeIndex,
-                        extracted, playUrl, tried);
+                        mediaUrl, playUrl, tried);
                 }
 
                 // Player page without an extractable stream: open it in the browser instead of failing hard.
@@ -224,35 +203,18 @@ namespace LibmpvIptvClient.Services.Vod
             var hasParse = VodParseInterface.TryResolve(settings, out var parseTemplate);
             if (resolution.Kind == VodPlayKind.Direct)
             {
-                if (hasParse)
-                {
-                    var parsed = await TryParseAsync(parseTemplate, playUrl, timeout, cancellationToken).ConfigureAwait(false);
-                    if (!string.IsNullOrWhiteSpace(parsed) &&
-                        !string.Equals(parsed, playUrl, StringComparison.OrdinalIgnoreCase))
-                    {
-                        return Finish(VodPlayOutcome.Extracted, request, request.Source, detail, lineIndex, episodeIndex,
-                            parsed!, playUrl, 1, persist: false);
-                    }
-                }
+                var mediaUrl = hasParse ? VodParseInterface.BuildPlayUrl(parseTemplate, playUrl) : playUrl;
                 return Finish(VodPlayOutcome.Direct, request, request.Source, detail, lineIndex, episodeIndex,
-                    playUrl, playUrl, 1, persist: false);
+                    mediaUrl, playUrl, 1, persist: false);
             }
             if (resolution.Kind == VodPlayKind.PlayerPage)
             {
-                if (hasParse)
-                {
-                    var parsed = await TryParseAsync(parseTemplate, playUrl, timeout, cancellationToken).ConfigureAwait(false);
-                    if (!string.IsNullOrWhiteSpace(parsed))
-                    {
-                        return Finish(VodPlayOutcome.Extracted, request, request.Source, detail, lineIndex, episodeIndex,
-                            parsed!, playUrl, 1, persist: false);
-                    }
-                }
                 var extracted = await _extractUrl(playUrl, timeout, cancellationToken).ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(extracted) && VodUrlResolver.Resolve(extracted).Kind == VodPlayKind.Direct)
                 {
+                    var mediaUrl = hasParse ? VodParseInterface.BuildPlayUrl(parseTemplate, extracted) : extracted;
                     return Finish(VodPlayOutcome.Extracted, request, request.Source, detail, lineIndex, episodeIndex,
-                        extracted, playUrl, 1, persist: false);
+                        mediaUrl, playUrl, 1, persist: false);
                 }
             }
             return new VodPlaybackResult(VodPlayOutcome.Failed, detail, request.Source, lineIndex, episodeIndex,
@@ -288,24 +250,6 @@ namespace LibmpvIptvClient.Services.Vod
 
             Started?.Invoke(result);
             return result;
-        }
-
-        async Task<string?> TryParseAsync(string template, string playUrl, int timeout, CancellationToken cancellationToken)
-        {
-            try
-            {
-                var parsed = await _resolveParse(template, playUrl, timeout, cancellationToken).ConfigureAwait(false);
-                return string.IsNullOrWhiteSpace(parsed) ? null : parsed.Trim();
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                Diagnostics.Logger.Warn($"[VodParse] 解析接口调用失败，回退原地址: {ex.GetType().Name}: {ex.Message}");
-                return null;
-            }
         }
 
         IEnumerable<(VodSourceRef Source, VodItem? Detail)> BuildCandidates(VodSettings? settings, VodPlaybackRequest request)

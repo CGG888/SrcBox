@@ -2,9 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Net;
-using System.Net.Http;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings;
@@ -31,44 +28,21 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
-        public void BuildRequestUrl_AppendsOrReplacesPlaceholderWithEncodedUrl()
+        public void BuildPlayUrl_CombinesParseInterfaceWithActualM3u8Address()
         {
+            const string m3u8 = "https://jimaoys94.com/public/playback/eaf2dd084961d9098f175d97e561e4ad/smart.m3u8";
+            Assert.AreEqual("https://xyzybfq.com/?url=" + m3u8,
+                VodParseInterface.BuildPlayUrl("https://xyzybfq.com/?url=", m3u8));
+
             const string source = "https://cdn.example/a b.m3u8?x=1&y=2";
-
-            Assert.AreEqual("https://host/?url=" + Uri.EscapeDataString(source),
-                VodParseInterface.BuildRequestUrl("https://host/?url=", source));
-            Assert.AreEqual("https://host/play?url=" + Uri.EscapeDataString(source),
-                VodParseInterface.BuildRequestUrl("https://host/play?url={url}", source));
-            Assert.AreEqual("https://host/parse?token=abc&url=" + Uri.EscapeDataString(source),
-                VodParseInterface.BuildRequestUrl("https://host/parse?token=abc", source));
-            Assert.AreEqual("https://host/parse/" + Uri.EscapeDataString(source),
-                VodParseInterface.BuildRequestUrl("https://host/parse/", source));
-        }
-
-        [TestMethod]
-        public async Task ResolveAsync_ReadsPlaylistBodyAndEmbeddedPlayerPage()
-        {
-            var source = "https://site.example/play/1";
-            var requestUrl = "https://parse.example/?url=" + Uri.EscapeDataString(source);
-
-            var playlistClient = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent("#EXTM3U\n#EXTINF:10,\nseg.ts", Encoding.UTF8, "application/vnd.apple.mpegurl")
-            }));
-            Assert.AreEqual(requestUrl,
-                await VodParseInterface.ResolveAsync("https://parse.example/?url=", source, 5, CancellationToken.None, playlistClient));
-
-            var pageClient = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(
-                    "<html><script>var player={\"url\":\"https:\\/\\/cdn.example\\/real.m3u8\"};</script></html>",
-                    Encoding.UTF8, "text/html")
-            }));
-            Assert.AreEqual("https://cdn.example/real.m3u8",
-                await VodParseInterface.ResolveAsync("https://parse.example/?url={url}", source, 5, CancellationToken.None, pageClient));
-
-            var deniedClient = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.Forbidden)));
-            Assert.IsNull(await VodParseInterface.ResolveAsync("https://parse.example/?url=", source, 5, CancellationToken.None, deniedClient));
+            Assert.AreEqual("https://host/?url=" + source,
+                VodParseInterface.BuildPlayUrl("https://host/?url=", source));
+            Assert.AreEqual("https://host/play?url=" + source,
+                VodParseInterface.BuildPlayUrl("https://host/play?url={url}", source));
+            Assert.AreEqual("https://host/parse?token=abc&url=" + source,
+                VodParseInterface.BuildPlayUrl("https://host/parse?token=abc", source));
+            Assert.AreEqual("https://host/parse/" + source,
+                VodParseInterface.BuildPlayUrl("https://host/parse/", source));
         }
 
         [TestMethod]
@@ -109,7 +83,7 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
-        public async Task Coordinator_DirectM3u8UsesParseInterfaceAndFallsBackWhenItFails()
+        public async Task Coordinator_DirectM3u8CombinesParseInterfaceIntoPlayableUrl()
         {
             var aggregator = new VodAggregator(_ => new FakeProvider());
             var detail = new VodItem
@@ -121,35 +95,18 @@ namespace LibmpvIptvClient.Tests
 
             var settings = Settings();
             settings.ParseInterfaceUrl = "https://parse.example/?url=";
-            string? seenTemplate = null, seenUrl = null;
             var coordinator = new VodPlaybackCoordinator(
                 aggregator, new VodResumeStore(NewResumePath()), () => settings,
-                _ => true, (_, __, ___) => Task.FromResult(string.Empty),
-                (template, url, _, _) =>
-                {
-                    seenTemplate = template;
-                    seenUrl = url;
-                    return Task.FromResult<string?>("https://parsed.example/stream.m3u8");
-                });
+                _ => true, (_, __, ___) => Task.FromResult(string.Empty));
 
             var result = await coordinator.PlayAsync(request);
-            Assert.AreEqual(VodPlayOutcome.Extracted, result.Outcome);
-            Assert.AreEqual("https://parsed.example/stream.m3u8", result.MediaUrl);
-            Assert.AreEqual("https://parse.example/?url=", seenTemplate);
-            Assert.AreEqual("https://cdn/a/1.m3u8", seenUrl);
-
-            // Parse failure must fall back to the original direct URL instead of failing playback.
-            var fallback = new VodPlaybackCoordinator(
-                aggregator, new VodResumeStore(NewResumePath()), () => settings,
-                _ => true, (_, __, ___) => Task.FromResult(string.Empty),
-                (_, _, _, _) => Task.FromResult<string?>(null));
-            var fallbackResult = await fallback.PlayAsync(request);
-            Assert.AreEqual(VodPlayOutcome.Direct, fallbackResult.Outcome);
-            Assert.AreEqual("https://cdn/a/1.m3u8", fallbackResult.MediaUrl);
+            Assert.AreEqual(VodPlayOutcome.Direct, result.Outcome);
+            Assert.AreEqual("https://parse.example/?url=https://cdn/a/1.m3u8", result.MediaUrl);
+            Assert.AreEqual("https://cdn/a/1.m3u8", result.PageUrl);
         }
 
         [TestMethod]
-        public async Task Coordinator_DoesNotCallParseInterfaceWhenUnset()
+        public async Task Coordinator_DoesNotCombineWhenParseInterfaceUnset()
         {
             var agg = new VodAggregator(_ => new FakeProvider());
             var detail = new VodItem
@@ -157,20 +114,17 @@ namespace LibmpvIptvClient.Tests
                 SiteId = "a", SiteName = "A", VodId = "v1", Title = "San Ti",
                 PlayUrl = "Ep1$https://cdn/a/1.m3u8"
             };
-            var calls = 0;
             var coordinator = new VodPlaybackCoordinator(
                 agg, new VodResumeStore(NewResumePath()), () => Settings(),
-                _ => true, (_, __, ___) => Task.FromResult(string.Empty),
-                (_, _, _, _) => { calls++; return Task.FromResult<string?>("https://parsed.example/x.m3u8"); });
+                _ => true, (_, __, ___) => Task.FromResult(string.Empty));
 
             var result = await coordinator.PlayAsync(new VodPlaybackRequest(detail, Ref("a"), 0, 0, false));
-            Assert.AreEqual(0, calls);
             Assert.AreEqual(VodPlayOutcome.Direct, result.Outcome);
             Assert.AreEqual("https://cdn/a/1.m3u8", result.MediaUrl);
         }
 
         [TestMethod]
-        public async Task Coordinator_PlayerPageUsesParseFirstAndFallsBackToExtractor()
+        public async Task Coordinator_PlayerPageExtractsM3u8ThenCombinesWithParseInterface()
         {
             var agg = new VodAggregator(_ => new FakeProvider());
             var detail = new VodItem
@@ -183,30 +137,28 @@ namespace LibmpvIptvClient.Tests
             settings.ParseInterfaceUrl = "https://parse.example/?url={url}";
 
             var extractorCalls = 0;
-            var viaParse = new VodPlaybackCoordinator(
-                agg, new VodResumeStore(NewResumePath()), () => settings,
-                _ => true,
-                (_, __, ___) => { extractorCalls++; return Task.FromResult("https://cdn/extracted.m3u8"); },
-                (_, _, _, _) => Task.FromResult<string?>("https://parsed.example/page.m3u8"));
-
-            var parsed = await viaParse.PlayAsync(request);
-            Assert.AreEqual(VodPlayOutcome.Extracted, parsed.Outcome);
-            Assert.AreEqual("https://parsed.example/page.m3u8", parsed.MediaUrl);
-            Assert.AreEqual(0, extractorCalls, "a successful parse must skip the HTML extractor");
-
             var viaExtractor = new VodPlaybackCoordinator(
                 agg, new VodResumeStore(NewResumePath()), () => settings,
                 _ => true,
-                (_, __, ___) => Task.FromResult("https://cdn/extracted.m3u8"),
-                (_, _, _, _) => Task.FromResult<string?>(null));
+                (_, __, ___) => { extractorCalls++; return Task.FromResult("https://cdn/extracted.m3u8"); });
 
             var extracted = await viaExtractor.PlayAsync(request);
+            Assert.AreEqual(1, extractorCalls);
             Assert.AreEqual(VodPlayOutcome.Extracted, extracted.Outcome);
-            Assert.AreEqual("https://cdn/extracted.m3u8", extracted.MediaUrl);
+            Assert.AreEqual("https://parse.example/?url=https://cdn/extracted.m3u8", extracted.MediaUrl);
+            Assert.AreEqual("https://site/play/1", extracted.PageUrl);
+
+            var noExtract = new VodPlaybackCoordinator(
+                agg, new VodResumeStore(NewResumePath()), () => settings,
+                _ => false,
+                (_, __, ___) => Task.FromResult(string.Empty));
+            var failed = await noExtract.PlayAsync(request);
+            Assert.AreEqual(VodPlayOutcome.Failed, failed.Outcome);
+            Assert.IsNull(failed.MediaUrl);
         }
 
         [TestMethod]
-        public async Task Coordinator_EmbeddedResolveAlsoUsesParseInterface()
+        public async Task Coordinator_EmbeddedResolveAlsoCombinesParseInterface()
         {
             var settings = Settings();
             settings.ParseInterfaceUrl = "https://parse.example/?url=";
@@ -217,12 +169,11 @@ namespace LibmpvIptvClient.Tests
             };
             var coordinator = new VodPlaybackCoordinator(
                 new VodAggregator(_ => new FakeProvider()), new VodResumeStore(NewResumePath()), () => settings,
-                _ => true, (_, __, ___) => Task.FromResult(string.Empty),
-                (_, _, _, _) => Task.FromResult<string?>("https://parsed.example/embedded.m3u8"));
+                _ => true, (_, __, ___) => Task.FromResult(string.Empty));
 
             var result = await coordinator.ResolveEmbeddedAsync(new VodPlaybackRequest(detail, Ref("a"), 0, 0, false));
-            Assert.AreEqual(VodPlayOutcome.Extracted, result.Outcome);
-            Assert.AreEqual("https://parsed.example/embedded.m3u8", result.MediaUrl);
+            Assert.AreEqual(VodPlayOutcome.Direct, result.Outcome);
+            Assert.AreEqual("https://parse.example/?url=https://cdn/a/1.m3u8", result.MediaUrl);
         }
 
         static string NewResumePath() => Path.Combine(Path.GetTempPath(), "srcbox-vod-tests", "parse-" + Guid.NewGuid().ToString("N") + ".json");
@@ -255,18 +206,6 @@ namespace LibmpvIptvClient.Tests
                 => Task.FromResult<IReadOnlyList<VodItem>>(Array.Empty<VodItem>());
             public Task<VodItem?> LoadDetailAsync(VodSite site, string vodId, int timeout, CancellationToken ct)
                 => Task.FromResult<VodItem?>(null);
-        }
-
-        sealed class StubHandler : HttpMessageHandler
-        {
-            readonly Func<HttpRequestMessage, HttpResponseMessage> _respond;
-            public StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) => _respond = respond;
-            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-            {
-                var response = _respond(request);
-                response.RequestMessage = request;
-                return Task.FromResult(response);
-            }
         }
     }
 }
