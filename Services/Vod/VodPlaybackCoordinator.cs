@@ -16,6 +16,10 @@ namespace LibmpvIptvClient.Services.Vod
     }
 
     /// <summary>Result of one press of "播放": what was resolved and which episode got clamped in.</summary>
+    /// <remarks>
+    /// <see cref="FallbackUrl"/> is the original media URL when <see cref="MediaUrl"/> goes through
+    /// the parse interface, so a failed startup can retry the source address directly once.
+    /// </remarks>
     public sealed record VodPlaybackResult(
         VodPlayOutcome Outcome,
         VodItem Detail,
@@ -24,7 +28,8 @@ namespace LibmpvIptvClient.Services.Vod
         int EpisodeIndex,
         string? MediaUrl,
         string? PageUrl,
-        int TriedSites);
+        int TriedSites,
+        string? FallbackUrl = null);
 
     /// <summary>
     /// Turns a detail-dialog request into a playable URL: preferred site first, then the other
@@ -141,7 +146,7 @@ namespace LibmpvIptvClient.Services.Vod
                             !string.Equals(parsed, playUrl, StringComparison.OrdinalIgnoreCase))
                         {
                             return Finish(VodPlayOutcome.Extracted, request, candidate.Source, detail, lineIndex, episodeIndex,
-                                parsed!, playUrl, tried);
+                                parsed!, playUrl, tried, fallbackUrl: playUrl);
                         }
                     }
                     return Finish(VodPlayOutcome.Direct, request, candidate.Source, detail, lineIndex, episodeIndex,
@@ -159,7 +164,7 @@ namespace LibmpvIptvClient.Services.Vod
                             !string.Equals(parsed, extracted, StringComparison.OrdinalIgnoreCase))
                         {
                             return Finish(VodPlayOutcome.Extracted, request, candidate.Source, detail, lineIndex, episodeIndex,
-                                parsed!, playUrl, tried);
+                                parsed!, playUrl, tried, fallbackUrl: extracted);
                         }
                     }
                     return Finish(VodPlayOutcome.Extracted, request, candidate.Source, detail, lineIndex, episodeIndex,
@@ -232,7 +237,7 @@ namespace LibmpvIptvClient.Services.Vod
                         !string.Equals(parsed, playUrl, StringComparison.OrdinalIgnoreCase))
                     {
                         return Finish(VodPlayOutcome.Extracted, request, request.Source, detail, lineIndex, episodeIndex,
-                            parsed!, playUrl, 1, persist: false);
+                            parsed!, playUrl, 1, persist: false, fallbackUrl: playUrl);
                     }
                 }
                 return Finish(VodPlayOutcome.Direct, request, request.Source, detail, lineIndex, episodeIndex,
@@ -250,7 +255,7 @@ namespace LibmpvIptvClient.Services.Vod
                             !string.Equals(parsed, extracted, StringComparison.OrdinalIgnoreCase))
                         {
                             return Finish(VodPlayOutcome.Extracted, request, request.Source, detail, lineIndex, episodeIndex,
-                                parsed!, playUrl, 1, persist: false);
+                                parsed!, playUrl, 1, persist: false, fallbackUrl: extracted);
                         }
                     }
                     return Finish(VodPlayOutcome.Extracted, request, request.Source, detail, lineIndex, episodeIndex,
@@ -271,10 +276,11 @@ namespace LibmpvIptvClient.Services.Vod
             string mediaUrl,
             string pageUrl,
             int tried,
-            bool persist = true)
+            bool persist = true,
+            string? fallbackUrl = null)
         {
             var result = new VodPlaybackResult(outcome, detail, source, lineIndex, episodeIndex,
-                mediaUrl, pageUrl, tried);
+                mediaUrl, pageUrl, tried, fallbackUrl);
             if (!persist) return result;
             if (VodAdultProtection.IsActive(_settingsProvider()) && VodAdultContentFilter.IsAdult(detail))
                 return result with { Outcome = VodPlayOutcome.Failed, MediaUrl = null, PageUrl = null };

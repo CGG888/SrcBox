@@ -142,6 +142,7 @@ namespace LibmpvIptvClient.Tests
             var okResult = await ok.PlayAsync(request);
             Assert.AreEqual(VodPlayOutcome.Extracted, okResult.Outcome);
             Assert.AreEqual("https://cdn/proxied.m3u8", okResult.MediaUrl);
+            Assert.AreEqual("https://cdn/a/1.m3u8", okResult.FallbackUrl, "original m3u8 is kept for a startup fallback");
 
             // HTML shell / failure: fall back to the original direct m3u8 instead of feeding HTML to mpv.
             var fallback = new VodPlaybackCoordinator(
@@ -151,6 +152,7 @@ namespace LibmpvIptvClient.Tests
             var fallbackResult = await fallback.PlayAsync(request);
             Assert.AreEqual(VodPlayOutcome.Direct, fallbackResult.Outcome);
             Assert.AreEqual("https://cdn/a/1.m3u8", fallbackResult.MediaUrl);
+            Assert.IsNull(fallbackResult.FallbackUrl);
         }
 
         [TestMethod]
@@ -198,6 +200,7 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual("https://cdn/extracted.m3u8", seenSource, "parse interface combines with the extracted m3u8");
             Assert.AreEqual(VodPlayOutcome.Extracted, parsedResult.Outcome);
             Assert.AreEqual("https://cdn/proxied.m3u8", parsedResult.MediaUrl);
+            Assert.AreEqual("https://cdn/extracted.m3u8", parsedResult.FallbackUrl);
 
             var unparsed = new VodPlaybackCoordinator(
                 agg, new VodResumeStore(NewResumePath()), () => settings,
@@ -227,6 +230,7 @@ namespace LibmpvIptvClient.Tests
             var result = await coordinator.ResolveEmbeddedAsync(new VodPlaybackRequest(detail, Ref("a"), 0, 0, false));
             Assert.AreEqual(VodPlayOutcome.Extracted, result.Outcome);
             Assert.AreEqual("https://cdn/proxied.m3u8", result.MediaUrl);
+            Assert.AreEqual("https://cdn/a/1.m3u8", result.FallbackUrl);
         }
 
         static string NewResumePath() => Path.Combine(Path.GetTempPath(), "srcbox-vod-tests", "parse-" + Guid.NewGuid().ToString("N") + ".json");
