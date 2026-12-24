@@ -77,8 +77,8 @@
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="Auto"/>
           </Grid.ColumnDefinitions>
-          <!-- 块首重播标识：点击从本节目开头重新播放（整块点击则回放到指针所在的确切时刻） -->
-          <Border x:Name="ReplayGlyph" Grid.Column="0" Width="13" Height="13" Margin="1,0,2,0" CornerRadius="2"
+          <!-- Block-start replay marker: click replays this programme from its start (clicking elsewhere in the block replays the exact hovered time). -->
+          <Border x:Name="ReplayGlyph" Grid.Column="0" Width="20" Height="20" Margin="1,0,2,0" CornerRadius="3"
                   HorizontalAlignment="Left" VerticalAlignment="Center" Cursor="Hand" Visibility="Collapsed"
                   ToolTip="{DynamicResource Timeline_ReplayProgramme}">
             <Border.Style>
@@ -91,7 +91,7 @@
                 </Style.Triggers>
               </Style>
             </Border.Style>
-            <Viewbox Width="9" Height="9">
+            <Viewbox Width="16" Height="16">
               <Path Fill="{DynamicResource TextSecondaryBrush}"
                     Data="M12,5 V1 L7,6 L12,11 V7 A5,5 0 1 1 7,12 H4 A8,8 0 1 0 12,5 Z"/>
             </Viewbox>
