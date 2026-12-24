@@ -32,6 +32,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         private bool _recordViaHttp = false; // Not used in provided snippet but kept for compatibility
         private CancellationTokenSource? _recordCts;
         private Task? _recordTask;
+        private CancellationTokenSource? _captureCts;
+        private int _recordingAttempt;
+        private bool _stopInProgress;
         
         // Scheduled Recording Tracking
         private string? _scheduledFrontRecordingId = null;
@@ -62,6 +65,18 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             _shell = shell;
             _epgService = epgService;
         }
+
+        private (int Attempt, CancellationToken Token) BeginCaptureAttempt()
+        {
+            _recordingAttempt++;
+            try { _captureCts?.Cancel(); } catch { }
+            try { _captureCts?.Dispose(); } catch { }
+            _captureCts = new CancellationTokenSource();
+            return (_recordingAttempt, _captureCts.Token);
+        }
+
+        private bool IsCaptureCurrent(int attempt, CancellationToken token)
+            => _recordingNow && RecordingTiming.IsAttemptCurrent(attempt, _recordingAttempt, token);
 
         public void Initialize()
         {
@@ -118,20 +133,19 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         {
             try
             {
-                if (!_recordingNow || string.IsNullOrEmpty(_recordFilePath) || string.IsNullOrEmpty(_scheduledFrontRecordingId))
+                if (!_recordingNow || string.IsNullOrEmpty(_scheduledFrontRecordingId))
                 {
                     _recordingSizeTimer?.Stop();
                     return;
                 }
 
-                if (!File.Exists(_recordFilePath)) return;
-
-                var info = Services.ScheduledRecordingManager.Instance.Get(_scheduledFrontRecordingId);
-                if (info == null) return;
-
-                var fileInfo = new FileInfo(_recordFilePath);
-                info.SizeBytes = fileInfo.Length;
-                info.SizeLabel = Services.ScheduledRecordingManager.FormatSizeCore(info.SizeBytes);
+                var path = _recordFilePath;
+                if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+                var elapsed = _recordFirstWriteUtc.HasValue
+                    ? DateTime.UtcNow - _recordFirstWriteUtc.Value
+                    : TimeSpan.Zero;
+                Services.ScheduledRecordingManager.Instance.UpdateProgress(
+                    _scheduledFrontRecordingId!, new FileInfo(path).Length, elapsed);
             }
             catch { }
         }
@@ -145,6 +159,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             try { _recordingSizeTimer?.Stop(); _recordingSizeTimer = null; } catch { }
             try { _frontRecordingTimer?.Stop(); _frontRecordingTimer = null; } catch { }
             try { _recordCts?.Cancel(); } catch { }
+            try { _captureCts?.Cancel(); } catch { }
+            _recordingAttempt++;
+            _recordingNow = false;
         }
 
         // ========================================================================================================
@@ -356,9 +373,15 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
 
         public async void StartScheduledFrontRecording(Models.ScheduledRecordingInfo info, Models.Channel channel)
         {
+            var attempt = 0;
+            var token = CancellationToken.None;
             try
             {
-                if (_shell.PlayerEngine == null) return;
+                if (_shell.PlayerEngine == null)
+                {
+                    ScheduledRecordingManager.Instance.UpdateStatus(info.Id, ScheduledRecordingStatus.Failed, "Player is not ready");
+                    return;
+                }
 
                 var recEnabled = _shell.RecordingActions.ResolveRecordingEnabled(AppSettings.Current?.Recording?.Enabled);
                 if (!recEnabled)
@@ -366,17 +389,37 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     ScheduledRecordingManager.Instance.UpdateStatus(info.Id, Models.ScheduledRecordingStatus.Failed, "Recording is disabled");
                     return;
                 }
+                if (_stopInProgress)
+                {
+                    ScheduledRecordingManager.Instance.UpdateStatus(info.Id, Models.ScheduledRecordingStatus.Failed, "Another recording is still stopping");
+                    return;
+                }
 
+                (attempt, token) = BeginCaptureAttempt();
                 if (string.IsNullOrWhiteSpace(info.FilePath))
                 {
                     var safeChannel = (channel.Name ?? "unknown").Replace(":", "_").Replace("/", "_").Replace("\\", "_");
                     var dir = ResolveRecordingDir(safeChannel);
                     var verify = AppSettings.Current?.Recording?.VerifyDirReady ?? true;
                     var dirReady = verify ? await EnsureRecordingDirReady(dir) : true;
-                    if (!dirReady) return;
+                    if (!RecordingTiming.IsAttemptCurrent(attempt, _recordingAttempt, token)) return;
+                    if (!dirReady)
+                    {
+                        ScheduledRecordingManager.Instance.UpdateStatus(info.Id, ScheduledRecordingStatus.Failed, "Recording directory is not ready");
+                        return;
+                    }
                     var startStr = info.ScheduledStart.ToString("yyyyMMdd_HHmmss");
                     var safeTitle = (info.ProgramTitle ?? "rec").Replace(":", "_").Replace("/", "_").Replace("\\", "_").Trim();
                     info.FilePath = Path.Combine(dir, $"{startStr}_{safeTitle}.ts").Replace("\\", "/");
+                }
+
+                // Keep the scheduled end as an absolute deadline. The time spent switching channels or
+                // preparing the directory must not extend the recording past the programme boundary.
+                var nowSetup = DateTime.Now;
+                if (!RecordingTiming.CanStart(nowSetup, info.ScheduledEnd))
+                {
+                    ScheduledRecordingManager.Instance.UpdateStatus(info.Id, ScheduledRecordingStatus.Failed, "Scheduled recording time elapsed before capture started");
+                    return;
                 }
 
                 _recordFilePath = info.FilePath;
@@ -389,51 +432,20 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 // Update status BEFORE starting stream record to ensure UI shows "录制中"
                 info.Status = Models.ScheduledRecordingStatus.Recording;
                 info.StatusLabel = Services.ScheduledRecordingManager.GetStatusLabelCore(info.Status);
-                info.ActualStartTime = DateTime.Now;
+                info.ActualStartTime = nowSetup;
 
                 // Enable recording mode for larger cache
                 _shell.PlayerEngine?.SetRecordingMode(true);
-                TryStartStreamRecord(_recordFilePath);
                 _recordingNow = true;
-
-                // Add to manager first to trigger RecordingUpdated event for UI refresh
-                // Note: StartFrontRecording may return early due to CanStartFrontRecording check
-                // because IsFrontRecordingActive sees this very item, so we call Add first
                 ScheduledRecordingManager.Instance.Add(info);
 
-                // Set _scheduledFrontRecordingId
                 _scheduledFrontRecordingId = info.Id;
                 _recordingSizeTimer?.Start();
 
-                // Set up front recording duration timer for custom duration
-                var durationSeconds = (info.ScheduledEnd - info.ScheduledStart).TotalSeconds;
-                var nowSetup = DateTime.Now;
-                if (durationSeconds >= 60) // Only use timer if duration >= 1 minute
-                {
-                    _frontRecordingEndTime = info.ScheduledEnd;
-                    _frontRecordingTimer?.Start();
-                    LibmpvIptvClient.Diagnostics.Logger.Info($"[ScheduledRecord] timer setup: now={nowSetup:HH:mm:ss}, scheduledEnd={info.ScheduledEnd:HH:mm:ss}, duration={durationSeconds / 60:F1}min, will stop in ~{(_frontRecordingEndTime.Value - nowSetup).TotalSeconds:F0}s");
-                }
-                else
-                {
-                    LibmpvIptvClient.Diagnostics.Logger.Info($"[ScheduledRecord] duration {durationSeconds:F0}s <= 60s, no timer needed");
-                }
-
-                // Call StartFrontRecording for compatibility (updates status, triggers events)
-                // but it will likely return early since we already added the item
-                ScheduledRecordingManager.Instance.StartFrontRecording(info,
-                    onRecordingStarted: id =>
-                    {
-                        // _scheduledFrontRecordingId is already set above
-                    },
-                    onRecordingStopped: id =>
-                    {
-                        _scheduledFrontRecordingId = null;
-                        _recordingSizeTimer?.Stop();
-                        _frontRecordingTimer?.Stop();
-                    });
-
-                try { LibmpvIptvClient.Diagnostics.Logger.Info($"[ScheduledRecord] front recording started: {info.ProgramTitle}"); } catch { }
+                // Every finite scheduled recording needs the deadline timer, including short programmes.
+                _frontRecordingEndTime = info.ScheduledEnd;
+                _frontRecordingTimer?.Start();
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[ScheduledRecord] capture submitted: scheduledEnd={info.ScheduledEnd:HH:mm:ss}, remaining={RecordingTiming.Remaining(nowSetup, info.ScheduledEnd).TotalSeconds:F0}s");
 
                 UpdateRecordButtonState(true);
 
@@ -443,11 +455,19 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     ScheduleRecordingsRefresh(k, true);
                 }
                 catch { }
+
+                var grew = await TryStartStreamRecord(_recordFilePath, attempt, token);
+                if (!grew || !IsCaptureCurrent(attempt, token)) return;
+
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[ScheduledRecord] front recording confirmed: {info.ProgramTitle}");
             }
             catch (Exception ex)
             {
                 try { LibmpvIptvClient.Diagnostics.Logger.Error($"[ScheduledRecord] front recording error: {ex.Message}"); } catch { }
-                ScheduledRecordingManager.Instance.UpdateStatus(info.Id, Models.ScheduledRecordingStatus.Failed, ex.Message);
+                if (attempt > 0 && RecordingTiming.IsAttemptCurrent(attempt, _recordingAttempt, token))
+                    FailCurrentRecording(attempt, ex.Message);
+                else
+                    ScheduledRecordingManager.Instance.UpdateStatus(info.Id, Models.ScheduledRecordingStatus.Failed, ex.Message);
             }
         }
 
@@ -455,6 +475,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         {
             try
             {
+                if (!string.IsNullOrEmpty(recordingId)
+                    && !string.Equals(recordingId, _scheduledFrontRecordingId, StringComparison.Ordinal))
+                    return;
                 await StopRecording();
             }
             catch { }
@@ -462,6 +485,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
 
         private async Task StartRecording()
         {
+            if (_recordingNow || _stopInProgress) return;
             var recEnabled = _shell.RecordingActions.ResolveRecordingEnabled(AppSettings.Current?.Recording?.Enabled);
             if (!recEnabled)
             {
@@ -470,13 +494,15 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 return;
             }
 
+            var (attempt, token) = BeginCaptureAttempt();
             var key = ResolveChannelKey();
             var safe = SanName(string.IsNullOrWhiteSpace(key) ? "unknown" : key);
             var dir = ResolveRecordingDir(safe);
             var verify = AppSettings.Current?.Recording?.VerifyDirReady ?? true;
             var dirReady = verify ? await EnsureRecordingDirReady(dir) : true;
-            
-            if (!dirReady)
+            if (!RecordingTiming.IsAttemptCurrent(attempt, _recordingAttempt, token)) return;
+
+            if (!dirReady || _recordingNow)
             {
                 try { LibmpvIptvClient.Diagnostics.Logger.Warn("[Record] dir not ready " + dir); } catch { }
                 return;
@@ -486,19 +512,20 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             _recordFilePath = Path.Combine(dir, name).Replace("\\", "/");
             _recordStartUtc = DateTime.UtcNow;
             _recordFirstWriteUtc = null;
+            _scheduledFrontRecordingId = null;
+            _frontRecordingEndTime = null;
+            _frontRecordingTimer?.Stop();
+            _recordingSizeTimer?.Stop();
             _recordProgramLocalTime = _shell.GetPlaybackLocalTime();
             _recordProgramTitle = _shell.CurrentPlayingProgram?.Title ?? "";
             if (string.IsNullOrWhiteSpace(_recordProgramTitle)) _recordProgramTitle = ResolveProgramTitleNow();
             try { WriteRecordingMeta(_recordFilePath, _recordStartUtc, null, false); } catch { }
-            
+
             try { LibmpvIptvClient.Diagnostics.Logger.Info("开始录制: " + Path.GetFileName(_recordFilePath)); } catch { }
 
             // Enable recording mode for larger cache
             _shell.PlayerEngine?.SetRecordingMode(true);
-            TryStartStreamRecord(_recordFilePath);
             _recordingNow = true;
-            
-            try { StartRealtimeUploadIfEnabled(_recordFilePath, safe, Path.GetFileName(_recordFilePath)); } catch { }
             UpdateRecordButtonState(true);
             try
             {
@@ -511,6 +538,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             }
             catch { }
 
+            var grew = await TryStartStreamRecord(_recordFilePath, attempt, token);
+            if (!grew || !IsCaptureCurrent(attempt, token)) return;
+
+            try { StartRealtimeUploadIfEnabled(_recordFilePath, safe, Path.GetFileName(_recordFilePath)); } catch { }
+
             try
             {
                 var ch = _shell.CurrentChannel?.Name ?? "SrcBox";
@@ -521,6 +553,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 
                 _window.Dispatcher?.Invoke(() =>
                 {
+                    if (!IsCaptureCurrent(attempt, token)) return;
                     try { ToastService.ShowSimple(ToastKind.RecordStart, ch, status, logoPath, 3000); }
                     catch { NotificationService.Instance.ShowWithLogo(ch, status, DateTime.Now, logoPath, 5000); }
                 });
@@ -530,6 +563,21 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
 
         private async Task StopRecording()
         {
+            if (!_recordingNow) return;
+            _stopInProgress = true;
+            var scheduledId = _scheduledFrontRecordingId;
+            var path = _recordFilePath;
+            var startUtc = _recordStartUtc;
+
+            // Invalidate the capture attempt before the first await so monitor continuations and timer
+            // ticks cannot resurrect the old session or finalize it a second time.
+            _recordingNow = false;
+            _recordingAttempt++;
+            try { _captureCts?.Cancel(); } catch { }
+            _frontRecordingEndTime = null;
+            _frontRecordingTimer?.Stop();
+            _recordingSizeTimer?.Stop();
+
             // 停止录播并清理所有副作用
             try { _shell.PlayerEngine?.SetPropertyString("stream-record", ""); } catch { }
             try { _shell.PlayerEngine?.SetPropertyString("stream-record", "no"); } catch { }
@@ -545,10 +593,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             try { _recordCts?.Cancel(); } catch { }
             try { await Task.Delay(150); } catch { }
 
-            _recordingNow = false;
             _recordViaHttp = false;
-            _frontRecordingEndTime = null;
-            _frontRecordingTimer?.Stop();
 
             // Disable recording mode to restore small cache
             _shell.PlayerEngine?.SetRecordingMode(false);
@@ -573,9 +618,22 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             }
             catch { }
 
-            try { WriteRecordingMeta(_recordFilePath, _recordStartUtc, DateTime.UtcNow, true); } catch { }
-            TryUploadRecording(_recordFilePath, logoPathStop);
-            
+            long sizeBytes = 0;
+            try
+            {
+                if (!string.IsNullOrEmpty(path) && File.Exists(path))
+                    sizeBytes = new FileInfo(path).Length;
+            }
+            catch { }
+
+            // Only publish files containing media. A stop raced before the first byte is a failed
+            // capture, except when the user already chose Stopped/Cancelled.
+            if (sizeBytes > 0)
+            {
+                try { WriteRecordingMeta(path, startUtc, DateTime.UtcNow, true); } catch { }
+                TryUploadRecording(path, logoPathStop);
+            }
+
             try 
             { 
                 var k = ResolveChannelKey() ?? ""; 
@@ -594,16 +652,18 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             } 
             catch { }
 
-            // Update scheduled front recording status to Completed if applicable
-            if (!string.IsNullOrEmpty(_scheduledFrontRecordingId))
+            if (!string.IsNullOrEmpty(scheduledId))
             {
                 try
                 {
-                    var sid = _scheduledFrontRecordingId;
-                    long sizeBytes = 0;
-                    if (!string.IsNullOrEmpty(_recordFilePath) && File.Exists(_recordFilePath))
-                        sizeBytes = new FileInfo(_recordFilePath).Length;
-                    ScheduledRecordingManager.Instance.CompleteFrontRecording(sid, sizeBytes);
+                    var info = ScheduledRecordingManager.Instance.Get(scheduledId);
+                    if (info != null && info.Status == ScheduledRecordingStatus.Recording)
+                    {
+                        if (sizeBytes > 0)
+                            ScheduledRecordingManager.Instance.CompleteFrontRecording(scheduledId, sizeBytes);
+                        else
+                            ScheduledRecordingManager.Instance.UpdateStatus(scheduledId, ScheduledRecordingStatus.Failed, "Recording stopped before any media was written");
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -625,8 +685,38 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
 
             _recordFilePath = "";
             _recordStartUtc = null;
+            _recordFirstWriteUtc = null;
             _recordProgramLocalTime = null;
             _recordProgramTitle = "";
+            _scheduledFrontRecordingId = null;
+            _stopInProgress = false;
+        }
+
+        private void FailCurrentRecording(int attempt, string error)
+        {
+            if (attempt != _recordingAttempt) return;
+            _recordingAttempt++;
+            _recordingNow = false;
+            try { _captureCts?.Cancel(); } catch { }
+            _frontRecordingEndTime = null;
+            _frontRecordingTimer?.Stop();
+            _recordingSizeTimer?.Stop();
+            try { _shell.PlayerEngine?.SetPropertyString("stream-record", ""); } catch { }
+            try { _shell.PlayerEngine?.SetPropertyString("stream-record", "no"); } catch { }
+            try { _shell.PlayerEngine?.SetRecordingMode(false); } catch { }
+
+            var scheduledId = _scheduledFrontRecordingId;
+            _scheduledFrontRecordingId = null;
+            _recordFilePath = "";
+            _recordStartUtc = null;
+            _recordFirstWriteUtc = null;
+            _recordProgramLocalTime = null;
+            _recordProgramTitle = "";
+            UpdateRecordButtonState(false);
+
+            if (!string.IsNullOrEmpty(scheduledId))
+                ScheduledRecordingManager.Instance.UpdateStatus(scheduledId, ScheduledRecordingStatus.Failed, error);
+            try { LibmpvIptvClient.Diagnostics.Logger.Error($"[Record] capture failed: {error}"); } catch { }
         }
 
         private void UpdateRecordButtonState(bool isRecording)
@@ -736,90 +826,97 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             return false;
         }
 
-        private async void TryStartStreamRecord(string path)
+        private async Task<bool> TryStartStreamRecord(string path, int attempt, CancellationToken token)
         {
-             try
+            var activePath = path;
+            try
             {
-                if (string.IsNullOrWhiteSpace(path)) return;
-                path = path.Replace("\\", "/");
-                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Record] 正在启动录制: {path}");
+                if (string.IsNullOrWhiteSpace(activePath) || !IsCaptureCurrent(attempt, token)) return false;
+                activePath = activePath.Replace("\\", "/");
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Record] 正在启动录制: {activePath}");
                 try
                 {
-                    var pd = Path.GetDirectoryName(path) ?? "";
+                    var pd = Path.GetDirectoryName(activePath) ?? "";
                     await EnsureRecordingDirReady(pd);
                 }
                 catch { }
-                
+                if (!IsCaptureCurrent(attempt, token)) return false;
+
                 // 方案A: 尝试 stream-record 属性
-                try 
-                { 
+                try
+                {
                     // 确保缓存已开启
                     _shell.PlayerEngine?.SetPropertyString("cache", "yes");
                     _shell.PlayerEngine?.SetPropertyString("demuxer-max-bytes", AppSettings.Current.DemuxerMaxBytesMiB + "MiB");
                     _shell.PlayerEngine?.SetPropertyString("demuxer-max-back-bytes", AppSettings.Current.DemuxerMaxBackBytesMiB + "MiB");
                     _shell.PlayerEngine?.SetPropertyString("force-seekable", "yes");
 
-                    _shell.PlayerEngine?.SetPropertyString("stream-record", path);
+                    _shell.PlayerEngine?.SetPropertyString("stream-record", activePath);
                     LibmpvIptvClient.Diagnostics.Logger.Debug("[Record] 设置 stream-record 属性");
-                } 
+                }
                 catch (Exception ex)
                 {
                     LibmpvIptvClient.Diagnostics.Logger.Error($"[Record] Failed to set stream-record: {ex.Message}");
                 }
-                
-                await Task.Delay(1000);
-                
+
+                try { await Task.Delay(1000, token); } catch (OperationCanceledException) { return false; }
+                if (!IsCaptureCurrent(attempt, token)) return false;
+
                 // 验证文件是否创建，若未创建则尝试方案B: dump-cache
-                if (!File.Exists(path))
+                if (!File.Exists(activePath))
                 {
                     LibmpvIptvClient.Diagnostics.Logger.Warn("[Record] File not created via stream-record, trying dump-cache...");
-                    try 
+                    try
                     {
-                        _shell.PlayerEngine?.SetPropertyString("ab-loop-a", "0"); 
-                        _shell.PlayerEngine?.SetPropertyString("ab-loop-b", "no"); 
-                        
-                        // _mpv.Command("dump-cache", ...) -> PlayerEngine does not expose generic Command yet.
-                        // stream-record is the option this libmpv build actually has (record-file does not
-                        // exist and the write failed silently, leaving no recording at all).
-                        _shell.PlayerEngine?.SetPropertyString("stream-record", path);
+                        _shell.PlayerEngine?.SetPropertyString("ab-loop-a", "no");
+                        _shell.PlayerEngine?.SetPropertyString("ab-loop-b", "no");
+                        _shell.PlayerEngine?.SetPropertyString("stream-record", activePath);
                         LibmpvIptvClient.Diagnostics.Logger.Debug("[Record] 设置 stream-record 属性");
-                    } 
+                    }
                     catch (Exception ex)
                     {
-                         LibmpvIptvClient.Diagnostics.Logger.Error($"[Record] Retry failed: {ex.Message}");
+                        LibmpvIptvClient.Diagnostics.Logger.Error($"[Record] Retry failed: {ex.Message}");
                     }
                 }
 
-                var grew = await MonitorRecordingGrowth();
+                var grew = await MonitorRecordingGrowth(activePath, attempt, token);
                 if (!grew)
                 {
                     // Auto-retry logic
                     var retries = Math.Max(0, AppSettings.Current?.Recording?.RetryCount ?? 1);
-                    for (int attempt = 1; attempt <= retries && _recordingNow; attempt++)
+                    for (int retry = 1; retry <= retries && IsCaptureCurrent(attempt, token); retry++)
                     {
                         LibmpvIptvClient.Diagnostics.Logger.Warn("[Record] auto-retry begin");
                         try { _shell.PlayerEngine?.SetPropertyString("stream-record", ""); } catch { }
                         try { _shell.PlayerEngine?.SetPropertyString("stream-record", "no"); } catch { }
-                        try { await Task.Delay(200); } catch { }
+                        try { await Task.Delay(200, token); } catch (OperationCanceledException) { return false; }
                         try
                         {
-                            if (File.Exists(_recordFilePath))
+                            if (File.Exists(activePath))
                             {
-                                var fi = new FileInfo(_recordFilePath);
-                                if (fi.Length == 0) File.Delete(_recordFilePath);
+                                var fi = new FileInfo(activePath);
+                                if (fi.Length == 0) File.Delete(activePath);
                             }
                         }
                         catch { }
-                        var dir2 = Path.GetDirectoryName(path) ?? "";
+                        var dir2 = Path.GetDirectoryName(activePath) ?? "";
                         var ok = await EnsureRecordingDirReady(dir2);
+                        if (!IsCaptureCurrent(attempt, token)) return false;
                         if (ok)
                         {
-                            var name2 = DateTime.Now.ToString("yyyyMMdd_HHmmss") + $"_r{attempt}.ts";
-                            _recordFilePath = Path.Combine(dir2, name2).Replace("\\", "/");
+                            var name2 = DateTime.Now.ToString("yyyyMMdd_HHmmss") + $"_r{retry}.ts";
+                            activePath = Path.Combine(dir2, name2).Replace("\\", "/");
+                            _recordFilePath = activePath;
+                            if (!string.IsNullOrEmpty(_scheduledFrontRecordingId))
+                            {
+                                var info = ScheduledRecordingManager.Instance.Get(_scheduledFrontRecordingId);
+                                if (info != null) info.FilePath = activePath;
+                            }
                             _recordFirstWriteUtc = null;
-                            try { _shell.PlayerEngine?.SetPropertyString("stream-record", _recordFilePath); } catch { }
-                            var grew2 = await MonitorRecordingGrowth();
-                            if (grew2) break;
+                            try { WriteRecordingMeta(activePath, _recordStartUtc, null, false); } catch { }
+                            try { _shell.PlayerEngine?.SetPropertyString("stream-record", activePath); } catch { }
+                            var grew2 = await MonitorRecordingGrowth(activePath, attempt, token);
+                            if (grew2) return true;
                         }
                         else
                         {
@@ -827,14 +924,23 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                         }
                     }
                 }
+
+                if (!IsCaptureCurrent(attempt, token)) return false;
+                if (!grew)
+                    FailCurrentRecording(attempt, "Recording produced no media data");
+                return grew;
             }
+            catch (OperationCanceledException) { return false; }
             catch (Exception ex)
             {
-                 LibmpvIptvClient.Diagnostics.Logger.Error($"[Record] TryStartStreamRecord Exception: {ex}");
+                LibmpvIptvClient.Diagnostics.Logger.Error($"[Record] TryStartStreamRecord Exception: {ex}");
+                if (RecordingTiming.IsAttemptCurrent(attempt, _recordingAttempt, token))
+                    FailCurrentRecording(attempt, ex.Message);
+                return false;
             }
         }
 
-        private async Task<bool> MonitorRecordingGrowth()
+        private async Task<bool> MonitorRecordingGrowth(string path, int attempt, CancellationToken token)
         {
             try
             {
@@ -842,13 +948,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 var loops = Math.Max(1, (int)Math.Ceiling(secs * 1000.0 / 500.0));
                 for (int i = 0; i < loops; i++)
                 {
-                    if (!_recordingNow) return false;
-                    await Task.Delay(500);
+                    if (!IsCaptureCurrent(attempt, token)) return false;
+                    await Task.Delay(500, token);
+                    if (!IsCaptureCurrent(attempt, token)) return false;
                     try
                     {
-                        if (File.Exists(_recordFilePath))
+                        if (File.Exists(path))
                         {
-                            var info = new FileInfo(_recordFilePath);
+                            var info = new FileInfo(path);
                             if (info.Length > 0)
                             {
                                 if (!_recordFirstWriteUtc.HasValue) _recordFirstWriteUtc = DateTime.UtcNow;
@@ -860,6 +967,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 }
                 return false;
             }
+            catch (OperationCanceledException) { return false; }
             catch { return false; }
         }
 
