@@ -74,7 +74,12 @@ namespace LibmpvIptvClient.Tests
             StringAssert.Contains(notice, "else if (msg == WmWindowPosChanged && !_playbackNoticeMoveLoopActive)");
             StringAssert.Contains(notice, "if (_playbackNoticeMoveLoopActive) return;");
             StringAssert.Contains(notice, "SetWindowPos(popupHandle, IntPtr.Zero");
-            StringAssert.Contains(notice, "SwpNoSize | SwpNoZOrder | SwpNoActivate");
+            StringAssert.Contains(notice, "SwpNoZOrder | SwpNoActivate");
+            // The popup must track the video area size on every sync so maximize/fullscreen exit
+            // and drawer toggles never clip or detach the poster collage.
+            StringAssert.Contains(notice, "void SyncPlaybackNoticeSize()");
+            StringAssert.Contains(notice, "VideoArea.SizeChanged +=");
+            StringAssert.Contains(notice, "_playbackNoticeMoveLoopActive = false;");
             Assert.AreEqual(0, CountOccurrences(notice, "CompositionTarget.Rendering"),
                 "per-frame native repositioning inside the move loop keeps the mouse captured");
             Assert.AreEqual(0, CountOccurrences(notice, "MovePlaybackNoticePopup(proposed"),

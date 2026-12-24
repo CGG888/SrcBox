@@ -57,7 +57,19 @@ namespace LibmpvIptvClient
                 if (!_playbackNoticeMoveLoopActive) RepositionPlaybackNoticePopup();
             };
             SizeChanged += (_, __) => RepositionPlaybackNoticePopup();
-            StateChanged += (_, __) => UpdatePlaybackNoticePopup();
+            VideoArea.SizeChanged += (_, __) =>
+            {
+                // The video area also changes size when the side drawers open/close or after
+                // leaving fullscreen; the notice must follow it in every state.
+                if (!_playbackNoticeMoveLoopActive) RepositionPlaybackNoticePopup();
+            };
+            StateChanged += (_, __) =>
+            {
+                // Native resize/move loops can be interrupted by maximize/fullscreen toggles,
+                // which would leave the flag stuck and keep the notice at its old geometry.
+                _playbackNoticeMoveLoopActive = false;
+                UpdatePlaybackNoticePopup();
+            };
             IsVisibleChanged += (_, __) => UpdatePlaybackNoticePopup();
             Activated += (_, __) => UpdatePlaybackNoticePopup();
             Deactivated += (_, __) => HidePlaybackNoticePopup();
@@ -144,6 +156,23 @@ namespace LibmpvIptvClient
         }
 
         /// <summary>
+        /// Keeps the popup window exactly the size of the video area. WPF resizes the popup HWND
+        /// when its Width/Height change; syncing here on every move covers maximize, fullscreen
+        /// exit and drawer toggles, where the popup used to stay at its original windowed size
+        /// and clip the poster collage.
+        /// </summary>
+        void SyncPlaybackNoticeSize()
+        {
+            var width = VideoArea.ActualWidth;
+            var height = VideoArea.ActualHeight;
+            if (width <= 0 || height <= 0) return;
+            if (double.IsNaN(PlaybackNoticePopup.Width) || Math.Abs(PlaybackNoticePopup.Width - width) > 0.5)
+                PlaybackNoticePopup.Width = width;
+            if (double.IsNaN(PlaybackNoticePopup.Height) || Math.Abs(PlaybackNoticePopup.Height - height) > 0.5)
+                PlaybackNoticePopup.Height = height;
+        }
+
+        /// <summary>
         /// Moves the popup root natively to the video area's current screen position.
         /// Call this only outside Windows' interactive move/size loop.
         /// </summary>
@@ -157,16 +186,20 @@ namespace LibmpvIptvClient
                     HidePlaybackNoticePopup();
                     return;
                 }
+                SyncPlaybackNoticeSize();
                 var popupHandle = GetPlaybackNoticePopupHandle();
                 if (popupHandle == IntPtr.Zero) return;
                 // WPF may re-apply its own window styles on later layout passes. Enforce the
                 // non-interactive native window style on every position sync as well.
                 EnforcePlaybackNoticePassThrough(popupHandle);
                 var origin = VideoArea.PointToScreen(new System.Windows.Point(0, 0));
-                double left = origin.X;
-                double top = origin.Y;
-                SetWindowPos(popupHandle, IntPtr.Zero, (int)Math.Round(left), (int)Math.Round(top),
-                    0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
+                var corner = VideoArea.PointToScreen(new System.Windows.Point(
+                    VideoArea.ActualWidth, VideoArea.ActualHeight));
+                int pixelWidth = Math.Max(1, (int)Math.Round(corner.X - origin.X));
+                int pixelHeight = Math.Max(1, (int)Math.Round(corner.Y - origin.Y));
+                SetWindowPos(popupHandle, IntPtr.Zero,
+                    (int)Math.Round(origin.X), (int)Math.Round(origin.Y),
+                    pixelWidth, pixelHeight, SwpNoZOrder | SwpNoActivate);
             }
             catch { }
         }
