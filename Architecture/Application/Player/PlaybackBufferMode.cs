@@ -14,6 +14,18 @@ namespace LibmpvIptvClient.Architecture.Application.Player
     }
 
     /// <summary>
+    /// Coarse playback phase used only by the opt-in cache phase overlay. Playing is the stable
+    /// phase and must reproduce the legacy five cache profiles exactly.
+    /// </summary>
+    public enum PlaybackPhase
+    {
+        Playing = 0,
+        Opening = 1,
+        Probing = 2,
+        Recovering = 3
+    }
+
+    /// <summary>
     /// Resolved mpv cache profile for one load. Nullable tuning values are left to the
     /// protocol-specific setup (HLS readahead, RTP timeout, ...) when they are null.
     /// </summary>
@@ -98,7 +110,7 @@ namespace LibmpvIptvClient.Architecture.Application.Player
         public const int VodMinCacheSecs = 120;
         public const int RecordingMinCacheSecs = 60;
 
-        public static PlaybackCacheProfile For(PlaybackBufferMode mode, PlaybackSettings settings, bool isRecordingPlayer = false)
+        public static PlaybackCacheProfile For(PlaybackBufferMode mode, PlaybackSettings settings, bool isRecordingPlayer = false, PlaybackPhase phase = PlaybackPhase.Playing)
         {
             settings ??= new PlaybackSettings();
             var userSecs = SafeCeil(settings.CacheSecs);
@@ -119,17 +131,55 @@ namespace LibmpvIptvClient.Architecture.Application.Player
                 };
             }
 
+            PlaybackCacheProfile profile;
             switch (mode)
             {
                 case PlaybackBufferMode.Replay:
-                    return ArchiveProfile(PlaybackBufferMode.Replay, ReplayMinCacheSecs, "128MiB", "64MiB", 12, 15, userSecs, userTimeout);
+                    profile = ArchiveProfile(PlaybackBufferMode.Replay, ReplayMinCacheSecs, "128MiB", "64MiB", 12, 15, userSecs, userTimeout);
+                    break;
                 case PlaybackBufferMode.Timeshift:
-                    return ArchiveProfile(PlaybackBufferMode.Timeshift, TimeshiftMinCacheSecs, "256MiB", "128MiB", 30, 30, userSecs, userTimeout);
+                    profile = ArchiveProfile(PlaybackBufferMode.Timeshift, TimeshiftMinCacheSecs, "256MiB", "128MiB", 30, 30, userSecs, userTimeout);
+                    break;
                 case PlaybackBufferMode.Vod:
-                    return ArchiveProfile(PlaybackBufferMode.Vod, VodMinCacheSecs, "256MiB", "128MiB", 30, 30, userSecs, userTimeout);
+                    profile = ArchiveProfile(PlaybackBufferMode.Vod, VodMinCacheSecs, "256MiB", "128MiB", 30, 30, userSecs, userTimeout);
+                    break;
                 default:
-                    return BuildLiveProfile(settings, userSecs, userTimeout);
+                    profile = BuildLiveProfile(settings, userSecs, userTimeout);
+                    break;
             }
+
+            if (ShouldApplyPhaseOverlay(settings, phase))
+                profile = WithPhaseOverlay(profile);
+            return profile;
+        }
+
+        /// <summary>
+        /// S2-05: only Opening/Probing/Recovering are overlaid; Playing never changes the five
+        /// documented profiles. Recording and callers that do not opt in keep the legacy path.
+        /// </summary>
+        internal static bool ShouldApplyPhaseOverlay(PlaybackSettings? settings, PlaybackPhase phase)
+        {
+            return settings?.Optimizations?.EnableCachePhaseOverlay == true
+                && phase != PlaybackPhase.Playing;
+        }
+
+        static PlaybackCacheProfile WithPhaseOverlay(PlaybackCacheProfile profile)
+        {
+            var cacheSecs = profile.Enabled && profile.CacheSecs > 0
+                ? Math.Min(profile.CacheSecs, 2)
+                : 2;
+            return new PlaybackCacheProfile
+            {
+                Mode = profile.Mode,
+                Enabled = true,
+                CacheSecs = cacheSecs,
+                DemuxerMaxBytes = profile.DemuxerMaxBytes,
+                DemuxerMaxBackBytes = profile.DemuxerMaxBackBytes,
+                DemuxerReadaheadSecs = 1,
+                NetworkTimeoutSec = profile.NetworkTimeoutSec,
+                CachePause = false,
+                CachePauseWaitSecs = profile.CachePauseWaitSecs
+            };
         }
 
         private static PlaybackCacheProfile BuildLiveProfile(PlaybackSettings settings, int userSecs, int userTimeout)

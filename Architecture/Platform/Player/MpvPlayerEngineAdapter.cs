@@ -176,6 +176,16 @@ namespace LibmpvIptvClient.Architecture.Platform.Player
             _mpv.SetPlaybackBufferMode(mode);
         }
 
+        public void SetPlaybackPhase(PlaybackPhase phase)
+        {
+            _mpv.SetPlaybackPhase(phase);
+        }
+
+        public void SetProbeOverride(string? probeSize, string? analyzeDuration)
+        {
+            _mpv.SetProbeOverride(probeSize, analyzeDuration);
+        }
+
         public void SetVodMode(bool vod)
         {
             _mpv.SetVodMode(vod);

@@ -16,6 +16,9 @@ namespace LibmpvIptvClient
         PlaybackSettings _settings = AppSettings.Current;
         private bool _recordingMode = false;
         private PlaybackBufferMode _bufferMode = PlaybackBufferMode.Live;
+        private PlaybackPhase _phase = PlaybackPhase.Playing;
+        private string? _probeOverrideSize;
+        private string? _probeOverrideAnalyze;
         // Last successfully applied http-proxy value; empty means direct playback.
         private string _activePlaybackProxy = "";
         private bool _browsePreviewMode = false;
@@ -50,6 +53,43 @@ namespace LibmpvIptvClient
         /// source shows a buffering state instead of black video + audio. Applied on the next load.
         /// </summary>
         public void SetPlaybackBufferMode(PlaybackBufferMode mode) { _bufferMode = mode; }
+
+        /// <summary>
+        /// Updates the opt-in cache phase. Re-applies the active profile immediately when the
+        /// overlay is enabled; when disabled this only records the phase and changes nothing.
+        /// </summary>
+        public void SetPlaybackPhase(PlaybackPhase phase)
+        {
+            if (_phase == phase) return;
+            _phase = phase;
+            if (_settings?.Optimizations?.EnableCachePhaseOverlay != true) return;
+            if (_handle == IntPtr.Zero || string.IsNullOrWhiteSpace(_activeLoadUrl)) return;
+            try
+            {
+                ApplyCacheProfileForLoad(log: false, url: _activeLoadUrl);
+                Logger.Debug($"[Cache] 按态缓存切换 phase={phase} url={LogRedactor.Redact(_activeLoadUrl)}");
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Cache] 按态缓存切换失败 phase={phase}: {ex.Message}");
+            }
+        }
+
+        /// <summary>Overrides lavf probe values for the next load only (no-audio recovery).</summary>
+        public void SetProbeOverride(string? probeSize, string? analyzeDuration)
+        {
+            _probeOverrideSize = string.IsNullOrWhiteSpace(probeSize) ? null : probeSize!.Trim();
+            _probeOverrideAnalyze = string.IsNullOrWhiteSpace(analyzeDuration) ? null : analyzeDuration!.Trim();
+        }
+
+        void ApplyPendingProbeOverride()
+        {
+            if (_probeOverrideSize == null && _probeOverrideAnalyze == null) return;
+            if (_probeOverrideSize != null) SetString("demuxer-lavf-probesize", _probeOverrideSize);
+            if (_probeOverrideAnalyze != null) SetString("demuxer-lavf-analyzeduration", _probeOverrideAnalyze);
+            _probeOverrideSize = null;
+            _probeOverrideAnalyze = null;
+        }
 
         /// <summary>Compatibility shim for callers that only distinguish VOD from live playback.</summary>
         public void SetVodMode(bool vod)
@@ -580,7 +620,8 @@ namespace LibmpvIptvClient
             var profile = PlaybackCacheProfiles.For(
                 _bufferMode,
                 _settings ?? AppSettings.Current,
-                _recordingMode && _bufferMode == PlaybackBufferMode.Live);
+                _recordingMode && _bufferMode == PlaybackBufferMode.Live,
+                _phase);
             foreach (var kv in profile.ToMpvProperties())
                 SetString(kv.Key, kv.Value);
             // Live-paced MPEG-TS VOD streams (e.g. IPTV RTSP-over-HTTP via rtp2httpd) arrive at
@@ -589,7 +630,12 @@ namespace LibmpvIptvClient
             if (_bufferMode == PlaybackBufferMode.Vod && IsMpegTsUrl(url))
                 SetString("cache-pause", "no");
             if (log)
-                Logger.Info($"[Cache] 加载缓存策略 - {profile.Describe()}");
+            {
+                var phaseSuffix = _settings?.Optimizations?.EnableCachePhaseOverlay == true && _phase != PlaybackPhase.Playing
+                    ? $" phase={_phase}"
+                    : "";
+                Logger.Info($"[Cache] 加载缓存策略 - {profile.Describe()}{phaseSuffix}");
+            }
             else
                 Logger.Debug($"[Cache] 恢复当前播放缓存策略 - {profile.Describe()}");
             return profile;
@@ -663,8 +709,12 @@ namespace LibmpvIptvClient
         {
             if (_handle == IntPtr.Zero) return;
             if (!DisableRawDebugLogForCredentialedUrl(url, proxyUrl)) return;
+            _phase = _settings?.Optimizations?.EnableCachePhaseOverlay == true
+                ? PlaybackPhase.Opening
+                : PlaybackPhase.Playing;
             ResetBufferingOverrides();
             SetupProtocolOptions(url);
+            ApplyPendingProbeOverride();
             ApplyCacheProfileForLoad(log: true, url: url);
             ApplyPlaybackProxy(proxyUrl);
             // Clear the playlist before loading: a bare "loadfile" keeps the previous entry around,
@@ -690,8 +740,12 @@ namespace LibmpvIptvClient
             SetFlag("prefetch-playlist", true);
             var clear = new string[] { "playlist-clear", null! };
             mpv_command(_handle, clear);
+            _phase = _settings?.Optimizations?.EnableCachePhaseOverlay == true
+                ? PlaybackPhase.Opening
+                : PlaybackPhase.Playing;
             ResetBufferingOverrides();
             SetupProtocolOptions(url);
+            ApplyPendingProbeOverride();
             ApplyCacheProfileForLoad(log: true, url: url);
             ApplyPlaybackProxy(null);
             Command("loadfile", ToMpvUrlWithAuth(url), "replace");
@@ -717,8 +771,12 @@ namespace LibmpvIptvClient
             SetFlag("prefetch-playlist", true);
             var clear = new string[] { "playlist-clear", null! };
             mpv_command(_handle, clear);
+            _phase = _settings?.Optimizations?.EnableCachePhaseOverlay == true
+                ? PlaybackPhase.Opening
+                : PlaybackPhase.Playing;
             ResetBufferingOverrides();
             SetupProtocolOptions(url);
+            ApplyPendingProbeOverride();
             ApplyCacheProfileForLoad(log: true, url: url);
             ApplyPlaybackProxy(null);
             Command("loadfile", ToMpvUrlWithAuth(url), "replace");

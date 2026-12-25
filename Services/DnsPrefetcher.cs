@@ -81,6 +81,12 @@ namespace LibmpvIptvClient.Services
         {
             try
             {
+                var warmEnabled = AppSettings.Current?.Optimizations?.EnableWarmPoolTable == true;
+                if (warmEnabled)
+                {
+                    foreach (var h in hosts)
+                        WarmPoolService.RecordUsed("dns:" + h, "dns", h, "dns", DateTime.UtcNow);
+                }
                 var toResolve = hosts.Where(h => !_seen.ContainsKey(h)).ToArray();
                 if (toResolve.Length == 0) return;
                 using var throttler = new SemaphoreSlim(_maxParallel, _maxParallel);
@@ -109,11 +115,15 @@ namespace LibmpvIptvClient.Services
                                 resolved.AddRange(srvTargets);
 
                             if (resolved.Count > 0)
+                            {
+                                WarmPoolService.RecordResult("dns:" + h, true, DateTime.UtcNow);
                                 Logger.Debug($"[DNS] 预解析 {h} -> {string.Join(",", resolved.Take(3))}" +
                                     (srvTargets.Count > 0 ? $" (via SRV: {srvTargets.Count} targets)" : ""));
+                            }
                         }
                         catch (Exception ex)
                         {
+                            WarmPoolService.RecordResult("dns:" + h, false, DateTime.UtcNow);
                             Logger.Warn($"[DNS] 预解析失败 {h}: {ex.Message}");
                         }
                         finally

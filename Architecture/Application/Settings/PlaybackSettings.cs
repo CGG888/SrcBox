@@ -387,6 +387,12 @@ namespace LibmpvIptvClient
         public bool ShowEpgPanel { get; set; } = false;
 
         /// <summary>
+        /// Opt-in playback optimizations. All switches default to false; existing installations
+        /// keep their current behaviour until one is explicitly enabled.
+        /// </summary>
+        public PlaybackOptimizationSettings Optimizations { get; set; } = new PlaybackOptimizationSettings();
+
+        /// <summary>
         /// Unknown top-level settings keys (for example a namespaced object written by a newer build)
         /// are kept verbatim across load/save so an older build never strips them from the file.
         /// </summary>
@@ -398,7 +404,7 @@ namespace LibmpvIptvClient
 
         /// <summary>Schema version written with every save. Bump it when a built-in default changes
         /// so an old file can be migrated exactly once (see MigrateChangedDefaults).</summary>
-        public const int CurrentSchemaVersion = 2;
+        public const int CurrentSchemaVersion = 3;
 
         /// <summary>Schema version the loaded file was written with. 0 = the file predates tracking.</summary>
         public int SettingsSchemaVersion { get; set; }
@@ -421,6 +427,7 @@ namespace LibmpvIptvClient
                     {
                         MigrateLegacyKeys(json, obj);
                         MigrateChangedDefaults(json, obj);
+                        obj.Optimizations ??= new PlaybackOptimizationSettings();
                         return obj;
                     }
                     throw new InvalidDataException($"{Path.GetFileName(path)} deserialized to null");
@@ -550,6 +557,12 @@ namespace LibmpvIptvClient
                     settings.Vod.AutoNextEpisode = false;
                     settings.Vod.ShowPrimaryWhenEmpty = false;
                     settings.Vod.Normalize();
+                }
+
+                // v2 -> v3: opt-in optimization switches. Added disabled; no existing value changes.
+                if (settings.SettingsSchemaVersion < 3)
+                {
+                    settings.Optimizations ??= new PlaybackOptimizationSettings();
                 }
 
                 settings.SettingsSchemaVersion = CurrentSchemaVersion;

@@ -48,5 +48,29 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual(5, PlaybackStartRetryPolicy.WaitSeconds(5));
             Assert.AreEqual(12, PlaybackStartRetryPolicy.WaitSeconds(12));
         }
+
+        [TestMethod]
+        public void TieredTimeouts_UseThreeSecondFirstFramePlusOneTwoFourSecondBackoff()
+        {
+            Assert.AreEqual(4, PlaybackStartRetryPolicy.TieredAttemptWaitSeconds(1));
+            Assert.AreEqual(5, PlaybackStartRetryPolicy.TieredAttemptWaitSeconds(2));
+            Assert.AreEqual(7, PlaybackStartRetryPolicy.TieredAttemptWaitSeconds(3));
+            Assert.AreEqual(7, PlaybackStartRetryPolicy.TieredAttemptWaitSeconds(9));
+
+            Assert.IsFalse(PlaybackStartRetryPolicy.ShouldRetryArchive(true, 1, 4.0, Timeout, tieredTimeouts: true));
+            Assert.IsTrue(PlaybackStartRetryPolicy.ShouldRetryArchive(true, 1, 4.1, Timeout, tieredTimeouts: true));
+            Assert.IsFalse(PlaybackStartRetryPolicy.ShouldRetryArchive(true, 2, 4.9, Timeout, tieredTimeouts: true));
+            Assert.IsTrue(PlaybackStartRetryPolicy.ShouldRetryArchive(true, 2, 5.1, Timeout, tieredTimeouts: true));
+            Assert.IsFalse(PlaybackStartRetryPolicy.ShouldRetryArchive(true, 3, 30, Timeout, tieredTimeouts: true));
+        }
+
+        [TestMethod]
+        public void TieredTimeouts_DoNotChangeLegacyRetryThreshold()
+        {
+            Assert.IsFalse(PlaybackStartRetryPolicy.ShouldRetryArchive(true, 1, 5.0, Timeout));
+            Assert.IsTrue(PlaybackStartRetryPolicy.ShouldRetryArchive(true, 1, 5.1, Timeout));
+            Assert.IsFalse(PlaybackStartRetryPolicy.ShouldRetryArchive(true, 1, 4.1, Timeout),
+                "legacy waits 5s, not the tiered 4s");
+        }
     }
 }

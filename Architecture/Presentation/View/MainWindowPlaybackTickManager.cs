@@ -20,6 +20,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
 
         /// <summary>Sessions already opened for the current archive window (the first request counts as one).</summary>
         private int _archiveAttempts = 1;
+        private readonly ProbeRecoveryTracker _probeRecovery = new ProbeRecoveryTracker();
 
         public MainWindowPlaybackTickManager(MainWindow window, MainShellViewModel shell, MainWindowOverlayManager overlayManager)
         {
@@ -90,15 +91,25 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     if (!_window.FirstFrameLoggedForManager && w1 > 0 && h1 > 0)
                     {
                         Logger.Info("首帧出现");
+                        if (AppSettings.Current.Optimizations?.EnableWarmPoolTable == true
+                            && _window.PlayStartTimeForManager != default && url.Length > 0)
+                        {
+                            var elapsedMs = (DateTime.Now - _window.PlayStartTimeForManager).TotalMilliseconds;
+                            LibmpvIptvClient.Services.WarmPoolService.RecordFirstFrame(url, elapsedMs, DateTime.UtcNow);
+                        }
                         _window.FirstFrameLoggedForManager = true;
                         LogMediaDetails(url);
                     }
+                    if (_shell.PlayerEngine != null && w1 > 0 && h1 > 0 && url.Length > 0)
+                        ObserveStablePlaybackOrRecoverAudio(url);
+
                     if (!_window.FirstFrameLoggedForManager && _window.PlayStartTimeForManager != default)
                     {
                         var waited = (DateTime.Now - _window.PlayStartTimeForManager).TotalSeconds;
+                        var tieredTimeouts = AppSettings.Current.Optimizations?.EnableTieredTimeouts == true;
                         var limit = PlaybackStartRetryPolicy.WaitSeconds(AppSettings.Current.SourceTimeoutSec);
 
-                        if (PlaybackStartRetryPolicy.ShouldRetryArchive(IsArchivePlayback(), _archiveAttempts, waited, AppSettings.Current.SourceTimeoutSec))
+                        if (PlaybackStartRetryPolicy.ShouldRetryArchive(IsArchivePlayback(), _archiveAttempts, waited, AppSettings.Current.SourceTimeoutSec, tieredTimeouts))
                         {
                             // Ask the relay for the very same window again before calling the stream dead: the
                             // server regularly stays silent for the first session or two and then plays.
@@ -109,7 +120,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                             catch (Exception ex) { Logger.Warn($"[Playback] 归档重试失败: {ex.GetType().Name}: {ex.Message}"); }
                             _window.PlayStartTimeForManager = DateTime.Now;
                         }
-                        else if (waited > limit)
+                        else if (waited > (tieredTimeouts && IsArchivePlayback()
+                                     ? PlaybackStartRetryPolicy.TieredAttemptWaitSeconds(_archiveAttempts)
+                                     : limit))
                         {
                             Logger.Warn($"[Playback] 起播{waited:0.#}s未见画面 time-pos={_window.PlayerInterop.GetTimePos() ?? 0:0.##} URL={_shell.CurrentUrl}");
                             _window.FirstFrameLoggedForManager = true;
@@ -120,10 +133,57 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
 
                 var tpos = _window.PlayerInterop.GetTimePos();
                 var dur = _window.PlayerInterop.GetDuration();
+                // Audio-only streams never report video width/height; advancing time still leaves
+                // the opt-in opening cache phase so they are not kept on the 2s overlay forever.
+                if (tpos.HasValue && tpos.Value > 0.1)
+                    _shell.PlayerEngine?.SetPlaybackPhase(PlaybackPhase.Playing);
                 _shell.HandlePlaybackTick(tpos, dur, _window.FirstFrameLoggedForManager);
                 _window.TickPauseResumeGuard(tpos);
             }
             catch { }
+        }
+
+        /// <summary>
+        /// First video frame: leave the opt-in opening cache phase and, when CAP-PROBE is enabled,
+        /// check whether the track list has audio. A missing track triggers at most one stable-probe
+        /// and one safe-probe reload for the same URL; unknown track state never triggers a reload.
+        /// </summary>
+        private void ObserveStablePlaybackOrRecoverAudio(string url)
+        {
+            try
+            {
+                var engine = _shell.PlayerEngine;
+                if (engine == null) return;
+                engine.SetPlaybackPhase(PlaybackPhase.Playing);
+
+                var enabled = AppSettings.Current.Optimizations?.EnableProbeRecovery == true;
+                var eligible = _shell.PlaybackMode == PlaybackMode.Live || IsArchivePlayback();
+                if (!enabled || !eligible || string.IsNullOrWhiteSpace(url))
+                {
+                    _probeRecovery.Reset();
+                    return;
+                }
+                if (_probeRecovery.IsFinishedFor(url)) return;
+
+                var audio = PlaybackTrackInspection.HasAudioTrack(engine);
+                var action = _probeRecovery.Observe(url, hasVideoFrame: true, hasAudioTrack: audio, DateTime.UtcNow);
+                if (action == ProbeRecoveryAction.None) return;
+
+                var stable = action == ProbeRecoveryAction.Stable;
+                var probeSize = stable ? ProbeRecoveryBudgets.StableProbeSize : ProbeRecoveryBudgets.SafeProbeSize;
+                var analyze = stable ? ProbeRecoveryBudgets.StableAnalyzeDuration : ProbeRecoveryBudgets.SafeAnalyzeDuration;
+                Logger.Warn($"[Probe] 首帧无音轨，使用{(stable ? "稳定" : "安全")}探测档重开一次 probe={probeSize} analyze={analyze} URL={url}");
+                if (!_shell.ChannelPlaybackActions.RetryPlaybackWithProbe(probeSize, analyze))
+                {
+                    _probeRecovery.MarkDone();
+                    Logger.Warn("[Probe] 当前会话不支持自动重开，已保持安全档状态");
+                }
+            }
+            catch (Exception ex)
+            {
+                _probeRecovery.MarkDone();
+                Logger.Warn($"[Probe] 无声恢复检查失败: {ex.GetType().Name}: {ex.Message}");
+            }
         }
 
         /// <summary>True while an archive window (replay or timeshift) is what the player was asked to open.</summary>

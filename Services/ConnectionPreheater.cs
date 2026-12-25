@@ -100,7 +100,12 @@ namespace LibmpvIptvClient.Services
                         {
                             // Defense in depth: never send the unauthenticated HEAD to a protected origin.
                             if (GatewayPlaybackPolicy.IsProtectedOriginUrl(u)) return;
-                            if (!TryBeginPreheat(u, DateTime.UtcNow)) return;
+                            var useWarmTable = AppSettings.Current?.Optimizations?.EnableWarmPoolTable == true;
+                            if (useWarmTable)
+                            {
+                                if (!WarmPoolService.TryBegin("url:" + u, "url", u, "connection", PreheatCooldown, DateTime.UtcNow)) return;
+                            }
+                            else if (!TryBeginPreheat(u, DateTime.UtcNow)) return;
                             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                             var uri = new Uri(u);
                             var logUrl = uri.GetLeftPart(UriPartial.Path);
@@ -109,10 +114,12 @@ namespace LibmpvIptvClient.Services
                             try
                             {
                                 var res = await hc.SendAsync(req, cts.Token).ConfigureAwait(false);
+                                if (useWarmTable) WarmPoolService.RecordResult("url:" + u, res.IsSuccessStatusCode, DateTime.UtcNow);
                                 Logger.Debug($"[Preheat] {logUrl} {(int)res.StatusCode}");
                             }
                             catch (Exception ex)
                             {
+                                if (useWarmTable) WarmPoolService.RecordResult("url:" + u, false, DateTime.UtcNow);
                                 Logger.Debug($"[Preheat] {logUrl} fail");
                             }
                         }

@@ -596,7 +596,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                             if (string.IsNullOrWhiteSpace(u)) continue;
                             var resolved = GatewayPlaybackPolicy.ResolveForChannel(next, u);
                             // Never prefetch a protected neighbor unsigned.
-                            if (!resolved.IsBlocked && !string.IsNullOrWhiteSpace(resolved.Url)) list.Add(resolved.Url);
+                            if (!resolved.IsBlocked && !string.IsNullOrWhiteSpace(resolved.Url))
+                            {
+                                list.Add(resolved.Url);
+                                if (AppSettings.Current.Optimizations?.EnableWarmPoolTable == true)
+                                    LibmpvIptvClient.Services.WarmPoolService.RecordUsed("fcc:" + resolved.Url, "fcc", resolved.Url, "fcc-neighbor", DateTime.UtcNow);
+                            }
                         }
                     }
                 }
@@ -608,7 +613,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         public void PlayCatchup(Channel ch, EpgProgram prog)
         {
             if (_shell.PlayerEngine == null) return;
-            
+            if (prog != null && !AllowArchiveStart(ch, prog.Start, keepTimeshiftMode: false)) return;
+
             _shell.PlayerEngine.SetPlaybackBufferMode(PlaybackBufferMode.Replay);
             _shell.ClearRecordingPlayingIndicator();
             _shell.PlayerEngine.EnsureReadyForLoad();
@@ -912,6 +918,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         public void PlayCatchupAt(Channel ch, DateTime start, bool keepTimeshiftMode)
         {
             if (_shell.PlayerEngine == null) return;
+            if (!AllowArchiveStart(ch, start, keepTimeshiftMode)) return;
 
             var url = ResolveArchiveUrl(ch);
             if (string.IsNullOrEmpty(url))
@@ -1113,6 +1120,60 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         {
             _lastArchiveOwner = owner;
             _lastArchiveUrl = rawUrl;
+        }
+
+        /// <summary>
+        /// Opt-in S2-09 local range guard: blocks future or out-of-window archive starts before any
+        /// URL is built or handed to mpv. With the switch off it always allows the legacy path.
+        /// </summary>
+        bool AllowArchiveStart(Channel? ch, DateTime start, bool keepTimeshiftMode)
+        {
+            if (ch == null || AppSettings.Current.Optimizations?.EnableArchiveWindowGuard != true) return true;
+            var configuredHours = keepTimeshiftMode
+                ? AppSettings.Current.Timeshift?.DurationHours ?? 6
+                : AppSettings.Current.Replay?.DurationHours ?? 72;
+            var verdict = ArchiveRequestGuard.Validate(start, DateTime.Now, configuredHours);
+            if (verdict == ArchiveGuardVerdict.Allowed) return true;
+
+            var future = verdict == ArchiveGuardVerdict.Future;
+            var key = future ? "UI_Optimizations_ArchiveGuardFuture" : "UI_Optimizations_ArchiveGuardOld";
+            var fallback = future ? "该节目还未开始，暂不能回看" : "该时间点超出已配置的可回看范围";
+            string message;
+            try { message = LibmpvIptvClient.Helpers.ResxLocalizer.Get(key, fallback); }
+            catch { message = fallback; }
+            LibmpvIptvClient.Diagnostics.Logger.Warn($"[Replay] 本地拦截越界请求 {ch.Name} start={start:yyyy-MM-dd HH:mm:ss} reason={verdict} window={configuredHours}h");
+            try { LibmpvIptvClient.Services.ToastService.ShowSimple(LibmpvIptvClient.Services.ToastKind.Error, ch.Name, message, ch.Logo, 5000); }
+            catch { }
+            return false;
+        }
+
+        /// <summary>
+        /// Opt-in no-audio recovery: reload the current live or archive item once with a forced
+        /// lavf probe budget. Returns false (and clears the override) for unsupported modes.
+        /// </summary>
+        public bool RetryPlaybackWithProbe(string probeSize, string analyzeDuration)
+        {
+            if (_shell.PlayerEngine == null || _shell.CurrentChannel == null || string.IsNullOrWhiteSpace(_shell.CurrentUrl))
+                return false;
+            try
+            {
+                _shell.PlayerEngine.SetProbeOverride(probeSize, analyzeDuration);
+                if (_shell.PlaybackMode == PlaybackMode.Replay || _shell.PlaybackMode == PlaybackMode.Timeshift)
+                    return RetryArchivePlayback();
+                if (_shell.PlaybackMode == PlaybackMode.Live)
+                {
+                    PlayChannel(_shell.CurrentChannel);
+                    return true;
+                }
+                _shell.PlayerEngine.SetProbeOverride(null, null);
+                return false;
+            }
+            catch (Exception ex)
+            {
+                try { _shell.PlayerEngine.SetProbeOverride(null, null); } catch { }
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Probe] 重开播放失败: {ex.GetType().Name}: {ex.Message}");
+                return false;
+            }
         }
 
         /// <summary>

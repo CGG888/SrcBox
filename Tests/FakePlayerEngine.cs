@@ -60,6 +60,20 @@ namespace LibmpvIptvClient.Tests
         public bool VodMode { get; private set; }
         public PlaybackBufferMode BufferMode { get; private set; } = PlaybackBufferMode.Live;
         public void SetPlaybackBufferMode(PlaybackBufferMode mode) => BufferMode = mode;
+        public PlaybackPhase Phase { get; private set; } = PlaybackPhase.Playing;
+        public List<PlaybackPhase> PhaseHistory { get; } = new List<PlaybackPhase>();
+        public (string? ProbeSize, string? AnalyzeDuration)? LastProbeOverride { get; private set; }
+        public int ProbeOverrideSetCount { get; private set; }
+        public void SetPlaybackPhase(PlaybackPhase phase)
+        {
+            Phase = phase;
+            PhaseHistory.Add(phase);
+        }
+        public void SetProbeOverride(string? probeSize, string? analyzeDuration)
+        {
+            LastProbeOverride = (probeSize, analyzeDuration);
+            ProbeOverrideSetCount++;
+        }
         public void SetVodMode(bool vod)
         {
             VodMode = vod;

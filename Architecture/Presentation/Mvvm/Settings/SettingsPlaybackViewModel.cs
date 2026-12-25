@@ -29,7 +29,8 @@ public sealed record SettingsPlaybackFormState(
     int BrowseLiveWallHoverVolume = 50,
     BrowsePlaybackMode BrowsePlayback = BrowsePlaybackMode.Thumbnails,
     string BrowseDwellSeconds = "3",
-    string BrowseScopeGroup = "");
+    string BrowseScopeGroup = "",
+    PlaybackOptimizationSettings? Optimizations = null);
 
 public sealed class SettingsPlaybackViewModel : ViewModelBase
 {
@@ -61,8 +62,16 @@ public sealed class SettingsPlaybackViewModel : ViewModelBase
             Math.Clamp(settings.BrowseLiveWallHoverVolume, 0, 100),
             settings.BrowsePlayback == BrowsePlaybackMode.LiveWall ? BrowsePlaybackMode.LiveWall : BrowsePlaybackMode.Thumbnails,
             Math.Clamp(settings.BrowseDwellSeconds, 1, 30).ToString(CultureInfo.InvariantCulture),
-            (settings.BrowseScopeGroup ?? "").Trim()
+            (settings.BrowseScopeGroup ?? "").Trim(),
+            CloneOptimizations(settings.Optimizations)
         );
+    }
+
+    static PlaybackOptimizationSettings CloneOptimizations(PlaybackOptimizationSettings? source)
+    {
+        var clone = new PlaybackOptimizationSettings();
+        clone.CopyFrom(source);
+        return clone;
     }
 
     public void UpdateSettings(PlaybackSettings settings, SettingsPlaybackFormState form)
@@ -122,6 +131,8 @@ public sealed class SettingsPlaybackViewModel : ViewModelBase
         if (int.TryParse(form.BrowseDwellSeconds, NumberStyles.Integer, CultureInfo.InvariantCulture, out var browseDwell))
             settings.BrowseDwellSeconds = Math.Clamp(browseDwell, 1, 30);
         settings.BrowseScopeGroup = (form.BrowseScopeGroup ?? "").Trim();
+        settings.Optimizations ??= new PlaybackOptimizationSettings();
+        if (form.Optimizations != null) settings.Optimizations.CopyFrom(form.Optimizations);
     }
 
     static OverlayDisplayMode NormalizeOverlayDisplay(OverlayDisplayMode mode)

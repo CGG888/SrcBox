@@ -1,4 +1,4 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
   <sys:String x:Key="UI_TabApplication">應用</sys:String>
@@ -1319,4 +1319,26 @@
   <sys:String x:Key="AutoPlay_Default">預設</sys:String>
   <sys:String x:Key="AutoPlay_Window">視窗播放</sys:String>
   <sys:String x:Key="AutoPlay_Fullscreen">全螢幕播放</sys:String>
+  <sys:String x:Key="UI_Optimizations_Title">播放體驗最佳化（實驗）</sys:String>
+  <sys:String x:Key="UI_Optimizations_Hint">以下選項預設全部關閉，只有手動開啟後才生效；套用推薦最佳化前會自動備份目前最佳化選項，可隨時還原。</sys:String>
+  <sys:String x:Key="UI_Optimizations_DisableAll">全部關閉（預設）</sys:String>
+  <sys:String x:Key="UI_Optimizations_ApplyRecommended">套用推薦最佳化</sys:String>
+  <sys:String x:Key="UI_Optimizations_Restore">還原套用前設定</sys:String>
+  <sys:String x:Key="UI_Optimizations_StateOff">目前狀態：已關閉（預設）</sys:String>
+  <sys:String x:Key="UI_Optimizations_StateOn">目前狀態：已開啟（推薦）</sys:String>
+  <sys:String x:Key="UI_Optimizations_StateCustom">目前狀態：部分開啟（自訂）</sys:String>
+  <sys:String x:Key="UI_Optimizations_ProbeRecovery">起播無聲自動恢復</sys:String>
+  <sys:String x:Key="UI_Optimizations_ProbeRecovery_Hint">首幀後偵測到沒有音軌時，自動以更穩妥的探測參數重新開啟；仍失敗則維持安全檔。</sys:String>
+  <sys:String x:Key="UI_Optimizations_TieredTimeout">分級起播等待與退避</sys:String>
+  <sys:String x:Key="UI_Optimizations_TieredTimeout_Hint">起播等待使用較短的首幀預算與逐次退避；仍保留原有網路逾時兜底。</sys:String>
+  <sys:String x:Key="UI_Optimizations_CachePhase">開播階段小快取</sys:String>
+  <sys:String x:Key="UI_Optimizations_CachePhase_Hint">僅在開播、探測、恢復階段收緊快取與預讀，穩定播放後恢復現有五檔快取。</sys:String>
+  <sys:String x:Key="UI_Optimizations_ArchiveGuard">回看/時移越界預檢</sys:String>
+  <sys:String x:Key="UI_Optimizations_ArchiveGuard_Hint">在發起回看或時移前攔截未來時間與設定範圍外的時間點，避免無效請求。</sys:String>
+  <sys:String x:Key="UI_Optimizations_WarmPool">統一預熱表</sys:String>
+  <sys:String x:Key="UI_Optimizations_WarmPool_Hint">統一記錄連線、網域與 FCC 鄰頻預熱的冷卻與命中狀態，減少連續切台的重复請求。</sys:String>
+  <sys:String x:Key="UI_Optimizations_BackupFailed">無法備份目前最佳化設定，未套用推薦最佳化</sys:String>
+  <sys:String x:Key="UI_Optimizations_BackupMissing">沒有可還原的最佳化設定備份</sys:String>
+  <sys:String x:Key="UI_Optimizations_ArchiveGuardFuture">該節目尚未開始，暫不能回看</sys:String>
+  <sys:String x:Key="UI_Optimizations_ArchiveGuardOld">該時間點超出已設定的可回看範圍</sys:String>
 </ResourceDictionary>

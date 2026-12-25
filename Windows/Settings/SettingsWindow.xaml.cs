@@ -118,6 +118,7 @@ namespace LibmpvIptvClient
             TbMaxBackBytes.Text = current.DemuxerMaxBackBytesMiB.ToString(CultureInfo.InvariantCulture);
             TbFccPrefetch.Text = current.FccPrefetchCount.ToString(CultureInfo.InvariantCulture);
             TbSourceTimeout.Text = current.SourceTimeoutSec.ToString(CultureInfo.InvariantCulture);
+            SetOptimizationControls(current.Optimizations ?? new PlaybackOptimizationSettings());
 
             // Deinterlace (反交错) - 三选一下拉框 + 算法下拉
             try
@@ -385,7 +386,94 @@ namespace LibmpvIptvClient
                     ? BrowsePlaybackMode.LiveWall
                     : BrowsePlaybackMode.Thumbnails,
                 TbBrowseDwellSeconds?.Text ?? "3",
-                GetComboTag(CbBrowseScope, ""));
+                GetComboTag(CbBrowseScope, ""),
+                ReadOptimizationFormState());
+        }
+
+        PlaybackOptimizationSettings ReadOptimizationFormState()
+        {
+            var opt = new PlaybackOptimizationSettings
+            {
+                EnableProbeRecovery = CbOptProbeRecovery?.IsChecked == true,
+                EnableTieredTimeouts = CbOptTieredTimeout?.IsChecked == true,
+                EnableCachePhaseOverlay = CbOptCachePhase?.IsChecked == true,
+                EnableArchiveWindowGuard = CbOptArchiveGuard?.IsChecked == true,
+                EnableWarmPoolTable = CbOptWarmPool?.IsChecked == true
+            };
+            if (opt.AllEnabled)
+                opt.AppliedRecommendationUtc = AppSettings.Current?.Optimizations?.AppliedRecommendationUtc ?? DateTime.UtcNow.ToString("O");
+            return opt;
+        }
+
+        void SetOptimizationControls(PlaybackOptimizationSettings? opt)
+        {
+            opt ??= new PlaybackOptimizationSettings();
+            if (CbOptProbeRecovery != null) CbOptProbeRecovery.IsChecked = opt.EnableProbeRecovery;
+            if (CbOptTieredTimeout != null) CbOptTieredTimeout.IsChecked = opt.EnableTieredTimeouts;
+            if (CbOptCachePhase != null) CbOptCachePhase.IsChecked = opt.EnableCachePhaseOverlay;
+            if (CbOptArchiveGuard != null) CbOptArchiveGuard.IsChecked = opt.EnableArchiveWindowGuard;
+            if (CbOptWarmPool != null) CbOptWarmPool.IsChecked = opt.EnableWarmPoolTable;
+            UpdateOptimizationState(opt);
+            if (BtnOptimizationsRestore != null)
+                BtnOptimizationsRestore.IsEnabled = System.IO.File.Exists(PlaybackOptimizationBackup.DefaultPath);
+        }
+
+        void UpdateOptimizationState(PlaybackOptimizationSettings? opt = null)
+        {
+            if (TxtOptimizationState == null) return;
+            opt ??= ReadOptimizationFormState();
+            var key = opt.AllEnabled ? "UI_Optimizations_StateOn" : opt.IsAnyEnabled ? "UI_Optimizations_StateCustom" : "UI_Optimizations_StateOff";
+            var fallback = opt.AllEnabled ? "已开启（推荐）" : opt.IsAnyEnabled ? "部分开启（自定义）" : "已关闭（默认）";
+            try { TxtOptimizationState.Text = LibmpvIptvClient.Helpers.ResxLocalizer.Get(key, fallback); }
+            catch { TxtOptimizationState.Text = fallback; }
+        }
+
+        void BtnOptimizationsDisable_Click(object sender, RoutedEventArgs e)
+        {
+            SetOptimizationControls(new PlaybackOptimizationSettings());
+            BtnSave_Click(sender, e);
+        }
+
+        void BtnOptimizationsRecommend_Click(object sender, RoutedEventArgs e)
+        {
+            var current = AppSettings.Current?.Optimizations ?? new PlaybackOptimizationSettings();
+            if (!PlaybackOptimizationBackup.TrySave(current, null, out var error))
+            {
+                ShowOptimizationError(
+                    LibmpvIptvClient.Helpers.ResxLocalizer.Get("UI_Optimizations_BackupFailed", "无法备份当前优化设置，未应用推荐优化"),
+                    error);
+                return;
+            }
+            var recommended = new PlaybackOptimizationSettings();
+            recommended.CopyFrom(current);
+            recommended.ApplyRecommended(DateTime.UtcNow);
+            SetOptimizationControls(recommended);
+            BtnSave_Click(sender, e);
+        }
+
+        void BtnOptimizationsRestore_Click(object sender, RoutedEventArgs e)
+        {
+            var backup = PlaybackOptimizationBackup.TryLoad(null, out var error);
+            if (backup == null)
+            {
+                ShowOptimizationError(
+                    LibmpvIptvClient.Helpers.ResxLocalizer.Get("UI_Optimizations_BackupMissing", "没有可恢复的优化设置备份"),
+                    error);
+                return;
+            }
+            SetOptimizationControls(backup);
+            BtnSave_Click(sender, e);
+        }
+
+        void ShowOptimizationError(string message, string detail)
+        {
+            try
+            {
+                var text = string.IsNullOrWhiteSpace(detail) ? message : $"{message}\n{detail}";
+                ModernMessageBox.Show(this, text,
+                    LibmpvIptvClient.Helpers.ResxLocalizer.Get("Common_Tips", "提示"), MessageBoxButton.OK);
+            }
+            catch { }
         }
 
         private IReadOnlyList<string> _browseGroupOptions = Array.Empty<string>();
@@ -528,6 +616,7 @@ namespace LibmpvIptvClient
                 CbRememberPlaylistSource.IsChecked = pState.RememberPlaylistSource;
                 CbRememberChannel.IsChecked = pState.RememberChannel;
                 CbRememberChannelSource.IsChecked = pState.RememberChannelSource;
+                SetOptimizationControls(pState.Optimizations);
                 SetComboByTag(CbSeekBarStyle, pState.SeekBar.ToString());
                 SetComboByTag(CbChannelSwitchClick, pState.ChannelSwitchClick.ToString());
                 SetComboByTag(CbOverlayDisplay, pState.OverlayDisplay.ToString());

@@ -40,6 +40,18 @@ namespace LibmpvIptvClient.Architecture.Application.Player
         /// </summary>
         void SetPlaybackBufferMode(PlaybackBufferMode mode);
 
+        /// <summary>
+        /// Coarse playback phase for the opt-in cache phase overlay. Calling it with the same phase
+        /// is a no-op; when disabled it must not change the legacy five cache profiles.
+        /// </summary>
+        void SetPlaybackPhase(PlaybackPhase phase);
+
+        /// <summary>
+        /// Forces the next load to use the supplied lavf probe budget once. Used by the opt-in
+        /// no-audio recovery; null values leave the normal protocol probe untouched.
+        /// </summary>
+        void SetProbeOverride(string? probeSize, string? analyzeDuration);
+
         /// <summary>Compatibility shim: true selects VOD buffering, false selects live.</summary>
         void SetVodMode(bool vod);
         string? GetPropertyString(string name);

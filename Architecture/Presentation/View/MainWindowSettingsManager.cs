@@ -112,6 +112,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             AppSettings.Current.BrowsePlayback = settings.BrowsePlayback;
             AppSettings.Current.BrowseDwellSeconds = Math.Clamp(settings.BrowseDwellSeconds, 1, 30);
             AppSettings.Current.BrowseScopeGroup = (settings.BrowseScopeGroup ?? "").Trim();
+            AppSettings.Current.Optimizations ??= new PlaybackOptimizationSettings();
+            AppSettings.Current.Optimizations.CopyFrom(settings.Optimizations);
             ApplyMemorySwitches(AppSettings.Current, settings);
             AppSettings.Current.DemuxerMaxBytesMiB = settings.DemuxerMaxBytesMiB;
             AppSettings.Current.DemuxerMaxBackBytesMiB = settings.DemuxerMaxBackBytesMiB;
