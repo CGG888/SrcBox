@@ -113,7 +113,7 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
-        public async Task SuccessfulCapture_PublishesProgressAndMovesPartialFileOnlyOnce()
+        public async Task SuccessfulCapture_WritesFinalFileDirectlyAndPublishesOnce()
         {
             var root = CreateRoot();
             var finalPath = Path.Combine(root, "programme.ts");
@@ -128,6 +128,7 @@ namespace LibmpvIptvClient.Tests
             {
                 Assert.AreEqual("http://gateway.example/live/channel.ts", url);
                 Assert.AreEqual(3600, duration);
+                Assert.AreEqual(finalPath, temp, "The backend must record straight into the final path");
                 await File.WriteAllBytesAsync(temp, Enumerable.Repeat((byte)0x47, 4096).ToArray(), ct);
                 report(4096, TimeSpan.FromSeconds(1), 0.25);
                 progressSeen.TrySetResult(true);
@@ -161,7 +162,7 @@ namespace LibmpvIptvClient.Tests
                 Assert.AreEqual(4096, completed.SizeBytes);
                 Assert.AreEqual(ScheduledRecordingStatus.Completed, recording.Status);
                 Assert.IsTrue(File.Exists(finalPath));
-                Assert.IsFalse(File.Exists(tempPath), "The partial file must not remain after a successful move");
+                Assert.IsFalse(File.Exists(tempPath), "No partial file may be created when recording to the final path");
                 Assert.AreEqual(0, failureCount);
                 Assert.AreEqual(1, completionCount);
                 Assert.AreEqual(1, progressEvents.Count);
@@ -174,7 +175,7 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
-        public async Task UserStop_CancelsBackendRemovesPartialAndPublishesCancelled()
+        public async Task UserStop_KeepsCapturedMediaAndPublishesRetainedFile()
         {
             var root = CreateRoot();
             var finalPath = Path.Combine(root, "cancelled.ts");
@@ -213,13 +214,13 @@ namespace LibmpvIptvClient.Tests
                 var completed = await completedSeen.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
                 Assert.IsTrue(backendSawCancellation, "Stopping a capture must cancel the backend stream");
-                Assert.AreEqual(ScheduledRecordingStatus.Cancelled, recording.Status);
-                Assert.IsFalse(completed.Success);
-                Assert.IsNull(completed.FilePath);
-                Assert.AreEqual("Cancelled", completed.ErrorMessage);
+                Assert.AreEqual(ScheduledRecordingStatus.Stopped, recording.Status);
+                Assert.IsTrue(completed.Success, "A user stop with captured media is a kept recording, not a loss");
+                Assert.AreEqual(finalPath, completed.FilePath);
+                Assert.AreEqual(188, completed.SizeBytes);
                 Assert.AreEqual(0, failureCount, "A user stop is cancellation, not a failure");
+                Assert.IsTrue(File.Exists(finalPath), "Already-captured media must survive a user stop");
                 Assert.IsFalse(File.Exists(tempPath));
-                Assert.IsFalse(File.Exists(finalPath));
             }
             finally
             {
@@ -228,7 +229,44 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
-        public async Task BackendFailure_RemovesPartialAndNeverPublishesFinalPath()
+        public async Task UserStopBeforeAnyData_PublishesCancelledAndLeavesNoFile()
+        {
+            var root = CreateRoot();
+            var finalPath = Path.Combine(root, "cancelled-empty.ts");
+            var backendStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var completedSeen = new TaskCompletionSource<RecordingCompletedEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var fake = new FakeBackend();
+            fake.Handler = async (_, _, _, _, ct) =>
+            {
+                backendStarted.TrySetResult(true);
+                await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                return 0;
+            };
+
+            try
+            {
+                using var recording = new BackgroundRecordingInstance("rec-2b", "http://example/live.ts", finalPath, 0, fake);
+                recording.Completed += (_, e) => completedSeen.TrySetResult(e);
+
+                recording.Start();
+                await backendStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                recording.Stop();
+                var completed = await completedSeen.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+                Assert.AreEqual(ScheduledRecordingStatus.Cancelled, recording.Status);
+                Assert.IsFalse(completed.Success);
+                Assert.IsNull(completed.FilePath);
+                Assert.AreEqual("Cancelled", completed.ErrorMessage);
+                Assert.IsFalse(File.Exists(finalPath), "A stop before any data must not leave a file behind");
+            }
+            finally
+            {
+                DeleteRoot(root);
+            }
+        }
+
+        [TestMethod]
+        public async Task BackendFailure_KeepsCapturedMediaButPublishesFailure()
         {
             var root = CreateRoot();
             var finalPath = Path.Combine(root, "failed.ts");
@@ -259,8 +297,8 @@ namespace LibmpvIptvClient.Tests
                 Assert.IsNull(completed.FilePath);
                 Assert.AreEqual("upstream closed", completed.ErrorMessage);
                 Assert.AreEqual(512, completed.SizeBytes);
-                Assert.IsFalse(File.Exists(tempPath), "Failed recordings must not leave partial files in storage");
-                Assert.IsFalse(File.Exists(finalPath));
+                Assert.IsFalse(File.Exists(tempPath), "No partial file is ever created");
+                Assert.IsTrue(File.Exists(finalPath), "Already-captured media must be kept for a failed capture, like the foreground behaviour");
             }
             finally
             {

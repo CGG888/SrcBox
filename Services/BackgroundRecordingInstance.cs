@@ -94,22 +94,22 @@ namespace LibmpvIptvClient.Services
 
         private async Task RecordAsync()
         {
-            // mpv selects the recorder muxer from the suffix. Keep the recognizable media
-            // suffix after ".part" so ffmpeg does not disable recording before output starts.
-            var tempPath = _filePath + ".part.ts";
             var totalBytesRead = 0L;
             var completed = false;
             var cancelled = false;
             Exception? failure = null;
             try
             {
-                var directory = Path.GetDirectoryName(Path.GetFullPath(tempPath));
+                // Record straight to the final path, exactly like the foreground player capture.
+                // The watcher then reports the growing file so the channel recording list shows the
+                // capture while it is running, and a user stop keeps whatever was already written.
+                var directory = Path.GetDirectoryName(Path.GetFullPath(_filePath));
                 if (!string.IsNullOrEmpty(directory))
                     Directory.CreateDirectory(directory);
 
                 totalBytesRead = await _backend.RecordAsync(
                     _url,
-                    tempPath,
+                    _filePath,
                     _durationSeconds,
                     (bytes, elapsed, progressEstimate) =>
                     {
@@ -126,7 +126,6 @@ namespace LibmpvIptvClient.Services
                 if (totalBytesRead <= 0)
                     throw new IOException("Background recording produced no media data");
 
-                File.Move(tempPath, _filePath, overwrite: true);
                 completed = true;
                 var finalElapsed = DateTime.Now - StartTime!.Value;
                 Status = ScheduledRecordingStatus.Completed;
@@ -144,7 +143,22 @@ namespace LibmpvIptvClient.Services
             {
                 if (!completed)
                 {
-                    try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                    // Progress is throttled, so a user stop between callbacks (or a failure)
+                    // may have flushed media the callback never reported. The file itself is
+                    // authoritative after the backend has detached and flushed.
+                    try
+                    {
+                        if (File.Exists(_filePath))
+                            totalBytesRead = Math.Max(totalBytesRead, new FileInfo(_filePath).Length);
+                    }
+                    catch { }
+
+                    if (totalBytesRead <= 0)
+                    {
+                        // No media ever landed on disk: remove the empty artifact so the
+                        // recording list never shows a zero-byte placeholder.
+                        try { if (File.Exists(_filePath)) File.Delete(_filePath); } catch { }
+                    }
                 }
             }
 
@@ -152,7 +166,18 @@ namespace LibmpvIptvClient.Services
                 return;
             if (cancelled)
             {
-                PublishCompletion(ScheduledRecordingStatus.Cancelled, totalBytesRead, "Cancelled");
+                if (totalBytesRead > 0)
+                {
+                    // A user stop keeps the already-captured media as a valid recording, matching
+                    // the foreground behaviour. The manager already published Stopped for this id.
+                    Status = ScheduledRecordingStatus.Stopped;
+                    Completed?.Invoke(this, new RecordingCompletedEventArgs(
+                        _id, _filePath, totalBytesRead, DateTime.Now - StartTime!.Value, true));
+                }
+                else
+                {
+                    PublishCompletion(ScheduledRecordingStatus.Cancelled, totalBytesRead, "Cancelled");
+                }
             }
             else if (failure != null)
             {
@@ -164,7 +189,7 @@ namespace LibmpvIptvClient.Services
         private void PublishCompletion(ScheduledRecordingStatus terminalStatus, long sizeBytes, string error)
         {
             Status = terminalStatus;
-            // Partial output is removed in the caller; never advertise it as the final path.
+            // Zero-byte artifacts are removed in the caller; never advertise them as the final path.
             Completed?.Invoke(this, new RecordingCompletedEventArgs(_id, null, sizeBytes, TimeSpan.Zero, false, error));
         }
 

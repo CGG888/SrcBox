@@ -67,5 +67,46 @@ namespace LibmpvIptvClient.Tests
             Assert.IsFalse(string.IsNullOrWhiteSpace(error));
             Assert.IsTrue(File.Exists(media));
         }
+
+        [TestMethod]
+        public void ResolveFolderToOpen_PrefersLocalParentThenFallsBackToScanRoot()
+        {
+            var chanDir = Path.Combine(_root, "CCTV-1");
+            Directory.CreateDirectory(chanDir);
+            var media = Path.Combine(chanDir, "clip.ts");
+            File.WriteAllBytes(media, new byte[] { 1, 2, 3 });
+
+            Assert.AreEqual(chanDir, RecordingFileOperations.ResolveFolderToOpen(media, _root));
+            // Remote URLs and missing files fall back to the local scan root.
+            Assert.AreEqual(_root, RecordingFileOperations.ResolveFolderToOpen(
+                "https://host/srcbox/recordings/CCTV-1/clip.ts", _root));
+            Assert.AreEqual(_root, RecordingFileOperations.ResolveFolderToOpen(
+                Path.Combine(_root, "not-there.ts"), _root));
+            Assert.IsNull(RecordingFileOperations.ResolveFolderToOpen(null, _root));
+            Assert.IsNull(RecordingFileOperations.ResolveFolderToOpen("https://host/a.ts", null));
+        }
+
+        [TestMethod]
+        public void WriteMetadataSidecar_WritesTitleAndTimesNextToMedia()
+        {
+            var media = Path.Combine(_root, "programme.ts");
+            File.WriteAllBytes(media, new byte[] { 1, 2, 3 });
+            var start = new DateTime(2026, 12, 25, 4, 0, 0, DateTimeKind.Utc);
+            var end = start.AddMinutes(35);
+
+            var written = RecordingFileOperations.WriteMetadataSidecar(
+                media, "CCTV-1", "晚间新闻", start, end);
+
+            Assert.IsTrue(written);
+            var sidecar = Path.ChangeExtension(media, ".json");
+            Assert.IsTrue(File.Exists(sidecar));
+            var json = File.ReadAllText(sidecar);
+            StringAssert.Contains(json, "晚间新闻");
+            StringAssert.Contains(json, "CCTV-1");
+            StringAssert.Contains(json, "start_utc");
+            StringAssert.Contains(json, "end_utc");
+            Assert.IsFalse(RecordingFileOperations.WriteMetadataSidecar(null, "CCTV-1", "t", start, end),
+                "An empty media path must not produce a sidecar");
+        }
     }
 }

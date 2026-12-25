@@ -250,6 +250,21 @@ namespace LibmpvIptvClient.Services
                 return null;
             }
 
+            // The sidecar makes the live capture show its programme title in the channel list
+            // while it is still recording, and carries the final times afterwards. Write it
+            // before Start: a recorder that finishes synchronously would otherwise overwrite
+            // the completed sidecar with this initial (no end time) version.
+            try
+            {
+                RecordingFileOperations.WriteMetadataSidecar(
+                    info.FilePath,
+                    info.ChannelName,
+                    info.ProgramTitle,
+                    info.ScheduledStart.ToUniversalTime(),
+                    null);
+            }
+            catch { }
+
             // Progress may arrive on a worker thread; the manager owns all terminal publication.
             instance.Progress += (_, e) => UpdateProgress(info.Id, e.SizeBytes, e.Elapsed);
             instance.Start();
@@ -280,7 +295,11 @@ namespace LibmpvIptvClient.Services
                 userStopped = RecordingOutcome.IsUserStopped(info.Status) || recorderStatus == ScheduledRecordingStatus.Cancelled;
                 alreadyPublished = RecordingOutcome.IsUserStopped(info.Status);
                 var outcomeCurrent = IsTerminal(recorderStatus) ? recorderStatus : info.Status;
-                var outcome = RecordingOutcome.Resolve(e.Success, e.ErrorMessage, outcomeCurrent);
+                // A user stop was already published by StopRecording. Keep that terminal status:
+                // the late callback only supplies the final flushed size and end time.
+                var outcome = alreadyPublished
+                    ? info.Status
+                    : RecordingOutcome.Resolve(e.Success, e.ErrorMessage, outcomeCurrent);
                 info.Status = outcome;
                 info.StatusLabel = GetStatusLabelCore(outcome);
                 info.SizeBytes = e.SizeBytes;
@@ -296,6 +315,22 @@ namespace LibmpvIptvClient.Services
                     if (!string.IsNullOrEmpty(e.ErrorMessage) && outcome == ScheduledRecordingStatus.Failed)
                         info.ErrorMessage = e.ErrorMessage;
                 }
+                else
+                {
+                    if (!info.ActualEndTime.HasValue) info.ActualEndTime = DateTime.Now;
+                }
+                // Refresh the sidecar so the recording list shows the actual capture window,
+                // including user stops that kept a partial file.
+                try
+                {
+                    RecordingFileOperations.WriteMetadataSidecar(
+                        info.FilePath,
+                        info.ChannelName,
+                        info.ProgramTitle,
+                        (info.ActualStartTime ?? info.ScheduledStart).ToUniversalTime(),
+                        info.ActualEndTime?.ToUniversalTime());
+                }
+                catch { }
             }
 
             if (alreadyPublished)

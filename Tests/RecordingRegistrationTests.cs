@@ -1,5 +1,8 @@
 using System;
+using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using LibmpvIptvClient.Models;
 using LibmpvIptvClient.Services;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -135,6 +138,123 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual(ScheduledRecordingStatus.Failed, expired.Status);
             Assert.AreEqual(0, manager.GetActive().Count);
             Assert.AreEqual(0, manager.ActiveBackRecordingCount);
+        }
+
+        [TestMethod]
+        public void BackRecording_WritesInitialSidecarAndRefreshesItOnCompletion()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "srcbox-backmeta-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                using var manager = new ScheduledRecordingManager();
+                var start = DateTime.Now;
+                var finalPath = Path.Combine(root, "20261225_120000_123500_新闻.ts");
+                var sidecar = Path.ChangeExtension(finalPath, ".json");
+                var completedSeen = new System.Threading.Tasks.TaskCompletionSource<bool>(
+                    System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+
+                var info = new ScheduledRecordingInfo
+                {
+                    Type = RecordingType.Back,
+                    ChannelName = "CCTV-1",
+                    ProgramTitle = "新闻",
+                    ScheduledStart = start,
+                    ScheduledEnd = start.AddMinutes(35),
+                    FilePath = finalPath
+                };
+                manager.RecordingUpdated += (_, e) =>
+                {
+                    if (e.Id == info.Id && e.Status != ScheduledRecordingStatus.Recording)
+                        completedSeen.TrySetResult(true);
+                };
+
+                var captureStarted = new System.Threading.Tasks.TaskCompletionSource<bool>(
+                    System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+                var releaseCapture = new System.Threading.Tasks.TaskCompletionSource<bool>(
+                    System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+                var backend = new FakeBackBackend(async (_, outputPath, _, _, _) =>
+                {
+                    File.WriteAllBytes(outputPath, new byte[1024]);
+                    captureStarted.TrySetResult(true);
+                    await releaseCapture.Task;
+                    return 1024L;
+                });
+
+                var id = manager.StartBackRecording(info, (recId, _, duration) =>
+                    new BackgroundRecordingInstance(recId, "http://example/live.ts", finalPath, duration, backend));
+
+                Assert.AreEqual(info.Id, id, "The background capture must start");
+                Assert.IsTrue(captureStarted.Task.Wait(TimeSpan.FromSeconds(10)), "The capture must begin writing");
+                Assert.IsTrue(File.Exists(sidecar), "The initial sidecar must exist while the capture is running");
+                var initialJson = File.ReadAllText(sidecar);
+                StringAssert.Contains(initialJson, "新闻");
+                StringAssert.Contains(initialJson, "start_utc");
+                Assert.IsFalse(initialJson.Contains("\"end_utc\":\""), "No end time may be claimed before the capture finishes");
+
+                releaseCapture.TrySetResult(true);
+                Assert.IsTrue(completedSeen.Task.Wait(TimeSpan.FromSeconds(10)), "The capture must complete");
+                Assert.AreEqual(ScheduledRecordingStatus.Completed, info.Status);
+                var finalJson = File.ReadAllText(sidecar);
+                StringAssert.Contains(finalJson, "\"end_utc\":\"", "The completed capture must record its end time");
+
+                // A user stop after data must also keep the media and refresh the sidecar.
+                var stoppedPath = Path.Combine(root, "20261225_130000_133000_午间新闻.ts");
+                var stoppedSidecar = Path.ChangeExtension(stoppedPath, ".json");
+                var stoppedInfo = new ScheduledRecordingInfo
+                {
+                    Type = RecordingType.Back,
+                    ChannelName = "CCTV-1",
+                    ProgramTitle = "午间新闻",
+                    ScheduledStart = DateTime.Now,
+                    ScheduledEnd = DateTime.Now.AddMinutes(30),
+                    FilePath = stoppedPath
+                };
+                var stopSeen = new System.Threading.Tasks.TaskCompletionSource<bool>(
+                    System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+                manager.RecordingUpdated += (_, e) =>
+                {
+                    if (e.Id == stoppedInfo.Id && e.Status == ScheduledRecordingStatus.Stopped && e.SizeBytes == 512)
+                        stopSeen.TrySetResult(true);
+                };
+                var writing = new System.Threading.Tasks.TaskCompletionSource<bool>(
+                    System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+                var blockingBackend = new FakeBackBackend(async (_, outputPath, _, _, ct) =>
+                {
+                    File.WriteAllBytes(outputPath, new byte[512]);
+                    writing.TrySetResult(true);
+                    await System.Threading.Tasks.Task.Delay(-1, ct);
+                    return 0;
+                });
+                var stoppedId = manager.StartBackRecording(stoppedInfo, (recId, _, duration) =>
+                    new BackgroundRecordingInstance(recId, "http://example/live2.ts", stoppedPath, duration, blockingBackend));
+                Assert.AreEqual(stoppedInfo.Id, stoppedId);
+
+                Assert.IsTrue(writing.Task.Wait(TimeSpan.FromSeconds(10)), "The capture must begin writing");
+                manager.StopRecording(stoppedInfo.Id);
+                Assert.IsTrue(stopSeen.Task.Wait(TimeSpan.FromSeconds(10)), "The stopped capture must settle");
+
+                Assert.AreEqual(ScheduledRecordingStatus.Stopped, stoppedInfo.Status);
+                Assert.IsTrue(File.Exists(stoppedPath), "Captured media must survive a user stop");
+                var stoppedJson = File.ReadAllText(stoppedSidecar);
+                StringAssert.Contains(stoppedJson, "\"end_utc\":\"", "A stopped capture must still record its end time");
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { }
+            }
+        }
+
+        private sealed class FakeBackBackend : IBackgroundRecordingBackend
+        {
+            private readonly Func<string, string, int, Action<long, TimeSpan, double>, CancellationToken, Task<long>> _handler;
+
+            public FakeBackBackend(Func<string, string, int, Action<long, TimeSpan, double>, CancellationToken, Task<long>> handler)
+                => _handler = handler;
+
+            public Task<long> RecordAsync(string url, string outputPath, int durationSeconds,
+                Action<long, TimeSpan, double> onProgress, CancellationToken cancellationToken)
+                => _handler(url, outputPath, durationSeconds, onProgress, cancellationToken);
         }
     }
 }

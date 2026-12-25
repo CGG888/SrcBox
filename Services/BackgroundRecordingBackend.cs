@@ -9,14 +9,14 @@ using LibmpvIptvClient.Diagnostics;
 namespace LibmpvIptvClient.Services
 {
     /// <summary>
-    /// Captures one URL into a partial file through a sink-less mpv instance. Implementations
+    /// Captures one URL into a file through a sink-less mpv instance. Implementations
     /// return the final byte count or throw; user cancellation is reported as OperationCanceledException.
     /// </summary>
     internal interface IBackgroundRecordingBackend
     {
         Task<long> RecordAsync(
             string url,
-            string tempPath,
+            string outputPath,
             int durationSeconds,
             Action<long, TimeSpan, double> onProgress,
             CancellationToken cancellationToken);
@@ -43,24 +43,24 @@ namespace LibmpvIptvClient.Services
 
         public Task<long> RecordAsync(
             string url,
-            string tempPath,
+            string outputPath,
             int durationSeconds,
             Action<long, TimeSpan, double> onProgress,
             CancellationToken cancellationToken)
         {
             return Task.Run(
-                () => RecordCore(url, tempPath, durationSeconds, onProgress, cancellationToken),
+                () => RecordCore(url, outputPath, durationSeconds, onProgress, cancellationToken),
                 CancellationToken.None);
         }
 
         private long RecordCore(
             string url,
-            string tempPath,
+            string outputPath,
             int durationSeconds,
             Action<long, TimeSpan, double> onProgress,
             CancellationToken cancellationToken)
         {
-            var directory = Path.GetDirectoryName(Path.GetFullPath(tempPath));
+            var directory = Path.GetDirectoryName(Path.GetFullPath(outputPath));
             if (!string.IsNullOrEmpty(directory))
                 Directory.CreateDirectory(directory);
 
@@ -70,7 +70,7 @@ namespace LibmpvIptvClient.Services
 
             // stream-record must be in place before loadfile: attaching it after a stream has
             // started misses the initial demuxer packets and can leave an empty capture.
-            if (!mpv.SetStreamRecordPath(tempPath))
+            if (!mpv.SetStreamRecordPath(outputPath))
                 throw new IOException("Background recorder could not attach stream-record");
 
             var sessionClock = Stopwatch.StartNew();
@@ -87,7 +87,7 @@ namespace LibmpvIptvClient.Services
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     var elapsed = sessionClock.Elapsed;
-                    var currentSize = ReadLength(tempPath);
+                    var currentSize = ReadLength(outputPath);
                     if (currentSize > 0)
                     {
                         receivedData = true;
@@ -135,7 +135,7 @@ namespace LibmpvIptvClient.Services
                 cancellationToken.ThrowIfCancellationRequested();
                 // Detach before dispose so mpv flushes the mux trailer and closes the file.
                 mpv.SetStreamRecordPath(null);
-                var finalSize = ReadLength(tempPath);
+                var finalSize = ReadLength(outputPath);
                 if (finalSize <= 0)
                     throw new IOException("Background recording produced no media data");
                 if (finalSize > totalBytes || lastReportAt == TimeSpan.MinValue)

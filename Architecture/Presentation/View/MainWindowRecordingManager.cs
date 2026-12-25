@@ -1644,13 +1644,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     try
                     {
                         var p = item.PathOrUrl ?? "";
-                        if (!string.IsNullOrWhiteSpace(p) && File.Exists(p))
+                        var scanRoot = Services.RecordingIndexService.ResolveLocalScanRoot();
+                        var ok = Services.RecordingFileOperations.OpenContainingFolder(p, scanRoot, out var openedFolder, out var openError);
+                        if (!ok)
                         {
-                            try { System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + p + "\""); } catch { }
-                        }
-                        else if (!string.IsNullOrWhiteSpace(p))
-                        {
-                            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = p, UseShellExecute = true }); } catch { }
+                            try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Recording] Open folder failed for {p}: {openError}"); } catch { }
+                            var key = ChannelFromFullPath(p);
+                            if (string.IsNullOrWhiteSpace(key)) key = ResolveChannelKey() ?? "SrcBox";
+                            TryShowOperationToast(ToastKind.Error, key, item.Title, _shell.CurrentChannel?.Logo);
                         }
                     }
                     catch { }
