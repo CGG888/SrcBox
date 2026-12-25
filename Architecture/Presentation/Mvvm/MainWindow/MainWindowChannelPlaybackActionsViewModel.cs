@@ -223,7 +223,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 // Channel-scoped health probe (NO full-list scan): only the playing channel's
                 // own sources are checked, in the background with a small delay so mpv startup
                 // is never contended (respects EnableSourceHealthScan + 1~100 concurrency).
-                try { LibmpvIptvClient.Services.SourceHealthService.Instance.ProbeChannelSourcesAsync(ch); } catch { }
+                try { LibmpvIptvClient.Services.SourceHealthService.Instance.ProbeChannelSourcesAsync(ch, _shell.UserDataStore); } catch { }
 
                 try
                 {
@@ -271,6 +271,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             var t = _shell.PlayerEngine.GetTimePos();
             if (t.HasValue && t.Value > 0) return;
 
+            // Opt-in CAP-HEALTH: no picture before the source timeout is a real playback failure.
+            RecordCurrentSourcePlaybackFailure("startup_timeout", steady: false);
+
             // Issue #50: a channel with a single source (typically a udp multicast group) used to be
             // dropped silently here. Reload once instead: the first attempt can fail while the socket
             // of the previously tuned group on a shared port (5140) is still draining.
@@ -287,15 +290,25 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 .Select(s => $"{s.Name ?? ShortenUrl(s.Url)}={s.IsHealthy}({s.LatencyMs}ms)"));
             LibmpvIptvClient.Diagnostics.Logger.Warn($"[Source] Auto-degrade for {_shell.CurrentChannel.Name}. Health: {healthSummary}");
 
-            // Try to find the first healthy source, preferring the one after the current
+            // Try to find the first healthy source, preferring the one after the current.
+            // With the opt-in health memory, sources inside an active failure cooldown are skipped
+            // even when a stale HEAD probe still marks them healthy.
             var sources = _shell.CurrentSources;
             Source? healthySource = null;
+            var channelKey = LibmpvIptvClient.Services.UserDataStore.ComputeChannelKey(_shell.CurrentChannel);
+            var nowUtc = DateTime.UtcNow;
+            bool Eligible(Source s)
+            {
+                if (s == null || !s.IsHealthy) return false;
+                if (AppSettings.Current.Optimizations?.EnableSourceHealthMemory != true) return true;
+                return !LibmpvIptvClient.Services.PlaybackHealthMemory.IsCoolingDown(_shell.UserDataStore, channelKey, s.Url, nowUtc);
+            }
 
             // First pass: healthy sources after current index
             for (int i = 1; i < sources.Count; i++)
             {
                 var idx = (sources.IndexOf(_shell.CurrentChannel.Tag ?? sources[0]) + i) % sources.Count;
-                if (sources[idx].IsHealthy)
+                if (Eligible(sources[idx]))
                 {
                     healthySource = sources[idx];
                     break;
@@ -303,7 +316,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             }
 
             // Fallback: any healthy source
-            healthySource ??= sources.FirstOrDefault(s => s.IsHealthy);
+            healthySource ??= sources.FirstOrDefault(Eligible);
 
             if (healthySource != null)
             {
@@ -367,6 +380,28 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 // PlayChannel resets the flag, so re-arm the guard after the reload.
                 _singleSourceRetryDone = true;
             }
+        }
+
+        /// <summary>
+        /// Opt-in CAP-HEALTH: records a failed live playback attempt for the channel's current
+        /// source so health scoring and degrade cooldowns see actual playback evidence.
+        /// </summary>
+        private void RecordCurrentSourcePlaybackFailure(string reason, bool steady)
+        {
+            if (AppSettings.Current.Optimizations?.EnableSourceHealthMemory != true) return;
+            var channel = _shell.CurrentChannel;
+            if (channel?.Tag is not Source source || string.IsNullOrWhiteSpace(source.Url)) return;
+            try
+            {
+                LibmpvIptvClient.Services.PlaybackHealthMemory.RecordFailure(
+                    _shell.UserDataStore,
+                    LibmpvIptvClient.Services.UserDataStore.ComputeChannelKey(channel),
+                    source.Url,
+                    reason,
+                    steady,
+                    DateTime.UtcNow);
+            }
+            catch { }
         }
 
         private static string ShortenUrl(string url)

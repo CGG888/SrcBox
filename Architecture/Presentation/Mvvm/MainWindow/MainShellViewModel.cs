@@ -325,6 +325,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             }
             else if (PlaybackMode == PlaybackMode.Replay && ArchiveAnchor.HasValue && TryGetArchiveInterval(out var intervalStart, out var intervalEnd))
             {
+                ObserveReplayEndOfStream(intervalEnd);
                 // Replay: the loaded stream starts at the requested seek time, so mpv's time-pos is
                 // relative to that instant. The progress bar must describe the *archive interval*
                 // instead: the left label moves inside it while the right label keeps its length (before,
@@ -385,11 +386,23 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
                 // The requested window end is where the stream stopped; mpv may already have reset time-pos to
                 // zero when the tick observes the eof flag, so fall back to the last loaded window end.
-                var reached = ArchiveWindowEnd ?? TimeshiftStart.AddSeconds(Math.Max(0, CurrentTimePos));
+                var eofPos = CurrentTimePos;
+                var windowEnd = ArchiveWindowEnd;
+                var reached = windowEnd ?? TimeshiftStart.AddSeconds(Math.Max(0, CurrentTimePos));
                 if (reached <= TimeshiftStart) reached = TimeshiftStart;
 
                 var lag = (DateTime.Now - reached).TotalSeconds;
-                if (lag <= TimeshiftEnterBackSeconds + 15)
+                var returnToLive = lag <= TimeshiftEnterBackSeconds + 15;
+                try
+                {
+                    // Read-only NG observation (A-03): records EOF position, requested end, reached
+                    // instant, lag and next start before the existing continuation decision runs.
+                    var sample = ArchiveContinuationObservation.CaptureTimeshift(
+                        TimeshiftStart, windowEnd ?? reached, reached, lag, eofPos, returnToLive);
+                    Diagnostics.Logger.Info(ArchiveContinuationObservation.Format(sample));
+                }
+                catch { }
+                if (returnToLive)
                 {
                     Diagnostics.Logger.Info("时移已追到直播边缘，切回直播");
                     IsTimeshiftActive = false;
@@ -422,6 +435,28 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         internal const int TimeshiftEnterBackSeconds = 30;
         /// <summary>Last time a timeshift window was chained, so a sticky eof flag cannot spin the chain loop.</summary>
         private DateTime _timeshiftChainUtc;
+        /// <summary>Replay URL whose end-of-stream was already recorded, so the observation logs once.</summary>
+        private string _replayEofObservedUrl = "";
+
+        /// <summary>
+        /// Read-only NG observation (A-03) for a replay that reached EOF. Records whether the stream
+        /// stopped before or at/after the requested programme end; never changes replay behaviour.
+        /// </summary>
+        private void ObserveReplayEndOfStream(DateTime requestedEnd)
+        {
+            try
+            {
+                if (PlayerEngine?.IsEofReached() != true) return;
+                var url = CurrentUrl ?? "";
+                if (string.Equals(_replayEofObservedUrl, url, StringComparison.Ordinal)) return;
+                _replayEofObservedUrl = url;
+                var anchor = ArchiveAnchor ?? requestedEnd;
+                var sample = ArchiveContinuationObservation.CaptureReplayEof(
+                    anchor, requestedEnd, CurrentTimePos, DateTime.Now);
+                Diagnostics.Logger.Info(ArchiveContinuationObservation.Format(sample));
+            }
+            catch { }
+        }
         private PlaybackState _playbackState = PlaybackState.Default;
 
         // Stall watchdog and upstream notice state. The watchdog only observes raw stream signals; the shell
@@ -1890,6 +1925,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             // Unresponsive: no bytes arrived for a sustained period and the startup grace passed.
             if (_lastStallState != PlaybackStallState.Unresponsive)
             {
+                RecordLivePlaybackFailure("steady_stall", steady: true);
                 var rawUrl = CurrentUrl ?? "";
                 Services.UpstreamReachabilityProbe.TryGetEndpoint(rawUrl, out var host, out var port, out _);
                 var endpoint = port > 0 ? $"{host}:{port}" : host;
@@ -1959,6 +1995,29 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     $"[Playback] 发起上游探测失败 - 频道={channel}: {ex.GetType().Name}");
                 ShowProbeFallbackNotice();
             }
+        }
+
+        /// <summary>
+        /// Opt-in CAP-HEALTH: records a live playback failure for the current channel's source.
+        /// No-ops when the switch is off or the current item is not a live source.
+        /// </summary>
+        private void RecordLivePlaybackFailure(string reason, bool steady)
+        {
+            if (AppSettings.Current.Optimizations?.EnableSourceHealthMemory != true) return;
+            if (PlaybackMode != PlaybackMode.Live) return;
+            var channel = CurrentChannel;
+            if (channel?.Tag is not Source source || string.IsNullOrWhiteSpace(source.Url)) return;
+            try
+            {
+                Services.PlaybackHealthMemory.RecordFailure(
+                    UserDataStore,
+                    Services.UserDataStore.ComputeChannelKey(channel),
+                    source.Url,
+                    reason,
+                    steady,
+                    DateTime.UtcNow);
+            }
+            catch { }
         }
 
         private void ShowProbeFallbackNotice()

@@ -1340,4 +1340,6 @@
   <sys:String x:Key="UI_Optimizations_BackupMissing">没有可恢复的优化设置备份</sys:String>
   <sys:String x:Key="UI_Optimizations_ArchiveGuardFuture">该节目还未开始，暂不能回看</sys:String>
   <sys:String x:Key="UI_Optimizations_ArchiveGuardOld">该时间点超出已配置的可回看范围</sys:String>
+  <sys:String x:Key="UI_Optimizations_HealthMemory">源健康记忆（实际可播优先）</sys:String>
+  <sys:String x:Key="UI_Optimizations_HealthMemory_Hint">按频道与源记录实际起播、首帧耗时和卡顿证据；健康判断以实际可播为主，探测仅作预筛，连续失败的源会临时降级。</sys:String>
 </ResourceDictionary>

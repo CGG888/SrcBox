@@ -398,7 +398,8 @@ namespace LibmpvIptvClient
                 EnableTieredTimeouts = CbOptTieredTimeout?.IsChecked == true,
                 EnableCachePhaseOverlay = CbOptCachePhase?.IsChecked == true,
                 EnableArchiveWindowGuard = CbOptArchiveGuard?.IsChecked == true,
-                EnableWarmPoolTable = CbOptWarmPool?.IsChecked == true
+                EnableWarmPoolTable = CbOptWarmPool?.IsChecked == true,
+                EnableSourceHealthMemory = CbOptHealthMemory?.IsChecked == true
             };
             if (opt.AllEnabled)
                 opt.AppliedRecommendationUtc = AppSettings.Current?.Optimizations?.AppliedRecommendationUtc ?? DateTime.UtcNow.ToString("O");
@@ -413,6 +414,7 @@ namespace LibmpvIptvClient
             if (CbOptCachePhase != null) CbOptCachePhase.IsChecked = opt.EnableCachePhaseOverlay;
             if (CbOptArchiveGuard != null) CbOptArchiveGuard.IsChecked = opt.EnableArchiveWindowGuard;
             if (CbOptWarmPool != null) CbOptWarmPool.IsChecked = opt.EnableWarmPoolTable;
+            if (CbOptHealthMemory != null) CbOptHealthMemory.IsChecked = opt.EnableSourceHealthMemory;
             UpdateOptimizationState(opt);
             if (BtnOptimizationsRestore != null)
                 BtnOptimizationsRestore.IsEnabled = System.IO.File.Exists(PlaybackOptimizationBackup.DefaultPath);

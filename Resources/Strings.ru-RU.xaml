@@ -1343,4 +1343,6 @@
   <sys:String x:Key="UI_Optimizations_BackupMissing">Нет резервной копии настроек оптимизации для восстановления</sys:String>
   <sys:String x:Key="UI_Optimizations_ArchiveGuardFuture">Эта передача ещё не началась и пока не может быть воспроизведена из архива.</sys:String>
   <sys:String x:Key="UI_Optimizations_ArchiveGuardOld">Это время выходит за настроенный диапазон архива.</sys:String>
+  <sys:String x:Key="UI_Optimizations_HealthMemory">Память о здоровье источников</sys:String>
+  <sys:String x:Key="UI_Optimizations_HealthMemory_Hint">Записывает фактический запуск, время до первого кадра и сбои для каждого канала и источника. Оценка опирается на реальное воспроизведение, а зондирование служит только предфильтром; постоянно сбойные источники временно понижаются.</sys:String>
 </ResourceDictionary>

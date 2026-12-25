@@ -5,6 +5,7 @@ using System.Windows;
 using LibmpvIptvClient.Architecture.Application.Player;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
 using LibmpvIptvClient.Diagnostics;
+using LibmpvIptvClient.Models;
 using LibmpvIptvClient.Services;
 
 namespace LibmpvIptvClient.Architecture.Presentation.View
@@ -91,12 +92,15 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     if (!_window.FirstFrameLoggedForManager && w1 > 0 && h1 > 0)
                     {
                         Logger.Info("首帧出现");
+                        var elapsedMs = _window.PlayStartTimeForManager == default
+                            ? 0
+                            : (DateTime.Now - _window.PlayStartTimeForManager).TotalMilliseconds;
                         if (AppSettings.Current.Optimizations?.EnableWarmPoolTable == true
-                            && _window.PlayStartTimeForManager != default && url.Length > 0)
+                            && elapsedMs > 0 && url.Length > 0)
                         {
-                            var elapsedMs = (DateTime.Now - _window.PlayStartTimeForManager).TotalMilliseconds;
                             LibmpvIptvClient.Services.WarmPoolService.RecordFirstFrame(url, elapsedMs, DateTime.UtcNow);
                         }
+                        RecordLivePlaybackSuccess(url, elapsedMs);
                         _window.FirstFrameLoggedForManager = true;
                         LogMediaDetails(url);
                     }
@@ -141,6 +145,34 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 _window.TickPauseResumeGuard(tpos);
             }
             catch { }
+        }
+
+        /// <summary>
+        /// Opt-in CAP-HEALTH: records a real live-playback success (with first-frame latency) for
+        /// the channel's current source. Archive/VOD URLs and non-matching sources are ignored.
+        /// </summary>
+        private void RecordLivePlaybackSuccess(string url, double elapsedMs)
+        {
+            if (AppSettings.Current.Optimizations?.EnableSourceHealthMemory != true) return;
+            if (_shell.PlaybackMode != PlaybackMode.Live) return;
+            var channel = _shell.CurrentChannel;
+            if (channel?.Tag is not Source source || string.IsNullOrWhiteSpace(source.Url)) return;
+            try
+            {
+                var current = _shell.SourceLoader.SanitizeUrl(source.Url);
+                if (string.IsNullOrWhiteSpace(current) ||
+                    !string.Equals(current, url, StringComparison.OrdinalIgnoreCase)) return;
+                LibmpvIptvClient.Services.PlaybackHealthMemory.RecordSuccess(
+                    _shell.UserDataStore,
+                    UserDataStore.ComputeChannelKey(channel),
+                    source.Url,
+                    elapsedMs > 0 ? elapsedMs : (double?)null,
+                    DateTime.UtcNow);
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[HealthMemory] 记录直播成功失败: {ex.GetType().Name}");
+            }
         }
 
         /// <summary>

@@ -124,7 +124,7 @@ namespace LibmpvIptvClient.Services
         /// Probes ONLY this channel's sources (no full-list scan) with the configured
         /// concurrency (default 5). Gated by EnableSourceHealthScan and throttled per channel.
         /// </summary>
-        public void ProbeChannelSourcesAsync(Channel channel)
+        public void ProbeChannelSourcesAsync(Channel channel, UserDataStore? store = null)
         {
             if (channel == null) return;
             // Protected gateway sources are not probed with unauthenticated HTTP HEAD requests.
@@ -144,7 +144,7 @@ namespace LibmpvIptvClient.Services
             }
 
             WireChannel(channel);
-            var task = ProbeChannelCoreAsync(channel, delayBeforeProbe: true);
+            var task = ProbeChannelCoreAsync(channel, delayBeforeProbe: true, store);
             if (id != null)
             {
                 lock (_lock) { _channelProbeTasks[id] = task; }
@@ -183,7 +183,9 @@ namespace LibmpvIptvClient.Services
         /// Handles $$-separated multi-URL sources (e.g. "rtp://...$$http://...") by
         /// probing each URL and aggregating: source is reachable if ANY URL responds.
         /// </summary>
-        public async Task ProbeSourceAsync(Source source)
+        public Task ProbeSourceAsync(Source source) => ProbeSourceAsync(source, null, null);
+
+        private async Task ProbeSourceAsync(Source source, string? channelKey, UserDataStore? store)
         {
             if (source == null || string.IsNullOrWhiteSpace(source.Url))
                 return;
@@ -212,6 +214,20 @@ namespace LibmpvIptvClient.Services
             var bestLatency = results.Where(r => r.Reachable).Select(r => r.LatencyMs).DefaultIfEmpty(0).Min();
             var maxFailCount = results.Select(r => r.FailCount).Max();
 
+            // Opt-in CAP-HEALTH: actual playback evidence dominates, the HEAD probe is only a pre-filter.
+            if (channelKey != null && store != null && PlaybackHealthMemory.Enabled)
+            {
+                var verdict = PlaybackHealthMemory.Evaluate(store, channelKey, source.Url, DateTime.UtcNow);
+                if (verdict != PlaybackHealthVerdict.Unknown)
+                {
+                    var adjusted = ApplyPlaybackEvidence(anyReachable, maxFailCount, verdict);
+                    if (!string.IsNullOrEmpty(adjusted.Note))
+                        Logger.Info($"[HealthMemory] {adjusted.Note} headReachable={anyReachable} -> reachable={adjusted.Reachable}");
+                    anyReachable = adjusted.Reachable;
+                    maxFailCount = adjusted.FailureCount;
+                }
+            }
+
             // Remove pending entry for the primary URL so subsequent probes can run fresh
             var primaryUrl = httpUrls[0];
             RemovePendingProbe(primaryUrl);
@@ -221,6 +237,29 @@ namespace LibmpvIptvClient.Services
             source.LastChecked = DateTime.UtcNow;
             source.FailureCount = anyReachable ? 0 : maxFailCount;
             try { source.OnHealthChanged?.Invoke(); } catch (Exception ex) { Logger.Warn($"[Source] OnHealthChanged error: {ex.Message}"); }
+        }
+
+        /// <summary>
+        /// Combines a HEAD probe result with stored playback evidence. Confirmed bad sources or
+        /// sources inside a failure cooldown are reported unreachable; a confirmed good source is
+        /// reachable even when the HEAD pre-filter failed.
+        /// </summary>
+        internal static (bool Reachable, int FailureCount, string Note) ApplyPlaybackEvidence(
+            bool headReachable, int failureCount, PlaybackHealthVerdict verdict)
+        {
+            switch (verdict)
+            {
+                case PlaybackHealthVerdict.Cooldown:
+                    return (false, Math.Max(failureCount, 1), "playback-cooldown");
+                case PlaybackHealthVerdict.ConfirmedBad:
+                    return (false, Math.Max(failureCount, 1), "playback-confirmed-bad");
+                case PlaybackHealthVerdict.ConfirmedGood:
+                    return headReachable
+                        ? (headReachable, failureCount, "")
+                        : (true, 0, "playback-confirmed-good");
+                default:
+                    return (headReachable, failureCount, "");
+            }
         }
 
         private record ProbeResult(bool Reachable, int LatencyMs, int FailCount);
@@ -295,7 +334,9 @@ namespace LibmpvIptvClient.Services
         /// limit (1~100, default 5). Runs are serialized so concurrent callers cannot
         /// exceed the limit in total.
         /// </summary>
-        public async Task ProbeSourcesAsync(IEnumerable<Source> sources)
+        public Task ProbeSourcesAsync(IEnumerable<Source> sources) => ProbeSourcesAsync(sources, null, null);
+
+        private async Task ProbeSourcesAsync(IEnumerable<Source> sources, string? channelKey, UserDataStore? store)
         {
             if (sources == null) return;
 
@@ -315,7 +356,7 @@ namespace LibmpvIptvClient.Services
                     await throttler.WaitAsync().ConfigureAwait(false);
                     try
                     {
-                        await ProbeSourceAsync(s).ConfigureAwait(false);
+                        await ProbeSourceAsync(s, channelKey, store).ConfigureAwait(false);
                     }
                     finally
                     {
@@ -331,7 +372,7 @@ namespace LibmpvIptvClient.Services
             }
         }
 
-        private async Task ProbeChannelCoreAsync(Channel channel, bool delayBeforeProbe)
+        private async Task ProbeChannelCoreAsync(Channel channel, bool delayBeforeProbe, UserDataStore? store = null)
         {
             try
             {
@@ -360,7 +401,7 @@ namespace LibmpvIptvClient.Services
                 }
                 if (list.Count == 0) return;
 
-                await ProbeSourcesAsync(list).ConfigureAwait(false);
+                await ProbeSourcesAsync(list, GetChannelKey(channel), store).ConfigureAwait(false);
             }
             catch { }
             finally

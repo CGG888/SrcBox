@@ -1341,4 +1341,6 @@
   <sys:String x:Key="UI_Optimizations_BackupMissing">沒有可還原的最佳化設定備份</sys:String>
   <sys:String x:Key="UI_Optimizations_ArchiveGuardFuture">該節目尚未開始，暫不能回看</sys:String>
   <sys:String x:Key="UI_Optimizations_ArchiveGuardOld">該時間點超出已設定的可回看範圍</sys:String>
+  <sys:String x:Key="UI_Optimizations_HealthMemory">來源健康記憶（實際可播優先）</sys:String>
+  <sys:String x:Key="UI_Optimizations_HealthMemory_Hint">依頻道與來源記錄實際起播、首幀耗時與卡頓證據；健康判斷以實際可播為主，探測僅作預篩，連續失敗的來源會暫時降級。</sys:String>
 </ResourceDictionary>

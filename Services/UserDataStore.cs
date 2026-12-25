@@ -224,6 +224,16 @@ namespace LibmpvIptvClient.Services
             Save();
         }
 
+        /// <summary>Returns the opt-in playback evidence node, creating it on first use.</summary>
+        public PlaybackHealthMemoryData GetOrCreatePlaybackHealthMemory()
+            => _data.PlaybackHealth ??= new PlaybackHealthMemoryData();
+
+        /// <summary>Read-only access to the playback evidence node; null while the opt-in switch never recorded.</summary>
+        public PlaybackHealthMemoryData? PeekPlaybackHealthMemory() => _data.PlaybackHealth;
+
+        /// <summary>Flushes playback evidence through the normal atomic user-data save.</summary>
+        public void SavePlaybackHealthMemory() => Save();
+
         public IReadOnlyList<HistoryItem> GetHistory() => _data.History.OrderByDescending(h => h.LastPlayedAtUtc).ToList();
 
         public void AddOrUpdateHistory(HistoryItem item)
@@ -264,6 +274,9 @@ namespace LibmpvIptvClient.Services
         public Dictionary<string, string> AspectRatios { get; set; } = new Dictionary<string, string>();
         /// <summary>Last ratio the user picked anywhere; the fallback for channels without their own entry.</summary>
         public string GlobalAspectRatio { get; set; } = "";
+        /// <summary>Opt-in CAP-HEALTH playback evidence (PlaybackHealthMemory); absent until the switch records data.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public PlaybackHealthMemoryData? PlaybackHealth { get; set; }
         /// <summary>Unknown top-level keys are preserved verbatim for forward/backward compatibility.</summary>
         [JsonExtensionData]
         public Dictionary<string, JsonElement>? UnknownFields { get; set; }
