@@ -166,8 +166,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     && !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return;
                 if (string.Equals(_lastArchiveFailureProbeUrl, url, StringComparison.Ordinal)) return;
                 _lastArchiveFailureProbeUrl = url;
-                var channelName = _shell.CurrentChannel?.Name ?? "";
-                var channelLogo = _shell.CurrentChannel?.Logo ?? "";
+                var channel = _shell.CurrentChannel;
+                var channelName = channel?.Name ?? "";
+                var channelLogo = channel?.Logo ?? "";
+                var requestedStart = _shell.ArchiveRequestedStart ?? default;
+                var keepTimeshiftMode = _shell.PlaybackMode == PlaybackMode.Timeshift;
                 _ = Task.Run(async () =>
                 {
                     try
@@ -175,51 +178,95 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                         var chain = LibmpvIptvClient.Services.HttpArchiveProbe.Describe(url, 2500);
                         var assessment = LibmpvIptvClient.Services.ArchiveFailureClassifier.Classify(chain);
                         Logger.Warn($"[Replay] 归档失败状态分类 kind={assessment.Kind} reason={assessment.Reason} status=[{chain}]");
-                        if (assessment.Kind != LibmpvIptvClient.Services.ArchiveFailureKind.SourceUnsupported
-                            && assessment.Kind != LibmpvIptvClient.Services.ArchiveFailureKind.OutOfRangeOrNoArchive)
-                            return;
-
-                        var failedChannel = _shell.CurrentChannel;
-                        if (failedChannel != null)
+                        if (assessment.Kind == LibmpvIptvClient.Services.ArchiveFailureKind.SourceUnsupported)
                         {
-                            if (assessment.Kind == LibmpvIptvClient.Services.ArchiveFailureKind.SourceUnsupported)
+                            if (channel != null)
                             {
                                 LibmpvIptvClient.Services.ArchiveWindowMemory.RecordUnsupported(
-                                    _shell.UserDataStore, failedChannel, DateTime.UtcNow);
+                                    _shell.UserDataStore, channel, DateTime.UtcNow);
                             }
-                            else if (_shell.ArchiveRequestedStart.HasValue)
+                            ShowArchiveFailureNotice(assessment.Kind, url, channelName, channelLogo);
+                            return;
+                        }
+                        if (assessment.Kind != LibmpvIptvClient.Services.ArchiveFailureKind.OutOfRangeOrNoArchive)
+                            return;
+
+                        // Decision order: 409 is handled above and generic 502 never refreshes. A 502
+                        // redirect-limit failure is an expired-signature candidate only when the same
+                        // source has confirmed recent live playback; otherwise it is a source/gateway
+                        // failure and must not narrow the learned archive window.
+                        var hasRecentPlayable = LibmpvIptvClient.Services.ArchiveSignatureRetry.HasRecentPlayableEvidence(
+                            _shell.UserDataStore, channel, DateTime.UtcNow);
+                        if (!hasRecentPlayable)
+                        {
+                            Logger.Info("[Replay] 502 越界证据但同源近期无可播证据，按源/网关故障处理，不刷新不重试");
+                            return;
+                        }
+
+                        var retried = false;
+                        if (channel != null && requestedStart != default)
+                        {
+                            var dispatcher = _window.Dispatcher;
+                            if (dispatcher != null && !dispatcher.HasShutdownStarted)
                             {
-                                var depthHours = Math.Max(0, (DateTime.Now - _shell.ArchiveRequestedStart.Value).TotalHours);
-                                LibmpvIptvClient.Services.ArchiveWindowMemory.RecordRangeFailure(
-                                    _shell.UserDataStore, failedChannel, depthHours, DateTime.UtcNow);
+                                try
+                                {
+                                    var operation = dispatcher.InvokeAsync(() =>
+                                        _shell.ChannelPlaybackActions.TryRefreshArchiveAndRetryAsync(
+                                            channel, requestedStart, url, keepTimeshiftMode));
+                                    retried = await await operation;
+                                }
+                                catch (Exception ex)
+                                {
+                                    Logger.Warn($"[Replay] 刷新重试调度失败: {ex.GetType().Name}");
+                                }
                             }
                         }
-                        var dispatcher = _window.Dispatcher;
-                        if (dispatcher == null || dispatcher.HasShutdownStarted) return;
-                        dispatcher.BeginInvoke(new Action(() =>
+                        if (retried) return; // the refreshed attempt sends its own failure diagnosis
+
+                        if (channel != null && requestedStart != default)
                         {
-                            try
-                            {
-                                if (!string.Equals(_shell.CurrentUrl ?? "", url, StringComparison.Ordinal)) return;
-                                var unsupported = assessment.Kind == LibmpvIptvClient.Services.ArchiveFailureKind.SourceUnsupported;
-                                var key = unsupported ? "UI_Replay_Error_SourceUnsupported" : "UI_Replay_Error_OutOfRangeOrNoArchive";
-                                var fallback = unsupported ? "当前源不支持回看" : "该时间点超出可回看范围或没有存档";
-                                var message = LibmpvIptvClient.Helpers.ResxLocalizer.Get(key, fallback);
-                                LibmpvIptvClient.Services.ToastService.ShowSimple(
-                                    LibmpvIptvClient.Services.ToastKind.Error,
-                                    channelName,
-                                    message,
-                                    channelLogo,
-                                    5000);
-                            }
-                            catch { }
-                        }));
+                            var depthHours = Math.Max(0, (DateTime.Now - requestedStart).TotalHours);
+                            LibmpvIptvClient.Services.ArchiveWindowMemory.RecordRangeFailure(
+                                _shell.UserDataStore, channel, depthHours, DateTime.UtcNow);
+                        }
+                        ShowArchiveFailureNotice(assessment.Kind, url, channelName, channelLogo);
                     }
                     catch (Exception ex)
                     {
                         Logger.Warn($"[Replay] 归档失败状态探测异常: {ex.GetType().Name}");
                     }
                 });
+            }
+            catch { }
+        }
+
+        /// <summary>Shows the one-shot localized archive failure notice when the failed URL is still current.</summary>
+        private void ShowArchiveFailureNotice(
+            LibmpvIptvClient.Services.ArchiveFailureKind kind, string expectedUrl, string channelName, string channelLogo)
+        {
+            try
+            {
+                var dispatcher = _window.Dispatcher;
+                if (dispatcher == null || dispatcher.HasShutdownStarted) return;
+                dispatcher.BeginInvoke(new Action(() =>
+                {
+                    try
+                    {
+                        if (!string.Equals(_shell.CurrentUrl ?? "", expectedUrl, StringComparison.Ordinal)) return;
+                        var unsupported = kind == LibmpvIptvClient.Services.ArchiveFailureKind.SourceUnsupported;
+                        var key = unsupported ? "UI_Replay_Error_SourceUnsupported" : "UI_Replay_Error_OutOfRangeOrNoArchive";
+                        var fallback = unsupported ? "当前源不支持回看" : "该时间点超出可回看范围或没有存档";
+                        var message = LibmpvIptvClient.Helpers.ResxLocalizer.Get(key, fallback);
+                        LibmpvIptvClient.Services.ToastService.ShowSimple(
+                            LibmpvIptvClient.Services.ToastKind.Error,
+                            channelName,
+                            message,
+                            channelLogo,
+                            5000);
+                    }
+                    catch { }
+                }));
             }
             catch { }
         }

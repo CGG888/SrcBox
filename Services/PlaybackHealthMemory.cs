@@ -251,6 +251,32 @@ namespace LibmpvIptvClient.Services
         public static bool IsCoolingDown(UserDataStore? store, string? channelKey, string? url, DateTime utcNow)
             => Evaluate(store, channelKey, url, utcNow) == PlaybackHealthVerdict.Cooldown;
 
+        /// <summary>True when the source was confirmed good and its last live playback success is inside the window.</summary>
+        public static bool HasRecentSuccess(UserDataStore? store, string? channelKey, string? url, DateTime utcNow, TimeSpan window)
+        {
+            if (!Enabled || store == null || string.IsNullOrWhiteSpace(channelKey) || string.IsNullOrWhiteSpace(url) || window <= TimeSpan.Zero)
+                return false;
+            try
+            {
+                var key = PlaybackHealthRules.ComposeKey(channelKey, url);
+                lock (store.SyncRoot)
+                {
+                    var data = store.PeekPlaybackHealthMemory();
+                    if (data?.Sources == null || !data.Sources.TryGetValue(key, out var stats) || stats == null)
+                        return false;
+                    if (stats.LastSuccessUtc == default) return false;
+                    var age = utcNow - stats.LastSuccessUtc;
+                    if (age > window || age < TimeSpan.FromMinutes(-5)) return false;
+                    return PlaybackHealthRules.Evaluate(stats, utcNow) == PlaybackHealthVerdict.ConfirmedGood;
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[HealthMemory] 读取近期成功证据失败: {ex.GetType().Name}");
+                return false;
+            }
+        }
+
         public static double Score(UserDataStore? store, string? channelKey, string? url, DateTime utcNow)
         {
             if (!Enabled || store == null || string.IsNullOrWhiteSpace(channelKey) || string.IsNullOrWhiteSpace(url))

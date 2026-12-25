@@ -21,6 +21,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         private bool _skipRememberedProbeTier;
         /// <summary>One-shot: the next live load is a probe recovery retry and must not start new prefetching.</summary>
         private bool _suppressPrefetchOnce;
+        /// <summary>Opt-in T-07 one-shot guard: the current archive request already refreshed the playlist and retried.</summary>
+        private bool _archiveSignatureRetried;
         /// <summary>Opt-in S2-11 confirmed archive request cache (same channel/source/start minute within 5 minutes).</summary>
         private readonly LibmpvIptvClient.Services.ArchiveRequestDedup _archiveRequestDedup = new();
         /// <summary>Key of the archive request waiting for first playback confirmation.</summary>
@@ -90,6 +92,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             _pendingArchiveRequestKey = "";
             _pendingArchiveChannel = null;
             _pendingArchiveStart = default;
+            _archiveSignatureRetried = false;
             _shell.ArchiveRequestedStart = null;
             _shell.PlayerEngine.SetPlaybackBufferMode(PlaybackBufferMode.Live);
 
@@ -750,6 +753,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             if (prog != null && !AllowArchiveStart(ch, prog.Start, keepTimeshiftMode: false)) return;
             var archiveRequestKey = "";
             if (prog != null && ShouldSkipDuplicateArchiveRequest(ch, prog.Start, keepTimeshiftMode: false, out archiveRequestKey)) return;
+            _archiveSignatureRetried = false;
             if (prog != null) _shell.ArchiveRequestedStart = prog.Start;
 
             _shell.PlayerEngine.SetPlaybackBufferMode(PlaybackBufferMode.Replay);
@@ -1037,6 +1041,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             // new episode really starts instead of waiting for the user to press pause/play.
             _pendingArchiveChannel = null;
             _pendingArchiveStart = default;
+            _archiveSignatureRetried = false;
             _shell.ArchiveRequestedStart = null;
             _shell.PlayerEngine.SetPlaybackBufferMode(PlaybackBufferMode.Vod);
             _shell.PlayerEngine.EnsureReadyForLoad();
@@ -1063,126 +1068,254 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             if (_shell.PlayerEngine == null) return;
             if (!AllowArchiveStart(ch, start, keepTimeshiftMode)) return;
             if (ShouldSkipDuplicateArchiveRequest(ch, start, keepTimeshiftMode, out var archiveRequestKey)) return;
+            _archiveSignatureRetried = false;
             _shell.ArchiveRequestedStart = start;
+            var plan = BuildArchiveStartPlan(ch, start, keepTimeshiftMode);
+            if (plan == null) return;
+            ExecuteArchiveStart(ch, start, keepTimeshiftMode, plan, archiveRequestKey);
+        }
 
+        /// <summary>Immutable snapshot of everything resolved for one archive start (no player side effects).</summary>
+        sealed class ArchiveStartPlan
+        {
+            public string RawUrl = "";
+            public string PlaybackUrl = "";
+            public DateTime End;
+            public EpgProgram? TargetProgram;
+            public EpgProgram? PreviousProgram;
+        }
+
+        /// <summary>
+        /// Resolves the archive start URL and its programme window exactly like PlayCatchupAt does,
+        /// without touching playback state so a refreshed playlist URL can be compared first.
+        /// </summary>
+        ArchiveStartPlan? BuildArchiveStartPlan(Channel ch, DateTime start, bool keepTimeshiftMode)
+        {
             var url = ResolveArchiveUrl(ch);
             if (string.IsNullOrEmpty(url))
             {
                 LibmpvIptvClient.Diagnostics.Logger.Warn($"[Replay] No catchup url for {ch?.Name}: channel has no catchup-source and no replay/timeshift format is configured");
-                return;
+                return null;
             }
 
+            // Keep the surrounding program when the EPG has no entry for that instant: wiping it
+            // used to drop the EPG highlight and made the progress bar fall back to the remaining
+            // stream length after every seek.
+            var previousProgram = _shell.CurrentPlayingProgram;
+            DateTime end = previousProgram != null && previousProgram.End > start ? previousProgram.End : DateTime.Now;
+            EpgProgram? targetProgram = null;
             try
             {
-                _shell.MarkTimeshiftSeeked();
-                // Keep the surrounding program when the EPG has no entry for that instant: wiping it
-                // used to drop the EPG highlight and made the progress bar fall back to the remaining
-                // stream length after every seek.
-                var previousProgram = _shell.CurrentPlayingProgram;
-                DateTime end = previousProgram != null && previousProgram.End > start ? previousProgram.End : DateTime.Now;
-                EpgProgram? targetProgram = null;
-                try
+                if (_shell.EpgService != null)
                 {
-                    if (_shell.EpgService != null)
+                    var programs = _shell.EpgService.GetPrograms(ch.TvgId, ch.TvgName, ch.Name);
+                    if (programs != null && programs.Count > 0)
                     {
-                        var programs = _shell.EpgService.GetPrograms(ch.TvgId, ch.TvgName, ch.Name);
-                        if (programs != null && programs.Count > 0)
+                        var prog = programs.FirstOrDefault(p => p.Start <= start && p.End > start);
+                        if (prog != null)
                         {
-                            var prog = programs.FirstOrDefault(p => p.Start <= start && p.End > start);
-                            if (prog != null)
-                            {
-                                targetProgram = prog;
-                                end = prog.End; // Use actual program end time, not current time
-                            }
+                            targetProgram = prog;
+                            end = prog.End; // Use actual program end time, not current time
                         }
                     }
                 }
-                catch { }
+            }
+            catch { }
 
-                // A timeshift request must cover everything from the seek point up to the live edge: bounding it
-                // to the programme that contains the start made playback freeze at the next programme boundary,
-                // which is exactly why timeshift could not roll across programmes. Replay keeps its programme
-                // window, because its meter and labels describe one programme.
-                if (keepTimeshiftMode) end = DateTime.Now;
+            // A timeshift request must cover everything from the seek point up to the live edge: bounding it
+            // to the programme that contains the start made playback freeze at the next programme boundary,
+            // which is exactly why timeshift could not roll across programmes. Replay keeps its programme
+            // window, because its meter and labels describe one programme.
+            if (keepTimeshiftMode) end = DateTime.Now;
 
-                // The catch-up url carries a [start, end] window. A seek that lands in the last second
-                // of a programme collapses it to about a second and the relay answers with a stream that
-                // ends immediately, so playback stopped a few seconds after the seek. Keep it usable.
-                var floorEnd = start.AddSeconds(60);
-                if (end < floorEnd) end = floorEnd < DateTime.Now ? floorEnd : DateTime.Now;
-                // A seek at the live edge can leave the clamp above with an end before the start, which
-                // the relay reads as an empty window; never hand it a reversed range.
-                if (end <= start) end = start.AddSeconds(60);
+            // The catch-up url carries a [start, end] window. A seek that lands in the last second
+            // of a programme collapses it to about a second and the relay answers with a stream that
+            // ends immediately, so playback stopped a few seconds after the seek. Keep it usable.
+            var floorEnd = start.AddSeconds(60);
+            if (end < floorEnd) end = floorEnd < DateTime.Now ? floorEnd : DateTime.Now;
+            // A seek at the live edge can leave the clamp above with an end before the start, which
+            // the relay reads as an empty window; never hand it a reversed range.
+            if (end <= start) end = start.AddSeconds(60);
 
-                url = ProcessUrlPlaceholders(url, start, end, AppSettings.Current.Timeshift.AppendEpgTime);
-                try { url = LibmpvIptvClient.Services.UrlTimeRewriter.RewriteIfEnabled(AppSettings.Current, url, start, end, keepTimeshiftMode || _shell.IsTimeshiftActive); } catch { }
-                
+            url = ProcessUrlPlaceholders(url, start, end, AppSettings.Current.Timeshift.AppendEpgTime);
+            try { url = LibmpvIptvClient.Services.UrlTimeRewriter.RewriteIfEnabled(AppSettings.Current, url, start, end, keepTimeshiftMode || _shell.IsTimeshiftActive); } catch { }
+            url = ApplyExtraPlaybackQuery(url);
+            var resolved = GatewayPlaybackPolicy.ResolveForChannel(ch, url);
+            if (resolved.IsBlocked)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Replay] Playback blocked: protected gateway credential unavailable for {ch.Name}");
+                return null;
+            }
+            return new ArchiveStartPlan
+            {
+                RawUrl = url,
+                PlaybackUrl = resolved.Url,
+                End = end,
+                TargetProgram = targetProgram,
+                PreviousProgram = previousProgram
+            };
+        }
+
+        void ExecuteArchiveStart(Channel ch, DateTime start, bool keepTimeshiftMode, ArchiveStartPlan plan, string archiveRequestKey)
+        {
+            try
+            {
+                var url = plan.RawUrl;
                 LibmpvIptvClient.Diagnostics.Logger.Info($"[Replay] Start Replay - Channel: {ch.Name}, Time: {start:yyyy-MM-dd HH:mm:ss}, URL: {url}");
-                url = ApplyExtraPlaybackQuery(url);
-                var resolved = GatewayPlaybackPolicy.ResolveForChannel(ch, url);
-                if (resolved.IsBlocked)
-                {
-                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Replay] Playback blocked: protected gateway credential unavailable for {ch.Name}");
-                    return;
-                }
-                var playbackUrl = resolved.Url;
-                RememberArchiveOwner(ch, url);
-                ProbeArchiveUrl(playbackUrl);
-                _shell.PlayerEngine.SetPlaybackBufferMode(keepTimeshiftMode ? PlaybackBufferMode.Timeshift : PlaybackBufferMode.Replay);
-                _shell.PlayerEngine.Play(playbackUrl);
-                if (archiveRequestKey.Length > 0) _pendingArchiveRequestKey = archiveRequestKey;
-                _pendingArchiveChannel = ch;
-                _pendingArchiveStart = start;
-                _shell.CurrentUrl = url;
-                LibmpvIptvClient.Diagnostics.Logger.Info($"[Replay] After Play - CurrentPlayingProgram={_shell.CurrentPlayingProgram?.Title ?? "null"}");
-                _shell.CurrentPlayingProgram = targetProgram ?? previousProgram;
-                LibmpvIptvClient.Diagnostics.Logger.Info($"[Replay] After assignment - CurrentPlayingProgram={_shell.CurrentPlayingProgram?.Title ?? "null"}");
-                if (!keepTimeshiftMode) _shell.IsTimeshiftActive = false;
-                RequestVideoShow?.Invoke();
-
-                if (keepTimeshiftMode)
-                {
-                    _shell.DispatchPlaybackEvent(new StartTimeshiftPlayback(
-                        ch.TvgId ?? ch.Id ?? ch.Name ?? "",
-                        start,
-                        targetProgram,
-                        url));
-                }
-                else
-                {
-                    _shell.DispatchPlaybackEvent(new StartReplayPlayback(
-                        ch.TvgId ?? ch.Id ?? ch.Name ?? "",
-                        targetProgram,
-                        url));
-                }
-
-                // Anchor the playback position to the requested start time: mpv's time-pos is
-                // relative to this instant, which is not necessarily the program start after a seek.
-                _shell.PlaybackFocusTime = start;
-                // ... and remember the far end of the requested window, so the meter stays draggable
-                // even when the channel has no EPG data and mpv reports no duration at all.
-                _shell.ArchiveWindowEnd = end;
-                
-                try
-                {
-                    var key = UserDataStore.ComputeKey(ch, url);
-                    _shell.UserDataStore.AddOrUpdateHistory(new HistoryItem
-                    {
-                        Key = key,
-                        Name = ch.Name,
-                        Logo = ch.Logo,
-                        Group = ch.Group,
-                        SourceUrl = url,
-                        PlayType = "timeshift"
-                    });
-                    RequestHistoryRefresh?.Invoke();
-                }
-                catch { }
+                ExecuteArchiveStartCore(ch, start, keepTimeshiftMode, plan, archiveRequestKey);
             }
             catch (Exception ex)
             {
                 LibmpvIptvClient.Diagnostics.Logger.Warn($"[Replay] PlayCatchupAt failed for {ch?.Name}: {ex.GetType().Name}: {ex.Message}");
             }
+        }
+
+        void ExecuteArchiveStartCore(Channel ch, DateTime start, bool keepTimeshiftMode, ArchiveStartPlan plan, string archiveRequestKey)
+        {
+            _shell.MarkTimeshiftSeeked();
+            RememberArchiveOwner(ch, plan.RawUrl);
+            ProbeArchiveUrl(plan.PlaybackUrl);
+            _shell.PlayerEngine!.SetPlaybackBufferMode(keepTimeshiftMode ? PlaybackBufferMode.Timeshift : PlaybackBufferMode.Replay);
+            _shell.PlayerEngine.Play(plan.PlaybackUrl);
+            if (archiveRequestKey.Length > 0) _pendingArchiveRequestKey = archiveRequestKey;
+            _pendingArchiveChannel = ch;
+            _pendingArchiveStart = start;
+            _shell.CurrentUrl = plan.RawUrl;
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Replay] After Play - CurrentPlayingProgram={_shell.CurrentPlayingProgram?.Title ?? "null"}");
+            _shell.CurrentPlayingProgram = plan.TargetProgram ?? plan.PreviousProgram;
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Replay] After assignment - CurrentPlayingProgram={_shell.CurrentPlayingProgram?.Title ?? "null"}");
+            if (!keepTimeshiftMode) _shell.IsTimeshiftActive = false;
+            RequestVideoShow?.Invoke();
+
+            if (keepTimeshiftMode)
+            {
+                _shell.DispatchPlaybackEvent(new StartTimeshiftPlayback(
+                    ch.TvgId ?? ch.Id ?? ch.Name ?? "",
+                    start,
+                    plan.TargetProgram,
+                    plan.RawUrl));
+            }
+            else
+            {
+                _shell.DispatchPlaybackEvent(new StartReplayPlayback(
+                    ch.TvgId ?? ch.Id ?? ch.Name ?? "",
+                    plan.TargetProgram,
+                    plan.RawUrl));
+            }
+
+            // Anchor the playback position to the requested start time: mpv's time-pos is
+            // relative to this instant, which is not necessarily the program start after a seek.
+            _shell.PlaybackFocusTime = start;
+            // ... and remember the far end of the requested window, so the meter stays draggable
+            // even when the channel has no EPG data and mpv reports no duration at all.
+            _shell.ArchiveWindowEnd = plan.End;
+
+            try
+            {
+                var key = UserDataStore.ComputeKey(ch, plan.RawUrl);
+                _shell.UserDataStore.AddOrUpdateHistory(new HistoryItem
+                {
+                    Key = key,
+                    Name = ch.Name,
+                    Logo = ch.Logo,
+                    Group = ch.Group,
+                    SourceUrl = plan.RawUrl,
+                    PlayType = "timeshift"
+                });
+                RequestHistoryRefresh?.Invoke();
+            }
+            catch { }
+        }
+
+        /// <summary>Test seam: replaces the playlist refresh in TryRefreshArchiveAndRetryAsync.</summary>
+        internal Func<string, System.Threading.Tasks.Task<bool>>? RefreshPlaylistOverride { get; set; }
+
+        /// <summary>
+        /// Opt-in T-07: a 502 redirect-limit failure inside the learned window for a source with
+        /// recent confirmed live playback may be an expired archive signature. Refresh the M3U
+        /// playlist once and retry only when the rebuilt archive URL actually changed; otherwise
+        /// return false so the caller records the range failure and shows the no-archive notice.
+        /// </summary>
+        public async System.Threading.Tasks.Task<bool> TryRefreshArchiveAndRetryAsync(
+            Channel? failedChannel, DateTime start, string failedUrl, bool keepTimeshiftMode)
+        {
+            try
+            {
+                if (AppSettings.Current.Optimizations?.EnableArchiveWindowGuard != true) return false;
+                if (_archiveSignatureRetried) return false;
+                if (_shell.PlayerEngine == null || failedChannel == null || start == default || string.IsNullOrWhiteSpace(failedUrl)) return false;
+                if (!LibmpvIptvClient.Services.ArchiveSignatureRetry.ShouldRefreshAndRetry(
+                        LibmpvIptvClient.Services.ArchiveFailureKind.OutOfRangeOrNoArchive,
+                        LibmpvIptvClient.Services.ArchiveSignatureRetry.HasRecentPlayableEvidence(_shell.UserDataStore, failedChannel, DateTime.UtcNow),
+                        _archiveSignatureRetried))
+                    return false;
+
+                var playlistUrl = _shell.CurrentSourceUrl;
+                if (string.IsNullOrWhiteSpace(playlistUrl)) return false;
+
+                bool refreshedOk;
+                if (RefreshPlaylistOverride != null)
+                {
+                    refreshedOk = await RefreshPlaylistOverride(playlistUrl!);
+                }
+                else
+                {
+                    await _shell.ForceRefreshChannels(playlistUrl!);
+                    refreshedOk = _shell.LastChannelLoadSucceeded;
+                }
+                if (!refreshedOk)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Replay] M3U 刷新失败，不重试回看 channel={failedChannel.Name}");
+                    return false;
+                }
+
+                var refreshed = FindRefreshedChannel(failedChannel);
+                if (refreshed == null)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Replay] M3U 刷新后未找到原频道，不重试回看 channel={failedChannel.Name}");
+                    return false;
+                }
+                if (!string.Equals(_shell.CurrentUrl ?? "", failedUrl, StringComparison.Ordinal))
+                    return false; // user moved on while the playlist was refreshing
+
+                var plan = BuildArchiveStartPlan(refreshed, start, keepTimeshiftMode);
+                if (plan == null) return false;
+                if (!LibmpvIptvClient.Services.ArchiveSignatureRetry.IsUrlChanged(failedUrl, plan.RawUrl))
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Warn(
+                        $"[Replay] M3U 刷新后回看地址未变化，按无存档处理 channel={failedChannel.Name} start={start:yyyy-MM-dd HH:mm:ss}");
+                    return false;
+                }
+
+                _archiveSignatureRetried = true;
+                LibmpvIptvClient.Diagnostics.Logger.Info(
+                    $"[Replay] M3U 刷新后回看地址已变化，重试一次 channel={failedChannel.Name} start={start:yyyy-MM-dd HH:mm:ss}");
+                ExecuteArchiveStart(refreshed, start, keepTimeshiftMode, plan, "");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Replay] 刷新 M3U 并重试回看异常: {ex.GetType().Name}: {ex.Message}");
+                return false;
+            }
+        }
+
+        Channel? FindRefreshedChannel(Channel failed)
+        {
+            var channels = _shell.Channels;
+            if (channels == null || channels.Count == 0) return null;
+            var key = UserDataStore.ComputeChannelKey(failed);
+            var byKey = channels.FirstOrDefault(c => c != null && string.Equals(UserDataStore.ComputeChannelKey(c), key, StringComparison.Ordinal));
+            if (byKey != null) return byKey;
+            if (!string.IsNullOrWhiteSpace(failed.TvgId))
+            {
+                var tvgId = failed.TvgId.Trim();
+                var byTvg = channels.FirstOrDefault(c => c != null && string.Equals((c.TvgId ?? "").Trim(), tvgId, StringComparison.OrdinalIgnoreCase));
+                if (byTvg != null) return byTvg;
+            }
+            var name = (failed.Name ?? "").Trim();
+            if (name.Length == 0) return null;
+            return channels.FirstOrDefault(c => c != null && string.Equals((c.Name ?? "").Trim(), name, StringComparison.OrdinalIgnoreCase));
         }
 
         /// <summary>
