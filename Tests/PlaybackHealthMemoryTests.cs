@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text.Json;
+using LibmpvIptvClient.Models;
 using LibmpvIptvClient.Services;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -308,6 +309,259 @@ namespace LibmpvIptvClient.Tests
             opt.SetAll(false);
             Assert.IsFalse(opt.EnableSourceHealthMemory);
             Assert.IsFalse(opt.IsAnyEnabled);
+        }
+    }
+}
+
+namespace LibmpvIptvClient.Tests
+{
+    [TestClass]
+    public class PlaybackHealthMemoryIntegrationTests
+    {
+        static string NewDir()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "srcbox-health-int-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            return dir;
+        }
+
+        static void TryDelete(string dir)
+        {
+            try { Directory.Delete(dir, true); } catch { }
+        }
+
+        static Channel MakeChannel(string id, string url)
+        {
+            var source = new LibmpvIptvClient.Models.Source { Id = id + "-src", Name = "line", Url = url };
+            var channel = new LibmpvIptvClient.Models.Channel
+            {
+                Id = id,
+                TvgId = id,
+                Name = "Channel " + id,
+                Tag = source
+            };
+            channel.Sources.Add(source);
+            return channel;
+        }
+
+        [TestMethod]
+        public void StallTransition_RecordsSteadyFailureOnlyWhenSwitchEnabled()
+        {
+            var original = AppSettings.Current;
+            var dir = NewDir();
+            try
+            {
+                AppSettings.Current = new PlaybackSettings();
+                var store = new UserDataStore(dir);
+                var shell = new LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow.MainShellViewModel();
+                shell.InjectServices(new EpgService(), new FakePlayerEngine(), store);
+                var channel = MakeChannel("stall1", "http://upstream.test/live.m3u8");
+                shell.CurrentChannel = channel;
+                shell.CurrentUrl = "http://upstream.test/live.m3u8";
+                shell.PlaybackMode = LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow.PlaybackMode.Live;
+
+                AppSettings.Current.Optimizations.EnableSourceHealthMemory = true;
+                shell.ObservePlaybackHealth(100, new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc));
+                Assert.IsNull(store.PeekPlaybackHealthMemory(), "healthy ticks record nothing");
+
+                shell.ObservePlaybackHealth(100, new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc).AddSeconds(11));
+                var data = store.PeekPlaybackHealthMemory();
+                Assert.IsNotNull(data);
+                var key = PlaybackHealthRules.ComposeKey(UserDataStore.ComputeChannelKey(channel), channel.Tag!.Url);
+                Assert.IsTrue(data!.Sources.TryGetValue(key, out var stats));
+                Assert.AreEqual(1.0, stats!.SteadyFailureWeight, 1e-9, "transition to unresponsive records one steady stall");
+                Assert.AreEqual(0, stats.ConsecutiveFailures, "steady stalls never start the startup cooldown");
+
+                shell.ObservePlaybackHealth(100, new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc).AddSeconds(11.5));
+                Assert.AreEqual(1.0, store.PeekPlaybackHealthMemory()!.Sources[key].SteadyFailureWeight, 1e-9,
+                    "staying unresponsive on later ticks must not add another steady stall");
+            }
+            finally
+            {
+                AppSettings.Current = original;
+                TryDelete(dir);
+            }
+        }
+
+        [TestMethod]
+        public void StallTransition_NoRecordWhenSwitchOffOrArchiveMode()
+        {
+            var original = AppSettings.Current;
+            var dir = NewDir();
+            try
+            {
+                AppSettings.Current = new PlaybackSettings();
+                var store = new UserDataStore(dir);
+                var shell = new LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow.MainShellViewModel();
+                shell.InjectServices(new EpgService(), new FakePlayerEngine(), store);
+                var channel = MakeChannel("stall2", "http://upstream.test/live2.m3u8");
+                shell.CurrentChannel = channel;
+                shell.CurrentUrl = "http://upstream.test/live2.m3u8";
+                shell.PlaybackMode = LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow.PlaybackMode.Live;
+
+                shell.ObservePlaybackHealth(100, new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc));
+                shell.ObservePlaybackHealth(100, new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc).AddSeconds(11));
+                Assert.IsNull(store.PeekPlaybackHealthMemory(), "switch off keeps user data untouched");
+
+                AppSettings.Current.Optimizations.EnableSourceHealthMemory = true;
+                shell.PlaybackMode = LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow.PlaybackMode.Replay;
+                shell.ObservePlaybackHealth(100, new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc).AddSeconds(22));
+                Assert.IsNull(store.PeekPlaybackHealthMemory(), "archive playback does not write live source memory");
+            }
+            finally
+            {
+                AppSettings.Current = original;
+                TryDelete(dir);
+            }
+        }
+
+        [TestMethod]
+        public async System.Threading.Tasks.Task ChannelProbe_HeadOkButCoolingDownSourceIsReportedUnreachable()
+        {
+            var original = AppSettings.Current;
+            var dir = NewDir();
+            try
+            {
+                AppSettings.Current = new PlaybackSettings();
+                AppSettings.Current.EnableSourceHealthScan = true;
+                AppSettings.Current.SourceHealthProbeTimeoutSec = 1;
+                AppSettings.Current.Optimizations.EnableSourceHealthMemory = true;
+                var store = new UserDataStore(dir);
+                var server = new LoopbackHeadServer(200);
+                try
+                {
+                    var channel = MakeChannel("probe-bad", server.Url);
+                    var now = DateTime.UtcNow;
+                    for (int i = 0; i < 3; i++)
+                        PlaybackHealthMemory.RecordFailure(store, UserDataStore.ComputeChannelKey(channel),
+                            channel.Tag!.Url, "startup_timeout", false, now.AddSeconds(-i * 5));
+
+                    SourceHealthService.Instance.ProbeChannelSourcesAsync(channel, store);
+
+                    var source = channel.Tag!;
+                    var deadline = DateTime.UtcNow.AddSeconds(4);
+                    while (!source.LastChecked.HasValue && DateTime.UtcNow < deadline) System.Threading.Thread.Sleep(25);
+
+                    Assert.IsTrue(source.LastChecked.HasValue, "channel probe must complete");
+                    Assert.IsFalse(source.IsReachable, "active cooldown overrides a successful HEAD probe");
+                    Assert.IsTrue(server.Requests >= 1, "the HEAD pre-filter still ran");
+                }
+                finally { await server.DisposeAsync(); }
+            }
+            finally
+            {
+                AppSettings.Current = original;
+                TryDelete(dir);
+            }
+        }
+
+        [TestMethod]
+        public async System.Threading.Tasks.Task ChannelProbe_HeadFailureOverriddenByConfirmedGoodPlayback()
+        {
+            var original = AppSettings.Current;
+            var dir = NewDir();
+            try
+            {
+                AppSettings.Current = new PlaybackSettings();
+                AppSettings.Current.EnableSourceHealthScan = true;
+                AppSettings.Current.SourceHealthProbeTimeoutSec = 1;
+                AppSettings.Current.Optimizations.EnableSourceHealthMemory = true;
+                var store = new UserDataStore(dir);
+                var server = new LoopbackHeadServer(404);
+                try
+                {
+                    var channel = MakeChannel("probe-good", server.Url);
+                    var now = DateTime.UtcNow;
+                    PlaybackHealthMemory.RecordSuccess(store, UserDataStore.ComputeChannelKey(channel),
+                        channel.Tag!.Url, 900, now.AddMinutes(-40));
+                    PlaybackHealthMemory.RecordSuccess(store, UserDataStore.ComputeChannelKey(channel),
+                        channel.Tag!.Url, 950, now.AddMinutes(-20));
+                    PlaybackHealthMemory.RecordSuccess(store, UserDataStore.ComputeChannelKey(channel),
+                        channel.Tag!.Url, 920, now.AddMinutes(-1));
+
+                    SourceHealthService.Instance.ProbeChannelSourcesAsync(channel, store);
+
+                    var source = channel.Tag!;
+                    var deadline = DateTime.UtcNow.AddSeconds(4);
+                    while (!source.LastChecked.HasValue && DateTime.UtcNow < deadline) System.Threading.Thread.Sleep(25);
+
+                    Assert.IsTrue(source.LastChecked.HasValue, "channel probe must complete");
+                    Assert.IsTrue(source.IsReachable, "confirmed good playback overrides a failed HEAD pre-filter");
+                    Assert.AreEqual(0, source.FailureCount);
+                }
+                finally { await server.DisposeAsync(); }
+            }
+            finally
+            {
+                AppSettings.Current = original;
+                TryDelete(dir);
+            }
+        }
+
+        sealed class LoopbackHeadServer : IAsyncDisposable
+        {
+            readonly System.Net.Sockets.TcpListener _listener;
+            readonly System.Threading.CancellationTokenSource _cts = new();
+            readonly System.Threading.Tasks.Task _loop;
+            readonly int _status;
+            int _requests;
+
+            public string Url { get; }
+            public int Requests => System.Threading.Volatile.Read(ref _requests);
+
+            public LoopbackHeadServer(int status)
+            {
+                _status = status;
+                _listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+                _listener.Start();
+                var port = ((System.Net.IPEndPoint)_listener.LocalEndpoint).Port;
+                Url = $"http://127.0.0.1:{port}/live.m3u8";
+                _loop = System.Threading.Tasks.Task.Run(AcceptLoopAsync);
+            }
+
+            async System.Threading.Tasks.Task AcceptLoopAsync()
+            {
+                while (!_cts.IsCancellationRequested)
+                {
+                    System.Net.Sockets.TcpClient client;
+                    try { client = await _listener.AcceptTcpClientAsync(_cts.Token); }
+                    catch { return; }
+                    _ = System.Threading.Tasks.Task.Run(() => HandleAsync(client));
+                }
+            }
+
+            async System.Threading.Tasks.Task HandleAsync(System.Net.Sockets.TcpClient client)
+            {
+                try
+                {
+                    using var _ = client;
+                    var stream = client.GetStream();
+                    var buffer = new byte[512];
+                    var received = 0;
+                    while (received < buffer.Length)
+                    {
+                        var read = await stream.ReadAsync(buffer.AsMemory(received, buffer.Length - received), _cts.Token);
+                        if (read == 0) return;
+                        received += read;
+                        var text = System.Text.Encoding.ASCII.GetString(buffer, 0, received);
+                        if (text.Contains("\r\n\r\n", StringComparison.Ordinal)) break;
+                    }
+                    System.Threading.Interlocked.Increment(ref _requests);
+                    var reason = _status == 200 ? "OK" : "Not Found";
+                    var response = System.Text.Encoding.ASCII.GetBytes(
+                        $"HTTP/1.1 {_status} {reason}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    await stream.WriteAsync(response, _cts.Token);
+                }
+                catch { }
+            }
+
+            public async System.Threading.Tasks.ValueTask DisposeAsync()
+            {
+                _cts.Cancel();
+                try { _listener.Stop(); } catch { }
+                try { await _loop; } catch { }
+                _cts.Dispose();
+            }
         }
     }
 }
