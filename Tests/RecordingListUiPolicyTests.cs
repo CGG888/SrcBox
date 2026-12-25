@@ -72,5 +72,44 @@ namespace LibmpvIptvClient.Tests
                 Assert.IsFalse(RecordingListPolicy.MatchesStatusFilter(info, "not-a-status"));
             }
         }
+
+        [TestMethod]
+        public void RecordingWindows_InitializeWithSharedResources()
+        {
+            WpfTestHost.Invoke(() =>
+            {
+                var app = System.Windows.Application.Current
+                    ?? new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
+                foreach (var path in new[]
+                {
+                    "Resources/Colors.Dark.xaml",
+                    "Styles/MenuStyles.xaml",
+                    "Styles/RecordingUiStyles.xaml"
+                })
+                {
+                    app!.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
+                    {
+                        Source = new Uri($"pack://application:,,,/SrcBox;component/{path}", UriKind.Absolute)
+                    });
+                }
+
+                var start = new DateTime(2026, 12, 25, 20, 0, 0);
+                void Initialize(string name, Func<System.Windows.Window> create)
+                {
+                    try
+                    {
+                        var window = create();
+                        window.Show();
+                        window.Close();
+                    }
+                    catch (Exception ex) { throw new InvalidOperationException($"{name} initialization failed: {ex}", ex); }
+                }
+                Initialize("RecordingList", () => new ScheduledRecordingListWindow());
+                Initialize("ReminderDialog", () => new ReminderDialog("CCTV-1", "新闻联播", start));
+                Initialize("ReminderList", () => new ReminderListWindow());
+                Initialize("RecordModeDialog", () => new RecordModeDialog("CCTV-1", "新闻联播", start, start.AddHours(1)));
+                Initialize("AutoPlayModeDialog", () => new AutoPlayModeDialog("window"));
+            });
+        }
     }
 }

@@ -13,10 +13,12 @@ namespace LibmpvIptvClient
     {
         private string _currentStatusFilter = "";
         private bool _isClosed;
+        private bool _uiInitialized;
 
         public ScheduledRecordingListWindow()
         {
             InitializeComponent();
+            _uiInitialized = true;
             Loaded += OnLoaded;
             Closed += OnClosed;
         }
@@ -136,6 +138,8 @@ namespace LibmpvIptvClient
 
         private void CmbStatusFilter_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
         {
+            // The initial selection is raised while InitializeComponent is still creating sibling controls.
+            if (!_uiInitialized) return;
             if (CmbStatusFilter.SelectedItem is System.Windows.Controls.ComboBoxItem item)
             {
                 _currentStatusFilter = item.Tag?.ToString() ?? "";
