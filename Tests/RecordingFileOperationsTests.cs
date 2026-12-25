@@ -87,6 +87,17 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void OpenContainingFolder_ReportsFailureWhenNoFolderCanBeResolved()
+        {
+            var opened = RecordingFileOperations.OpenContainingFolder(
+                Path.Combine(_root, "missing.ts"), null, out var folder, out var error);
+
+            Assert.IsFalse(opened);
+            Assert.IsNull(folder);
+            Assert.AreEqual("Recording folder was not found", error);
+        }
+
+        [TestMethod]
         public void WriteMetadataSidecar_WritesTitleAndTimesNextToMedia()
         {
             var media = Path.Combine(_root, "programme.ts");

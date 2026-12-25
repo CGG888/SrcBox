@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Encodings.Web;
@@ -65,14 +66,31 @@ namespace LibmpvIptvClient.Services
             }
             catch { }
 
-            // Ask the running desktop shell to select the file. Spawning explorer.exe with
-            // /select starts a second shell process, which can fail to initialise
-            // (0xc0000142) while mpv is actively recording; the shell API reuses the desktop.
-            if (localFile && TrySelectInShell(fullPath, out _))
+            var failures = new List<string>();
+
+            // Ask the running desktop shell to select the file. This normally reuses the
+            // desktop without spawning another shell process.
+            if (localFile)
+            {
+                if (TrySelectInShell(fullPath, out var selectResult))
+                {
+                    openedFolder = folder;
+                    return true;
+                }
+                var selectFailure = $"Shell selection failed (0x{unchecked((uint)selectResult):X8})";
+                failures.Add(selectFailure);
+                try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Recording] {selectFailure}; trying explorer.exe fallback"); } catch { }
+            }
+
+            // Context-menu clicks can run while the shell is busy or the app is elevated.
+            // Opening the containing directory with explorer.exe is independent of the
+            // file-selection shell extension and does not require a /select invocation.
+            if (TryOpenWithExplorer(folder, out var explorerError))
             {
                 openedFolder = folder;
                 return true;
             }
+            failures.Add(explorerError ?? "explorer.exe could not open the folder");
 
             try
             {
@@ -86,7 +104,8 @@ namespace LibmpvIptvClient.Services
             }
             catch (Exception ex)
             {
-                error = ex.Message;
+                failures.Add(ex.Message);
+                error = string.Join("; ", failures);
                 return false;
             }
         }
@@ -102,6 +121,37 @@ namespace LibmpvIptvClient.Services
         [DllImport("shell32.dll")]
         private static extern void ILFree(IntPtr pidl);
 
+        private static bool TryOpenWithExplorer(string folder, out string? error)
+        {
+            error = null;
+            try
+            {
+                var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+                var explorer = string.IsNullOrWhiteSpace(windows)
+                    ? "explorer.exe"
+                    : Path.Combine(windows, "explorer.exe");
+                var startInfo = new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = explorer,
+                    UseShellExecute = false
+                };
+                startInfo.ArgumentList.Add(folder);
+                System.Diagnostics.Process.Start(startInfo);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                try
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Warn(
+                        $"[Recording] Failed to start explorer.exe for the recording folder: {ex.Message}");
+                }
+                catch { }
+                return false;
+            }
+        }
+
         private static bool TrySelectInShell(string fullPath, out int hresult)
         {
             hresult = -1;
@@ -115,6 +165,7 @@ namespace LibmpvIptvClient.Services
             }
             catch (Exception ex)
             {
+                hresult = unchecked((int)0x80004005);
                 try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Recording] Shell folder select failed: {ex.Message}"); } catch { }
                 return false;
             }

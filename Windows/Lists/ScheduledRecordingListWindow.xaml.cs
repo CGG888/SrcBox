@@ -221,26 +221,11 @@ namespace LibmpvIptvClient
             try
             {
                 if (Grid.SelectedItem is not ScheduledRecordingInfo info) return;
-                string? folder = null;
-                if (!string.IsNullOrWhiteSpace(info.FilePath) && File.Exists(info.FilePath))
+                var scanRoot = RecordingIndexService.ResolveLocalScanRoot();
+                if (!RecordingFileOperations.OpenContainingFolder(
+                        info.FilePath, scanRoot, out _, out var openError))
                 {
-                    folder = Path.GetDirectoryName(info.FilePath);
-                }
-
-                if (string.IsNullOrEmpty(folder) && !string.IsNullOrWhiteSpace(info.ChannelName))
-                {
-                    var config = AppSettings.Current.Recording;
-                    var template = config?.DirTemplate ?? "recordings/{channel}";
-                    folder = template.Replace("{channel}", info.ChannelName);
-                    folder = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, folder));
-                }
-
-                if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder))
-                {
-                    Process.Start(new ProcessStartInfo("explorer.exe", folder) { UseShellExecute = true });
-                }
-                else
-                {
+                    Debug.WriteLine($"[RecordingList] open folder failed: {openError}");
                     SetFeedback("RecordingList_FolderMissing", "未找到录制文件夹。", true);
                 }
             }
