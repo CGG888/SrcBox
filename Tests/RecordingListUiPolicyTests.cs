@@ -111,5 +111,81 @@ namespace LibmpvIptvClient.Tests
                 Initialize("AutoPlayModeDialog", () => new AutoPlayModeDialog("window"));
             });
         }
+
+        [TestMethod]
+        public void RecordingComboBox_DropDownUsesTheActiveThemePalette()
+        {
+            WpfTestHost.Invoke(() =>
+            {
+                var app = System.Windows.Application.Current
+                    ?? new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
+                if (app.TryFindResource("UiComboBox") is not System.Windows.Style)
+                {
+                    foreach (var path in new[]
+                    {
+                        "Resources/Colors.Dark.xaml",
+                        "Styles/MenuStyles.xaml",
+                        "Styles/RecordingUiStyles.xaml"
+                    })
+                    {
+                        app.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
+                        {
+                            Source = new Uri($"pack://application:,,,/SrcBox;component/{path}", UriKind.Absolute)
+                        });
+                    }
+                }
+
+                var comboStyle = (System.Windows.Style)app.FindResource("UiComboBox");
+                var setterProperties = comboStyle.Setters.OfType<System.Windows.Setter>().Select(x => x.Property).ToArray();
+                Assert.IsTrue(setterProperties.Contains(System.Windows.Controls.ComboBox.TemplateProperty));
+                Assert.IsTrue(setterProperties.Contains(System.Windows.Controls.ComboBox.ItemContainerStyleProperty));
+
+                foreach (var theme in new[] { "Dark", "Light" })
+                {
+                    var palette = new System.Windows.ResourceDictionary
+                    {
+                        Source = new Uri($"pack://application:,,,/SrcBox;component/Resources/Colors.{theme}.xaml", UriKind.Absolute)
+                    };
+                    var combo = new System.Windows.Controls.ComboBox
+                    {
+                        Style = comboStyle,
+                        ItemsSource = new[] { "one", "two" },
+                        SelectedIndex = 0
+                    };
+                    var window = new System.Windows.Window
+                    {
+                        Content = combo,
+                        Width = 240,
+                        Height = 120,
+                        ShowInTaskbar = false,
+                        WindowStyle = System.Windows.WindowStyle.None
+                    };
+                    window.Resources.MergedDictionaries.Add(palette);
+                    try
+                    {
+                        window.Show();
+                        combo.ApplyTemplate();
+                        var toggle = (System.Windows.Controls.Primitives.ToggleButton)combo.Template.FindName("ToggleButton", combo);
+                        toggle.ApplyTemplate();
+                        var surface = (System.Windows.Controls.Border)toggle.Template.FindName("Bd", toggle);
+                        Assert.AreEqual(((System.Windows.Media.SolidColorBrush)palette["ChipButtonBackgroundBrush"]).Color,
+                            ((System.Windows.Media.SolidColorBrush)surface.Background).Color, $"{theme} combo background");
+                        Assert.AreEqual(((System.Windows.Media.SolidColorBrush)palette["TextPrimaryBrush"]).Color,
+                            ((System.Windows.Media.SolidColorBrush)combo.Foreground).Color, $"{theme} combo text");
+
+                        var popup = (System.Windows.Controls.Primitives.Popup)combo.Template.FindName("PART_Popup", combo);
+                        var popupSurface = (System.Windows.Controls.Border)popup.Child;
+                        Assert.AreEqual(((System.Windows.Media.SolidColorBrush)palette["CardBackgroundBrush"]).Color,
+                            ((System.Windows.Media.SolidColorBrush)popupSurface.Background).Color, $"{theme} dropdown background");
+                        Assert.AreEqual(((System.Windows.Media.SolidColorBrush)palette["BorderBrushCommon"]).Color,
+                            ((System.Windows.Media.SolidColorBrush)popupSurface.BorderBrush).Color, $"{theme} dropdown border");
+                    }
+                    finally
+                    {
+                        window.Close();
+                    }
+                }
+            });
+        }
     }
 }

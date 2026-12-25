@@ -8,6 +8,14 @@ using System.Runtime.InteropServices;
 
 namespace LibmpvIptvClient
 {
+    public enum ReminderToastTaskKind
+    {
+        Notice,
+        Autoplay,
+        RecordFront,
+        RecordBack
+    }
+
     public partial class ReminderToastWindow : Window
     {
         private readonly string _channelId;
@@ -23,11 +31,11 @@ namespace LibmpvIptvClient
             private bool _autoPlayOnCountdown = false;
             private bool _autoPlayed = false;
             private string? _playMode = "default";
-            private bool _isRecordBack = false;
+            private readonly ReminderToastTaskKind _taskKind;
             private bool _isCompletionMode = false;
             private string? _completionFilePath;
             private string? _completionSizeLabel;
-        public ReminderToastWindow(string channelId, string channelName, string program, DateTime startLocal, string? logoPath, bool isDue = false, Func<System.Windows.Rect>? anchorProvider = null, string? statusOverride = null, bool showCountdown = true, string? playMode = null, int? countdownSec = null, bool isRecordBack = false)
+        public ReminderToastWindow(string channelId, string channelName, string program, DateTime startLocal, string? logoPath, bool isDue = false, Func<System.Windows.Rect>? anchorProvider = null, string? statusOverride = null, bool showCountdown = true, string? playMode = null, int? countdownSec = null, ReminderToastTaskKind taskKind = ReminderToastTaskKind.Notice)
         {
             InitializeComponent();
             _channelId = channelId ?? "";
@@ -35,7 +43,7 @@ namespace LibmpvIptvClient
             _isDue = isDue;
             _anchorProvider = anchorProvider;
             _playMode = string.IsNullOrWhiteSpace(playMode) ? "default" : playMode;
-            _isRecordBack = isRecordBack;
+            _taskKind = taskKind;
             if (countdownSec.HasValue) _remainSec = Math.Max(0, countdownSec.Value);
             TxtChannel.Text = channelName ?? "";
             TxtProgram.Text = program ?? "";
@@ -44,14 +52,10 @@ namespace LibmpvIptvClient
             {
                 var lblRemain = LibmpvIptvClient.Helpers.ResxLocalizer.Get("Reminder_RemainFmt", "剩余 {0} 秒");
                 TxtCountdown.Text = string.Format(lblRemain, _remainSec.ToString("00"));
-                // Use different status text for front/back recording
-                var lblStart = _isRecordBack
-                    ? LibmpvIptvClient.Helpers.ResxLocalizer.Get("Recording_StartBack", "开始后台录制")
-                    : LibmpvIptvClient.Helpers.ResxLocalizer.Get("Recording_StartFront", "开始前台录制");
-                var lblBooked = LibmpvIptvClient.Helpers.ResxLocalizer.Get("Reminder_Status_Booked", "预约成功");
-                TxtStatus.Text = statusOverride ?? (isDue ? lblStart : lblBooked);
-                // Use "开始录制" instead of "立即播放"
-                var lblPlayNow = LibmpvIptvClient.Helpers.ResxLocalizer.Get("Recording_Start", "开始录制");
+                StatusResourceKey = ResolveStatusResourceKey(_taskKind, isDue);
+                TxtStatus.Text = statusOverride ?? LibmpvIptvClient.Helpers.ResxLocalizer.Get(
+                    StatusResourceKey, ResolveStatusFallback(_taskKind, isDue));
+                var lblPlayNow = LibmpvIptvClient.Helpers.ResxLocalizer.Get("Common_PlayNow", "立即播放");
                 var lblDismiss = LibmpvIptvClient.Helpers.ResxLocalizer.Get("Common_Close", "关闭");
                 try { BtnPlay.Content = lblPlayNow; } catch { }
                 try { BtnDismiss.Content = lblDismiss; } catch { }
@@ -60,9 +64,11 @@ namespace LibmpvIptvClient
             catch
             {
                 TxtCountdown.Text = $"剩余 {_remainSec:00} 秒";
-                TxtStatus.Text = statusOverride ?? (_isRecordBack ? "开始后台录制" : "开始前台录制");
+                StatusResourceKey = ResolveStatusResourceKey(_taskKind, isDue);
+                TxtStatus.Text = statusOverride ?? ResolveStatusFallback(_taskKind, isDue);
             }
-            try { BtnPlay.Visibility = isDue ? Visibility.Visible : Visibility.Collapsed; } catch { }
+            // The action button jumps to live playback, so recording toasts must never show it.
+            try { BtnPlay.Visibility = isDue && _taskKind == ReminderToastTaskKind.Notice ? Visibility.Visible : Visibility.Collapsed; } catch { }
             try
             {
                 if (!string.IsNullOrWhiteSpace(logoPath) && File.Exists(logoPath))
@@ -121,6 +127,34 @@ namespace LibmpvIptvClient
                 catch { }
             };
         }
+        internal ReminderToastTaskKind TaskKind => _taskKind;
+
+        internal string? StatusResourceKey { get; private set; }
+
+        internal static string ResolveStatusResourceKey(ReminderToastTaskKind taskKind, bool isDue)
+        {
+            if (!isDue) return "Reminder_Status_Booked";
+            return taskKind switch
+            {
+                ReminderToastTaskKind.Autoplay => "Reminder_Autoplay",
+                ReminderToastTaskKind.RecordFront => "Recording_StartFront",
+                ReminderToastTaskKind.RecordBack => "Recording_StartBack",
+                _ => "Reminder_Status_Start"
+            };
+        }
+
+        private static string ResolveStatusFallback(ReminderToastTaskKind taskKind, bool isDue)
+        {
+            if (!isDue) return "预约成功";
+            return taskKind switch
+            {
+                ReminderToastTaskKind.Autoplay => "自动播放",
+                ReminderToastTaskKind.RecordFront => "开始前台录制",
+                ReminderToastTaskKind.RecordBack => "开始后台录制",
+                _ => "节目开播"
+            };
+        }
+
         public void SetSound(string key) { _soundKey = key; }
 
         public void SetCompletionMode(string statusText, string? filePath, string? sizeLabel, bool showPlayButton)
@@ -188,6 +222,7 @@ namespace LibmpvIptvClient
             /// </summary>
             public void EnableCountdownAutoplay()
             {
+                if (_taskKind != ReminderToastTaskKind.Autoplay) return;
                 _autoPlayOnCountdown = true;
                 _autoPlayed = false;
                 _autoHideMs = -1;
@@ -213,7 +248,7 @@ namespace LibmpvIptvClient
 
             bool TryAutoPlayFromCountdown()
             {
-                if (!_autoPlayOnCountdown || _autoPlayed || _isRecordBack || _remainSec > 0) return false;
+                if (!_autoPlayOnCountdown || _taskKind != ReminderToastTaskKind.Autoplay || _autoPlayed || _remainSec > 0) return false;
                 _autoPlayed = true;
                 try
                 {
@@ -284,7 +319,8 @@ namespace LibmpvIptvClient
                 }
                 else
                 {
-                    // Start recording - jump to channel
+                    // The button only starts live playback for an informational program reminder.
+                    if (_taskKind != ReminderToastTaskKind.Notice || !_isDue) return;
                     var mw = System.Windows.Application.Current?.Windows.OfType<MainWindow>().FirstOrDefault();
                     try
                     {

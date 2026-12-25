@@ -43,7 +43,7 @@ namespace LibmpvIptvClient.Services
             System.Windows.Application.Current?.Dispatcher?.BeginInvoke(() =>
             {
                 var owner = Helpers.OwnerWindowResolver.MainWindow as System.Windows.Window;
-                var win = new ReminderToastWindow(channelId, channelName, program, startLocal, logoPath, true, null, null, true, playMode ?? "default", countdownSec);
+                var win = new ReminderToastWindow(channelId, channelName, program, startLocal, logoPath, true, null, null, true, playMode ?? "default", countdownSec, ReminderToastTaskKind.Autoplay);
                 try { if (owner != null) { win.Owner = owner; win.Topmost = true; } } catch { }
                 // Playback countdowns must stay visible until the countdown expires. Applying the
                 // informational ProgramStart auto-hide here used to close the toast before autoplay.
@@ -57,13 +57,23 @@ namespace LibmpvIptvClient.Services
             System.Windows.Application.Current?.Dispatcher?.BeginInvoke(() =>
             {
                 var owner = Helpers.OwnerWindowResolver.MainWindow as System.Windows.Window;
-                bool isRecordBack = string.Equals(recordType, "back", StringComparison.OrdinalIgnoreCase);
-                var win = new ReminderToastWindow(channelId, channelName, program, startLocal, logoPath, true, null, null, true, playMode ?? "default", countdownSec, isRecordBack);
+                var taskKind = ResolveRecordingToastTaskKind(recordType);
+                var isRecordTask = taskKind != ReminderToastTaskKind.Notice;
+                var win = new ReminderToastWindow(channelId, channelName, program, startLocal, logoPath, isRecordTask, null, null, true, playMode ?? "default", countdownSec, taskKind);
                 try { if (owner != null) { win.Owner = owner; win.Topmost = true; } } catch { }
-                ApplyKind(win, ToastKind.RecordStart, null);
-                try { win.EnableAutoPlayManualClose(); } catch { }
+                ApplyKind(win, isRecordTask ? ToastKind.RecordStart : ToastKind.ProgramStart, null);
+                if (isRecordTask) { try { win.EnableAutoPlayManualClose(); } catch { } }
                 win.Show();
             });
+        }
+        internal static ReminderToastTaskKind ResolveRecordingToastTaskKind(string? recordType)
+        {
+            return recordType?.Trim().ToLowerInvariant() switch
+            {
+                "front" => ReminderToastTaskKind.RecordFront,
+                "back" => ReminderToastTaskKind.RecordBack,
+                _ => ReminderToastTaskKind.Notice
+            };
         }
         public static void ShowRecordingCompletion(string channelId, string channelName, string? program, string? logoPath, string recordType, string? filePath, string? sizeLabel)
         {
