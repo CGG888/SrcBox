@@ -47,10 +47,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 {
                     try
                     {
-                        await SourceHealthService.Instance.ProbeSourceAsync(tag);
+                        var channelKey = UserDataStore.ComputeChannelKey(channel);
+                        await SourceHealthService.Instance.ProbeSourceAsync(tag, channelKey, _shell.UserDataStore);
                         if (tag.LatencyMs == 0)
                         {
-                            await SourceHealthService.Instance.ProbeSourceAsync(tag);
+                            await SourceHealthService.Instance.ProbeSourceAsync(tag, channelKey, _shell.UserDataStore);
                         }
                         channel.NotifySourceHealthChanged();
                     }
@@ -133,7 +134,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 var refresh = new MenuItem { Header = refreshSp, IsEnabled = true };
                 refresh.Click += (_, _) =>
                 {
-                    SourceHealthService.Instance.StartImmediateRecheck(channel);
+                    SourceHealthService.Instance.StartImmediateRecheck(channel, _shell.UserDataStore);
                     _ = RefreshIconsAfterProbe(channel);
                 };
                 cm.Items.Add(refresh);

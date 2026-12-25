@@ -155,7 +155,7 @@ namespace LibmpvIptvClient.Services
         /// Manual full re-check for a single channel (right-click menu "检测源健康").
         /// Always allowed, even when automatic scanning is disabled.
         /// </summary>
-        public void StartImmediateRecheck(Channel channel)
+        public void StartImmediateRecheck(Channel channel, UserDataStore? store = null)
         {
             if (channel?.Sources == null) return;
             if (GatewayPlaybackPolicy.IsProtectedChannel(channel))
@@ -164,7 +164,7 @@ namespace LibmpvIptvClient.Services
                 return;
             }
             WireChannel(channel);
-            _ = ProbeChannelCoreAsync(channel, delayBeforeProbe: false);
+            _ = ProbeChannelCoreAsync(channel, delayBeforeProbe: false, store);
         }
 
         /// <summary>True while a channel-scoped probe is still running (used by auto-degrade retry).</summary>
@@ -183,9 +183,16 @@ namespace LibmpvIptvClient.Services
         /// Handles $$-separated multi-URL sources (e.g. "rtp://...$$http://...") by
         /// probing each URL and aggregating: source is reachable if ANY URL responds.
         /// </summary>
-        public Task ProbeSourceAsync(Source source) => ProbeSourceAsync(source, null, null);
+        public Task ProbeSourceAsync(Source source) => ProbeSourceCoreAsync(source, null, null);
 
-        private async Task ProbeSourceAsync(Source source, string? channelKey, UserDataStore? store)
+        /// <summary>
+        /// Channel-scoped probe used by manual re-checks and the context menu so opt-in playback
+        /// evidence is applied exactly like the automatic channel probe.
+        /// </summary>
+        public Task ProbeSourceAsync(Source source, string? channelKey, UserDataStore? store)
+            => ProbeSourceCoreAsync(source, channelKey, store);
+
+        private async Task ProbeSourceCoreAsync(Source source, string? channelKey, UserDataStore? store)
         {
             if (source == null || string.IsNullOrWhiteSpace(source.Url))
                 return;
@@ -356,7 +363,7 @@ namespace LibmpvIptvClient.Services
                     await throttler.WaitAsync().ConfigureAwait(false);
                     try
                     {
-                        await ProbeSourceAsync(s, channelKey, store).ConfigureAwait(false);
+                        await ProbeSourceCoreAsync(s, channelKey, store).ConfigureAwait(false);
                     }
                     finally
                     {
@@ -381,8 +388,10 @@ namespace LibmpvIptvClient.Services
                 {
                     // Give an in-progress mpv stream start a head start (ONU/modem line budget).
                     await Task.Delay(ProbeStartDelayMs).ConfigureAwait(false);
+                    // Only the automatic channel probe respects the scan switch; an explicit
+                    // manual re-check (right-click menu) is always allowed as documented.
+                    if (!AutoScanEnabled) return;
                 }
-                if (!AutoScanEnabled) return; // user disabled the scan while we waited
                 if (channel?.Sources == null || channel.Sources.Count == 0) return;
 
                 // Deduplicate by sanitized URL; always include the current Tag source.

@@ -498,6 +498,43 @@ namespace LibmpvIptvClient.Tests
             }
         }
 
+        [TestMethod]
+        public async System.Threading.Tasks.Task ManualRecheck_AlsoHonorsPlaybackEvidence()
+        {
+            var original = AppSettings.Current;
+            var dir = NewDir();
+            try
+            {
+                AppSettings.Current = new PlaybackSettings();
+                AppSettings.Current.Optimizations.EnableSourceHealthMemory = true;
+                var store = new UserDataStore(dir);
+                var server = new LoopbackHeadServer(200);
+                try
+                {
+                    var channel = MakeChannel("manual-probe", server.Url);
+                    var now = DateTime.UtcNow;
+                    for (int i = 0; i < 3; i++)
+                        PlaybackHealthMemory.RecordFailure(store, UserDataStore.ComputeChannelKey(channel),
+                            channel.Tag!.Url, "startup_timeout", false, now.AddSeconds(-i * 5));
+
+                    SourceHealthService.Instance.StartImmediateRecheck(channel, store);
+
+                    var source = channel.Tag!;
+                    var deadline = DateTime.UtcNow.AddSeconds(4);
+                    while (!source.LastChecked.HasValue && DateTime.UtcNow < deadline) System.Threading.Thread.Sleep(25);
+
+                    Assert.IsTrue(source.LastChecked.HasValue, "manual re-check must complete");
+                    Assert.IsFalse(source.IsReachable, "manual re-check honors the active playback cooldown");
+                }
+                finally { await server.DisposeAsync(); }
+            }
+            finally
+            {
+                AppSettings.Current = original;
+                TryDelete(dir);
+            }
+        }
+
         sealed class LoopbackHeadServer : IAsyncDisposable
         {
             readonly System.Net.Sockets.TcpListener _listener;
