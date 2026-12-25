@@ -751,13 +751,23 @@ namespace LibmpvIptvClient
             LoadFileCore(url, proxyUrl);
         }
 
+        /// <summary>
+        /// Phase assigned at load time for the opt-in cache overlay. A pending probe override means
+        /// this load is a no-audio recovery reload (Probing); every other load starts at Opening.
+        /// </summary>
+        internal static PlaybackPhase ResolveLoadPhase(bool overlayEnabled, bool probeOverridePending)
+        {
+            if (!overlayEnabled) return PlaybackPhase.Playing;
+            return probeOverridePending ? PlaybackPhase.Probing : PlaybackPhase.Opening;
+        }
+
         void LoadFileCore(string url, string? proxyUrl)
         {
             if (_handle == IntPtr.Zero) return;
             if (!DisableRawDebugLogForCredentialedUrl(url, proxyUrl)) return;
-            _phase = _settings?.Optimizations?.EnableCachePhaseOverlay == true
-                ? PlaybackPhase.Opening
-                : PlaybackPhase.Playing;
+            _phase = ResolveLoadPhase(
+                _settings?.Optimizations?.EnableCachePhaseOverlay == true,
+                _probeOverrideSize != null || _probeOverrideAnalyze != null);
             ResetBufferingOverrides();
             SetupProtocolOptions(url);
             ApplyPendingProbeOverride();
@@ -786,9 +796,9 @@ namespace LibmpvIptvClient
             SetFlag("prefetch-playlist", true);
             var clear = new string[] { "playlist-clear", null! };
             mpv_command(_handle, clear);
-            _phase = _settings?.Optimizations?.EnableCachePhaseOverlay == true
-                ? PlaybackPhase.Opening
-                : PlaybackPhase.Playing;
+            _phase = ResolveLoadPhase(
+                _settings?.Optimizations?.EnableCachePhaseOverlay == true,
+                _probeOverrideSize != null || _probeOverrideAnalyze != null);
             ResetBufferingOverrides();
             SetupProtocolOptions(url);
             ApplyPendingProbeOverride();
@@ -817,9 +827,9 @@ namespace LibmpvIptvClient
             SetFlag("prefetch-playlist", true);
             var clear = new string[] { "playlist-clear", null! };
             mpv_command(_handle, clear);
-            _phase = _settings?.Optimizations?.EnableCachePhaseOverlay == true
-                ? PlaybackPhase.Opening
-                : PlaybackPhase.Playing;
+            _phase = ResolveLoadPhase(
+                _settings?.Optimizations?.EnableCachePhaseOverlay == true,
+                _probeOverrideSize != null || _probeOverrideAnalyze != null);
             ResetBufferingOverrides();
             SetupProtocolOptions(url);
             ApplyPendingProbeOverride();

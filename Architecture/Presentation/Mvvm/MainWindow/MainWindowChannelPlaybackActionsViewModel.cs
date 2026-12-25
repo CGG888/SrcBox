@@ -17,6 +17,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         // True after one failed degrade attempt while the channel probe was still running;
         // allows a single delayed retry so freshly probed fallbacks can be picked up.
         private bool _degradeRetried;
+        /// <summary>Set while an explicit probe override is being applied so remembered tiers never replace it.</summary>
+        private bool _skipRememberedProbeTier;
+        /// <summary>One-shot: the next live load is a probe recovery retry and must not start new prefetching.</summary>
+        private bool _suppressPrefetchOnce;
         // True after the one-shot rebuild retry for a single-source (multicast) channel, so a dead
         // stream is not reloaded forever (issue #50). Reset on every user/auto channel switch.
         private bool _singleSourceRetryDone;
@@ -74,6 +78,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         {
             if (_shell.PlayerEngine == null || ch == null || _shell.UserDataStore == null) return;
 
+            var suppressPrefetchOnce = _suppressPrefetchOnce;
+            _suppressPrefetchOnce = false;
             _shell.PlayerEngine.SetPlaybackBufferMode(PlaybackBufferMode.Live);
 
             // Restore the stream variant the user picked for this channel before (the call itself skips
@@ -126,20 +132,23 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     return;
                 }
 
-                try
+                if (!suppressPrefetchOnce)
                 {
-                    var neighbors = new List<string> { url };
-                    if (_shell.CurrentSources != null && _shell.CurrentSources.Count > 0)
+                    try
                     {
-                        foreach (var s in _shell.CurrentSources)
-                            if (!string.IsNullOrWhiteSpace(s?.Url)) neighbors.Add(s.Url);
+                        var neighbors = new List<string> { url };
+                        if (_shell.CurrentSources != null && _shell.CurrentSources.Count > 0)
+                        {
+                            foreach (var s in _shell.CurrentSources)
+                                if (!string.IsNullOrWhiteSpace(s?.Url)) neighbors.Add(s.Url);
+                        }
+                        DnsPrefetcher.PrefetchForUrls(neighbors);
+                        // Unauthenticated HTTP HEAD must never touch a protected gateway origin.
+                        if (!GatewayPlaybackPolicy.IsProtectedChannel(ch))
+                            ConnectionPreheater.PreheatForUrls(neighbors);
                     }
-                    DnsPrefetcher.PrefetchForUrls(neighbors);
-                    // Unauthenticated HTTP HEAD must never touch a protected gateway origin.
-                    if (!GatewayPlaybackPolicy.IsProtectedChannel(ch))
-                        ConnectionPreheater.PreheatForUrls(neighbors);
+                    catch { }
                 }
-                catch { }
 
                 string streamType = "Unicast";
                 if (_shell.SourceLoader.IsMulticast(url)) streamType = "Multicast";
@@ -148,6 +157,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 else if (src.Name.Contains("单播")) streamType = "Unicast(Proxy)";
 
                 LibmpvIptvClient.Diagnostics.Logger.Info($"[Live] 开始直播播放 - 频道: {ch.Name}, 类型: {streamType}, URL: {url}");
+                try
+                {
+                    // Read-only CAP-SRC-ROUTE observation: never changes the legacy IsMulticast/FCC/UDP routing.
+                    var route = LibmpvIptvClient.Services.StreamRouteClassifier.Classify(url);
+                    LibmpvIptvClient.Diagnostics.Logger.Debug(
+                        $"[Route] kind={route.Kind} protocol={route.Protocol} multicastAddr={route.IsMulticastAddress} legacyMulticast={streamType == "Multicast"} reason={route.Reason}");
+                }
+                catch { }
 
                 try
                 {
@@ -172,7 +189,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 _sourceTimeoutTimer.Interval = TimeSpan.FromSeconds(Math.Max(1, AppSettings.Current.SourceTimeoutSec));
                 _sourceTimeoutTimer.Start();
 
-                var isMulticastWithFcc = AppSettings.Current.FccPrefetchCount > 0 && _shell.SourceLoader.IsMulticast(url);
+                var isMulticastWithFcc = !suppressPrefetchOnce
+                    && AppSettings.Current.FccPrefetchCount > 0
+                    && _shell.SourceLoader.IsMulticast(url);
                 if (viaZap)
                 {
                     var resolved = GatewayPlaybackPolicy.ResolveForChannel(ch, url);
@@ -436,6 +455,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         /// </summary>
         private void ApplyRememberedProbeTier(Channel? ch)
         {
+            if (_skipRememberedProbeTier) return;
             if (AppSettings.Current.Optimizations?.EnableProbeRecovery != true) return;
             if (ch?.Tag is not Source src || string.IsNullOrWhiteSpace(src.Url)) return;
             var engine = _shell.PlayerEngine;
@@ -1224,12 +1244,23 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             try
             {
                 _shell.PlayerEngine.SetProbeOverride(probeSize, analyzeDuration);
-                if (_shell.PlaybackMode == PlaybackMode.Replay || _shell.PlaybackMode == PlaybackMode.Timeshift)
-                    return RetryArchivePlayback();
-                if (_shell.PlaybackMode == PlaybackMode.Live)
+                // The explicit recovery tier wins over any remembered tier for this reload.
+                _skipRememberedProbeTier = true;
+                try
                 {
-                    PlayChannel(_shell.CurrentChannel);
-                    return true;
+                    if (_shell.PlaybackMode == PlaybackMode.Replay || _shell.PlaybackMode == PlaybackMode.Timeshift)
+                        return RetryArchivePlayback();
+                    if (_shell.PlaybackMode == PlaybackMode.Live)
+                    {
+                        _suppressPrefetchOnce = true;
+                        try { PlayChannel(_shell.CurrentChannel); }
+                        finally { _suppressPrefetchOnce = false; }
+                        return true;
+                    }
+                }
+                finally
+                {
+                    _skipRememberedProbeTier = false;
                 }
                 _shell.PlayerEngine.SetProbeOverride(null, null);
                 return false;

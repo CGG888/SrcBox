@@ -12,6 +12,8 @@ namespace LibmpvIptvClient.Tests
         public List<string> Played { get; } = new List<string>();
         /// <summary>Every load request together with the buffering family active at that moment.</summary>
         public List<(string Url, PlaybackBufferMode Mode)> Loads { get; } = new List<(string Url, PlaybackBufferMode Mode)>();
+        /// <summary>Loads that asked the player to queue next-channel prefetch entries.</summary>
+        public List<string> PrefetchLoads { get; } = new List<string>();
         /// <summary>VOD loads together with the proxy address the view model resolved for them.</summary>
         public List<(string Url, string? ProxyUrl)> VodLoads { get; } = new List<(string Url, string? ProxyUrl)>();
         public List<double> RelativeSeeks { get; } = new List<double>();
@@ -50,6 +52,7 @@ namespace LibmpvIptvClient.Tests
         public bool IsEofReached() => false;
         public void LoadWithPrefetch(string url, IEnumerable<string> nextUrls)
         {
+            PrefetchLoads.Add(url);
             Played.Add(url);
             Loads.Add((url, BufferMode));
         }

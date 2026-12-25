@@ -210,6 +210,81 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void ExplicitProbeRetry_IsNotReplacedByRememberedStableTier()
+        {
+            var original = AppSettings.Current;
+            var dir = NewDir();
+            try
+            {
+                AppSettings.Current = new PlaybackSettings();
+                AppSettings.Current.Optimizations.EnableProbeRecovery = true;
+                var store = new UserDataStore(dir);
+                var channel = MakeChannel("pm-explicit", "http://a/6.m3u8");
+                SeedRecommendation(store, channel, SameDayBase());
+                var (shell, engine) = MakeShell(store);
+                shell.CurrentChannel = channel;
+                shell.CurrentUrl = channel.Tag!.Url;
+                shell.PlaybackMode = PlaybackMode.Live;
+
+                var ok = shell.ChannelPlaybackActions.RetryPlaybackWithProbe(
+                    ProbeRecoveryBudgets.SafeProbeSize, ProbeRecoveryBudgets.SafeAnalyzeDuration);
+
+                Assert.IsTrue(ok);
+                Assert.AreEqual(1, engine.ProbeOverrideSetCount, "remembered memory must not add a second override");
+                Assert.AreEqual((ProbeRecoveryBudgets.SafeProbeSize, ProbeRecoveryBudgets.SafeAnalyzeDuration),
+                    engine.LastProbeOverride);
+            }
+            finally
+            {
+                AppSettings.Current = original;
+                TryDelete(dir);
+            }
+        }
+
+        [TestMethod]
+        public void LoadPhase_SeamlessOverlayMapsProbeRetryToProbing()
+        {
+            Assert.AreEqual(PlaybackPhase.Playing, MpvInterop.ResolveLoadPhase(false, false));
+            Assert.AreEqual(PlaybackPhase.Playing, MpvInterop.ResolveLoadPhase(false, true));
+            Assert.AreEqual(PlaybackPhase.Opening, MpvInterop.ResolveLoadPhase(true, false));
+            Assert.AreEqual(PlaybackPhase.Probing, MpvInterop.ResolveLoadPhase(true, true));
+        }
+
+        [TestMethod]
+        public void ProbeRetryOnMulticast_DoesNotStartNewFccPrefetch()
+        {
+            var original = AppSettings.Current;
+            var dir = NewDir();
+            try
+            {
+                AppSettings.Current = new PlaybackSettings();
+                AppSettings.Current.Optimizations.EnableProbeRecovery = true;
+                AppSettings.Current.Optimizations.EnableCachePhaseOverlay = true;
+                AppSettings.Current.FccPrefetchCount = 2;
+                var store = new UserDataStore(dir);
+                var channel = MakeChannel("pm-fcc", "rtp://224.0.1.9:5000");
+                var (shell, engine) = MakeShell(store);
+
+                shell.ChannelPlaybackActions.PlayChannel(channel);
+                Assert.AreEqual(1, engine.PrefetchLoads.Count, "normal live load keeps FCC prefetch");
+
+                shell.PlaybackMode = PlaybackMode.Live;
+                shell.CurrentUrl = channel.Tag!.Url;
+                var ok = shell.ChannelPlaybackActions.RetryPlaybackWithProbe(
+                    ProbeRecoveryBudgets.StableProbeSize, ProbeRecoveryBudgets.StableAnalyzeDuration);
+
+                Assert.IsTrue(ok);
+                Assert.AreEqual(1, engine.PrefetchLoads.Count, "probe recovery reload must not queue new prefetch");
+                Assert.AreEqual(1, engine.ProbeOverrideSetCount);
+            }
+            finally
+            {
+                AppSettings.Current = original;
+                TryDelete(dir);
+            }
+        }
+
+        [TestMethod]
         public void LiveLoad_KeepsFastTierWithoutConfidentMemoryOrWhenSwitchIsOff()
         {
             var original = AppSettings.Current;
