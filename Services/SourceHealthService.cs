@@ -410,7 +410,10 @@ namespace LibmpvIptvClient.Services
                 }
                 if (list.Count == 0) return;
 
-                await ProbeSourcesAsync(list, GetChannelKey(channel), store).ConfigureAwait(false);
+                // Playback evidence is stored under UserDataStore.ComputeChannelKey (TvgId or
+                // name + first URL). Using GetChannelKey here missed channels without a tvg-id,
+                // whose generated Id differs from the memory key.
+                await ProbeSourcesAsync(list, UserDataStore.ComputeChannelKey(channel), store).ConfigureAwait(false);
             }
             catch { }
             finally

@@ -537,6 +537,48 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public async System.Threading.Tasks.Task ChannelProbe_EvidenceKeyMatchesChannelsWithoutTvgId()
+        {
+            var original = AppSettings.Current;
+            var dir = NewDir();
+            try
+            {
+                AppSettings.Current = new PlaybackSettings();
+                AppSettings.Current.EnableSourceHealthScan = true;
+                AppSettings.Current.SourceHealthProbeTimeoutSec = 1;
+                AppSettings.Current.Optimizations.EnableSourceHealthMemory = true;
+                var store = new UserDataStore(dir);
+                var server = new LoopbackHeadServer(200);
+                try
+                {
+                    // No tvg-id: Channel.Id is a generated hash while memory keys use name + first URL.
+                    var source = new Source { Id = "no-tvg-src", Name = "line", Url = server.Url };
+                    var channel = new Channel { Id = "generated-hash-id", TvgId = "", Name = "No Tvg Id", Tag = source };
+                    channel.Sources.Add(source);
+                    var key = UserDataStore.ComputeChannelKey(channel);
+                    var now = DateTime.UtcNow;
+                    for (int i = 0; i < 3; i++)
+                        PlaybackHealthMemory.RecordFailure(store, key, source.Url, "startup_timeout", false, now.AddSeconds(-i * 5));
+
+                    SourceHealthService.Instance.ProbeChannelSourcesAsync(channel, store);
+
+                    var deadline = DateTime.UtcNow.AddSeconds(4);
+                    while (!source.LastChecked.HasValue && DateTime.UtcNow < deadline) System.Threading.Thread.Sleep(25);
+
+                    Assert.IsTrue(source.LastChecked.HasValue, "channel probe must complete");
+                    Assert.IsFalse(source.IsReachable,
+                        "playback evidence must match the channel key even when tvg-id is missing");
+                }
+                finally { await server.DisposeAsync(); }
+            }
+            finally
+            {
+                AppSettings.Current = original;
+                TryDelete(dir);
+            }
+        }
+
+        [TestMethod]
         public async System.Threading.Tasks.Task ManualRecheck_AlsoHonorsPlaybackEvidence()
         {
             var original = AppSettings.Current;
