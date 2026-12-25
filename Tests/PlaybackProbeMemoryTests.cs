@@ -288,6 +288,41 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void FccNeighborList_SkipsUrlsCoolingDownInSharedWarmTable()
+        {
+            var original = AppSettings.Current;
+            var dir = NewDir();
+            try
+            {
+                AppSettings.Current = new PlaybackSettings();
+                AppSettings.Current.Optimizations.EnableCachePhaseOverlay = true;
+                AppSettings.Current.Optimizations.EnableWarmPoolTable = true;
+                AppSettings.Current.FccPrefetchCount = 2;
+                var store = new UserDataStore(dir);
+                var first = MakeChannel("fcc-first", "rtp://224.0.2.1:5000");
+                var second = MakeChannel("fcc-second", "rtp://224.0.2.2:5000");
+                var (shell, engine) = MakeShell(store);
+                shell.Channels = new System.Collections.Generic.List<Channel> { first, second };
+
+                var failedUrl = second.Tag!.Url;
+                WarmPoolService.RecordUsed("url:" + failedUrl, "url", failedUrl, "connection", DateTime.UtcNow);
+                WarmPoolService.RecordResult(failedUrl, false, DateTime.UtcNow);
+
+                shell.ChannelPlaybackActions.PlayChannel(first);
+
+                Assert.AreEqual(1, engine.PrefetchLoads.Count);
+                Assert.IsFalse(engine.PrefetchNeighbors[0].Contains(failedUrl),
+                    "a neighbor cooling down after a failed warm-up must not be prefetched");
+            }
+            finally
+            {
+                WarmPoolService.Clear();
+                AppSettings.Current = original;
+                TryDelete(dir);
+            }
+        }
+
+        [TestMethod]
         public void ProbeRetryOnMulticast_DoesNotStartNewFccPrefetch()
         {
             var original = AppSettings.Current;

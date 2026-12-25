@@ -708,6 +708,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                             // Never prefetch a protected neighbor unsigned.
                             if (!resolved.IsBlocked && !string.IsNullOrWhiteSpace(resolved.Url))
                             {
+                                if (AppSettings.Current.Optimizations?.EnableWarmPoolTable == true
+                                    && LibmpvIptvClient.Services.WarmPoolService.IsUrlCoolingDown(resolved.Url, DateTime.UtcNow))
+                                {
+                                    // A neighbor that just failed warm-up stays out of the FCC candidate
+                                    // list until its shared cooldown expires.
+                                    continue;
+                                }
                                 list.Add(resolved.Url);
                                 if (AppSettings.Current.Optimizations?.EnableWarmPoolTable == true)
                                     LibmpvIptvClient.Services.WarmPoolService.RecordUsed("fcc:" + resolved.Url, "fcc", resolved.Url, "fcc-neighbor", DateTime.UtcNow);

@@ -14,6 +14,8 @@ namespace LibmpvIptvClient.Tests
         public List<(string Url, PlaybackBufferMode Mode)> Loads { get; } = new List<(string Url, PlaybackBufferMode Mode)>();
         /// <summary>Loads that asked the player to queue next-channel prefetch entries.</summary>
         public List<string> PrefetchLoads { get; } = new List<string>();
+        /// <summary>Neighbour lists passed with each LoadWithPrefetch call.</summary>
+        public List<List<string>> PrefetchNeighbors { get; } = new List<List<string>>();
         /// <summary>VOD loads together with the proxy address the view model resolved for them.</summary>
         public List<(string Url, string? ProxyUrl)> VodLoads { get; } = new List<(string Url, string? ProxyUrl)>();
         public List<double> RelativeSeeks { get; } = new List<double>();
@@ -53,6 +55,7 @@ namespace LibmpvIptvClient.Tests
         public void LoadWithPrefetch(string url, IEnumerable<string> nextUrls)
         {
             PrefetchLoads.Add(url);
+            PrefetchNeighbors.Add(new List<string>(nextUrls));
             Played.Add(url);
             Loads.Add((url, BufferMode));
         }

@@ -152,6 +152,22 @@ namespace LibmpvIptvClient.Services
             }
         }
 
+        /// <summary>True when any entry for this URL is cooling down, regardless of the entry kind.</summary>
+        public static bool IsUrlCoolingDown(string? url, DateTime utcNow)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return false;
+            lock (Gate)
+            {
+                foreach (var entry in Entries.Values)
+                {
+                    if (entry.CooldownUntilUtc > utcNow
+                        && string.Equals(entry.Url, url!.Trim(), StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+                return false;
+            }
+        }
+
         public static IReadOnlyList<WarmPoolEntry> Snapshot()
         {
             lock (Gate)
