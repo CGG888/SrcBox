@@ -237,6 +237,16 @@ namespace LibmpvIptvClient.Services
         /// <summary>Flushes playback evidence through the normal atomic user-data save.</summary>
         public void SavePlaybackHealthMemory() => Save();
 
+        /// <summary>Returns the opt-in probe tier memory node, creating it on first use.</summary>
+        public PlaybackProbeMemoryData GetOrCreatePlaybackProbeMemory()
+            => _data.PlaybackProbeMemory ??= new PlaybackProbeMemoryData();
+
+        /// <summary>Read-only access to the probe tier memory node; null while the switch never recorded.</summary>
+        public PlaybackProbeMemoryData? PeekPlaybackProbeMemory() => _data.PlaybackProbeMemory;
+
+        /// <summary>Flushes probe tier memory through the normal atomic user-data save.</summary>
+        public void SavePlaybackProbeMemory() => Save();
+
         public IReadOnlyList<HistoryItem> GetHistory() => _data.History.OrderByDescending(h => h.LastPlayedAtUtc).ToList();
 
         public void AddOrUpdateHistory(HistoryItem item)
@@ -280,6 +290,9 @@ namespace LibmpvIptvClient.Services
         /// <summary>Opt-in CAP-HEALTH playback evidence (PlaybackHealthMemory); absent until the switch records data.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public PlaybackHealthMemoryData? PlaybackHealth { get; set; }
+        /// <summary>Opt-in CAP-PROBE per-source stable tier memory; absent until the switch records data.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public PlaybackProbeMemoryData? PlaybackProbeMemory { get; set; }
         /// <summary>Unknown top-level keys are preserved verbatim for forward/backward compatibility.</summary>
         [JsonExtensionData]
         public Dictionary<string, JsonElement>? UnknownFields { get; set; }

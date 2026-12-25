@@ -154,18 +154,15 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         private void RecordLivePlaybackSuccess(string url, double elapsedMs)
         {
             if (AppSettings.Current.Optimizations?.EnableSourceHealthMemory != true) return;
-            if (_shell.PlaybackMode != PlaybackMode.Live) return;
             var channel = _shell.CurrentChannel;
-            if (channel?.Tag is not Source source || string.IsNullOrWhiteSpace(source.Url)) return;
+            var liveSourceUrl = ResolveLiveSourceUrl(url);
+            if (channel == null || liveSourceUrl == null) return;
             try
             {
-                var current = _shell.SourceLoader.SanitizeUrl(source.Url);
-                if (string.IsNullOrWhiteSpace(current) ||
-                    !string.Equals(current, url, StringComparison.OrdinalIgnoreCase)) return;
                 LibmpvIptvClient.Services.PlaybackHealthMemory.RecordSuccess(
                     _shell.UserDataStore,
                     UserDataStore.ComputeChannelKey(channel),
-                    source.Url,
+                    liveSourceUrl,
                     elapsedMs > 0 ? elapsedMs : (double?)null,
                     DateTime.UtcNow);
             }
@@ -173,6 +170,25 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             {
                 Logger.Warn($"[HealthMemory] 记录直播成功失败: {ex.GetType().Name}");
             }
+        }
+
+        /// <summary>
+        /// Returns the raw source url when the current live playback really belongs to the
+        /// channel's current source; null for archive/VOD or mismatched urls.
+        /// </summary>
+        private string? ResolveLiveSourceUrl(string url)
+        {
+            if (_shell.PlaybackMode != PlaybackMode.Live) return null;
+            var channel = _shell.CurrentChannel;
+            if (channel?.Tag is not Source source || string.IsNullOrWhiteSpace(source.Url)) return null;
+            try
+            {
+                var current = _shell.SourceLoader.SanitizeUrl(source.Url);
+                if (string.IsNullOrWhiteSpace(current) ||
+                    !string.Equals(current, url, StringComparison.OrdinalIgnoreCase)) return null;
+                return source.Url;
+            }
+            catch { return null; }
         }
 
         /// <summary>
@@ -198,7 +214,30 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 if (_probeRecovery.IsFinishedFor(url)) return;
 
                 var audio = PlaybackTrackInspection.HasAudioTrack(engine);
-                var action = _probeRecovery.Observe(url, hasVideoFrame: true, hasAudioTrack: audio, DateTime.UtcNow);
+                var nowUtc = DateTime.UtcNow;
+                var liveSourceUrl = ResolveLiveSourceUrl(url);
+                var stableWasIssued = _probeRecovery.HasIssuedStableRecovery(url);
+                if (audio == true && stableWasIssued && liveSourceUrl != null)
+                {
+                    // The remembered stable tier actually produced audio: record the success so
+                    // the next start for this channel + source can skip the silent fast tier.
+                    PlaybackProbeMemory.RecordStableOutcome(
+                        _shell.UserDataStore,
+                        UserDataStore.ComputeChannelKey(_shell.CurrentChannel!),
+                        liveSourceUrl,
+                        success: true,
+                        nowUtc);
+                }
+
+                var action = _probeRecovery.Observe(url, hasVideoFrame: true, hasAudioTrack: audio, nowUtc);
+                if (action != ProbeRecoveryAction.None && liveSourceUrl != null)
+                {
+                    var channelKey = UserDataStore.ComputeChannelKey(_shell.CurrentChannel!);
+                    if (action == ProbeRecoveryAction.Stable)
+                        PlaybackProbeMemory.RecordSilentStart(_shell.UserDataStore, channelKey, liveSourceUrl, nowUtc);
+                    else if (action == ProbeRecoveryAction.Safe)
+                        PlaybackProbeMemory.RecordStableOutcome(_shell.UserDataStore, channelKey, liveSourceUrl, success: false, nowUtc);
+                }
                 if (action == ProbeRecoveryAction.None) return;
 
                 var stable = action == ProbeRecoveryAction.Stable;

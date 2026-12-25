@@ -184,11 +184,15 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     if (!zapHit)
                     {
                         if (isMulticastWithFcc)
+                        {
+                            ApplyRememberedProbeTier(ch);
                             _shell.PlayerEngine.LoadWithPrefetch(playbackUrl, BuildFccNeighborUrls(ch));
+                        }
                         else
                         {
                             resolved = GatewayPlaybackPolicy.ResolveForChannel(ch, ApplyExtraPlaybackQuery(url));
                             if (resolved.IsBlocked) { AbortBlockedPlayback(ch); return; }
+                            ApplyRememberedProbeTier(ch);
                             _shell.PlayerEngine.Play(resolved.Url);
                         }
                     }
@@ -211,12 +215,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 {
                     var resolved = GatewayPlaybackPolicy.ResolveForChannel(ch, url);
                     if (resolved.IsBlocked) { AbortBlockedPlayback(ch); return; }
+                    ApplyRememberedProbeTier(ch);
                     _shell.PlayerEngine.LoadWithPrefetch(resolved.Url, BuildFccNeighborUrls(ch));
                 }
                 else
                 {
                     var resolved = GatewayPlaybackPolicy.ResolveForChannel(ch, ApplyExtraPlaybackQuery(url));
                     if (resolved.IsBlocked) { AbortBlockedPlayback(ch); return; }
+                    ApplyRememberedProbeTier(ch);
                     _shell.PlayerEngine.Play(resolved.Url);
                 }
 
@@ -424,6 +430,30 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             LibmpvIptvClient.Diagnostics.Logger.Warn($"[Live] Playback blocked: protected gateway credential unavailable for {ch?.Name}");
         }
 
+        /// <summary>
+        /// Opt-in CAP-PROBE source memory: when this channel + source previously needed the stable
+        /// probe tier and recovered consistently, request that tier for this load only.
+        /// </summary>
+        private void ApplyRememberedProbeTier(Channel? ch)
+        {
+            if (AppSettings.Current.Optimizations?.EnableProbeRecovery != true) return;
+            if (ch?.Tag is not Source src || string.IsNullOrWhiteSpace(src.Url)) return;
+            var engine = _shell.PlayerEngine;
+            if (engine == null) return;
+            try
+            {
+                var channelKey = UserDataStore.ComputeChannelKey(ch);
+                if (!LibmpvIptvClient.Services.PlaybackProbeMemory.ShouldStartWithStableProbe(
+                        _shell.UserDataStore, channelKey, src.Url, DateTime.UtcNow))
+                    return;
+                engine.SetProbeOverride(
+                    LibmpvIptvClient.Architecture.Application.Player.ProbeRecoveryBudgets.StableProbeSize,
+                    LibmpvIptvClient.Architecture.Application.Player.ProbeRecoveryBudgets.StableAnalyzeDuration);
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Probe] 按源记忆直走稳定探测档: {ch.Name}");
+            }
+            catch { }
+        }
+
         public void CheckPlaybackStarted(double timePos)
         {
             if (timePos <= 0) return;
@@ -524,6 +554,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 if (!switched)
                 {
                     LibmpvIptvClient.Diagnostics.Logger.Warn("[Live] Fast zap verify failed, direct load fallback");
+                    ApplyRememberedProbeTier(ch);
                     if (AppSettings.Current.FccPrefetchCount > 0 && _shell.SourceLoader.IsMulticast(url))
                         engine.LoadWithPrefetch(url, BuildFccNeighborUrls(ch));
                     else

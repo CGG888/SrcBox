@@ -37,6 +37,12 @@ namespace LibmpvIptvClient.Architecture.Application.Player
             _stage = 3;
         }
 
+        /// <summary>True while the first (stable) reload was issued for this URL and audio is still pending.</summary>
+        public bool HasIssuedStableRecovery(string? url)
+            => !string.IsNullOrWhiteSpace(url)
+               && string.Equals(_url, url, StringComparison.Ordinal)
+               && _stage == 1;
+
         /// <summary>True once this URL was handled (audio seen or recovery finished); skip further inspection.</summary>
         public bool IsFinishedFor(string? url)
             => !string.IsNullOrWhiteSpace(url)
