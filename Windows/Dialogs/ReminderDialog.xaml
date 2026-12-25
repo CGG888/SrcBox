@@ -1,25 +1,32 @@
 <Window x:Class="LibmpvIptvClient.ReminderDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="{DynamicResource Reminder_Title}" Width="360" Height="240" WindowStartupLocation="CenterOwner"
-        ResizeMode="NoResize" Background="{DynamicResource AppBackgroundBrush}">
-  <Grid Margin="16">
-    <Grid.RowDefinitions>
-      <RowDefinition Height="Auto"/>
-      <RowDefinition Height="Auto"/>
-      <RowDefinition Height="*"/>
-      <RowDefinition Height="Auto"/>
-    </Grid.RowDefinitions>
-    <TextBlock x:Name="TxtTitle" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-    <TextBlock x:Name="TxtTime" Grid.Row="1" Margin="0,6,0,12" Foreground="{DynamicResource TextSecondaryBrush}"/>
-    <StackPanel Grid.Row="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,8,0,8">
-      <TextBlock Text="{DynamicResource Reminder_PreAlert}" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}"/>
-      <TextBox x:Name="TbPreAlert" Width="80" Height="28" Margin="8,0,0,0" Text="60"/>
+        Title="{DynamicResource Reminder_Title}" Width="420" SizeToContent="Height" WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize" Background="{DynamicResource AppBackgroundBrush}"
+        FontFamily="{DynamicResource ContentControlThemeFontFamily}" UseLayoutRounding="True">
+  <StackPanel Margin="24">
+    <TextBlock x:Name="TxtTitle" Style="{StaticResource UiPageTitle}" TextWrapping="Wrap"/>
+    <TextBlock x:Name="TxtTime" Style="{StaticResource UiMutedText}" Margin="0,6,0,0"/>
+
+    <Border Style="{StaticResource UiCard}" Padding="16" Margin="0,18,0,0">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock Text="{DynamicResource Reminder_PreAlert}" Style="{StaticResource UiSectionTitle}"/>
+          <TextBlock Text="{DynamicResource Reminder_PreAlertHint}" Style="{StaticResource UiMutedText}" Margin="0,4,16,0" TextWrapping="Wrap"/>
+        </StackPanel>
+        <TextBox x:Name="TbPreAlert" Grid.Column="1" Style="{StaticResource UiTextBox}" Width="92" TextAlignment="Right" Text="60"/>
+      </Grid>
+    </Border>
+
+    <TextBlock Text="{DynamicResource Reminder_ChooseAction}" Style="{StaticResource UiMutedText}" Margin="0,16,0,0"/>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+      <Button x:Name="BtnNotify" Content="{DynamicResource Reminder_Notify}" MinWidth="96" Margin="0,0,8,0" Click="BtnNotify_Click" Style="{StaticResource UiSecondaryButton}"/>
+      <Button x:Name="BtnAutoplay" Content="{DynamicResource Reminder_Autoplay}" MinWidth="96" Margin="0,0,8,0" Click="BtnAutoplay_Click" Style="{StaticResource UiSecondaryButton}"/>
+      <Button x:Name="BtnRecord" Content="{DynamicResource Reminder_Record}" MinWidth="96" Click="BtnRecord_Click" Style="{StaticResource UiPrimaryButton}"/>
     </StackPanel>
-    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
-      <Button x:Name="BtnNotify" Content="{DynamicResource Reminder_Notify}" Width="96" Margin="0,0,8,0" Click="BtnNotify_Click" Style="{StaticResource AccentButtonStyle}"/>
-      <Button x:Name="BtnAutoplay" Content="{DynamicResource Reminder_Autoplay}" Width="96" Margin="0,0,8,0" Click="BtnAutoplay_Click"/>
-      <Button x:Name="BtnRecord" Content="{DynamicResource Reminder_Record}" Width="96" Click="BtnRecord_Click"/>
-    </StackPanel>
-  </Grid>
+  </StackPanel>
 </Window>

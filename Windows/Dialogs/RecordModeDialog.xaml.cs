@@ -9,14 +9,27 @@ namespace LibmpvIptvClient
         public bool UseCustomDuration { get; private set; }
         public int CustomDurationMin { get; private set; } = 60;
 
-        public RecordModeDialog(string channel, string title, DateTime startLocal, DateTime endLocal)
+        public RecordModeDialog(string channel, string title, DateTime startLocal, DateTime endLocal,
+            string? recordingType = null, int? durationMin = null)
         {
             InitializeComponent();
             TxtTitle.Text = channel + " - " + title;
             TxtTime.Text = $"{startLocal:yyyy-MM-dd HH:mm} - {endLocal:HH:mm}";
 
-            var durationMin = (int)(endLocal - startLocal).TotalMinutes;
-            TbDuration.Text = durationMin.ToString();
+            var isBack = string.Equals(recordingType, "back", System.StringComparison.OrdinalIgnoreCase);
+            RbFront.IsChecked = !isBack;
+            RbBack.IsChecked = isBack;
+            var availableDuration = Math.Max(1, (int)(endLocal - startLocal).TotalMinutes);
+            if (durationMin.HasValue && durationMin.Value > 0)
+            {
+                CbCustomDuration.IsChecked = true;
+                CustomDurationMin = durationMin.Value;
+                TbDuration.Text = durationMin.Value.ToString(CultureInfo.InvariantCulture);
+            }
+            else
+            {
+                TbDuration.Text = availableDuration.ToString(CultureInfo.InvariantCulture);
+            }
         }
 
         protected override void OnSourceInitialized(EventArgs e)

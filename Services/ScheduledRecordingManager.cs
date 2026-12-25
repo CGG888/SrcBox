@@ -439,6 +439,14 @@ namespace LibmpvIptvClient.Services
             Remove(id);
         }
 
+        public bool CanRemove(string id)
+        {
+            lock (_gate)
+            {
+                return _recordings.ContainsKey(id) && !_activeInstances.ContainsKey(id);
+            }
+        }
+
         private static bool IsTerminal(ScheduledRecordingStatus status)
             => status is ScheduledRecordingStatus.Completed or ScheduledRecordingStatus.Failed
                 or ScheduledRecordingStatus.Cancelled or ScheduledRecordingStatus.Stopped;

@@ -1288,4 +1288,29 @@
   <sys:String x:Key="Vod_Settings_ErrPlaybackProxy">Enter a valid HTTP proxy address, for example http://127.0.0.1:7890</sys:String>
   <sys:String x:Key="Vod_Menu_PlaybackProxySettings">VOD proxy settings…</sys:String>
 
+  <sys:String x:Key="ReminderList_Subtitle">Manage upcoming live reminders and their notification, autoplay, and recording actions.</sys:String>
+  <sys:String x:Key="ReminderList_Column_Select">Select</sys:String>
+  <sys:String x:Key="ReminderList_SummaryFmt">{0} items · {1} waiting to trigger</sys:String>
+  <sys:String x:Key="ReminderList_EmptyTitle">No matching reminders</sys:String>
+  <sys:String x:Key="ReminderList_EmptyHint">Adjust the filters or create a new reminder from the TV guide.</sys:String>
+  <sys:String x:Key="ReminderList_SelectHint">Select a reminder to edit or delete it.</sys:String>
+  <sys:String x:Key="ReminderList_Refreshed">Reminder list refreshed.</sys:String>
+  <sys:String x:Key="ReminderList_Updated">Reminder updated.</sys:String>
+  <sys:String x:Key="ReminderList_DeletedFmt">Deleted {0} reminder(s).</sys:String>
+  <sys:String x:Key="ReminderList_ActionFailed">The action could not be completed. Refresh and try again.</sys:String>
+  <sys:String x:Key="ReminderList_FooterHint">Select rows directly, or tick checkboxes for bulk actions.</sys:String>
+  <sys:String x:Key="Reminder_ChooseAction">Choose an action</sys:String>
+  <sys:String x:Key="Reminder_ActionNotify">Notify only</sys:String>
+  <sys:String x:Key="Reminder_ActionAutoplay">Autoplay</sys:String>
+  <sys:String x:Key="Reminder_ActionRecord">Record</sys:String>
+  <sys:String x:Key="Reminder_PreAlertHint">How early to notify before the programme starts. Use 0 to trigger at the start time.</sys:String>
+  <sys:String x:Key="Reminder_RecordMode_Hint">Choose how to record and the maximum recording duration.</sys:String>
+  <sys:String x:Key="Reminder_RecordFrontHint">Record the scheduled channel in the main player. This occupies the main player while recording.</sys:String>
+  <sys:String x:Key="Reminder_RecordBackHint">Record in a separate background player without interrupting what you are watching.</sys:String>
+  <sys:String x:Key="TxtRecording_Min">min</sys:String>
+  <sys:String x:Key="AutoPlay_Title">Autoplay mode</sys:String>
+  <sys:String x:Key="AutoPlay_Hint">Choose how the channel should play when the reminder is due. Default keeps your current display mode.</sys:String>
+  <sys:String x:Key="AutoPlay_Default">Default</sys:String>
+  <sys:String x:Key="AutoPlay_Window">Windowed</sys:String>
+  <sys:String x:Key="AutoPlay_Fullscreen">Fullscreen</sys:String>
 </ResourceDictionary>

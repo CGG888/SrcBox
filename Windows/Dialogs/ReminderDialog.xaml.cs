@@ -11,79 +11,92 @@ namespace LibmpvIptvClient
         public string PlayMode { get; private set; } = "default";
         public string? RecordMode { get; private set; }
         public int? RecordDurationMin { get; private set; }
-        private DateTime _endLocal;
+        private readonly string _channel;
+        private readonly string _programTitle;
+        private readonly DateTime _startLocal;
+        private readonly DateTime _endLocal;
 
-        public ReminderDialog(string channel, string title, DateTime startLocal) : this(channel, title, startLocal, startLocal.AddHours(1))
+        public ReminderDialog(string channel, string title, DateTime startLocal)
+            : this(channel, title, startLocal, startLocal.AddHours(1))
         {
         }
 
-        public ReminderDialog(string channel, string title, DateTime startLocal, DateTime endLocal)
+        public ReminderDialog(string channel, string title, DateTime startLocal, DateTime endLocal,
+            int preAlertSeconds = 60, string action = "notify", string playMode = "default",
+            string? recordMode = null, int? recordDurationMin = null)
         {
             InitializeComponent();
-            TxtTitle.Text = channel + " - " + title;
-            TxtTime.Text = startLocal.ToString("yyyy-MM-dd HH:mm:ss");
-            _endLocal = endLocal;
+            _channel = channel ?? "";
+            _programTitle = title ?? "";
+            _startLocal = startLocal;
+            _endLocal = endLocal > startLocal ? endLocal : startLocal.AddHours(1);
+            PreAlertSeconds = Math.Max(0, preAlertSeconds);
+            Action = string.IsNullOrWhiteSpace(action) ? "notify" : action;
+            PlayMode = string.IsNullOrWhiteSpace(playMode) ? "default" : playMode;
+            RecordMode = recordMode;
+            RecordDurationMin = recordDurationMin;
+
+            TxtTitle.Text = _channel + " - " + _programTitle;
+            TxtTime.Text = _startLocal.ToString("yyyy-MM-dd HH:mm") + " - " + _endLocal.ToString("HH:mm");
+            TbPreAlert.Text = PreAlertSeconds.ToString(CultureInfo.InvariantCulture);
         }
+
         protected override void OnSourceInitialized(EventArgs e)
         {
             base.OnSourceInitialized(e);
-            try { LibmpvIptvClient.Helpers.ThemeHelper.ApplyTitleBarByTheme(this); } catch { }
+            try { Helpers.ThemeHelper.ApplyTitleBarByTheme(this); } catch { }
         }
-        void BtnNotify_Click(object sender, RoutedEventArgs e)
-        {
-            Action = "notify";
-            if (int.TryParse(TbPreAlert.Text, NumberStyles.Any, CultureInfo.InvariantCulture, out var v)) PreAlertSeconds = Math.Max(0, v);
-            DialogResult = true;
-            Close();
-        }
-        void BtnAutoplay_Click(object sender, RoutedEventArgs e)
-        {
-            Action = "play";
-            if (int.TryParse(TbPreAlert.Text, NumberStyles.Any, CultureInfo.InvariantCulture, out var v)) PreAlertSeconds = Math.Max(0, v);
-            try
-            {
-                var dlg = new AutoPlayModeDialog { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner, Topmost = this.Topmost };
-                if (dlg.ShowDialog() == true)
-                {
-                    PlayMode = dlg.Mode ?? "default";
-                }
-                else
-                {
-                    PlayMode = "default";
-                }
-            }
-            catch { PlayMode = "default"; }
-            DialogResult = true;
-            Close();
-        }
-        void BtnRecord_Click(object sender, RoutedEventArgs e)
-        {
-            if (int.TryParse(TbPreAlert.Text, NumberStyles.Any, CultureInfo.InvariantCulture, out var v)) PreAlertSeconds = Math.Max(0, v);
-            try
-            {
-                var channelInfo = TxtTitle.Text.Split(new[] { " - " }, 2, StringSplitOptions.None);
-                var channel = channelInfo.Length > 0 ? channelInfo[0] : "";
-                var title = channelInfo.Length > 1 ? channelInfo[1] : "";
-                var startLocal = DateTime.Parse(TxtTime.Text);
 
-                var dlg = new RecordModeDialog(channel, title, startLocal, _endLocal) { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner, Topmost = this.Topmost };
-                if (dlg.ShowDialog() == true)
-                {
-                    RecordMode = dlg.RecordingType;
-                    Action = dlg.RecordingType == "front" ? "record_front" : "record_back";
-                    RecordDurationMin = dlg.UseCustomDuration ? dlg.CustomDurationMin : null;
-                }
-                else
-                {
-                    Action = "notify";
-                    DialogResult = false;
-                    Close();
-                    return;
-                }
-            }
-            catch { Action = "notify"; }
+        private void ReadPreAlert()
+        {
+            if (int.TryParse(TbPreAlert.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
+                PreAlertSeconds = Math.Max(0, value);
+        }
+
+        private void BtnNotify_Click(object sender, RoutedEventArgs e)
+        {
+            ReadPreAlert();
+            Action = "notify";
+            PlayMode = "default";
+            RecordMode = null;
+            RecordDurationMin = null;
             DialogResult = true;
-            Close();
+        }
+
+        private void BtnAutoplay_Click(object sender, RoutedEventArgs e)
+        {
+            ReadPreAlert();
+            var dlg = new AutoPlayModeDialog(PlayMode) { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner, Topmost = Topmost };
+            if (dlg.ShowDialog() == true)
+            {
+                Action = "play";
+                PlayMode = dlg.Mode;
+                RecordMode = null;
+                RecordDurationMin = null;
+                DialogResult = true;
+            }
+        }
+
+        private void BtnRecord_Click(object sender, RoutedEventArgs e)
+        {
+            ReadPreAlert();
+            var initialMode = !string.IsNullOrWhiteSpace(RecordMode)
+                ? RecordMode
+                : Action == "record_back" ? "back" : "front";
+            var dlg = new RecordModeDialog(_channel, _programTitle, _startLocal, _endLocal, initialMode, RecordDurationMin)
+            {
+                Owner = this,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Topmost = Topmost
+            };
+            if (dlg.ShowDialog() == true)
+            {
+                RecordMode = dlg.RecordingType;
+                Action = dlg.RecordingType == "back" ? "record_back" : "record_front";
+                RecordDurationMin = dlg.UseCustomDuration ? dlg.CustomDurationMin : null;
+                PlayMode = "default";
+                DialogResult = true;
+            }
         }
     }
 }

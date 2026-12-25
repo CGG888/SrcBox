@@ -1290,4 +1290,29 @@
   <sys:String x:Key="Vod_Settings_ErrPlaybackProxy">Укажите корректный адрес HTTP-прокси, например http://127.0.0.1:7890</sys:String>
   <sys:String x:Key="Vod_Menu_PlaybackProxySettings">Настройки прокси для VOD…</sys:String>
 
+  <sys:String x:Key="ReminderList_Subtitle">Управляйте предстоящими напоминаниями и их уведомлениями, автовоспроизведением и записью.</sys:String>
+  <sys:String x:Key="ReminderList_Column_Select">Выбрать</sys:String>
+  <sys:String x:Key="ReminderList_SummaryFmt">{0} элементов · {1} ожидают срабатывания</sys:String>
+  <sys:String x:Key="ReminderList_EmptyTitle">Нет подходящих напоминаний</sys:String>
+  <sys:String x:Key="ReminderList_EmptyHint">Измените фильтры или создайте напоминание в телегиде.</sys:String>
+  <sys:String x:Key="ReminderList_SelectHint">Выберите напоминание для редактирования или удаления.</sys:String>
+  <sys:String x:Key="ReminderList_Refreshed">Список напоминаний обновлён.</sys:String>
+  <sys:String x:Key="ReminderList_Updated">Напоминание обновлено.</sys:String>
+  <sys:String x:Key="ReminderList_DeletedFmt">Удалено напоминаний: {0}.</sys:String>
+  <sys:String x:Key="ReminderList_ActionFailed">Не удалось выполнить действие. Обновите список и повторите попытку.</sys:String>
+  <sys:String x:Key="ReminderList_FooterHint">Выбирайте строки напрямую или отмечайте флажки для групповых действий.</sys:String>
+  <sys:String x:Key="Reminder_ChooseAction">Выберите действие напоминания</sys:String>
+  <sys:String x:Key="Reminder_ActionNotify">Только уведомление</sys:String>
+  <sys:String x:Key="Reminder_ActionAutoplay">Автовоспроизведение</sys:String>
+  <sys:String x:Key="Reminder_ActionRecord">Записать</sys:String>
+  <sys:String x:Key="Reminder_PreAlertHint">За сколько до начала программы показать уведомление. Значение 0 — в момент начала.</sys:String>
+  <sys:String x:Key="Reminder_RecordMode_Hint">Выберите способ записи и максимальную продолжительность.</sys:String>
+  <sys:String x:Key="Reminder_RecordFrontHint">Записывает выбранный канал в основном проигрывателе и занимает его на время записи.</sys:String>
+  <sys:String x:Key="Reminder_RecordBackHint">Записывает в отдельном фоновом проигрывателе, не прерывая текущий просмотр.</sys:String>
+  <sys:String x:Key="TxtRecording_Min">мин</sys:String>
+  <sys:String x:Key="AutoPlay_Title">Режим автовоспроизведения</sys:String>
+  <sys:String x:Key="AutoPlay_Hint">Выберите, как воспроизводить канал при срабатывании напоминания. По умолчанию сохраняется текущий режим отображения.</sys:String>
+  <sys:String x:Key="AutoPlay_Default">По умолчанию</sys:String>
+  <sys:String x:Key="AutoPlay_Window">В окне</sys:String>
+  <sys:String x:Key="AutoPlay_Fullscreen">Полноэкранный</sys:String>
 </ResourceDictionary>

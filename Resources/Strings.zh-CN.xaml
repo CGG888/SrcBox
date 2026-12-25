@@ -1287,4 +1287,29 @@
   <sys:String x:Key="Vod_Settings_ErrPlaybackProxy">请填写有效的 HTTP 代理地址，例如 http://127.0.0.1:7890</sys:String>
   <sys:String x:Key="Vod_Menu_PlaybackProxySettings">点播代理设置…</sys:String>
 
+  <sys:String x:Key="ReminderList_Subtitle">管理即将开始的直播预约，查看提醒、自动播放与录播安排。</sys:String>
+  <sys:String x:Key="ReminderList_Column_Select">选择</sys:String>
+  <sys:String x:Key="ReminderList_SummaryFmt">共 {0} 项 · {1} 项等待触发</sys:String>
+  <sys:String x:Key="ReminderList_EmptyTitle">暂无符合条件的预约</sys:String>
+  <sys:String x:Key="ReminderList_EmptyHint">调整筛选条件，或从节目单中创建新的预约。</sys:String>
+  <sys:String x:Key="ReminderList_SelectHint">勾选或选择一项预约后可编辑、删除。</sys:String>
+  <sys:String x:Key="ReminderList_Refreshed">预约列表已刷新。</sys:String>
+  <sys:String x:Key="ReminderList_Updated">预约已更新。</sys:String>
+  <sys:String x:Key="ReminderList_DeletedFmt">已删除 {0} 项预约。</sys:String>
+  <sys:String x:Key="ReminderList_ActionFailed">操作未完成，请刷新后重试。</sys:String>
+  <sys:String x:Key="ReminderList_FooterHint">支持直接选择多行，或勾选复选框后批量操作。</sys:String>
+  <sys:String x:Key="Reminder_ChooseAction">选择预约动作</sys:String>
+  <sys:String x:Key="Reminder_ActionNotify">仅通知</sys:String>
+  <sys:String x:Key="Reminder_ActionAutoplay">自动播放</sys:String>
+  <sys:String x:Key="Reminder_ActionRecord">录播</sys:String>
+  <sys:String x:Key="Reminder_PreAlertHint">节目开播前多久提醒；设为 0 则到点触发。</sys:String>
+  <sys:String x:Key="Reminder_RecordMode_Hint">选择录制方式与最长录制时长。</sys:String>
+  <sys:String x:Key="Reminder_RecordFrontHint">通过当前播放器录制预约频道，录制期间会占用主播放器。</sys:String>
+  <sys:String x:Key="Reminder_RecordBackHint">使用独立后台播放器拉流录制，不打断当前观看。</sys:String>
+  <sys:String x:Key="TxtRecording_Min">分钟</sys:String>
+  <sys:String x:Key="AutoPlay_Title">自动播放方式</sys:String>
+  <sys:String x:Key="AutoPlay_Hint">选择预约时间到达时如何播放频道。默认保持当前显示模式。</sys:String>
+  <sys:String x:Key="AutoPlay_Default">默认</sys:String>
+  <sys:String x:Key="AutoPlay_Window">窗口播放</sys:String>
+  <sys:String x:Key="AutoPlay_Fullscreen">全屏播放</sys:String>
 </ResourceDictionary>

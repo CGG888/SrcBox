@@ -1,0 +1,76 @@
+using System;
+using System.Linq;
+using LibmpvIptvClient.Models;
+using LibmpvIptvClient.Services;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace LibmpvIptvClient.Tests
+{
+    [TestClass]
+    public class RecordingListUiPolicyTests
+    {
+        static readonly DateTime Now = new DateTime(2026, 12, 25, 12, 0, 0, DateTimeKind.Utc);
+
+        static ScheduledReminder Reminder(string id, DateTime start, bool completed = false, bool enabled = true, bool selected = false)
+            => new ScheduledReminder
+            {
+                Id = id,
+                StartAtUtc = start,
+                Completed = completed,
+                Enabled = enabled,
+                Selected = selected
+            };
+
+        [TestMethod]
+        public void ReminderFilter_KeepsPendingOverdueItemsAndSortsByStart()
+        {
+            var overdue = Reminder("overdue", Now.AddMinutes(-10));
+            var futureCompleted = Reminder("future-completed", Now.AddMinutes(5), completed: true);
+            var next = Reminder("next", Now.AddMinutes(20));
+            var oldCompleted = Reminder("old-completed", Now.AddHours(-2), completed: true);
+
+            var pending = ReminderListPolicy.FilterAndSort(new[] { next, oldCompleted, futureCompleted, overdue }, true, Now);
+
+            CollectionAssert.AreEqual(new[] { "overdue", "future-completed", "next" }, pending.Select(x => x.Id).ToArray());
+            var all = ReminderListPolicy.FilterAndSort(new[] { next, oldCompleted, futureCompleted, overdue }, false, Now);
+            CollectionAssert.AreEqual(new[] { "old-completed", "overdue", "future-completed", "next" }, all.Select(x => x.Id).ToArray());
+        }
+
+        [TestMethod]
+        public void ReminderDeletion_PrefersCheckedRowsAndOnlyTargetsVisibleItems()
+        {
+            var first = Reminder("first", Now);
+            var checkedRow = Reminder("checked", Now.AddMinutes(1), selected: true);
+            var hidden = Reminder("hidden", Now.AddMinutes(2), selected: true);
+            var third = Reminder("third", Now.AddMinutes(3));
+
+            var targets = ReminderListPolicy.ResolveDeletionTargets(new[] { first, checkedRow, third }, new[] { third, first, hidden });
+            CollectionAssert.AreEqual(new[] { "checked" }, targets.Select(x => x.Id).ToArray());
+
+            checkedRow.Selected = false;
+            targets = ReminderListPolicy.ResolveDeletionTargets(new[] { first, checkedRow, third }, new[] { third, first, hidden, third });
+            CollectionAssert.AreEquivalent(new[] { "first", "third" }, targets.Select(x => x.Id).ToArray());
+
+            targets = ReminderListPolicy.ResolveDeletionTargets(new[] { first }, new[] { hidden });
+            Assert.AreEqual(0, targets.Count);
+        }
+
+        [TestMethod]
+        public void RecordingActions_FollowTheStatusTheManagerCanService()
+        {
+            foreach (ScheduledRecordingStatus status in Enum.GetValues(typeof(ScheduledRecordingStatus)))
+            {
+                var info = new ScheduledRecordingInfo { Status = status };
+                Assert.AreEqual(status == ScheduledRecordingStatus.Recording, RecordingListPolicy.CanStop(info), $"Stop for {status}");
+                Assert.AreEqual(status == ScheduledRecordingStatus.Waiting, RecordingListPolicy.CanCancel(info), $"Cancel for {status}");
+                Assert.AreEqual(status is ScheduledRecordingStatus.Completed or ScheduledRecordingStatus.Failed or ScheduledRecordingStatus.Cancelled or ScheduledRecordingStatus.Stopped,
+                    RecordingListPolicy.CanDelete(info), $"Delete for {status}");
+                Assert.AreEqual(status is ScheduledRecordingStatus.Completed or ScheduledRecordingStatus.Stopped,
+                    RecordingListPolicy.CanOpenFile(info), $"Open for {status}");
+                Assert.IsTrue(RecordingListPolicy.MatchesStatusFilter(info, null));
+                Assert.IsTrue(RecordingListPolicy.MatchesStatusFilter(info, status.ToString().ToLowerInvariant()));
+                Assert.IsFalse(RecordingListPolicy.MatchesStatusFilter(info, "not-a-status"));
+            }
+        }
+    }
+}

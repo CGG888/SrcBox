@@ -10,6 +10,7 @@
         <ui:XamlControlsResources/>
         <ResourceDictionary Source="Resources/Colors.Dark.xaml"/>
         <ResourceDictionary Source="Styles/MenuStyles.xaml"/>
+        <ResourceDictionary Source="Styles/RecordingUiStyles.xaml"/>
         <ResourceDictionary Source="Styles/PlayerStyles.xaml"/>
       </ResourceDictionary.MergedDictionaries>
       <FontFamily x:Key="ContentControlThemeFontFamily">Microsoft YaHei UI, Microsoft YaHei, Segoe UI</FontFamily>
