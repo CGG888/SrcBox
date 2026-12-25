@@ -99,6 +99,7 @@ namespace LibmpvIptvClient.Tests
                 shell.InjectServices(new EpgService(), engine, store);
                 shell.PlaybackMode = PlaybackMode.Replay;
                 var current = Make("CCTV1", "cctv1", "rtp://224.0.0.1:5000");
+                current.Catchup = "default";
                 var sibling = Make("CCTV1", "cctv1-rtsp", "rtsp://unicast/live", "rtsp://unicast/live?playseek=${(b)yyyyMMddHHmmss}-${(e)yyyyMMddHHmmss}");
                 shell.Channels = new List<Channel> { current, sibling };
                 shell.CurrentChannel = current;

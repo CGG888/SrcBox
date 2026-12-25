@@ -1387,8 +1387,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             // the live multicast source. Live playback keeps the original channel/source untouched.
             var target = ch;
             if (AppSettings.Current.Optimizations?.EnableArchiveWindowGuard == true
-                && string.IsNullOrWhiteSpace(ch.CatchupSource)
-                && string.IsNullOrWhiteSpace(ch.Catchup))
+                && string.IsNullOrWhiteSpace(ch.CatchupSource))
             {
                 try
                 {
