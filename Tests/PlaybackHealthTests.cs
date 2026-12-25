@@ -771,6 +771,39 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void VodSwitch_ResetsStaleTimelineAndUsesCalmLoadingWordingDuringInitialStart()
+        {
+            var engine = new FakePlayerEngine();
+            var shell = MakeShell(engine);
+            shell.SeekValue = 112;
+            shell.ElapsedTimeText = "01:52";
+            shell.DurationText = "01:52";
+
+            shell.DispatchPlaybackEvent(new StartVodPlayback("http://upstream.test/next.ts", "Next", 1));
+            Assert.AreEqual(0, shell.SeekValue);
+            Assert.AreEqual("00:00", shell.ElapsedTimeText);
+            Assert.AreEqual("00:00", shell.DurationText);
+
+            shell.BeginVodBufferingNotice();
+            Assert.IsTrue(shell.PlaybackNoticeVisible);
+            Assert.AreEqual(PlaybackNoticeKind.Buffering, shell.PlaybackNoticeKind);
+            Assert.IsFalse(shell.PlaybackNoticeMessage.Contains("暂时中断"),
+                "initial VOD loading page must not claim upstream interruption at t=0");
+
+            // At 2s with no first frame yet, keep the calm loading wording during the 3.5s grace window.
+            shell.ObservePlaybackHealth(null, T0);
+            shell.ObservePlaybackHealth(null, T0.AddSeconds(2.0));
+            Assert.IsFalse(shell.PlaybackNoticeMessage.Contains("暂时中断"));
+
+            // Past 3.5s without bytes flowing, escalate to the buffering warning wording.
+            shell.ObservePlaybackHealth(null, T0.AddSeconds(4.0));
+            Assert.IsTrue(shell.PlaybackNoticeMessage.Contains("暂时中断"));
+
+            shell.EndVodBufferingNotice();
+            Assert.IsFalse(shell.PlaybackNoticeVisible);
+        }
+
+        [TestMethod]
         public void VodSourceSilent_UsesVodWordingWithoutChannelOffAir()
         {
             var engine = new FakePlayerEngine();

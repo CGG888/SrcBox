@@ -1269,6 +1269,8 @@
   <sys:String x:Key="UI_Browse_Scope">Область по умолчанию</sys:String>
   <sys:String x:Key="UI_Browse_Scope_Hint">Все каналы циклически просматриваются в текущем порядке плейлиста. Можно ограничить обзор одной группой. Область также можно изменить на время в окне обзора.</sys:String>
 
+  <sys:String x:Key="PlaybackNotice_VodLoading_Title">Загрузка</sys:String>
+  <sys:String x:Key="PlaybackNotice_VodLoading_Message">Подключение к источнику VOD, подождите…</sys:String>
   <sys:String x:Key="PlaybackNotice_Buffering_Title">Буферизация</sys:String>
   <sys:String x:Key="PlaybackNotice_Buffering_Message">Сеть медленная или поток данных от источника прервался. Ожидание данных…</sys:String>
   <sys:String x:Key="PlaybackNotice_Buffering_Slow_Message">Данные поступают медленно, подождите…</sys:String>

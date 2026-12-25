@@ -1267,6 +1267,8 @@
   <sys:String x:Key="UI_Browse_Scope">預設瀏覽範圍</sys:String>
   <sys:String x:Key="UI_Browse_Scope_Hint">全部頻道會依目前頻道清單順序循環；也可限定為某個頻道分組。每次開始前仍可在瀏覽視窗中臨時更改。</sys:String>
 
+  <sys:String x:Key="PlaybackNotice_VodLoading_Title">正在載入</sys:String>
+  <sys:String x:Key="PlaybackNotice_VodLoading_Message">正在連線點播來源，請稍候…</sys:String>
   <sys:String x:Key="PlaybackNotice_Buffering_Title">正在緩衝</sys:String>
   <sys:String x:Key="PlaybackNotice_Buffering_Message">網路較慢或上游資料暫時中斷，正在等待更多資料…</sys:String>
   <sys:String x:Key="PlaybackNotice_Buffering_Slow_Message">正在以較慢的速度接收資料，請稍候…</sys:String>

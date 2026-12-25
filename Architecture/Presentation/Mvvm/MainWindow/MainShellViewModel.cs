@@ -603,6 +603,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 _lastStallState = PlaybackStallState.Healthy;
                 _upstreamProbeInFlight = false;
                 HidePlaybackNotice();
+                if (ev is StartVodPlayback)
+                {
+                    // Clear the previous title's meter while the new VOD stream opens so the bar
+                    // never lingers at the previous episode's duration (e.g. 0:00 / 1:52).
+                    SeekValue = 0;
+                    ElapsedTimeText = "00:00";
+                    DurationText = "00:00";
+                }
             }
             else if (next.Mode == PlaybackMode.Stopped)
             {
@@ -1704,6 +1712,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         }
 
         /// <summary>
+        /// Duration (in seconds) during initial VOD startup before the calm "Loading" wording
+        /// escalates to the generic "network slow / upstream interrupted" buffering message.
+        /// </summary>
+        internal const double VodCalmLoadingGraceSeconds = 3.5;
+
+        /// <summary>
         /// Shows the VOD loading/buffering page immediately after "播放" is pressed instead of waiting
         /// for the generic stall grace. It reuses the playback notice so it carries the VOD poster
         /// collage; the stall watchdog keeps updating its progress and transfer rate.
@@ -1711,10 +1725,17 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         public void BeginVodBufferingNotice()
         {
             _vodStartupBuffering = true;
+            ShowVodLoadingNotice();
+        }
+
+        private void ShowVodLoadingNotice(double? progress = null, string? detail = null)
+        {
             ShowPlaybackNotice(
                 PlaybackNoticeKind.Buffering,
-                NoticeText("PlaybackNotice_Buffering_Title", "正在缓冲"),
-                NoticeText("PlaybackNotice_Buffering_Message", "网络较慢或上游数据暂时中断，正在等待更多数据…"));
+                NoticeText("PlaybackNotice_VodLoading_Title", "正在加载"),
+                NoticeText("PlaybackNotice_VodLoading_Message", "正在连接点播源，请稍候…"),
+                progress,
+                detail);
         }
 
         /// <summary>Drops the VOD loading page once the first frame arrived or the session ended.</summary>
@@ -1765,6 +1786,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
         private void ShowBufferingNotice(PlaybackStallObservation observation)
         {
+            if (_vodStartupBuffering && !observation.DataFlowing && observation.StalledSeconds < VodCalmLoadingGraceSeconds)
+            {
+                ShowVodLoadingNotice(observation.BufferingPercent, BuildBufferingDetail(observation));
+                return;
+            }
             var messageKey = observation.DataFlowing ? "PlaybackNotice_Buffering_Slow_Message" : "PlaybackNotice_Buffering_Message";
             var fallback = observation.DataFlowing
                 ? "正在以较慢的速度接收数据，请稍候…"
