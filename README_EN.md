@@ -95,16 +95,19 @@ After enabling VOD and adding your own lawful AppleCMS APIs (JSON / XML) under S
 - **Speed & skipping**: VOD supports 0.5x–5.0x speed; intro/outro skipping can be toggled, markers set/cleared from the speed menu and saved per series
 - **Consent & safe defaults**: VOD is off by default and enabling it requires acknowledging the risk notice. After enabling, the default is "Open site page in browser"; built-in direct playback (mpv m3u8 extraction) is an explicit opt-in, and auto-next episode / showing primary-site latest on empty search are off by default. Collection sites are configured by users; this project does not bundle, provide or recommend any site. RSS collection sites are not supported yet
 
-## Recent Updates (v1.1.28)
+## Recent Updates (v1.1.29)
 
-- 📱 **Web VOD remote** - new standalone `/vod` page with discovery, categories, cross-site search, Douban rankings, history and favorites; play on SrcBox or in the browser, with remote control of progress, episodes, fullscreen and volume
-- 🏆 **More Douban rankings** - 13 lists covering weekly favorites, real-time hot movies/TV, classic comedy/action/sci-fi and trending Chinese/US/Japanese/Korean dramas; desktop and web share the same catalog and discovery-only click behavior
-- 🎛️ **Time / region / genre filters** - consistent filters across the desktop dock, drawer and web VOD page, applied to search, categories and latest lists
-- 🔒 **Adult content protection upgraded** - password-protected enable/disable/change; fixed missed detections caused by site category `type_name` being overwritten by genre tags, with unified filtering and hidden adult categories across desktop and web
-- 🎨 **Unified VOD UI** - VOD tabs, action buttons, filter chips, icon buttons, combos and list cards now share the channel list's sizes, radii, borders, colors and hover behavior; drawer list hover stays inside the card
-- 🖼️ **Web remote polish** - touch-draggable replay and volume sliders synced with desktop volume, volume step buttons, compact phone layout and theme polish; fixed stale poster fallback text
+- 🎬 **Scheduled recording & reminders** - Foreground recording and background recording through a dedicated headless mpv; unified registration and terminal outcomes for realtime and scheduled captures, metadata sidecars, media retention on stop/failure, and clear failure feedback for metadata, download, upload, queue and delete operations
+- 🪟 **Unified reminder & recording windows** - Redesigned reminder list, scheduled recording list, auto-play/record-mode dialogs and reminder popup with consistent light/dark theme styling, filters, refresh, failure feedback and localization; fixed window initialization and themed dropdown issues
+- 📂 **Recording folder opening fixed** - Removed direct second `explorer.exe` launch (which could crash with `0xc0000142` and report false success); uses Windows Shell selection with folder fallback and explicit error feedback
+- ⏸️ **Buffer progress, pause & resume** - Buffer notice now shows percentage, transfer rate and buffered seconds without false upstream-unresponsive warnings; transparent center play button while paused; long pauses rebuild the playback connection (immediate rebuild at ≥15s, 3s guard for 5–15s)
+- 📺 **VOD playback & loading** - HTTP-TS VOD probing tuned and `cache-pause` disabled for live-paced TS streams; unseekable/cache-only streams no longer auto-seek and stall; VOD loading page shows a cached poster collage, and stopping VOD keeps the resource panel open
+- 🗂️ **VOD pagination & multi-site fixes** - Added First / Previous / Page N / Next pagination, horizontal wheel scrolling for cards/history/favorites and high-contrast scroll arrows; merged multi-site results are no longer truncated to one site's page size
+- 🎯 **History & bitrate** - One-click `×` removal on history cards/rows with suppression so the active title is not re-added; status-bar bitrate for MPEG-TS correctly converts bits/s to MB/s
+- 🎨 **EPG, fonts & theme consistency** - Unified CJK font rendering and layout rounding, fixed timeline tick/label and badge overlaps, enlarged replay icon, unified playback status palette; LAN hosts bypass proxy and logo proxy/negative-cache fallback fixed
+- 🔄 **Channel refresh cache** - Forced channel refresh bypasses the M3U cache, overwrites cache on success and keeps the last good cache on failure
 
-[v1.1.28 release notes →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.28) | [View All Updates →](https://github.com/CGG888/SrcBox/releases)
+[v1.1.29 release notes →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.29) | [View All Updates →](https://github.com/CGG888/SrcBox/releases)
 
 ## Architecture
 

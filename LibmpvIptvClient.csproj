@@ -11,9 +11,9 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Product>SrcBox</Product>
     <AssemblyTitle>SrcBox</AssemblyTitle>
-    <Version>1.1.28</Version>
-    <AssemblyVersion>1.1.28.0</AssemblyVersion>
-    <FileVersion>1.1.28.0</FileVersion>
+    <Version>1.1.29</Version>
+    <AssemblyVersion>1.1.29.0</AssemblyVersion>
+    <FileVersion>1.1.29.0</FileVersion>
     <!-- SignPath metadata restrictions require a clean product version without source-revision suffixes. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <GenerateProgramFile>false</GenerateProgramFile>
