@@ -1204,10 +1204,20 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             try
             {
                 if (!LibmpvIptvClient.Diagnostics.Logger.DebugEnabled) return;
-                if (!url.StartsWith("rtsp://", StringComparison.OrdinalIgnoreCase)) return;
-
-                var verdict = LibmpvIptvClient.Services.RtspUrlProbe.Describe(url);
-                LibmpvIptvClient.Diagnostics.Logger.Info($"[Replay] RTSP 探测: {verdict}");
+                if (url.StartsWith("rtsp://", StringComparison.OrdinalIgnoreCase))
+                {
+                    var verdict = LibmpvIptvClient.Services.RtspUrlProbe.Describe(url);
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Replay] RTSP 探测: {verdict}");
+                    return;
+                }
+                if (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                    || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Debug-only read-only observation (A-03): records HTTP status chains such as
+                    // 502/409 for later archive-window evidence; normal playback sends no probe.
+                    var httpVerdict = LibmpvIptvClient.Services.HttpArchiveProbe.Describe(url);
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Replay] HTTP 探测: {httpVerdict}");
+                }
             }
             catch { }
         }
