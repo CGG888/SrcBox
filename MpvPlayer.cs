@@ -408,29 +408,17 @@ namespace LibmpvIptvClient
             }
 
             // 3. TS / MPEG-TS / UDP Handling
-            var looksTs = IsMpegTsUrl(u);
+            var looksTs = MpegTsProbeRules.IsMpegTsUrl(u);
             if (looksTs)
             {
                 SetString("demuxer", "lavf");
                 SetString("demuxer-lavf-format", "mpegts");
-                // Recording needs a larger initial probe so stream-record can write a valid
-                // header; VOD playback uses a moderate fixed probe to detect tracks without
-                // the 5s default; live playback keeps the minimal low-latency probe.
-                if (_recordingMode)
-                {
-                    SetString("demuxer-lavf-probesize", "5000000");
-                    SetString("demuxer-lavf-analyzeduration", "1000000");
-                }
-                else if (_bufferMode == PlaybackBufferMode.Vod)
-                {
-                    SetString("demuxer-lavf-probesize", "262144");
-                    SetString("demuxer-lavf-analyzeduration", "1.0");
-                }
-                else
-                {
-                    SetString("demuxer-lavf-probesize", "32");
-                    SetString("demuxer-lavf-analyzeduration", "0");
-                }
+                // Probe budgets are delegated to MpegTsProbeRules: recording keeps 5MB/1s for valid
+                // headers, LAN/realtime VOD TS uses 32KB/0.2s for snappy episode switches, public VOD
+                // TS keeps 256KB/1.0s for full track detection, and live keeps 32B/0s low latency.
+                var probe = MpegTsProbeRules.Resolve(url, _bufferMode, _recordingMode);
+                SetString("demuxer-lavf-probesize", probe.ProbeSize);
+                SetString("demuxer-lavf-analyzeduration", probe.AnalyzeDuration);
                 SetString("demuxer-lavf-buffersize", "128000"); // 减小缓冲区
                 if (u.StartsWith("udp://"))
                 {
@@ -571,13 +559,7 @@ namespace LibmpvIptvClient
             Logger.Info($"[VodProxy] 点播播放代理已启用: {display}");
         }
 
-        static bool IsMpegTsUrl(string? url)
-        {
-            if (string.IsNullOrWhiteSpace(url)) return false;
-            var u = url.ToLowerInvariant();
-            var pathOnly = u.Split('?')[0];
-            return u.Contains("/rtp/") || pathOnly.EndsWith(".ts") || u.Contains("proto=http") || u.StartsWith("udp://");
-        }
+        static bool IsMpegTsUrl(string? url) => MpegTsProbeRules.IsMpegTsUrl(url);
 
         /// <summary>
         /// Applies the resolved cache profile for the active <see cref="_bufferMode"/>. This runs after

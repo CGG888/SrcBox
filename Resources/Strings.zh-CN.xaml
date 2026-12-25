@@ -1266,6 +1266,8 @@
   <sys:String x:Key="UI_Browse_Scope">默认浏览范围</sys:String>
   <sys:String x:Key="UI_Browse_Scope_Hint">全部频道会按当前频道列表顺序循环；也可限定为某个频道分组。每次开始前仍可在浏览弹窗中临时更改。</sys:String>
 
+  <sys:String x:Key="PlaybackNotice_VodLoading_Title">正在加载</sys:String>
+  <sys:String x:Key="PlaybackNotice_VodLoading_Message">正在连接点播源，请稍候…</sys:String>
   <sys:String x:Key="PlaybackNotice_Buffering_Title">正在缓冲</sys:String>
   <sys:String x:Key="PlaybackNotice_Buffering_Message">网络较慢或上游数据暂时中断，正在等待更多数据…</sys:String>
   <sys:String x:Key="PlaybackNotice_Buffering_Slow_Message">正在以较慢的速度接收数据，请稍候…</sys:String>

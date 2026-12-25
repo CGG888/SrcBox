@@ -42,12 +42,15 @@ namespace LibmpvIptvClient
 
         DispatcherTimer? _vodStartTimer;
         DateTime _vodStartDeadlineUtc;
+        DateTime _vodStartupNoticeAtUtc;
+        bool _vodStartupNoticeShown;
         bool _vodStartWatchdogFired;
         bool _vodStarted;
         bool _vodRecovering;
         int _vodRecoveryStage;
         string? _lastVodMediaUrl;
         string? _lastVodPageUrl;
+        double? _vodPreviousEpisodePos;
 
         // Steady-state buffering hint: shows while mpv is paused for cache or the clock stops
         // advancing (seeking, stalling network) instead of only during the startup window.
@@ -397,8 +400,9 @@ namespace LibmpvIptvClient
                     _vodPendingJumpTarget = VodProgressRules.AdvancePendingJumpTarget(_vodPendingJumpTarget, latestTick);
                 }
 
-                // First tick with a moving clock means the first frames arrived: drop the buffering UI.
-                if (!_vodStarted && (timePos ?? 0) > 0.2 && (duration ?? 0) > 0)
+                // First tick with an actively decoding new stream means the first frames arrived:
+                // drop the startup watchdog without waiting on duration > 0 for live-paced HTTP-TS.
+                if (!_vodStarted && HasVodPlaybackStarted(timePos, duration))
                 {
                     _vodStarted = true;
                     EndVodStartupWatchdog();
@@ -552,9 +556,10 @@ namespace LibmpvIptvClient
         }
 
         /// <summary>
-        /// Arms the 45 s "never started" watchdog and shows the buffering overlay. A slow source can
-        /// otherwise sit on a black video while mpv buffers (the live profile would drop frames
-        /// instead); the overlay makes that wait visible and gives the recovery chain a trigger.
+        /// Arms the 45 s "never started" watchdog and manages the poster loading page. On a fresh
+        /// switch, showing the loading page is deferred by <see cref="VodStartupRules.StartupNoticeDelayMs"/>
+        /// so fast LAN/IPTV sources transition directly without flashing a full-screen overlay; during
+        /// recovery retries the loading page stays visible immediately to avoid flickering.
         /// </summary>
         void BeginVodStartupWatchdog()
         {
@@ -562,13 +567,29 @@ namespace LibmpvIptvClient
             {
                 _vodStarted = false;
                 _vodStartWatchdogFired = false;
-                _vodStartDeadlineUtc = DateTime.UtcNow.AddSeconds(VodStartTimeoutSeconds);
+                var showImmediately = VodStartupRules.ShouldShowStartupNoticeImmediately(_vodRecovering, _vodRecoveryStage);
+                _vodStartupNoticeShown = showImmediately;
+                var now = DateTime.UtcNow;
+                _vodStartupNoticeAtUtc = now.AddMilliseconds(VodStartupRules.StartupNoticeDelayMs);
+                _vodStartDeadlineUtc = now.AddSeconds(VodStartTimeoutSeconds);
 
-                _shell.VodDock.RefreshBackdropPosters();
-                _shell.BeginVodBufferingNotice();
-                _shell.VodDock.VodBufferingText = Localize("Vod_Playback_BufferingHint", "网络较慢，正在缓冲…");
+                if (showImmediately)
+                {
+                    _shell.VodDock.RefreshBackdropPosters();
+                    _shell.BeginVodBufferingNotice();
+                    _shell.VodDock.VodBufferingText = Localize("Vod_Playback_BufferingHint", "网络较慢，正在缓冲…");
+                }
+                else
+                {
+                    // Clear any leftover loading notice from an earlier episode; the full-screen poster
+                    // loading page only appears if the new stream has not started after the grace window.
+                    _shell.EndVodBufferingNotice();
+                    _shell.VodDock.VodBufferingText = string.Empty;
+                }
 
-                _vodStartTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+                var pollInterval = TimeSpan.FromMilliseconds(VodStartupRules.StartupPollIntervalMs);
+                _vodStartTimer ??= new DispatcherTimer { Interval = pollInterval };
+                _vodStartTimer.Interval = pollInterval;
                 _vodStartTimer.Tick -= OnVodStartTimerTick;
                 _vodStartTimer.Tick += OnVodStartTimerTick;
                 _vodStartTimer.Start();
@@ -581,9 +602,29 @@ namespace LibmpvIptvClient
 
         void EndVodStartupWatchdog()
         {
+            _vodStartupNoticeShown = false;
             try { _vodStartTimer?.Stop(); } catch { }
             try { _shell.EndVodBufferingNotice(); } catch { }
             try { _shell.VodDock.VodBufferingText = string.Empty; } catch { }
+        }
+
+        bool HasVodPlaybackStarted(double? timePos, double? duration)
+        {
+            var engine = _shell.PlayerEngine;
+            if (engine == null) return false;
+            var idleActive = engine.GetPropertyBool("idle-active") == true;
+            var coreIdle = engine.GetPropertyBool("core-idle") == true;
+            var activePath = engine.GetPropertyString("path");
+            var loadAgeMs = (DateTime.UtcNow - _vodLoadStartedUtc).TotalMilliseconds;
+            return VodStartupRules.HasPlaybackStarted(
+                timePos,
+                duration,
+                loadAgeMs,
+                idleActive,
+                coreIdle,
+                _lastVodMediaUrl,
+                activePath,
+                _vodPreviousEpisodePos);
         }
 
         void OnVodStartTimerTick(object? sender, EventArgs e)
@@ -594,11 +635,29 @@ namespace LibmpvIptvClient
                 return;
             }
 
-            if (DateTime.UtcNow < _vodStartDeadlineUtc) return;
+            var now = DateTime.UtcNow;
+            var engine = _shell.PlayerEngine;
+            if (engine != null && HasVodPlaybackStarted(engine.GetTimePos(), engine.GetDuration()))
+            {
+                _vodStarted = true;
+                EndVodStartupWatchdog();
+                return;
+            }
+
+            var elapsedMs = (now - _vodLoadStartedUtc).TotalMilliseconds;
+            if (VodStartupRules.ShouldShowStartupNotice(_vodRecovering, _vodRecoveryStage, _vodStartupNoticeShown, elapsedMs))
+            {
+                _vodStartupNoticeShown = true;
+                _shell.VodDock.RefreshBackdropPosters();
+                _shell.BeginVodBufferingNotice();
+                _shell.VodDock.VodBufferingText = Localize("Vod_Playback_BufferingHint", "网络较慢，正在缓冲…");
+            }
+
+            if (now < _vodStartDeadlineUtc) return;
             if (_vodStartWatchdogFired) return;
 
             _vodStartWatchdogFired = true;
-            EndVodStartupWatchdog();
+            try { _vodStartTimer?.Stop(); } catch { }
             _ = RecoverVodStartupAsync();
         }
 
@@ -762,6 +821,7 @@ namespace LibmpvIptvClient
             var target = ResolveVodFinalSeconds();
             if (!double.IsFinite(target) || target < 0) target = 0;
 
+            _vodPreviousEpisodePos = target > 0 ? target : null;
             _vodStarted = false;
             _vodStartWatchdogFired = false;
             _vodEndHandled = false;
@@ -992,6 +1052,7 @@ namespace LibmpvIptvClient
             _vodRecoveryStage = 0;
             _lastVodMediaUrl = null;
             _lastVodPageUrl = null;
+            _vodPreviousEpisodePos = null;
             _vodStallHintVisible = false;
             _vodLastTickPos = -1;
             _vodPrevTickPos = -1;
@@ -1056,10 +1117,14 @@ namespace LibmpvIptvClient
         {
             // A new episode or title replaces the session below: first persist the last position of
             // the episode that was actually playing so switching titles never loses its history.
+            double? previousPos = null;
             if (_currentVodItem != null && _shell.PlaybackMode == PlaybackMode.Vod)
             {
-                try { SaveVodProgress(ResolveVodFinalSeconds()); } catch { }
+                var prev = ResolveVodFinalSeconds();
+                if (double.IsFinite(prev) && prev > 0) previousPos = prev;
+                try { SaveVodProgress(prev); } catch { }
             }
+            _vodPreviousEpisodePos = previousPos;
             _vodHistorySuppressedForCurrent = false;
 
             // Keep the live channel from before the first episode only: switching episodes must not
