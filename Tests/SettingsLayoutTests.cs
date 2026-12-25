@@ -63,6 +63,70 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual(0, problems.Count, string.Join("; ", problems));
         }
 
+        static string FindSettingsFile(params string[] relativeParts)
+        {
+            var direct = Path.Combine(new[] { AppContext.BaseDirectory }.Concat(relativeParts).ToArray());
+            if (File.Exists(direct)) return direct;
+            var directory = new DirectoryInfo(AppContext.BaseDirectory);
+            while (directory != null)
+            {
+                var candidate = Path.Combine(new[] { directory.FullName }.Concat(relativeParts).ToArray());
+                if (File.Exists(candidate)) return candidate;
+                directory = directory.Parent;
+            }
+            Assert.Fail("File not found: " + string.Join("/", relativeParts));
+            return "";
+        }
+
+        [TestMethod]
+        public void ExperimentalOptimizationControlsLiveOnlyInTheExperimentalTab()
+        {
+            var root = SettingsDocument();
+            var tabs = root.Descendants(Presentation + "TabItem").ToList();
+            var experimental = tabs.FirstOrDefault(t => (string?)t.Attribute(Xaml + "Name") == "TabExperimental");
+            Assert.IsNotNull(experimental, "a dedicated TabExperimental tab must exist");
+            Assert.AreEqual("{DynamicResource UI_TabExperimental}", (string?)experimental!.Attribute("Header"));
+
+            var playback = tabs.FirstOrDefault(t => (string?)t.Attribute("Header") == "{DynamicResource UI_TabPlayback}");
+            Assert.IsNotNull(playback, "the ordinary playback tab must remain");
+
+            var names = new[]
+            {
+                "TxtOptimizationState", "BtnOptimizationsDisable", "BtnOptimizationsRecommend", "BtnOptimizationsRestore",
+                "CbOptProbeRecovery", "CbOptTieredTimeout", "CbOptCachePhase", "CbOptArchiveGuard",
+                "CbOptWarmPool", "CbOptHealthMemory", "CbOptAudioLimiter"
+            };
+            foreach (var name in names)
+            {
+                Assert.AreEqual(1, root.Descendants().Count(e => (string?)e.Attribute(Xaml + "Name") == name),
+                    name + " must be present exactly once (no stale duplicate)");
+                Assert.IsTrue(experimental.Descendants().Any(e => (string?)e.Attribute(Xaml + "Name") == name),
+                    name + " must live under the experimental tab");
+                Assert.IsFalse(playback!.Descendants().Any(e => (string?)e.Attribute(Xaml + "Name") == name),
+                    name + " must no longer be shown in the playback tab");
+            }
+
+            Assert.IsTrue(playback!.Descendants().Any(e => (string?)e.Attribute(Xaml + "Name") == "CbSeekBarStyle"),
+                "ordinary playback settings stay in the playback tab");
+            Assert.IsTrue(playback.Descendants().Any(e => (string?)e.Attribute(Xaml + "Name") == "CbRememberChannel"));
+        }
+
+        [TestMethod]
+        public void ExperimentalTabLabelExistsInAllFourLanguages()
+        {
+            foreach (var locale in new[] { "zh-CN", "en-US", "zh-TW", "ru-RU" })
+            {
+                var path = FindSettingsFile("Resources", $"Strings.{locale}.xaml");
+                var doc = XDocument.Load(path);
+                var label = doc.Descendants()
+                    .Where(e => (string?)e.Attribute(Xaml + "Key") == "UI_TabExperimental")
+                    .Select(e => e.Value)
+                    .ToList();
+                Assert.AreEqual(1, label.Count, $"UI_TabExperimental must exist exactly once in {locale}");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(label[0]), $"UI_TabExperimental must not be empty in {locale}");
+            }
+        }
+
         [TestMethod]
         public void TheOfflineVoiceSwitchSitsNextToItsModelRow()
         {

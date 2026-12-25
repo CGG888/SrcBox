@@ -1348,4 +1348,5 @@
   <sys:String x:Key="UI_Replay_Error_SourceUnsupported">目前來源不支援回看</sys:String>
   <sys:String x:Key="UI_Replay_Error_OutOfRangeOrNoArchive">該時間點超出可回看範圍或沒有存檔</sys:String>
   <sys:String x:Key="UI_Replay_AvailableUntil">可回看至 {0:MM-dd HH:mm}</sys:String>
+  <sys:String x:Key="UI_TabExperimental">實驗性</sys:String>
 </ResourceDictionary>

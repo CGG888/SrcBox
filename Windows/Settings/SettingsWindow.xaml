@@ -604,33 +604,6 @@
                   </StackPanel>
                 </Border>
 
-                <!-- 播放体验优化（全部默认关闭；仅显式开启后生效） -->
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,12,0,0">
-                  <StackPanel>
-                    <TextBlock Text="{DynamicResource UI_Optimizations_Title}" FontWeight="SemiBold" Margin="0,0,0,6" TextWrapping="Wrap"/>
-                    <TextBlock Text="{DynamicResource UI_Optimizations_Hint}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
-                    <TextBlock x:Name="TxtOptimizationState" Margin="0,8,0,4" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,4,0,10">
-                      <Button x:Name="BtnOptimizationsDisable" Content="{DynamicResource UI_Optimizations_DisableAll}" MinWidth="120" Click="BtnOptimizationsDisable_Click" Style="{StaticResource ChipButton}"/>
-                      <Button x:Name="BtnOptimizationsRecommend" Content="{DynamicResource UI_Optimizations_ApplyRecommended}" MinWidth="120" Margin="8,0,0,0" Click="BtnOptimizationsRecommend_Click" Style="{StaticResource ChipButton}"/>
-                      <Button x:Name="BtnOptimizationsRestore" Content="{DynamicResource UI_Optimizations_Restore}" MinWidth="120" Margin="8,0,0,0" Click="BtnOptimizationsRestore_Click" Style="{StaticResource ChipButton}"/>
-                    </StackPanel>
-                    <CheckBox x:Name="CbOptProbeRecovery" Content="{DynamicResource UI_Optimizations_ProbeRecovery}" Margin="0,2,0,0"/>
-                    <TextBlock Text="{DynamicResource UI_Optimizations_ProbeRecovery_Hint}" FontSize="12" LineHeight="17" Foreground="{DynamicResource TextSecondaryBrush}" Margin="24,0,0,6" TextWrapping="Wrap"/>
-                    <CheckBox x:Name="CbOptTieredTimeout" Content="{DynamicResource UI_Optimizations_TieredTimeout}" Margin="0,2,0,0"/>
-                    <TextBlock Text="{DynamicResource UI_Optimizations_TieredTimeout_Hint}" FontSize="12" LineHeight="17" Foreground="{DynamicResource TextSecondaryBrush}" Margin="24,0,0,6" TextWrapping="Wrap"/>
-                    <CheckBox x:Name="CbOptCachePhase" Content="{DynamicResource UI_Optimizations_CachePhase}" Margin="0,2,0,0"/>
-                    <TextBlock Text="{DynamicResource UI_Optimizations_CachePhase_Hint}" FontSize="12" LineHeight="17" Foreground="{DynamicResource TextSecondaryBrush}" Margin="24,0,0,6" TextWrapping="Wrap"/>
-                    <CheckBox x:Name="CbOptArchiveGuard" Content="{DynamicResource UI_Optimizations_ArchiveGuard}" Margin="0,2,0,0"/>
-                    <TextBlock Text="{DynamicResource UI_Optimizations_ArchiveGuard_Hint}" FontSize="12" LineHeight="17" Foreground="{DynamicResource TextSecondaryBrush}" Margin="24,0,0,6" TextWrapping="Wrap"/>
-                    <CheckBox x:Name="CbOptWarmPool" Content="{DynamicResource UI_Optimizations_WarmPool}" Margin="0,2,0,0"/>
-                    <TextBlock Text="{DynamicResource UI_Optimizations_WarmPool_Hint}" FontSize="12" LineHeight="17" Foreground="{DynamicResource TextSecondaryBrush}" Margin="24,0,0,6" TextWrapping="Wrap"/>
-                    <CheckBox x:Name="CbOptHealthMemory" Content="{DynamicResource UI_Optimizations_HealthMemory}" Margin="0,2,0,0"/>
-                    <TextBlock Text="{DynamicResource UI_Optimizations_HealthMemory_Hint}" FontSize="12" LineHeight="17" Foreground="{DynamicResource TextSecondaryBrush}" Margin="24,0,0,6" TextWrapping="Wrap"/>
-                    <CheckBox x:Name="CbOptAudioLimiter" Content="{DynamicResource UI_Optimizations_AudioLimiter}" Margin="0,2,0,0"/>
-                    <TextBlock Text="{DynamicResource UI_Optimizations_AudioLimiter_Hint}" FontSize="12" LineHeight="17" Foreground="{DynamicResource TextSecondaryBrush}" Margin="24,0,0,0" TextWrapping="Wrap"/>
-                  </StackPanel>
-                </Border>
               </StackPanel>
             </ScrollViewer>
           </TabItem>
@@ -1131,6 +1104,42 @@
                         <TextBlock Text="{DynamicResource UI_WebRemote_ScanHint}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" TextWrapping="Wrap" Margin="0,10,0,0"/>
                       </StackPanel>
                     </Grid>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </ScrollViewer>
+          </TabItem>
+
+
+          <!-- 实验性 -->
+          <TabItem x:Name="TabExperimental" Header="{DynamicResource UI_TabExperimental}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
+              <StackPanel Margin="16,8,24,8">
+                <!-- 播放体验优化（全部默认关闭；仅显式开启后生效） -->
+                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0">
+                  <StackPanel>
+                    <TextBlock Text="{DynamicResource UI_Optimizations_Title}" FontWeight="SemiBold" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                    <TextBlock Text="{DynamicResource UI_Optimizations_Hint}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="TxtOptimizationState" Margin="0,8,0,4" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,10">
+                      <Button x:Name="BtnOptimizationsDisable" Content="{DynamicResource UI_Optimizations_DisableAll}" MinWidth="120" Click="BtnOptimizationsDisable_Click" Style="{StaticResource ChipButton}"/>
+                      <Button x:Name="BtnOptimizationsRecommend" Content="{DynamicResource UI_Optimizations_ApplyRecommended}" MinWidth="120" Margin="8,0,0,0" Click="BtnOptimizationsRecommend_Click" Style="{StaticResource ChipButton}"/>
+                      <Button x:Name="BtnOptimizationsRestore" Content="{DynamicResource UI_Optimizations_Restore}" MinWidth="120" Margin="8,0,0,0" Click="BtnOptimizationsRestore_Click" Style="{StaticResource ChipButton}"/>
+                    </StackPanel>
+                    <CheckBox x:Name="CbOptProbeRecovery" Content="{DynamicResource UI_Optimizations_ProbeRecovery}" Margin="0,2,0,0"/>
+                    <TextBlock Text="{DynamicResource UI_Optimizations_ProbeRecovery_Hint}" FontSize="12" LineHeight="17" Foreground="{DynamicResource TextSecondaryBrush}" Margin="24,0,0,6" TextWrapping="Wrap"/>
+                    <CheckBox x:Name="CbOptTieredTimeout" Content="{DynamicResource UI_Optimizations_TieredTimeout}" Margin="0,2,0,0"/>
+                    <TextBlock Text="{DynamicResource UI_Optimizations_TieredTimeout_Hint}" FontSize="12" LineHeight="17" Foreground="{DynamicResource TextSecondaryBrush}" Margin="24,0,0,6" TextWrapping="Wrap"/>
+                    <CheckBox x:Name="CbOptCachePhase" Content="{DynamicResource UI_Optimizations_CachePhase}" Margin="0,2,0,0"/>
+                    <TextBlock Text="{DynamicResource UI_Optimizations_CachePhase_Hint}" FontSize="12" LineHeight="17" Foreground="{DynamicResource TextSecondaryBrush}" Margin="24,0,0,6" TextWrapping="Wrap"/>
+                    <CheckBox x:Name="CbOptArchiveGuard" Content="{DynamicResource UI_Optimizations_ArchiveGuard}" Margin="0,2,0,0"/>
+                    <TextBlock Text="{DynamicResource UI_Optimizations_ArchiveGuard_Hint}" FontSize="12" LineHeight="17" Foreground="{DynamicResource TextSecondaryBrush}" Margin="24,0,0,6" TextWrapping="Wrap"/>
+                    <CheckBox x:Name="CbOptWarmPool" Content="{DynamicResource UI_Optimizations_WarmPool}" Margin="0,2,0,0"/>
+                    <TextBlock Text="{DynamicResource UI_Optimizations_WarmPool_Hint}" FontSize="12" LineHeight="17" Foreground="{DynamicResource TextSecondaryBrush}" Margin="24,0,0,6" TextWrapping="Wrap"/>
+                    <CheckBox x:Name="CbOptHealthMemory" Content="{DynamicResource UI_Optimizations_HealthMemory}" Margin="0,2,0,0"/>
+                    <TextBlock Text="{DynamicResource UI_Optimizations_HealthMemory_Hint}" FontSize="12" LineHeight="17" Foreground="{DynamicResource TextSecondaryBrush}" Margin="24,0,0,6" TextWrapping="Wrap"/>
+                    <CheckBox x:Name="CbOptAudioLimiter" Content="{DynamicResource UI_Optimizations_AudioLimiter}" Margin="0,2,0,0"/>
+                    <TextBlock Text="{DynamicResource UI_Optimizations_AudioLimiter_Hint}" FontSize="12" LineHeight="17" Foreground="{DynamicResource TextSecondaryBrush}" Margin="24,0,0,0" TextWrapping="Wrap"/>
                   </StackPanel>
                 </Border>
               </StackPanel>
