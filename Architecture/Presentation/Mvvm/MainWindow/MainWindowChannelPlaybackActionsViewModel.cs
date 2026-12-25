@@ -21,6 +21,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         private bool _skipRememberedProbeTier;
         /// <summary>One-shot: the next live load is a probe recovery retry and must not start new prefetching.</summary>
         private bool _suppressPrefetchOnce;
+        /// <summary>Opt-in S2-11 confirmed archive request cache (same channel/source/start minute within 5 minutes).</summary>
+        private readonly LibmpvIptvClient.Services.ArchiveRequestDedup _archiveRequestDedup = new();
+        /// <summary>Key of the archive request waiting for first playback confirmation.</summary>
+        private string _pendingArchiveRequestKey = "";
         // True after the one-shot rebuild retry for a single-source (multicast) channel, so a dead
         // stream is not reloaded forever (issue #50). Reset on every user/auto channel switch.
         private bool _singleSourceRetryDone;
@@ -80,6 +84,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
             var suppressPrefetchOnce = _suppressPrefetchOnce;
             _suppressPrefetchOnce = false;
+            _pendingArchiveRequestKey = "";
             _shell.PlayerEngine.SetPlaybackBufferMode(PlaybackBufferMode.Live);
 
             // Restore the stream variant the user picked for this channel before (the call itself skips
@@ -490,6 +495,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         public void CheckPlaybackStarted(double timePos)
         {
             if (timePos <= 0) return;
+            if (_pendingArchiveRequestKey.Length > 0
+                && (_shell.PlaybackMode == PlaybackMode.Replay || _shell.PlaybackMode == PlaybackMode.Timeshift))
+            {
+                _archiveRequestDedup.Confirm(_pendingArchiveRequestKey, DateTime.UtcNow);
+                _pendingArchiveRequestKey = "";
+            }
             _sourceTimeoutTimer.Stop();
             _degradeRetried = false;
             _singleSourceRetryDone = false;
@@ -713,6 +724,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         {
             if (_shell.PlayerEngine == null) return;
             if (prog != null && !AllowArchiveStart(ch, prog.Start, keepTimeshiftMode: false)) return;
+            var archiveRequestKey = "";
+            if (prog != null && ShouldSkipDuplicateArchiveRequest(ch, prog.Start, keepTimeshiftMode: false, out archiveRequestKey)) return;
 
             _shell.PlayerEngine.SetPlaybackBufferMode(PlaybackBufferMode.Replay);
             _shell.ClearRecordingPlayingIndicator();
@@ -740,6 +753,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 RememberArchiveOwner(ch, url);
                 ProbeArchiveUrl(playbackUrl);
                 _shell.PlayerEngine.Play(playbackUrl);
+                if (archiveRequestKey.Length > 0) _pendingArchiveRequestKey = archiveRequestKey;
                 _shell.CurrentUrl = url;
                 RequestVideoShow?.Invoke();
                 
@@ -1018,6 +1032,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         {
             if (_shell.PlayerEngine == null) return;
             if (!AllowArchiveStart(ch, start, keepTimeshiftMode)) return;
+            if (ShouldSkipDuplicateArchiveRequest(ch, start, keepTimeshiftMode, out var archiveRequestKey)) return;
 
             var url = ResolveArchiveUrl(ch);
             if (string.IsNullOrEmpty(url))
@@ -1084,6 +1099,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 ProbeArchiveUrl(playbackUrl);
                 _shell.PlayerEngine.SetPlaybackBufferMode(keepTimeshiftMode ? PlaybackBufferMode.Timeshift : PlaybackBufferMode.Replay);
                 _shell.PlayerEngine.Play(playbackUrl);
+                if (archiveRequestKey.Length > 0) _pendingArchiveRequestKey = archiveRequestKey;
                 _shell.CurrentUrl = url;
                 LibmpvIptvClient.Diagnostics.Logger.Info($"[Replay] After Play - CurrentPlayingProgram={_shell.CurrentPlayingProgram?.Title ?? "null"}");
                 _shell.CurrentPlayingProgram = targetProgram ?? previousProgram;
@@ -1229,6 +1245,24 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         {
             _lastArchiveOwner = owner;
             _lastArchiveUrl = rawUrl;
+        }
+
+        /// <summary>
+        /// Opt-in S2-11 duplicate suppression (T-05): returns true only when a previously confirmed
+        /// request for the same channel + source + start minute is still inside the five-minute window.
+        /// The key is returned when duplicate checking is active so callers can remember it as pending
+        /// until playback actually starts.
+        /// </summary>
+        bool ShouldSkipDuplicateArchiveRequest(Channel? ch, DateTime start, bool keepTimeshiftMode, out string key)
+        {
+            key = "";
+            if (ch == null || AppSettings.Current.Optimizations?.EnableArchiveWindowGuard != true) return false;
+            var sourceUrl = ch.Tag?.Url ?? ch.Sources?.FirstOrDefault(s => s != null && !string.IsNullOrWhiteSpace(s.Url))?.Url ?? "";
+            key = LibmpvIptvClient.Services.ArchiveRequestDedup.ComposeKey(
+                LibmpvIptvClient.Services.UserDataStore.ComputeChannelKey(ch), sourceUrl, start, keepTimeshiftMode);
+            if (!_archiveRequestDedup.IsDuplicate(key, DateTime.UtcNow)) return false;
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Replay] 5 分钟内重复的回看/时移请求，命中确认缓存不重发 start={start:yyyy-MM-dd HH:mm}");
+            return true;
         }
 
         /// <summary>
