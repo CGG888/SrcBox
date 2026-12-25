@@ -40,6 +40,8 @@ namespace LibmpvIptvClient.Services
     public static class WarmPoolService
     {
         public const int MaxEntries = 512;
+        /// <summary>Cooldown applied after a failed warm-up so repeated zaps do not retry a dead host.</summary>
+        public static readonly TimeSpan FailureCooldown = TimeSpan.FromSeconds(60);
         static readonly object Gate = new object();
         static readonly Dictionary<string, WarmPoolEntry> Entries = new Dictionary<string, WarmPoolEntry>(StringComparer.OrdinalIgnoreCase);
 
@@ -134,8 +136,19 @@ namespace LibmpvIptvClient.Services
                     {
                         entry.Health = Math.Max(0, entry.Health - 25);
                         entry.LastUsedUtc = utcNow;
+                        entry.CooldownUntilUtc = utcNow + FailureCooldown;
                     }
                 }
+            }
+        }
+
+        /// <summary>True while the shared entry is inside a cooldown window (case-insensitive key).</summary>
+        public static bool IsCoolingDown(string key, DateTime utcNow)
+        {
+            if (string.IsNullOrWhiteSpace(key)) return false;
+            lock (Gate)
+            {
+                return Entries.TryGetValue(key, out var entry) && entry.CooldownUntilUtc > utcNow;
             }
         }
 

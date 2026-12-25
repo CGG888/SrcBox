@@ -242,6 +242,22 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void Failure_StartsSharedCooldownForDnsAndUrlEntries()
+        {
+            WarmPoolService.Clear();
+            var t0 = new DateTime(2026, 12, 26, 4, 0, 0, DateTimeKind.Utc);
+            WarmPoolService.RecordUsed("dns:example.test", "dns", "example.test", "dns", t0);
+
+            Assert.IsFalse(WarmPoolService.IsCoolingDown("dns:example.test", t0), "first record is not yet cooling down");
+            WarmPoolService.RecordResult("dns:example.test", false, t0.AddSeconds(1));
+            Assert.IsTrue(WarmPoolService.IsCoolingDown("dns:EXAMPLE.test", t0.AddSeconds(10)));
+            Assert.IsFalse(WarmPoolService.IsCoolingDown("dns:example.test", t0.AddSeconds(61)), "cooldown lasts 60 seconds");
+
+            WarmPoolService.RecordResult("dns:example.test", true, t0.AddSeconds(62));
+            Assert.AreEqual(100, WarmPoolService.Snapshot().Single().Health);
+        }
+
+        [TestMethod]
         public void RecordUsed_AddsDnsAndFccCandidatesWithoutGatingThem()
         {
             WarmPoolService.Clear();

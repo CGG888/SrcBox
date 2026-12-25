@@ -87,7 +87,11 @@ namespace LibmpvIptvClient.Services
                     foreach (var h in hosts)
                         WarmPoolService.RecordUsed("dns:" + h, "dns", h, "dns", DateTime.UtcNow);
                 }
-                var toResolve = hosts.Where(h => !_seen.ContainsKey(h)).ToArray();
+                var nowUtc = DateTime.UtcNow;
+                var toResolve = hosts
+                    .Where(h => !_seen.ContainsKey(h))
+                    .Where(h => !warmEnabled || !WarmPoolService.IsCoolingDown("dns:" + h, nowUtc))
+                    .ToArray();
                 if (toResolve.Length == 0) return;
                 using var throttler = new SemaphoreSlim(_maxParallel, _maxParallel);
                 var tasks = new List<Task>();
