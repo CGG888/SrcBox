@@ -183,6 +183,8 @@ namespace LibmpvIptvClient.Services
             ch.TvgName = attrs.GetValueOrDefault("tvg-name") ?? "";
             ch.Catchup = attrs.GetValueOrDefault("catchup") ?? "";
             ch.CatchupSource = attrs.GetValueOrDefault("catchup-source") ?? "";
+            ch.CatchupSupported = ParseCatchupSupported(
+                attrs.GetValueOrDefault("catchup_supported") ?? attrs.GetValueOrDefault("catchup-supported"));
 
             // Fallback: If logo is empty, try to extract from #EXTINF: -1 logo="http://..."
             if (string.IsNullOrEmpty(ch.Logo))
@@ -336,6 +338,22 @@ namespace LibmpvIptvClient.Services
             if (u.StartsWith("http://") || u.StartsWith("https://")) return StreamProtocol.HTTP;
             return StreamProtocol.FILE;
         }
+        /// <summary>
+        /// Conservative parser for the catchup_supported attribute. Only explicit false tokens
+        /// disable catch-up; positive numeric values (for example 180/737) and true tokens mark
+        /// it supported; absent or unrecognised values stay unknown so legacy behaviour is kept.
+        /// </summary>
+        internal static bool? ParseCatchupSupported(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return null;
+            var text = value!.Trim().ToLowerInvariant();
+            if (text is "false" or "0" or "no" or "off" or "none" or "unsupported") return false;
+            if (text is "true" or "yes" or "on" or "supported" or "1") return true;
+            if (int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
+                return number > 0 ? true : null;
+            return null;
+        }
+
         static Dictionary<string, string> ParseAttributes(ReadOnlySpan<char> input)
         {
             var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

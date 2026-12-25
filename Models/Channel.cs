@@ -21,6 +21,8 @@ namespace LibmpvIptvClient.Models
         public System.Collections.Generic.List<string> LogoAlternates { get; set; } = new();
         public string Catchup { get; set; } = "";
         public string CatchupSource { get; set; } = "";
+        /// <summary>Parsed catchup_supported attribute: false explicitly disables archive playback; null means unknown/legacy.</summary>
+        public bool? CatchupSupported { get; set; }
         /// <summary>Transient owner link for a discovered gateway source. Never part of M3U caches.</summary>
         [System.Text.Json.Serialization.JsonIgnore]
         public string? OwnerSourceId { get; set; }
@@ -132,6 +134,7 @@ namespace LibmpvIptvClient.Models
             TvgName = "";
             Catchup = "";
             CatchupSource = "";
+            CatchupSupported = null;
             OwnerSourceId = null;
             _favorite = false;
             _playing = false;

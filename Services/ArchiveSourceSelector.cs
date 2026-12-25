@@ -36,6 +36,7 @@ namespace LibmpvIptvClient.Services
                     && !ReferenceEquals(c, current)
                     && string.Equals((c.Name ?? "").Trim(), name, StringComparison.OrdinalIgnoreCase)
                     && !string.IsNullOrWhiteSpace(c.CatchupSource)
+                    && c.CatchupSupported != false
                     && FirstUsableSource(c) != null)
                 .ToList();
             if (candidates.Count == 0) return null;
