@@ -77,6 +77,7 @@ namespace LibmpvIptvClient.Tests
             File.WriteAllBytes(media, new byte[] { 1, 2, 3 });
 
             Assert.AreEqual(chanDir, RecordingFileOperations.ResolveFolderToOpen(media, _root));
+            Assert.AreEqual(Path.GetFullPath(chanDir), RecordingFileOperations.ResolveFolderToOpen(chanDir, _root));
             // Remote URLs and missing files fall back to the local scan root.
             Assert.AreEqual(_root, RecordingFileOperations.ResolveFolderToOpen(
                 "https://host/srcbox/recordings/CCTV-1/clip.ts", _root));
@@ -91,6 +92,18 @@ namespace LibmpvIptvClient.Tests
         {
             var opened = RecordingFileOperations.OpenContainingFolder(
                 Path.Combine(_root, "missing.ts"), null, out var folder, out var error);
+
+            Assert.IsFalse(opened);
+            Assert.IsNull(folder);
+            Assert.AreEqual("Recording folder was not found", error);
+        }
+
+        [TestMethod]
+        public void OpenContainingFolder_ReportsFailureWhenFallbackScanRootIsMissing()
+        {
+            var missingRoot = Path.Combine(_root, "missing-root");
+            var opened = RecordingFileOperations.OpenContainingFolder(
+                Path.Combine(missingRoot, "clip.ts"), missingRoot, out var folder, out var error);
 
             Assert.IsFalse(opened);
             Assert.IsNull(folder);

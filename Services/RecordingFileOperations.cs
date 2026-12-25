@@ -79,19 +79,12 @@ namespace LibmpvIptvClient.Services
                 }
                 var selectFailure = $"Shell selection failed (0x{unchecked((uint)selectResult):X8})";
                 failures.Add(selectFailure);
-                try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Recording] {selectFailure}; trying explorer.exe fallback"); } catch { }
+                try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Recording] {selectFailure}; trying ShellExecute folder fallback"); } catch { }
             }
 
-            // Context-menu clicks can run while the shell is busy or the app is elevated.
-            // Opening the containing directory with explorer.exe is independent of the
-            // file-selection shell extension and does not require a /select invocation.
-            if (TryOpenWithExplorer(folder, out var explorerError))
-            {
-                openedFolder = folder;
-                return true;
-            }
-            failures.Add(explorerError ?? "explorer.exe could not open the folder");
-
+            // Never spawn a second explorer.exe process directly: it can fail DLL
+            // initialisation (0xc0000142) in a restricted/elevated session, and Process.Start
+            // cannot detect that failure. Let the desktop shell open the directory instead.
             try
             {
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
@@ -120,37 +113,6 @@ namespace LibmpvIptvClient.Services
 
         [DllImport("shell32.dll")]
         private static extern void ILFree(IntPtr pidl);
-
-        private static bool TryOpenWithExplorer(string folder, out string? error)
-        {
-            error = null;
-            try
-            {
-                var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-                var explorer = string.IsNullOrWhiteSpace(windows)
-                    ? "explorer.exe"
-                    : Path.Combine(windows, "explorer.exe");
-                var startInfo = new System.Diagnostics.ProcessStartInfo
-                {
-                    FileName = explorer,
-                    UseShellExecute = false
-                };
-                startInfo.ArgumentList.Add(folder);
-                System.Diagnostics.Process.Start(startInfo);
-                return true;
-            }
-            catch (Exception ex)
-            {
-                error = ex.Message;
-                try
-                {
-                    LibmpvIptvClient.Diagnostics.Logger.Warn(
-                        $"[Recording] Failed to start explorer.exe for the recording folder: {ex.Message}");
-                }
-                catch { }
-                return false;
-            }
-        }
 
         private static bool TrySelectInShell(string fullPath, out int hresult)
         {
