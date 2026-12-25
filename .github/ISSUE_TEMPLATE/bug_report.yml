@@ -1,0 +1,98 @@
+name: 缺陷报告
+description: 报告可复现的播放、频道、EPG、录制、点播、Web 远程控制或界面问题
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## 提交前请确认
+        - 请先在现有 [Issues](https://github.com/CGG888/SrcBox/issues) 中搜索，避免重复。
+        - 请尽量在最新正式版或 `main` 分支上复现，并准备脱敏后的日志、截图或录屏。
+        - **安全漏洞请勿公开提交**，请按 [SECURITY.md](https://github.com/CGG888/SrcBox/blob/main/SECURITY.md) 私密报告。
+        - 日志和截图中请移除访问令牌、密码、Cookie、WebDAV 凭证、私有播放列表、真实频道地址及其他个人信息。
+  - type: dropdown
+    id: module
+    attributes:
+      label: 问题类型 / 涉及模块
+      description: 选择问题最接近的模块，可多选。
+      multiple: true
+      options:
+        - 播放核心与切台（libmpv / 解码 / FCC / 音轨字幕 / 音量）
+        - 频道列表与快照预览（分组 / 搜索 / 收藏 / 历史 / 快照）
+        - M3U / EPG / 时移回看
+        - 预约录制 / WebDAV 同步
+        - 点播聚合 / 豆瓣资料与榜单
+        - Web 远程控制 / 语音控制 / HTTPS 与 PWA
+        - 多屏播放 / 界面主题 / 播放信息浮层
+        - 设置 / 快捷键 / 更新与局域网网关发现
+        - 安装、升级或发布包
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: background
+    attributes:
+      label: 背景与问题描述
+      description: 简要说明在什么使用场景下遇到问题，以及问题造成的影响。
+      placeholder: 例如：切换到使用 HEVC 编码的频道后画面卡住，但声音正常。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 请提供最小、稳定的操作步骤；涉及播放源时请说明类型和格式，不要填写私有地址。
+      placeholder: |
+        1. 打开「设置 → ...」，配置 ...
+        2. 加载 M3U 播放列表并切换到频道 ...
+        3. 按 ... 键或点击 ...
+        4. 观察到 ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期结果
+      description: 你期望软件表现出的行为。
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果
+      description: 实际发生的行为、错误提示或异常现象；如有偶现情况请说明频率。
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: 环境信息
+      description: 请尽量填写以下信息；不需要填写任何私有源地址或凭证。
+      value: |
+        - SrcBox 版本 / 提交：
+        - Windows 版本（如 Windows 11 23H2 x64）：
+        - 安装方式（安装包 / 便携包 / 源码运行）：
+        - 播放源类型（M3U / EPG / 点播接口 / 网关 / 本地文件）：
+        - 解码方式与显卡（播放相关问题）：
+        - 相关设置（如缓存 TTL、代理、多屏、录制模式等）：
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 脱敏日志、截图或录屏
+      description: 可粘贴脱敏后的日志，或直接拖入截图/录屏。提交前请再次检查是否包含敏感信息。
+      placeholder: 粘贴脱敏日志，或说明截图/录屏内容。
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: 提交检查
+      options:
+        - label: 我已搜索现有 Issues，未发现重复问题
+          required: true
+        - label: 我已在最新正式版或 main 上复现，或已说明无法复现的原因
+          required: true
+        - label: 我已移除日志、截图和步骤中的令牌、密码、Cookie、WebDAV 凭证、私有播放列表与真实频道地址
+          required: true
+        - label: 我确认这不是安全问题；如涉及安全漏洞，我会按 SECURITY.md 私密报告
+          required: true

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 使用文档与常见问题
+    url: https://srcbox.top
+    about: 查看安装、M3U/EPG、时移回看、预约录制、点播与 Web 远程控制的使用说明。
+  - name: 私密报告安全漏洞
+    url: https://github.com/CGG888/SrcBox/security/policy
+    about: 请勿通过公开 Issue 披露漏洞细节、利用代码或真实凭证；报告范围与流程见 SECURITY.md。
