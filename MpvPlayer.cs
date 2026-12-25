@@ -697,7 +697,7 @@ namespace LibmpvIptvClient
             mpv_command(_handle, clear);
             ResetBufferingOverrides();
             SetupProtocolOptions(url);
-            ApplyCacheProfileForLoad(log: true);
+            ApplyCacheProfileForLoad(log: true, url: url);
             ApplyPlaybackProxy(null);
             Command("loadfile", ToMpvUrlWithAuth(url), "replace");
             if (!string.IsNullOrWhiteSpace(nextUrl))
@@ -707,7 +707,7 @@ namespace LibmpvIptvClient
                 Logger.Log("已预取下一频道");
                 // SetupProtocolOptions(nextUrl) touched demuxer/readahead/timeout; restore the profile
                 // of the entry that is actually playing now that the prefetched entry is queued.
-                ApplyCacheProfileForLoad(log: false);
+                ApplyCacheProfileForLoad(log: false, url: url);
             }
             _prefetchedNextUrl = string.IsNullOrWhiteSpace(nextUrl) ? null : nextUrl!.Trim();
             Logger.Log("mpv loadfile + prefetch 调用完成");
@@ -722,7 +722,7 @@ namespace LibmpvIptvClient
             mpv_command(_handle, clear);
             ResetBufferingOverrides();
             SetupProtocolOptions(url);
-            ApplyCacheProfileForLoad(log: true);
+            ApplyCacheProfileForLoad(log: true, url: url);
             ApplyPlaybackProxy(null);
             Command("loadfile", ToMpvUrlWithAuth(url), "replace");
             string? firstNext = null;
@@ -733,7 +733,7 @@ namespace LibmpvIptvClient
                 Command("loadfile", ToMpvUrlWithAuth(n), "append-play");
             }
             if (entries.Count > 0)
-                ApplyCacheProfileForLoad(log: false);
+                ApplyCacheProfileForLoad(log: false, url: url);
             _prefetchedNextUrl = firstNext;
             Logger.Log("播放加载完成");
         }

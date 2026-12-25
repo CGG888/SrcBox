@@ -26,6 +26,27 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             _shell = shell;
         }
 
+        /// <summary>
+        /// Formats mpv bitrate properties: video-params/bitrate is kbit/s, while raw
+        /// demuxer/video bitrate properties are bits/s. Invalid values fall back to "-".
+        /// </summary>
+        internal static string FormatBitrate(double? videoParamsKbit, double? rawBitsPerSecond)
+        {
+            if (videoParamsKbit.HasValue && videoParamsKbit.Value > 0)
+            {
+                var kbitMb = videoParamsKbit.Value / 8000.0;
+                if (double.IsFinite(kbitMb) && kbitMb > 0)
+                    return $"{kbitMb:0.0}MB/s";
+            }
+            if (rawBitsPerSecond.HasValue && rawBitsPerSecond.Value > 0)
+            {
+                var bitsMb = rawBitsPerSecond.Value / 8_000_000.0;
+                if (double.IsFinite(bitsMb) && bitsMb > 0)
+                    return $"{bitsMb:0.0}MB/s";
+            }
+            return "-";
+        }
+
         public void Update(IPlayerEngine? engine)
         {
             if (engine == null) return;
@@ -51,26 +72,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 // Bitrate calculation
                 var brKbit = engine.GetPropertyDouble("video-params/bitrate");
                 double? brRaw = engine.GetPropertyDouble("demuxer-bitrate") ?? engine.GetPropertyDouble("video-bitrate");
-                string brStr = "-";
-
-                if (brKbit.HasValue && brKbit.Value > 0)
-                {
-                    var mb = brKbit.Value / 8000.0; // kbit/s -> MB/s
-                    brStr = $"{mb:0.0}MB/s";
-                }
-                else if (brRaw.HasValue && brRaw.Value > 0)
-                {
-                    // mpv reports video-bitrate in bits/s; convert directly to MB/s.
-                    var mbps = brRaw.Value / 8_000_000.0;
-                    if (double.IsFinite(mbps) && mbps > 0)
-                    {
-                        brStr = $"{mbps:0.0}MB/s";
-                    }
-                    else
-                    {
-                        brStr = "-";
-                    }
-                }
+                string brStr = FormatBitrate(brKbit, brRaw);
 
                 var newTags = new List<string>();
                 var isHw = !string.IsNullOrEmpty(hw) && !string.Equals(hw, "no", StringComparison.OrdinalIgnoreCase);

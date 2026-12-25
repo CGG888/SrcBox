@@ -494,9 +494,9 @@ namespace LibmpvIptvClient
         {
             var engine = _shell.PlayerEngine;
             if (engine == null) return false;
-            if (engine.GetPropertyBool("seekable") == false) return false;
-            if (engine.GetPropertyBool("partially-seekable") == true) return false;
-            return true;
+            return VodSkipPlaybackRules.CanAutoSeek(
+                engine.GetPropertyBool("seekable"),
+                engine.GetPropertyBool("partially-seekable"));
         }
 
         /// <summary>

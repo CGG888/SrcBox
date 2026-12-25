@@ -24,5 +24,12 @@ namespace LibmpvIptvClient.Services.Vod
             if (entry == null || !entry.Enabled || entry.OutroSeconds <= 0) return false;
             return duration > entry.OutroSeconds + 1 && position >= entry.OutroSeconds;
         }
+
+        /// <summary>
+        /// True only when the stream itself supports random seeking. A cache-only stream reports
+        /// partially-seekable=true even while seekable=yes; seeking it beyond the live buffer stalls.
+        /// </summary>
+        public static bool CanAutoSeek(bool? seekable, bool? partiallySeekable)
+            => seekable != false && partiallySeekable != true;
     }
 }

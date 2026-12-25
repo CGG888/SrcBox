@@ -130,6 +130,18 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void SkipRules_AutoSeekOnlyForFullySeekableStreams()
+        {
+            Assert.IsTrue(VodSkipPlaybackRules.CanAutoSeek(seekable: true, partiallySeekable: false));
+            Assert.IsTrue(VodSkipPlaybackRules.CanAutoSeek(seekable: true, partiallySeekable: null),
+                "an mpv build without partially-seekable keeps normal seeking");
+            Assert.IsFalse(VodSkipPlaybackRules.CanAutoSeek(seekable: false, partiallySeekable: false));
+            Assert.IsFalse(VodSkipPlaybackRules.CanAutoSeek(seekable: true, partiallySeekable: true),
+                "cache-only HTTP-TS streams report partially-seekable and must not auto-seek");
+            Assert.IsFalse(VodSkipPlaybackRules.CanAutoSeek(seekable: null, partiallySeekable: true));
+        }
+
+        [TestMethod]
         public void Shell_LiveInfoShowsChannelNameAndMode()
         {
             var shell = new MainShellViewModel();
