@@ -274,6 +274,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         public void HandlePlaybackTick(double? timePos, double? duration, bool isFirstFrameLogged)
         {
             CurrentTimePos = timePos ?? 0;
+            RefreshArchiveAvailableHint();
             if (CurrentTimePos > 0) ChannelPlaybackActions.CheckPlaybackStarted(CurrentTimePos);
             ObservePlaybackHealth(timePos);
 
@@ -1355,7 +1356,40 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         public PlaybackMode PlaybackMode
         {
             get => _playbackMode;
-            set => SetProperty(ref _playbackMode, value);
+            set
+            {
+                if (SetProperty(ref _playbackMode, value))
+                    RefreshArchiveAvailableHint();
+            }
+        }
+
+        private string _archiveAvailableHint = "";
+        /// <summary>Opt-in S2-09 display: catch-up window start shown beside the playback meter.</summary>
+        public string ArchiveAvailableHint => _archiveAvailableHint;
+        public bool HasArchiveAvailableHint => _archiveAvailableHint.Length > 0;
+
+        internal void RefreshArchiveAvailableHint()
+        {
+            var next = "";
+            try
+            {
+                if (AppSettings.Current.Optimizations?.EnableArchiveWindowGuard == true
+                    && (PlaybackMode == PlaybackMode.Replay || PlaybackMode == PlaybackMode.Timeshift))
+                {
+                    var hours = PlaybackMode == PlaybackMode.Timeshift
+                        ? AppSettings.Current.Timeshift?.DurationHours ?? 6
+                        : AppSettings.Current.Replay?.DurationHours ?? 72;
+                    var start = Services.ArchiveAvailableHint.WindowStart(DateTime.Now, hours);
+                    var template = LibmpvIptvClient.Helpers.ResxLocalizer.Get(
+                        "UI_Replay_AvailableUntil", "可回看至 {0:MM-dd HH:mm}");
+                    next = Services.ArchiveAvailableHint.Build(start, template);
+                }
+            }
+            catch { next = ""; }
+            if (string.Equals(_archiveAvailableHint, next, StringComparison.Ordinal)) return;
+            _archiveAvailableHint = next;
+            OnPropertyChanged(nameof(ArchiveAvailableHint));
+            OnPropertyChanged(nameof(HasArchiveAvailableHint));
         }
 
         private PlaybackWindowForm _playbackWindowForm = PlaybackWindowForm.Window;

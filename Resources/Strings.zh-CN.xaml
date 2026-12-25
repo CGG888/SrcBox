@@ -1346,4 +1346,5 @@
   <sys:String x:Key="UI_Optimizations_AudioLimiter_Hint">把用户增益移入音频滤镜链并后接 alimiter 限幅，最大音量仍作最后软限幅；关闭时保持原有音量增益路径。</sys:String>
   <sys:String x:Key="UI_Replay_Error_SourceUnsupported">当前源不支持回看</sys:String>
   <sys:String x:Key="UI_Replay_Error_OutOfRangeOrNoArchive">该时间点超出可回看范围或没有存档</sys:String>
+  <sys:String x:Key="UI_Replay_AvailableUntil">可回看至 {0:MM-dd HH:mm}</sys:String>
 </ResourceDictionary>

@@ -1925,6 +1925,7 @@
                             <TextBlock x:Name="LblElapsed" Text="{Binding ElapsedTimeText}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"/>
                             <TextBlock Text=" / " Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"/>
                             <TextBlock x:Name="LblDuration" Text="{Binding DurationText}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"/>
+                            <TextBlock x:Name="LblArchiveAvailable" Text="{Binding ArchiveAvailableHint}" Visibility="{Binding HasArchiveAvailableHint, Converter={StaticResource BoolToVis}}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis"/>
                             <ItemsControl ItemsSource="{Binding MediaInfo.Tags}" VerticalAlignment="Center" Margin="12,0,0,0">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>

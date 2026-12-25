@@ -1349,4 +1349,5 @@
   <sys:String x:Key="UI_Optimizations_AudioLimiter_Hint">Переносит пользовательское усиление в цепочку аудиофильтров перед alimiter; максимальная громкость остаётся финальным мягким ограничителем. При выключении сохраняется прежний путь volume-gain.</sys:String>
   <sys:String x:Key="UI_Replay_Error_SourceUnsupported">Этот источник не поддерживает просмотр архива</sys:String>
   <sys:String x:Key="UI_Replay_Error_OutOfRangeOrNoArchive">Это время выходит за диапазон архива или архив отсутствует</sys:String>
+  <sys:String x:Key="UI_Replay_AvailableUntil">Архив доступен с {0:MM-dd HH:mm}</sys:String>
 </ResourceDictionary>

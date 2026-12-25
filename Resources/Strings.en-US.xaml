@@ -1347,4 +1347,5 @@
   <sys:String x:Key="UI_Optimizations_AudioLimiter_Hint">Moves the user gain into the audio filter chain followed by an alimiter, keeping max volume as the final soft limiter. Off keeps the existing volume-gain path.</sys:String>
   <sys:String x:Key="UI_Replay_Error_SourceUnsupported">This source does not support catch-up playback</sys:String>
   <sys:String x:Key="UI_Replay_Error_OutOfRangeOrNoArchive">This time is outside the catch-up range or has no archive</sys:String>
+  <sys:String x:Key="UI_Replay_AvailableUntil">Catch-up available back to {0:MM-dd HH:mm}</sys:String>
 </ResourceDictionary>
