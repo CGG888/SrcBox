@@ -1382,10 +1382,31 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         {
             if (ch == null) return null;
 
+            // Opt-in T-06 source follow: prefer a same-name entry carrying catchup-source when the
+            // current entry has none, so archive playback uses the RTSP unicast variant instead of
+            // the live multicast source. Live playback keeps the original channel/source untouched.
+            var target = ch;
+            if (AppSettings.Current.Optimizations?.EnableArchiveWindowGuard == true
+                && string.IsNullOrWhiteSpace(ch.CatchupSource)
+                && string.IsNullOrWhiteSpace(ch.Catchup))
+            {
+                try
+                {
+                    var choice = LibmpvIptvClient.Services.ArchiveSourceSelector.Select(ch, _shell.Channels);
+                    if (choice.HasValue && choice.Value.UsedSibling)
+                    {
+                        target = LibmpvIptvClient.Services.ArchiveSourceSelector.BuildArchiveView(ch, choice.Value);
+                        LibmpvIptvClient.Diagnostics.Logger.Info(
+                            $"[Replay] 源跟随：使用带 catchup-source 的同名源 {choice.Value.Source?.Url ?? ""} 频道={ch.Name}");
+                    }
+                }
+                catch { target = ch; }
+            }
+
             var replay = AppSettings.Current.Replay;
             var timeshift = AppSettings.Current.Timeshift;
             return LibmpvIptvClient.Services.ArchiveUrlBuilder.ResolveArchiveUrl(
-                ch,
+                target,
                 replay.Enabled ? replay.UrlFormat : null,
                 timeshift.Enabled ? timeshift.UrlFormat : null,
                 AppSettings.Current?.HttpHeaders?.Rtp2httpdTimezoneEnabled == true);
