@@ -2,9 +2,12 @@
 import { computed } from 'vue'
 import UiIcon from './UiIcon.vue'
 import { getHomeCopy, LINKS, type HomeLocale } from './homeCopy'
+import { releaseNotesUrl, useLatestVersion } from './latestVersion'
 
 const props = withDefaults(defineProps<{ locale?: HomeLocale }>(), { locale: 'zh' })
-const copy = computed(() => getHomeCopy(props.locale))
+const version = useLatestVersion()
+const copy = computed(() => getHomeCopy(props.locale, version.value))
+const releaseNotesLink = computed(() => releaseNotesUrl(version.value))
 const guideLink = computed(() => (props.locale === 'zh' ? '/guide/' : `/${props.locale}/guide/`))
 </script>
 
@@ -16,7 +19,7 @@ const guideLink = computed(() => (props.locale === 'zh' ? '/guide/' : `/${props.
         <div class="hero-copy">
           <a
             class="hero-eyebrow"
-            :href="LINKS.releaseNotes"
+            :href="releaseNotesLink"
             target="_blank"
             rel="noopener noreferrer"
           >

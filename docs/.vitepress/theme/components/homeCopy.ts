@@ -1,3 +1,5 @@
+import { BUILD_VERSION } from './latestVersion'
+
 export type HomeLocale = 'zh' | 'zh-TW' | 'en' | 'ru'
 
 export interface IconText {
@@ -106,7 +108,6 @@ export interface HomeCopy {
 
 export const LINKS = {
   latestRelease: 'https://github.com/CGG888/SrcBox/releases/latest',
-  releaseNotes: 'https://github.com/CGG888/SrcBox/releases/tag/v1.1.25',
   repository: 'https://github.com/CGG888/SrcBox',
   issues: 'https://github.com/CGG888/SrcBox/issues',
 }
@@ -125,7 +126,7 @@ const videos = {
 
 const zh: HomeCopy = {
   hero: {
-    eyebrow: 'v1.1.25 正式发布',
+    eyebrow: '{{version}} 正式发布',
     titleA: '每一秒精彩，',
     titleB: '都不必等待。',
     tagline: [
@@ -377,14 +378,14 @@ const zh: HomeCopy = {
       lead: '免费开源，为 Windows 打造。把源匣装进桌面，把喜欢的频道放进每一天。',
       primary: '下载最新版本',
       secondary: '在 GitHub 查看源码',
-      note: '支持 Windows 10 / 11 (x64) · 最新版本 v1.1.25',
+      note: '支持 Windows 10 / 11 (x64) · 最新版本 {{version}}',
     },
   },
 }
 
 const zhTW: HomeCopy = {
   hero: {
-    eyebrow: 'v1.1.25 正式發佈',
+    eyebrow: '{{version}} 正式發佈',
     titleA: '每一秒精彩，',
     titleB: '都不必等待。',
     tagline: [
@@ -636,14 +637,14 @@ const zhTW: HomeCopy = {
       lead: '免費開源，為 Windows 打造。把源匣裝進桌面，把喜歡的頻道放進每一天。',
       primary: '下載最新版本',
       secondary: '在 GitHub 查看原始碼',
-      note: '支援 Windows 10 / 11 (x64) · 最新版本 v1.1.25',
+      note: '支援 Windows 10 / 11 (x64) · 最新版本 {{version}}',
     },
   },
 }
 
 const en: HomeCopy = {
   hero: {
-    eyebrow: 'v1.1.25 is now available',
+    eyebrow: '{{version}} is now available',
     titleA: 'Every moment,',
     titleB: 'without the wait.',
     tagline: [
@@ -895,14 +896,14 @@ const en: HomeCopy = {
       lead: 'Free, open source and built for Windows. Put SrcBox on your desktop and your favourite channels into every day.',
       primary: 'Download the latest version',
       secondary: 'View the source on GitHub',
-      note: 'For Windows 10 / 11 (x64) · Latest version v1.1.25',
+      note: 'For Windows 10 / 11 (x64) · Latest version {{version}}',
     },
   },
 }
 
 const ru: HomeCopy = {
   hero: {
-    eyebrow: 'Доступна версия v1.1.25',
+    eyebrow: 'Доступна версия {{version}}',
     titleA: 'Любимые каналы —',
     titleB: 'без ожидания.',
     tagline: [
@@ -1154,13 +1155,32 @@ const ru: HomeCopy = {
       lead: 'Бесплатно, с открытым кодом и для Windows. Установите SrcBox — и любимые каналы всегда под рукой.',
       primary: 'Скачать последнюю версию',
       secondary: 'Исходный код на GitHub',
-      note: 'Для Windows 10 / 11 (x64) · Последняя версия v1.1.25',
+      note: 'Для Windows 10 / 11 (x64) · Последняя версия {{version}}',
     },
   },
 }
 
 const copies: Record<HomeLocale, HomeCopy> = { zh, 'zh-TW': zhTW, en, ru }
 
-export function getHomeCopy(locale?: string): HomeCopy {
-  return copies[(locale || 'zh') as HomeLocale] || zh
+function withVersion(copy: HomeCopy, version: string): HomeCopy {
+  const tag = `v${version}`
+  return {
+    ...copy,
+    hero: {
+      ...copy.hero,
+      eyebrow: copy.hero.eyebrow.replace('{{version}}', tag),
+    },
+    start: {
+      ...copy.start,
+      cta: {
+        ...copy.start.cta,
+        note: copy.start.cta.note.replace('{{version}}', tag),
+      },
+    },
+  }
+}
+
+export function getHomeCopy(locale?: string, version = BUILD_VERSION): HomeCopy {
+  const copy = copies[(locale || 'zh') as HomeLocale] || zh
+  return withVersion(copy, version)
 }

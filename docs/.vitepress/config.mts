@@ -1,7 +1,26 @@
 import { defineConfig } from 'vitepress'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+function readAppVersion(): string {
+  try {
+    const csproj = readFileSync(resolve(process.cwd(), 'LibmpvIptvClient.csproj'), 'utf8')
+    const match = csproj.match(/<Version>([^<]+)<\/Version>/)
+    return match?.[1]?.trim() || '0.0.0'
+  } catch {
+    return '0.0.0'
+  }
+}
+
+const appVersion = readAppVersion()
 
 // https://vitepress.dev/reference/site-config
 export default defineConfig({
+  vite: {
+    define: {
+      __SRCBOX_VERSION__: JSON.stringify(appVersion),
+    },
+  },
   title: "SrcBox 源匣 基于 libmpv 内核的高性能 Windows IPTV 播放器",
   description: "A modern IPTV player based on libmpv",
   base: "/",

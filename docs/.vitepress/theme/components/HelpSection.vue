@@ -2,9 +2,11 @@
 import { computed } from 'vue'
 import UiIcon from './UiIcon.vue'
 import { getHomeCopy, LINKS, type HomeLocale } from './homeCopy'
+import { useLatestVersion } from './latestVersion'
 
 const props = withDefaults(defineProps<{ locale?: HomeLocale }>(), { locale: 'zh' })
-const copy = computed(() => getHomeCopy(props.locale))
+const version = useLatestVersion()
+const copy = computed(() => getHomeCopy(props.locale, version.value))
 
 function isExternal(href: string) {
   return /^https?:\/\//.test(href)
