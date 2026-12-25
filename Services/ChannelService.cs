@@ -38,6 +38,7 @@ namespace LibmpvIptvClient.Services
             LastLoadUsedGatewayPipeline = false;
             var fromM3u = new List<Channel>();
             var gatewayFailed = false;
+            var cacheFallbackAllowed = false;
             if (!string.IsNullOrWhiteSpace(m3uUrl))
             {
                 try
@@ -60,6 +61,7 @@ namespace LibmpvIptvClient.Services
                         }
                         else if (cacheEnabled && !forceRefresh)
                         {
+                            cacheFallbackAllowed = true;
                             var (cached, fromCache, cachedTvgUrl) = await _cache.LoadFromCacheAsync(m3uUrl).ConfigureAwait(false);
                             if (cached != null && cached.Count > 0)
                             {
@@ -98,6 +100,7 @@ namespace LibmpvIptvClient.Services
 
                         if (cacheEnabled && !forceRefresh)
                         {
+                            cacheFallbackAllowed = true;
                             var (cached, fromCache, cachedTvgUrl) = await _cache.LoadFromCacheAsync(m3uUrl).ConfigureAwait(false);
                             if (cached != null && cached.Count > 0)
                             {
@@ -151,6 +154,20 @@ namespace LibmpvIptvClient.Services
                 LibmpvIptvClient.Diagnostics.Logger.Warn("[ChannelService] Gateway M3U 加载失败: " + LastGatewayFailure);
                 return (new List<Channel>(), _m3u.TvgUrl);
             }
+            if (fromM3u.Count == 0 && cacheFallbackAllowed && !string.IsNullOrWhiteSpace(m3uUrl))
+            {
+                // The expired cache triggered a refresh, but the new download failed or parsed empty.
+                // Keep the last complete snapshot so a transient network/CDN problem does not empty
+                // the channel list; explicit force-refresh still reports failure instead of hiding it.
+                var (stale, _, staleTvgUrl) = await _cache.LoadLastGoodCacheAsync(m3uUrl).ConfigureAwait(false);
+                if (stale != null && stale.Count > 0)
+                {
+                    fromM3u = stale;
+                    if (!string.IsNullOrEmpty(staleTvgUrl)) _m3u.TvgUrl = staleTvgUrl;
+                    LibmpvIptvClient.Diagnostics.Logger.Warn("[ChannelService] 刷新失败，已回退到上一份有效缓存");
+                }
+            }
+            LibmpvIptvClient.Diagnostics.Logger.Info("M3U频道数量 " + fromM3u.Count);
             if (fromM3u.Count > 0)
             {
                 ApplyCustomLogoPattern(fromM3u);

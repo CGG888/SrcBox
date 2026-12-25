@@ -402,7 +402,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 ChannelPlaybackActions.PlayCatchupAt(CurrentChannel, reached, keepTimeshiftMode: true);
                 return true;
             }
-            catch { return false; }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Warn($"[Timeshift] 续窗处理失败: {ex.GetType().Name}: {ex.Message}");
+                return false;
+            }
         }
 
         private bool _isTimeshiftActive;

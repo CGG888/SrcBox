@@ -122,11 +122,38 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual(2, server.Requests, "a failed refresh must not invalidate the last good cache");
         }
 
+        [TestMethod]
+        public async Task ExpiredCache_WhenRefreshFails_FallsBackToLastGoodChannels()
+        {
+            var failGet = false;
+            var body = Playlist("Stable");
+            await using var server = new LoopbackPlaylistServer(
+                method => method == "HEAD"
+                    ? (200, "")
+                    : failGet ? (404, "missing") : (200, body),
+                method => method == "HEAD" ? "\"v2\"" : null);
+            var service = CreateService(_cache);
+
+            var first = await service.LoadChannelsAsync(server.Url, true);
+            AssertSingleChannel(first.channels, "Stable");
+
+            // Force the cached entry past its TTL so the next normal load performs HEAD + GET.
+            AppSettings.Current.M3uCacheTtlHours = -1;
+            failGet = true;
+            var fallback = await service.LoadChannelsAsync(server.Url, true);
+
+            AssertSingleChannel(fallback.channels, "Stable");
+            var (lastGood, fromCache, _) = await _cache.LoadLastGoodCacheAsync(server.Url);
+            Assert.IsTrue(fromCache);
+            AssertSingleChannel(lastGood!, "Stable");
+        }
+
         sealed class LoopbackPlaylistServer : IAsyncDisposable
         {
             readonly TcpListener _listener;
             readonly CancellationTokenSource _cts = new CancellationTokenSource();
-            readonly Func<(int Status, string Body)> _responder;
+            readonly Func<string, (int Status, string Body)> _responder;
+            readonly Func<string, string?>? _etag;
             readonly Task _acceptLoop;
             int _requests;
 
@@ -134,8 +161,14 @@ namespace LibmpvIptvClient.Tests
             public string Url { get; }
 
             public LoopbackPlaylistServer(Func<(int Status, string Body)> responder)
+                : this(_ => responder(), null)
+            {
+            }
+
+            public LoopbackPlaylistServer(Func<string, (int Status, string Body)> responder, Func<string, string?>? etag = null)
             {
                 _responder = responder;
+                _etag = etag;
                 _listener = new TcpListener(IPAddress.Loopback, 0);
                 _listener.Start();
                 var port = ((IPEndPoint)_listener.LocalEndpoint).Port;
@@ -171,6 +204,7 @@ namespace LibmpvIptvClient.Tests
                 var stream = client.GetStream();
                 var requestBuffer = new byte[4096];
                 var received = 0;
+                var headers = "";
                 while (received < requestBuffer.Length)
                 {
                     var read = await stream.ReadAsync(
@@ -178,16 +212,21 @@ namespace LibmpvIptvClient.Tests
                         _cts.Token).ConfigureAwait(false);
                     if (read == 0) return;
                     received += read;
-                    var headers = Encoding.ASCII.GetString(requestBuffer, 0, received);
+                    headers = Encoding.ASCII.GetString(requestBuffer, 0, received);
                     if (headers.Contains("\r\n\r\n", StringComparison.Ordinal)) break;
                 }
 
-                var (status, body) = _responder();
+                var firstLineEnd = headers.IndexOf("\r\n", StringComparison.Ordinal);
+                var requestLine = firstLineEnd > 0 ? headers.Substring(0, firstLineEnd) : headers;
+                var method = requestLine.Split(' ')[0];
+                var (status, body) = _responder(method);
                 var bodyBytes = Encoding.UTF8.GetBytes(body);
-                var reason = status == 200 ? "OK" : "Service Unavailable";
+                var reason = status == 200 ? "OK" : status == 404 ? "Not Found" : "Service Unavailable";
+                var etagLine = _etag?.Invoke(method);
                 var headersText =
                     $"HTTP/1.1 {status} {reason}\r\n" +
                     "Content-Type: application/vnd.apple.mpegurl; charset=utf-8\r\n" +
+                    (string.IsNullOrEmpty(etagLine) ? "" : $"ETag: {etagLine}\r\n") +
                     $"Content-Length: {bodyBytes.Length}\r\n" +
                     "Connection: close\r\n\r\n";
                 var headerBytes = Encoding.ASCII.GetBytes(headersText);

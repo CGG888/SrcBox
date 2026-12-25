@@ -105,7 +105,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                             _archiveAttempts++;
                             Logger.Warn($"[Playback] 归档起播 {waited:0.#}s 未见画面，第 {_archiveAttempts}/{PlaybackStartRetryPolicy.MaxArchiveAttempts} 次请求 URL={url}");
                             // Re-issue the credential for the owner instead of replaying the raw URL.
-                            try { _shell.ChannelPlaybackActions.RetryArchivePlayback(); } catch { }
+                            try { _shell.ChannelPlaybackActions.RetryArchivePlayback(); }
+                            catch (Exception ex) { Logger.Warn($"[Playback] 归档重试失败: {ex.GetType().Name}: {ex.Message}"); }
                             _window.PlayStartTimeForManager = DateTime.Now;
                         }
                         else if (waited > limit)

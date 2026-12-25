@@ -386,6 +386,13 @@ namespace LibmpvIptvClient
         public bool ShowChannelList { get; set; } = true;
         public bool ShowEpgPanel { get; set; } = false;
 
+        /// <summary>
+        /// Unknown top-level settings keys (for example a namespaced object written by a newer build)
+        /// are kept verbatim across load/save so an older build never strips them from the file.
+        /// </summary>
+        [JsonExtensionData]
+        public Dictionary<string, JsonElement>? UnknownFields { get; set; }
+
         /// <summary>Name of the settings file, kept next to the executable.</summary>
         public const string FileName = "user_settings.json";
 

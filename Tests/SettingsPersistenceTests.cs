@@ -279,6 +279,34 @@ namespace LibmpvIptvClient.Tests
             finally { TryDeleteDir(dir); }
         }
 
+        [TestMethod]
+        public void SaveTo_PreservesUnknownTopLevelKeysWrittenByNewerBuilds()
+        {
+            var path = NewPath(out var dir);
+            try
+            {
+                File.WriteAllText(path, """
+                {
+                  "Language": "zh-CN",
+                  "SrcBoxCapabilities": { "cachePhaseOverlay": "shadow" },
+                  "FutureFlag": 42
+                }
+                """);
+
+                var loaded = PlaybackSettings.LoadFrom(path);
+                loaded.Language = "en-US";
+                loaded.SaveTo(path);
+
+                using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+                Assert.AreEqual("en-US", doc.RootElement.GetProperty("Language").GetString());
+                Assert.AreEqual("shadow",
+                    doc.RootElement.GetProperty("SrcBoxCapabilities").GetProperty("cachePhaseOverlay").GetString(),
+                    "old builds must carry newer namespaced settings forward untouched");
+                Assert.AreEqual(42, doc.RootElement.GetProperty("FutureFlag").GetInt32());
+            }
+            finally { TryDeleteDir(dir); }
+        }
+
         static void TryDeleteDir(string dir)
         {
             try { Directory.Delete(dir, true); } catch { }

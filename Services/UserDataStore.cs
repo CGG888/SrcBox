@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using LibmpvIptvClient.Models;
 using LibmpvIptvClient.Diagnostics;
 
@@ -13,6 +14,7 @@ namespace LibmpvIptvClient.Services
         private const int CurrentVersion = 1;
         private const int HistoryLimit = 200;
         private readonly string _path;
+        private readonly object _saveLock = new object();
         private UserData _data = new UserData();
 
         public UserDataStore(string? baseDir = null)
@@ -22,46 +24,91 @@ namespace LibmpvIptvClient.Services
             Load();
         }
 
+        static UserData ReadDataFile(string path)
+        {
+            var json = File.ReadAllText(path);
+            var opt = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+            var data = JsonSerializer.Deserialize<UserData>(json, opt);
+            if (data == null) throw new InvalidDataException($"{Path.GetFileName(path)} deserialized to null");
+            return data;
+        }
+
+        static void Normalize(UserData data)
+        {
+            if (data.Version <= 0) data.Version = CurrentVersion;
+            data.Favorites ??= new List<string>();
+            data.History ??= new List<HistoryItem>();
+            data.PreferredSources ??= new Dictionary<string, string>();
+            data.AspectRatios ??= new Dictionary<string, string>();
+        }
+
         public void Load()
         {
-            try
+            UserData? loaded = null;
+            if (File.Exists(_path))
             {
-                if (File.Exists(_path))
+                try
                 {
-                    var json = File.ReadAllText(_path);
-                    var opt = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-                    _data = JsonSerializer.Deserialize<UserData>(json, opt) ?? new UserData();
+                    loaded = ReadDataFile(_path);
                 }
-                else
+                catch (Exception ex)
                 {
-                    _data = new UserData();
+                    Logger.Error("[UserDataStore.Load] " + ex);
+                    // Keep the damaged file for diagnosis, then recover from the previous atomic save.
+                    try { File.Copy(_path, _path + ".broken", overwrite: true); } catch { }
+                    var backup = _path + ".bak";
+                    if (File.Exists(backup))
+                    {
+                        try
+                        {
+                            loaded = ReadDataFile(backup);
+                            Logger.Warn("[UserDataStore.Load] 已从 user_data.json.bak 恢复");
+                            try { File.Copy(backup, _path, overwrite: true); } catch { }
+                        }
+                        catch (Exception backupEx)
+                        {
+                            Logger.Error("[UserDataStore.Load] 备份同样无法读取: " + backupEx.Message);
+                        }
+                    }
                 }
-                if (_data.Version <= 0) _data.Version = CurrentVersion;
-                if (_data.Favorites == null) _data.Favorites = new List<string>();
-                if (_data.History == null) _data.History = new List<HistoryItem>();
-                if (_data.PreferredSources == null) _data.PreferredSources = new Dictionary<string, string>();
-                if (_data.AspectRatios == null) _data.AspectRatios = new Dictionary<string, string>();
-                Logger.Debug($"[UserDataStore.Load] favorites={_data.Favorites.Count} history={_data.History.Count} preferredSources={_data.PreferredSources.Count}");
             }
-            catch (Exception ex)
-            {
-                Logger.Error("[UserDataStore.Load] " + ex.ToString());
-                _data = new UserData();
-            }
+
+            _data = loaded ?? new UserData();
+            Normalize(_data);
+            Logger.Debug($"[UserDataStore.Load] favorites={_data.Favorites.Count} history={_data.History.Count} preferredSources={_data.PreferredSources.Count}");
         }
 
         public void Save()
         {
-            try
+            lock (_saveLock)
             {
-                _data.Version = CurrentVersion;
-                var json = JsonSerializer.Serialize(_data, new JsonSerializerOptions { WriteIndented = true });
-                File.WriteAllText(_path, json);
-                Logger.Trace($"[UserDataStore.Save] favorites={_data.Favorites.Count} history={_data.History.Count}");
-            }
-            catch (Exception ex)
-            {
-                Logger.Error("[UserDataStore.Save] " + ex.ToString());
+                var tmp = _path + ".tmp";
+                try
+                {
+                    _data.Version = CurrentVersion;
+                    var dir = Path.GetDirectoryName(_path);
+                    if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                        Directory.CreateDirectory(dir);
+
+                    var json = JsonSerializer.Serialize(_data, new JsonSerializerOptions { WriteIndented = true });
+                    File.WriteAllText(tmp, json, new System.Text.UTF8Encoding(false));
+                    if (File.Exists(_path))
+                    {
+                        try { File.Replace(tmp, _path, _path + ".bak", ignoreMetadataErrors: true); }
+                        catch { File.Copy(tmp, _path, overwrite: true); }
+                    }
+                    else
+                    {
+                        File.Move(tmp, _path);
+                    }
+                    try { File.Delete(tmp); } catch { }
+                    Logger.Trace($"[UserDataStore.Save] favorites={_data.Favorites.Count} history={_data.History.Count}");
+                }
+                catch (Exception ex)
+                {
+                    try { File.Delete(tmp); } catch { }
+                    Logger.Error("[UserDataStore.Save] " + ex.ToString());
+                }
             }
         }
 
@@ -217,6 +264,9 @@ namespace LibmpvIptvClient.Services
         public Dictionary<string, string> AspectRatios { get; set; } = new Dictionary<string, string>();
         /// <summary>Last ratio the user picked anywhere; the fallback for channels without their own entry.</summary>
         public string GlobalAspectRatio { get; set; } = "";
+        /// <summary>Unknown top-level keys are preserved verbatim for forward/backward compatibility.</summary>
+        [JsonExtensionData]
+        public Dictionary<string, JsonElement>? UnknownFields { get; set; }
     }
 
     public class HistoryItem

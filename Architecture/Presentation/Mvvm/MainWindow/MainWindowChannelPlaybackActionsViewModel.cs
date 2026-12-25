@@ -495,7 +495,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                         engine.Play(url);
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Live] Fast zap verify failed: {ex.GetType().Name}: {ex.Message}");
+            }
         }
 
         /// <summary>
@@ -1021,7 +1024,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 }
                 catch { }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Replay] PlayCatchupAt failed for {ch?.Name}: {ex.GetType().Name}: {ex.Message}");
+            }
         }
 
         /// <summary>

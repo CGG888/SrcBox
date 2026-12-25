@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
@@ -12,6 +13,41 @@ namespace LibmpvIptvClient.Services
     public static class ConnectionPreheater
     {
         static int _maxParallel = Math.Max(2, Environment.ProcessorCount / 2);
+        static readonly ConcurrentDictionary<string, long> _recentPreheats = new(StringComparer.OrdinalIgnoreCase);
+        internal static readonly TimeSpan PreheatCooldown = TimeSpan.FromSeconds(60);
+
+        /// <summary>
+        /// Admits one preheat request per URL per cooldown window. Rapid channel zapping calls
+        /// PreheatForUrls with overlapping neighbours; without this gate each press queued another
+        /// HEAD for the same hosts and added avoidable startup latency and bandwidth.
+        /// </summary>
+        internal static bool TryBeginPreheat(string url, DateTime utcNow)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return false;
+            var now = utcNow.Ticks;
+            var cooldown = PreheatCooldown.Ticks;
+            if (_recentPreheats.Count > 1024)
+            {
+                var cutoff = now - cooldown;
+                foreach (var entry in _recentPreheats)
+                {
+                    if (entry.Value < cutoff) _recentPreheats.TryRemove(entry.Key, out _);
+                }
+            }
+
+            while (true)
+            {
+                if (_recentPreheats.TryGetValue(url, out var last))
+                {
+                    if (now - last < cooldown) return false;
+                    if (_recentPreheats.TryUpdate(url, now, last)) return true;
+                }
+                else if (_recentPreheats.TryAdd(url, now))
+                {
+                    return true;
+                }
+            }
+        }
 
         public static void PreheatForChannels(IEnumerable<Channel> channels, int maxHosts = 30)
         {
@@ -64,6 +100,7 @@ namespace LibmpvIptvClient.Services
                         {
                             // Defense in depth: never send the unauthenticated HEAD to a protected origin.
                             if (GatewayPlaybackPolicy.IsProtectedOriginUrl(u)) return;
+                            if (!TryBeginPreheat(u, DateTime.UtcNow)) return;
                             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                             var uri = new Uri(u);
                             var logUrl = uri.GetLeftPart(UriPartial.Path);

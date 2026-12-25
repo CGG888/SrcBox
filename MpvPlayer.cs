@@ -39,6 +39,9 @@ namespace LibmpvIptvClient
         }
         // URL of the playlist entry mpv currently prefetches (immediate next entry).
         private string? _prefetchedNextUrl;
+        // URL of the entry currently playing, so a prefetched neighbour cannot leave its cache
+        // profile or protocol tuning behind on the active session.
+        private string _activeLoadUrl = "";
         public void SetRecordingMode(bool recording) { _recordingMode = recording; }
 
         /// <summary>
@@ -55,6 +58,7 @@ namespace LibmpvIptvClient
         }
         public void Create()
         {
+            if (_handle != IntPtr.Zero) return;
             _handle = mpv_create();
         }
         public void SetSettings(PlaybackSettings s) { _settings = s; }
@@ -286,12 +290,14 @@ namespace LibmpvIptvClient
         }
         public void SetWid(IntPtr hwnd)
         {
+            if (_handle == IntPtr.Zero) return;
             var prop = "wid";
             var val = BitConverter.GetBytes(hwnd.ToInt64());
             mpv_set_property(_handle, prop, mpv_format.MPV_FORMAT_INT64, val);
         }
         void SetFlag(string name, bool value)
         {
+            if (_handle == IntPtr.Zero) return;
             var data = BitConverter.GetBytes(value ? 1 : 0);
             mpv_set_property(_handle, name, mpv_format.MPV_FORMAT_FLAG, data);
         }
@@ -301,6 +307,7 @@ namespace LibmpvIptvClient
         }
         public void SetString(string name, string value)
         {
+            if (_handle == IntPtr.Zero) return;
             var rc = mpv_set_property_string(_handle, name, value);
             if (rc < 0)
             {
@@ -335,10 +342,12 @@ namespace LibmpvIptvClient
         }
         public void SetOptionString(string name, string value)
         {
+            if (_handle == IntPtr.Zero) return;
             mpv_set_property_string(_handle, name, value);
         }
         public void SetPropertyString(string name, string value)
         {
+            if (_handle == IntPtr.Zero) return;
             mpv_set_property_string(_handle, name, value);
         }
         void SetupProtocolOptions(string url)
@@ -587,6 +596,7 @@ namespace LibmpvIptvClient
         }
         public string? GetString(string name)
         {
+            if (_handle == IntPtr.Zero) return null;
             var p = mpv_get_property_string(_handle, name);
             if (p == IntPtr.Zero) return null;
             try { return Marshal.PtrToStringUTF8(p); }
@@ -651,6 +661,7 @@ namespace LibmpvIptvClient
 
         void LoadFileCore(string url, string? proxyUrl)
         {
+            if (_handle == IntPtr.Zero) return;
             if (!DisableRawDebugLogForCredentialedUrl(url, proxyUrl)) return;
             ResetBufferingOverrides();
             SetupProtocolOptions(url);
@@ -667,12 +678,14 @@ namespace LibmpvIptvClient
             // URLs to GBK and breaks proxies such as rtp2httpd, so use the explicit
             // UTF-8 marshalling path instead.
             Command("loadfile", ToMpvUrlWithAuth(url), "replace");
+            _activeLoadUrl = url ?? "";
             _prefetchedNextUrl = null;
             Logger.Log("mpv loadfile 调用完成");
         }
 
         public void LoadWithPrefetch(string url, string? nextUrl)
         {
+            if (_handle == IntPtr.Zero) return;
             if (!DisableRawDebugLogForCredentialedUrl(url) || !DisableRawDebugLogForCredentialedUrl(nextUrl)) return;
             SetFlag("prefetch-playlist", true);
             var clear = new string[] { "playlist-clear", null! };
@@ -691,11 +704,13 @@ namespace LibmpvIptvClient
                 // of the entry that is actually playing now that the prefetched entry is queued.
                 ApplyCacheProfileForLoad(log: false, url: url);
             }
+            _activeLoadUrl = url ?? "";
             _prefetchedNextUrl = string.IsNullOrWhiteSpace(nextUrl) ? null : nextUrl!.Trim();
             Logger.Log("mpv loadfile + prefetch 调用完成");
         }
         public void LoadWithPrefetch(string url, System.Collections.Generic.IEnumerable<string> nextUrls)
         {
+            if (_handle == IntPtr.Zero) return;
             var entries = nextUrls.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()).ToList();
             if (!DisableRawDebugLogForCredentialedUrl(url) ||
                 entries.Any(n => !DisableRawDebugLogForCredentialedUrl(n))) return;
@@ -716,6 +731,7 @@ namespace LibmpvIptvClient
             }
             if (entries.Count > 0)
                 ApplyCacheProfileForLoad(log: false, url: url);
+            _activeLoadUrl = url ?? "";
             _prefetchedNextUrl = firstNext;
             Logger.Log("播放加载完成");
         }
@@ -727,15 +743,16 @@ namespace LibmpvIptvClient
         /// </summary>
         public bool SwitchToPrefetchedNext(string url)
         {
-            if (string.IsNullOrWhiteSpace(url)) return false;
+            if (_handle == IntPtr.Zero || string.IsNullOrWhiteSpace(url)) return false;
             if (_prefetchedNextUrl == null ||
                 !string.Equals(_prefetchedNextUrl, url.Trim(), StringComparison.OrdinalIgnoreCase))
                 return false;
             try
             {
+                var next = _prefetchedNextUrl;
                 _prefetchedNextUrl = null;
-                var args = new string[] { "playlist-next", null! };
-                mpv_command(_handle, args);
+                Command("playlist-next");
+                _activeLoadUrl = next ?? _activeLoadUrl;
                 Logger.Log("mpv playlist-next (fast zap): " + LogRedactor.Redact(url));
                 return true;
             }
@@ -753,18 +770,21 @@ namespace LibmpvIptvClient
         /// </summary>
         public void AnchorPrefetch(string? nextUrl)
         {
+            if (_handle == IntPtr.Zero) return;
             try
             {
                 var hasNext = !string.IsNullOrWhiteSpace(nextUrl);
                 if (hasNext && !DisableRawDebugLogForCredentialedUrl(nextUrl)) return;
                 SetFlag("prefetch-playlist", hasNext);
-                var clear = new string[] { "playlist-clear", null! };
-                mpv_command(_handle, clear); // keeps the currently playing entry
+                Command("playlist-clear"); // keeps the currently playing entry
                 if (hasNext)
                 {
                     SetupProtocolOptions(nextUrl!);
                     Command("loadfile", ToMpvUrlWithAuth(nextUrl!), "append-play");
                 }
+                // setup for next changes global readahead/timeout; restore current profile
+                if (hasNext)
+                    ApplyCacheProfileForLoad(log: false, url: string.IsNullOrWhiteSpace(_activeLoadUrl) ? nextUrl : _activeLoadUrl);
                 _prefetchedNextUrl = hasNext ? nextUrl!.Trim() : null;
                 Logger.Log(hasNext ? "mpv prefetch anchored: " + LogRedactor.Redact(nextUrl) : "mpv prefetch cleared");
             }
@@ -779,13 +799,11 @@ namespace LibmpvIptvClient
         }
         public void SeekRelative(double seconds)
         {
-            var args = new string[] { "seek", seconds.ToString(CultureInfo.InvariantCulture), "relative", null! };
-            mpv_command(_handle, args);
+            Command("seek", seconds.ToString(CultureInfo.InvariantCulture), "relative");
         }
         public void SeekAbsolute(double seconds)
         {
-            var args = new string[] { "seek", seconds.ToString(CultureInfo.InvariantCulture), "absolute", null! };
-            mpv_command(_handle, args);
+            Command("seek", seconds.ToString(CultureInfo.InvariantCulture), "absolute");
         }
         public void SetVolume(double volume)
         {
@@ -830,6 +848,7 @@ namespace LibmpvIptvClient
         }
         void SetDouble(string name, double value)
         {
+            if (_handle == IntPtr.Zero) return;
             mpv_set_property(_handle, name, mpv_format.MPV_FORMAT_DOUBLE, BitConverter.GetBytes(value));
         }
         public void SetFullscreen(bool on)
@@ -874,6 +893,7 @@ namespace LibmpvIptvClient
 
         double? GetPropertyDouble(string name)
         {
+            if (_handle == IntPtr.Zero) return null;
             var p = mpv_get_property_string(_handle, name);
             if (p == IntPtr.Zero) return null;
             try
@@ -890,8 +910,7 @@ namespace LibmpvIptvClient
         }
         public void Stop()
         {
-            var args = new string[] { "stop", null! };
-            mpv_command(_handle, args);
+            Command("stop");
         }
 
         /// <summary>
@@ -950,6 +969,7 @@ namespace LibmpvIptvClient
 
         public void Command(params string[] args)
         {
+            if (_handle == IntPtr.Zero || args == null) return;
             var ptrs = new IntPtr[args.Length + 1];
             for (int i = 0; i < args.Length; i++)
             {
@@ -984,6 +1004,9 @@ namespace LibmpvIptvClient
                 mpv_terminate_destroy(_handle);
                 _handle = IntPtr.Zero;
             }
+            _mpvDebugLogFileActive = false;
+            _activeLoadUrl = "";
+            _prefetchedNextUrl = null;
         }
         enum mpv_format
         {

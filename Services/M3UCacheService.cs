@@ -33,6 +33,7 @@ public class M3UCacheService
     private readonly string _cacheDir;
     private readonly HttpClient _http;
     private readonly object _lock = new object();
+    private readonly System.Threading.SemaphoreSlim _writeGate = new(1, 1);
 
     private const string CacheFileName = "m3u_cache";
     private const string MetaFileExt = ".meta";
@@ -256,6 +257,39 @@ public class M3UCacheService
         return (null, false, null);
     }
 
+    /// <summary>
+    /// Reads the last complete cache regardless of its TTL. Used only as a fallback after a normal
+    /// load failed to obtain a playlist; an expired or changed source must not leave the user with
+    /// an empty channel list while a structurally valid previous snapshot still exists on disk.
+    /// </summary>
+    public async Task<(List<Channel>? channels, bool fromCache, string? tvgUrl)> LoadLastGoodCacheAsync(string url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return (null, false, null);
+        var cachePath = GetCacheFilePath(url);
+        var metaPath = GetMetaFilePath(url);
+        try
+        {
+            if (!File.Exists(cachePath) || !File.Exists(metaPath)) return (null, false, null);
+            var meta = JsonSerializer.Deserialize<M3UCacheEntry>(
+                await File.ReadAllTextAsync(metaPath).ConfigureAwait(false));
+            if (meta == null || meta.SchemaVersion != M3UCacheEntry.CurrentSchemaVersion)
+                return (null, false, null);
+
+            var data = await File.ReadAllBytesAsync(cachePath).ConfigureAwait(false);
+            var channels = JsonSerializer.Deserialize<List<Channel>>(data,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            if (channels == null || channels.Count == 0) return (null, false, null);
+
+            Logger.Warn($"从过期缓存回退加载了 {channels.Count} 个频道");
+            return (channels, true, meta.TvgUrl);
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"[M3U Cache] Last-good fallback failed: {ex.Message}");
+            return (null, false, null);
+        }
+    }
+
     public async Task SaveToCacheAsync(string url, List<Channel> channels, string? etag = null, string? lastModified = null, string? tvgUrl = null)
     {
         if (string.IsNullOrWhiteSpace(url) || channels == null || channels.Count == 0) return;
@@ -287,17 +321,40 @@ public class M3UCacheService
                 TvgUrl = tvgUrl
             };
             var metaJson = JsonSerializer.Serialize(meta, new JsonSerializerOptions { WriteIndented = false });
-            // Parallel write: both files written simultaneously (NEW-15)
-            await Task.WhenAll(
-                File.WriteAllTextAsync(cachePath, data),
-                File.WriteAllTextAsync(metaPath, metaJson)
-            ).ConfigureAwait(false);
+            // Both cache files must never be visible half-written: a concurrent reader could then
+            // fail to deserialize the playlist and drop the user back to an empty channel list.
+            // Stage each file beside its target, then swap it in; the gate keeps data/meta from
+            // two concurrent saves of the same URL crossing over.
+            await _writeGate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                await WriteAllTextAtomicAsync(cachePath, data).ConfigureAwait(false);
+                await WriteAllTextAtomicAsync(metaPath, metaJson).ConfigureAwait(false);
+            }
+            finally
+            {
+                _writeGate.Release();
+            }
 
             Logger.Info($"已保存 {channels.Count} 个频道到缓存");
         }
         catch (Exception ex)
         {
             Logger.Warn($"[M3U Cache] Save failed: {ex.Message}");
+        }
+    }
+
+    static async Task WriteAllTextAtomicAsync(string path, string content)
+    {
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await File.WriteAllTextAsync(temp, content, new System.Text.UTF8Encoding(false)).ConfigureAwait(false);
+            File.Move(temp, path, overwrite: true);
+        }
+        finally
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); } catch { }
         }
     }
 
@@ -322,35 +379,45 @@ public class M3UCacheService
 
     public void ClearCache()
     {
-        lock (_lock)
+        _writeGate.Wait();
+        try
         {
-            try
+            lock (_lock)
             {
-                if (Directory.Exists(_cacheDir))
+                try
                 {
-                    foreach (var file in Directory.GetFiles(_cacheDir, $"{CacheFileName}_*"))
+                    if (Directory.Exists(_cacheDir))
                     {
-                        try { File.Delete(file); } catch { }
+                        foreach (var file in Directory.GetFiles(_cacheDir, $"{CacheFileName}_*"))
+                        {
+                            try { File.Delete(file); } catch { }
+                        }
+                        Logger.Info("M3U缓存已清除");
                     }
-                    Logger.Info("M3U缓存已清除");
+                }
+                catch (Exception ex)
+                {
+                    Logger.Warn($"[M3U Cache] Clear failed: {ex.Message}");
                 }
             }
-            catch (Exception ex)
-            {
-                Logger.Warn($"[M3U Cache] Clear failed: {ex.Message}");
-            }
         }
+        finally { _writeGate.Release(); }
     }
 
     public void RemoveCache(string url)
     {
+        _writeGate.Wait();
         try
         {
-            var cachePath = GetCacheFilePath(url);
-            var metaPath = GetMetaFilePath(url);
-            if (File.Exists(cachePath)) File.Delete(cachePath);
-            if (File.Exists(metaPath)) File.Delete(metaPath);
+            try
+            {
+                var cachePath = GetCacheFilePath(url);
+                var metaPath = GetMetaFilePath(url);
+                if (File.Exists(cachePath)) File.Delete(cachePath);
+                if (File.Exists(metaPath)) File.Delete(metaPath);
+            }
+            catch { }
         }
-        catch { }
+        finally { _writeGate.Release(); }
     }
 }
