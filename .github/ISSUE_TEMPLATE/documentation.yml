@@ -1,0 +1,82 @@
+name: 文档与翻译反馈
+description: 反馈文档错误、失效链接、翻译不一致、截图过期或发布说明问题
+title: "[Docs] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## 提交前请确认
+        - 请先搜索现有 [Issues](https://github.com/CGG888/SrcBox/issues)，避免重复。
+        - 文档站点位于 [srcbox.top](https://srcbox.top)，源码位于 `docs/`（简体中文、English、繁體中文、Русский）。
+        - 界面文案位于 `Resources/Strings.zh-CN.xaml`、`Strings.en-US.xaml`、`Strings.zh-TW.xaml`、`Strings.ru-RU.xaml`。
+        - **安全漏洞请勿公开提交**，请按 [SECURITY.md](https://github.com/CGG888/SrcBox/blob/main/SECURITY.md) 私密报告。
+        - 截图、链接和示例中请移除令牌、密码、Cookie、WebDAV 凭证、私有播放列表、真实频道地址及其他个人信息。
+  - type: dropdown
+    id: area
+    attributes:
+      label: 文档 / 页面类型
+      description: 选择受影响的内容类型，可多选。
+      multiple: true
+      options:
+        - 使用指南 / 配置说明（docs/guide）
+        - 功能文档 / 常见问题 / 快捷参考
+        - 文档站点导航、搜索或页面渲染
+        - 界面文案与国际化资源（Resources/Strings.*.xaml）
+        - 发布说明（docs/releases 或 GitHub Release）
+        - 文档截图或示例
+        - 其他文档内容
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: 涉及语言
+      description: 选择需要修正或同步的语言，可多选；不确定时可选择最后一项。
+      multiple: true
+      options:
+        - 简体中文
+        - 繁體中文
+        - English
+        - Русский
+        - 多语言或不确定
+    validations:
+      required: true
+  - type: input
+    id: location
+    attributes:
+      label: 页面链接或文件路径
+      description: 请提供受影响的页面 URL、docs 路径或资源键名，不要填写私有信息。
+      placeholder: "例如：https://srcbox.top/guide/faq、docs/guide/faq.md 或 Resources/Strings.en-US.xaml 的 UI_ExportLog"
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: 问题描述
+      description: 请说明具体哪里错误、过时、缺失或与其他语言/界面不一致。
+      placeholder: 例如：文档写的是旧版菜单名称，当前界面已改为 ...
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: 建议修改
+      description: 可选。可提供建议的文案、正确链接或需要补充的说明。
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 截图或补充说明
+      description: 可选。可直接拖入脱敏后的页面截图，或补充相关版本、上下文信息。
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: 提交检查
+      options:
+        - label: 我已搜索现有 Issues，未发现重复反馈
+          required: true
+        - label: 我已确认问题仍存在于最新文档站点或 main 分支
+          required: true
+        - label: 我提供的内容不包含私有源地址、真实用户数据或凭证
+          required: true
+        - label: 我确认这不是安全问题；如涉及安全漏洞，我会按 SECURITY.md 私密报告
+          required: true

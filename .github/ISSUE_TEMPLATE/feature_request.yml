@@ -1,5 +1,5 @@
 name: 功能建议
-description: 提出新功能、体验改进、文档或国际化建议
+description: 提出新功能、体验改进或流程建议
 title: "[Feature] "
 body:
   - type: markdown
@@ -7,6 +7,7 @@ body:
       value: |
         ## 提交前请确认
         - 请先搜索现有 [Issues](https://github.com/CGG888/SrcBox/issues)，避免重复。
+        - 文档错误、失效链接、翻译不一致或截图过期请使用「文档与翻译反馈」模板。
         - 请先说明要解决的问题和使用场景，而不仅仅是实现方式。
         - 较大的功能或架构调整请先通过 Issue 讨论范围和方案，是否采纳由维护者根据项目范围和维护成本判断。
         - 请勿提交盗版内容、侵权链接、私有源地址、真实用户数据或来源不明的凭证。
@@ -19,7 +20,6 @@ body:
         - 现有功能改进
         - 界面与交互优化
         - 性能与兼容性
-        - 文档、翻译或发布说明
         - 其他
     validations:
       required: true
@@ -38,7 +38,6 @@ body:
         - Web 远程控制 / 语音控制 / HTTPS 与 PWA
         - 多屏播放 / 界面主题 / 播放信息浮层
         - 设置 / 快捷键 / 更新与局域网网关发现
-        - 文档站点与多语言资源
         - 其他
     validations:
       required: true
@@ -85,3 +84,4 @@ body:
           required: true
         - label: 我理解是否采纳由维护者根据项目范围和维护成本决定
           required: true
+        - label: 如建议被采纳，我愿意协助测试或提交 PR

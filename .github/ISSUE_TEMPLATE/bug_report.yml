@@ -8,8 +8,9 @@ body:
         ## 提交前请确认
         - 请先在现有 [Issues](https://github.com/CGG888/SrcBox/issues) 中搜索，避免重复。
         - 请尽量在最新正式版或 `main` 分支上复现，并准备脱敏后的日志、截图或录屏。
+        - 播放类问题建议按 `F1` 打开调试窗口，点击「导出日志」生成日志压缩包（`SrcBox-logs-*.zip`），解压检查并脱敏后作为附件上传。
         - **安全漏洞请勿公开提交**，请按 [SECURITY.md](https://github.com/CGG888/SrcBox/blob/main/SECURITY.md) 私密报告。
-        - 日志和截图中请移除访问令牌、密码、Cookie、WebDAV 凭证、私有播放列表、真实频道地址及其他个人信息。
+        - 日志、压缩包和截图中请移除访问令牌、密码、Cookie、WebDAV 凭证、私有播放列表、真实频道地址及其他个人信息。
   - type: dropdown
     id: module
     attributes:
@@ -33,8 +34,8 @@ body:
     id: background
     attributes:
       label: 背景与问题描述
-      description: 简要说明在什么使用场景下遇到问题，以及问题造成的影响。
-      placeholder: 例如：切换到使用 HEVC 编码的频道后画面卡住，但声音正常。
+      description: 简要说明使用场景、问题现象和影响；如为升级后出现，请注明上一个正常的版本。
+      placeholder: 例如：升级到 v1.1.x 后，切换到使用 HEVC 编码的频道时画面卡住，但声音正常。
     validations:
       required: true
   - type: textarea
@@ -60,7 +61,7 @@ body:
     id: actual
     attributes:
       label: 实际结果
-      description: 实际发生的行为、错误提示或异常现象；如有偶现情况请说明频率。
+      description: 实际发生的行为、错误提示或异常现象；请说明发生频率（必现 / 偶现 / 仅出现一次）及是否有临时规避方法。
     validations:
       required: true
   - type: textarea
@@ -69,20 +70,21 @@ body:
       label: 环境信息
       description: 请尽量填写以下信息；不需要填写任何私有源地址或凭证。
       value: |
-        - SrcBox 版本 / 提交：
-        - Windows 版本（如 Windows 11 23H2 x64）：
-        - 安装方式（安装包 / 便携包 / 源码运行）：
-        - 播放源类型（M3U / EPG / 点播接口 / 网关 / 本地文件）：
-        - 解码方式与显卡（播放相关问题）：
-        - 相关设置（如缓存 TTL、代理、多屏、录制模式等）：
+        - SrcBox 版本 / 提交（设置或关于中显示的版本，或 commit 哈希）：
+        - Windows 版本与架构（如 Windows 11 23H2 x64）：
+        - 安装方式（安装包 / 便携包 / 源码运行 / 开发构建）：
+        - 界面语言（简体中文 / 繁體中文 / English / Русский）：
+        - 播放源类型（M3U / EPG / 点播接口 / rtp2httpd 网关 / 本地文件，勿填私有地址）：
+        - 解码方式与显卡（播放相关问题，如 d3d11va / 软件解码）：
+        - 相关设置（如缓存 TTL、代理、多屏、时移、录制模式、WebDAV 等）：
     validations:
       required: true
   - type: textarea
     id: evidence
     attributes:
       label: 脱敏日志、截图或录屏
-      description: 可粘贴脱敏后的日志，或直接拖入截图/录屏。提交前请再次检查是否包含敏感信息。
-      placeholder: 粘贴脱敏日志，或说明截图/录屏内容。
+      description: 播放相关问题请优先附上经脱敏的 `SrcBox-logs-*.zip`（或解压后的关键日志）；也可粘贴脱敏日志，或直接拖入截图/录屏。上传前请移除令牌、密码、Cookie、WebDAV 凭证、私有播放列表和真实频道地址。
+      placeholder: 粘贴脱敏日志、说明日志压缩包内容，或描述截图/录屏所示现象。
   - type: checkboxes
     id: checklist
     attributes:
@@ -92,7 +94,7 @@ body:
           required: true
         - label: 我已在最新正式版或 main 上复现，或已说明无法复现的原因
           required: true
-        - label: 我已移除日志、截图和步骤中的令牌、密码、Cookie、WebDAV 凭证、私有播放列表与真实频道地址
+        - label: 我已移除日志、日志压缩包、截图和步骤中的令牌、密码、Cookie、WebDAV 凭证、私有播放列表与真实频道地址
           required: true
         - label: 我确认这不是安全问题；如涉及安全漏洞，我会按 SECURITY.md 私密报告
           required: true
