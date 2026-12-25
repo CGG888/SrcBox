@@ -1342,4 +1342,6 @@
   <sys:String x:Key="UI_Optimizations_ArchiveGuardOld">该时间点超出已配置的可回看范围</sys:String>
   <sys:String x:Key="UI_Optimizations_HealthMemory">源健康记忆（实际可播优先）</sys:String>
   <sys:String x:Key="UI_Optimizations_HealthMemory_Hint">按频道与源记录实际起播、首帧耗时和卡顿证据；健康判断以实际可播为主，探测仅作预筛，连续失败的源会临时降级。</sys:String>
+  <sys:String x:Key="UI_Optimizations_AudioLimiter">响度限幅链（增益入滤镜，限幅在增益后）</sys:String>
+  <sys:String x:Key="UI_Optimizations_AudioLimiter_Hint">把用户增益移入音频滤镜链并后接 alimiter 限幅，最大音量仍作最后软限幅；关闭时保持原有音量增益路径。</sys:String>
 </ResourceDictionary>

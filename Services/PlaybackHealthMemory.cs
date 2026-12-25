@@ -233,7 +233,7 @@ namespace LibmpvIptvClient.Services
             try
             {
                 var key = PlaybackHealthRules.ComposeKey(channelKey, url);
-                lock (store)
+                lock (store.SyncRoot)
                 {
                     var data = store.PeekPlaybackHealthMemory();
                     if (data?.Sources == null || !data.Sources.TryGetValue(key, out var stats) || stats == null)
@@ -258,7 +258,7 @@ namespace LibmpvIptvClient.Services
             try
             {
                 var key = PlaybackHealthRules.ComposeKey(channelKey, url);
-                lock (store)
+                lock (store.SyncRoot)
                 {
                     var data = store.PeekPlaybackHealthMemory();
                     if (data?.Sources == null || !data.Sources.TryGetValue(key, out var stats) || stats == null)
@@ -274,7 +274,7 @@ namespace LibmpvIptvClient.Services
             try
             {
                 var key = PlaybackHealthRules.ComposeKey(channelKey, url);
-                lock (store)
+                lock (store.SyncRoot)
                 {
                     var data = store.GetOrCreatePlaybackHealthMemory();
                     data.Sources ??= new Dictionary<string, SourcePlaybackStats>();

@@ -265,6 +265,44 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void ConcurrentRecordAndSave_LeavesValidJsonWithEvidence()
+        {
+            var original = AppSettings.Current;
+            var dir = NewDir();
+            try
+            {
+                AppSettings.Current = new PlaybackSettings();
+                AppSettings.Current.Optimizations.EnableSourceHealthMemory = true;
+                var store = new UserDataStore(dir);
+
+                var tasks = new System.Collections.Generic.List<System.Threading.Tasks.Task>();
+                for (int t = 0; t < 4; t++)
+                {
+                    tasks.Add(System.Threading.Tasks.Task.Run(() =>
+                    {
+                        for (int i = 0; i < 25; i++)
+                            PlaybackHealthMemory.RecordSuccess(store, "cctv9", "http://x/9.m3u8", 900, DateTime.UtcNow);
+                    }));
+                }
+                tasks.Add(System.Threading.Tasks.Task.Run(() =>
+                {
+                    for (int i = 0; i < 25; i++) store.Save();
+                }));
+                System.Threading.Tasks.Task.WaitAll(tasks.ToArray());
+
+                using (var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir, "user_data.json"))))
+                    Assert.IsTrue(doc.RootElement.TryGetProperty("PlaybackHealth", out _));
+                var reloaded = new UserDataStore(dir);
+                Assert.IsNotNull(reloaded.PeekPlaybackHealthMemory());
+            }
+            finally
+            {
+                AppSettings.Current = original;
+                TryDelete(dir);
+            }
+        }
+
+        [TestMethod]
         public void ProbeEvidenceOverride_FollowsConfirmedVerdictsOnly()
         {
             var bad = SourceHealthService.ApplyPlaybackEvidence(true, 0, PlaybackHealthVerdict.Cooldown);

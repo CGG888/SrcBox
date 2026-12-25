@@ -15,6 +15,8 @@ namespace LibmpvIptvClient
         IntPtr _handle = IntPtr.Zero;
         PlaybackSettings _settings = AppSettings.Current;
         private bool _recordingMode = false;
+        private bool _audioFilterChainActive = false;
+        private string _appliedAudioFilterChain = "";
         private PlaybackBufferMode _bufferMode = PlaybackBufferMode.Live;
         private PlaybackPhase _phase = PlaybackPhase.Playing;
         private string? _probeOverrideSize;
@@ -297,14 +299,58 @@ namespace LibmpvIptvClient
                 // Widen the runtime range first so every value permitted by the UI is actually applied.
                 SetString("volume-gain-max", VolumeMath.MpvGainMaxDb.ToString(CultureInfo.InvariantCulture));
                 SetString("volume-gain-min", VolumeMath.MpvGainMinDb.ToString(CultureInfo.InvariantCulture));
-                SetString("volume-gain", gain.ToString(CultureInfo.InvariantCulture));
-                // volume-max: 最大音量 (%), 100 ~ 1000
+                // volume-max: 最大音量 (%), 100 ~ 1000 (kept as the final soft limiter in both paths)
                 var volMax = Math.Max(100, Math.Min(1000, _settings.VolumeMax));
                 SetString("volume-max", volMax.ToString(CultureInfo.InvariantCulture));
+
+                // Opt-in CAP-AUDIO-CHAIN (default off): move the gain into the af chain so the
+                // alimiter sits after it (R-12). Off keeps the exact legacy volume-gain path.
+                if (AudioFilterChain.IsEnabled(_settings))
+                {
+                    var chain = AudioFilterChain.Build(gain);
+                    // Only rebuild the graph when the chain actually changes; dragging the volume
+                    // slider must not recreate an identical af graph on every tick.
+                    if (_audioFilterChainActive && string.Equals(_appliedAudioFilterChain, chain, StringComparison.Ordinal))
+                    {
+                        SetString("volume-gain", "0");
+                    }
+                    else
+                    {
+                        SetString("af", chain);
+                        var readback = GetString("af");
+                        if (AudioFilterChain.VerifyApplied(readback))
+                        {
+                            SetString("volume-gain", "0");
+                            Logger.Info($"[mpv] 音频限幅链已启用 gain={gain.ToString("0.00", CultureInfo.InvariantCulture)}dB chain={chain}");
+                            _appliedAudioFilterChain = chain;
+                            _audioFilterChainActive = true;
+                        }
+                        else
+                        {
+                            // R-12: never leave a half-built chain behind; fall back to the legacy path.
+                            SetString("af", "");
+                            SetString("volume-gain", gain.ToString(CultureInfo.InvariantCulture));
+                            _appliedAudioFilterChain = "";
+                            _audioFilterChainActive = false;
+                            Logger.Warn($"[mpv] 音频限幅链不可用，已回退 volume-gain（af=[{readback ?? ""}]）");
+                        }
+                    }
+                }
+                else
+                {
+                    if (_audioFilterChainActive || _appliedAudioFilterChain.Length > 0)
+                    {
+                        SetString("af", "");
+                        _appliedAudioFilterChain = "";
+                        _audioFilterChainActive = false;
+                    }
+                    SetString("volume-gain", gain.ToString(CultureInfo.InvariantCulture));
+                }
+
                 // audio-delay: 音频延迟 (秒), -100 ~ 100
                 var delay = Math.Max(-100.0, Math.Min(100.0, _settings.AudioDelay));
                 SetString("audio-delay", delay.ToString(CultureInfo.InvariantCulture));
-                Logger.Debug($"[mpv] audio gain={gain.ToString("0.00", CultureInfo.InvariantCulture)}dB volume-max={volMax}% delay={delay.ToString(CultureInfo.InvariantCulture)}s");
+                Logger.Debug($"[mpv] audio gain={gain.ToString("0.00", CultureInfo.InvariantCulture)}dB volume-max={volMax}% delay={delay.ToString(CultureInfo.InvariantCulture)}s afChain={_audioFilterChainActive}");
             }
             catch (Exception ex)
             {

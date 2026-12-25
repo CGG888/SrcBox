@@ -18,17 +18,18 @@ namespace LibmpvIptvClient
         public bool EnableArchiveWindowGuard { get; set; }
         public bool EnableWarmPoolTable { get; set; }
         public bool EnableSourceHealthMemory { get; set; }
+        public bool EnableAudioLimiterChain { get; set; }
         public string AppliedRecommendationUtc { get; set; } = "";
 
         [JsonIgnore]
         public bool IsAnyEnabled =>
             EnableCachePhaseOverlay || EnableProbeRecovery || EnableTieredTimeouts ||
-            EnableArchiveWindowGuard || EnableWarmPoolTable || EnableSourceHealthMemory;
+            EnableArchiveWindowGuard || EnableWarmPoolTable || EnableSourceHealthMemory || EnableAudioLimiterChain;
 
         [JsonIgnore]
         public bool AllEnabled =>
             EnableCachePhaseOverlay && EnableProbeRecovery && EnableTieredTimeouts &&
-            EnableArchiveWindowGuard && EnableWarmPoolTable && EnableSourceHealthMemory;
+            EnableArchiveWindowGuard && EnableWarmPoolTable && EnableSourceHealthMemory && EnableAudioLimiterChain;
 
         public void CopyFrom(PlaybackOptimizationSettings? other)
         {
@@ -39,6 +40,7 @@ namespace LibmpvIptvClient
             EnableArchiveWindowGuard = other.EnableArchiveWindowGuard;
             EnableWarmPoolTable = other.EnableWarmPoolTable;
             EnableSourceHealthMemory = other.EnableSourceHealthMemory;
+            EnableAudioLimiterChain = other.EnableAudioLimiterChain;
             AppliedRecommendationUtc = other.AppliedRecommendationUtc ?? "";
         }
 
@@ -50,6 +52,7 @@ namespace LibmpvIptvClient
             EnableArchiveWindowGuard = enabled;
             EnableWarmPoolTable = enabled;
             EnableSourceHealthMemory = enabled;
+            EnableAudioLimiterChain = enabled;
             if (!enabled) AppliedRecommendationUtc = "";
         }
 

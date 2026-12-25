@@ -17,6 +17,9 @@ namespace LibmpvIptvClient.Services
         private readonly object _saveLock = new object();
         private UserData _data = new UserData();
 
+        /// <summary>Shared lock so background evidence writes serialize with atomic Save.</summary>
+        internal object SyncRoot => _saveLock;
+
         public UserDataStore(string? baseDir = null)
         {
             var dir = baseDir ?? AppDomain.CurrentDomain.BaseDirectory;

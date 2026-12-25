@@ -399,7 +399,8 @@ namespace LibmpvIptvClient
                 EnableCachePhaseOverlay = CbOptCachePhase?.IsChecked == true,
                 EnableArchiveWindowGuard = CbOptArchiveGuard?.IsChecked == true,
                 EnableWarmPoolTable = CbOptWarmPool?.IsChecked == true,
-                EnableSourceHealthMemory = CbOptHealthMemory?.IsChecked == true
+                EnableSourceHealthMemory = CbOptHealthMemory?.IsChecked == true,
+                EnableAudioLimiterChain = CbOptAudioLimiter?.IsChecked == true
             };
             if (opt.AllEnabled)
                 opt.AppliedRecommendationUtc = AppSettings.Current?.Optimizations?.AppliedRecommendationUtc ?? DateTime.UtcNow.ToString("O");
@@ -415,6 +416,7 @@ namespace LibmpvIptvClient
             if (CbOptArchiveGuard != null) CbOptArchiveGuard.IsChecked = opt.EnableArchiveWindowGuard;
             if (CbOptWarmPool != null) CbOptWarmPool.IsChecked = opt.EnableWarmPoolTable;
             if (CbOptHealthMemory != null) CbOptHealthMemory.IsChecked = opt.EnableSourceHealthMemory;
+            if (CbOptAudioLimiter != null) CbOptAudioLimiter.IsChecked = opt.EnableAudioLimiterChain;
             UpdateOptimizationState(opt);
             if (BtnOptimizationsRestore != null)
                 BtnOptimizationsRestore.IsEnabled = System.IO.File.Exists(PlaybackOptimizationBackup.DefaultPath);

@@ -626,7 +626,9 @@
                     <CheckBox x:Name="CbOptWarmPool" Content="{DynamicResource UI_Optimizations_WarmPool}" Margin="0,2,0,0"/>
                     <TextBlock Text="{DynamicResource UI_Optimizations_WarmPool_Hint}" FontSize="12" LineHeight="17" Foreground="{DynamicResource TextSecondaryBrush}" Margin="24,0,0,6" TextWrapping="Wrap"/>
                     <CheckBox x:Name="CbOptHealthMemory" Content="{DynamicResource UI_Optimizations_HealthMemory}" Margin="0,2,0,0"/>
-                    <TextBlock Text="{DynamicResource UI_Optimizations_HealthMemory_Hint}" FontSize="12" LineHeight="17" Foreground="{DynamicResource TextSecondaryBrush}" Margin="24,0,0,0" TextWrapping="Wrap"/>
+                    <TextBlock Text="{DynamicResource UI_Optimizations_HealthMemory_Hint}" FontSize="12" LineHeight="17" Foreground="{DynamicResource TextSecondaryBrush}" Margin="24,0,0,6" TextWrapping="Wrap"/>
+                    <CheckBox x:Name="CbOptAudioLimiter" Content="{DynamicResource UI_Optimizations_AudioLimiter}" Margin="0,2,0,0"/>
+                    <TextBlock Text="{DynamicResource UI_Optimizations_AudioLimiter_Hint}" FontSize="12" LineHeight="17" Foreground="{DynamicResource TextSecondaryBrush}" Margin="24,0,0,0" TextWrapping="Wrap"/>
                   </StackPanel>
                 </Border>
               </StackPanel>
