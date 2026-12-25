@@ -247,6 +247,16 @@ namespace LibmpvIptvClient.Services
         /// <summary>Flushes probe tier memory through the normal atomic user-data save.</summary>
         public void SavePlaybackProbeMemory() => Save();
 
+        /// <summary>Returns the opt-in archive window memory node, creating it on first use.</summary>
+        public ArchiveWindowMemoryData GetOrCreateArchiveWindowMemory()
+            => _data.ArchiveWindowMemory ??= new ArchiveWindowMemoryData();
+
+        /// <summary>Read-only access to archive window memory; null while the switch never recorded.</summary>
+        public ArchiveWindowMemoryData? PeekArchiveWindowMemory() => _data.ArchiveWindowMemory;
+
+        /// <summary>Flushes archive window memory through the normal atomic user-data save.</summary>
+        public void SaveArchiveWindowMemory() => Save();
+
         public IReadOnlyList<HistoryItem> GetHistory() => _data.History.OrderByDescending(h => h.LastPlayedAtUtc).ToList();
 
         public void AddOrUpdateHistory(HistoryItem item)
@@ -293,6 +303,9 @@ namespace LibmpvIptvClient.Services
         /// <summary>Opt-in CAP-PROBE per-source stable tier memory; absent until the switch records data.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public PlaybackProbeMemoryData? PlaybackProbeMemory { get; set; }
+        /// <summary>Opt-in per-channel/source archive window learning; absent until the switch records data.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public ArchiveWindowMemoryData? ArchiveWindowMemory { get; set; }
         /// <summary>Unknown top-level keys are preserved verbatim for forward/backward compatibility.</summary>
         [JsonExtensionData]
         public Dictionary<string, JsonElement>? UnknownFields { get; set; }

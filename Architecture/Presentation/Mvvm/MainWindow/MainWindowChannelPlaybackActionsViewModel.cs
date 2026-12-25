@@ -25,6 +25,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         private readonly LibmpvIptvClient.Services.ArchiveRequestDedup _archiveRequestDedup = new();
         /// <summary>Key of the archive request waiting for first playback confirmation.</summary>
         private string _pendingArchiveRequestKey = "";
+        /// <summary>Channel/start of the archive request waiting for playback confirmation (window learning).</summary>
+        private Channel? _pendingArchiveChannel;
+        private DateTime _pendingArchiveStart;
         // True after the one-shot rebuild retry for a single-source (multicast) channel, so a dead
         // stream is not reloaded forever (issue #50). Reset on every user/auto channel switch.
         private bool _singleSourceRetryDone;
@@ -85,6 +88,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             var suppressPrefetchOnce = _suppressPrefetchOnce;
             _suppressPrefetchOnce = false;
             _pendingArchiveRequestKey = "";
+            _pendingArchiveChannel = null;
+            _pendingArchiveStart = default;
+            _shell.ArchiveRequestedStart = null;
             _shell.PlayerEngine.SetPlaybackBufferMode(PlaybackBufferMode.Live);
 
             // Restore the stream variant the user picked for this channel before (the call itself skips
@@ -495,11 +501,22 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         public void CheckPlaybackStarted(double timePos)
         {
             if (timePos <= 0) return;
-            if (_pendingArchiveRequestKey.Length > 0
-                && (_shell.PlaybackMode == PlaybackMode.Replay || _shell.PlaybackMode == PlaybackMode.Timeshift))
+            if ((_shell.PlaybackMode == PlaybackMode.Replay || _shell.PlaybackMode == PlaybackMode.Timeshift)
+                && (_pendingArchiveRequestKey.Length > 0 || _pendingArchiveChannel != null))
             {
-                _archiveRequestDedup.Confirm(_pendingArchiveRequestKey, DateTime.UtcNow);
-                _pendingArchiveRequestKey = "";
+                if (_pendingArchiveRequestKey.Length > 0)
+                {
+                    _archiveRequestDedup.Confirm(_pendingArchiveRequestKey, DateTime.UtcNow);
+                    _pendingArchiveRequestKey = "";
+                }
+                if (_pendingArchiveChannel != null && _pendingArchiveStart != default)
+                {
+                    var depth = Math.Max(0, (DateTime.Now - _pendingArchiveStart).TotalHours);
+                    LibmpvIptvClient.Services.ArchiveWindowMemory.RecordSuccess(
+                        _shell.UserDataStore, _pendingArchiveChannel, depth, DateTime.UtcNow);
+                }
+                _pendingArchiveChannel = null;
+                _pendingArchiveStart = default;
             }
             _sourceTimeoutTimer.Stop();
             _degradeRetried = false;
@@ -733,6 +750,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             if (prog != null && !AllowArchiveStart(ch, prog.Start, keepTimeshiftMode: false)) return;
             var archiveRequestKey = "";
             if (prog != null && ShouldSkipDuplicateArchiveRequest(ch, prog.Start, keepTimeshiftMode: false, out archiveRequestKey)) return;
+            if (prog != null) _shell.ArchiveRequestedStart = prog.Start;
 
             _shell.PlayerEngine.SetPlaybackBufferMode(PlaybackBufferMode.Replay);
             _shell.ClearRecordingPlayingIndicator();
@@ -761,6 +779,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 ProbeArchiveUrl(playbackUrl);
                 _shell.PlayerEngine.Play(playbackUrl);
                 if (archiveRequestKey.Length > 0) _pendingArchiveRequestKey = archiveRequestKey;
+                _pendingArchiveChannel = ch;
+                _pendingArchiveStart = prog.Start;
                 _shell.CurrentUrl = url;
                 RequestVideoShow?.Invoke();
                 
@@ -1015,6 +1035,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             // the IPTV proxy parameters: applying them rewrites the CDN URL (and some CDNs then 404).
             // EnsureReadyForLoad clears a leftover pause/eof (e.g. the previous episode was paused) so the
             // new episode really starts instead of waiting for the user to press pause/play.
+            _pendingArchiveChannel = null;
+            _pendingArchiveStart = default;
+            _shell.ArchiveRequestedStart = null;
             _shell.PlayerEngine.SetPlaybackBufferMode(PlaybackBufferMode.Vod);
             _shell.PlayerEngine.EnsureReadyForLoad();
             string? playbackProxy = null;
@@ -1040,6 +1063,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             if (_shell.PlayerEngine == null) return;
             if (!AllowArchiveStart(ch, start, keepTimeshiftMode)) return;
             if (ShouldSkipDuplicateArchiveRequest(ch, start, keepTimeshiftMode, out var archiveRequestKey)) return;
+            _shell.ArchiveRequestedStart = start;
 
             var url = ResolveArchiveUrl(ch);
             if (string.IsNullOrEmpty(url))
@@ -1107,6 +1131,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 _shell.PlayerEngine.SetPlaybackBufferMode(keepTimeshiftMode ? PlaybackBufferMode.Timeshift : PlaybackBufferMode.Replay);
                 _shell.PlayerEngine.Play(playbackUrl);
                 if (archiveRequestKey.Length > 0) _pendingArchiveRequestKey = archiveRequestKey;
+                _pendingArchiveChannel = ch;
+                _pendingArchiveStart = start;
                 _shell.CurrentUrl = url;
                 LibmpvIptvClient.Diagnostics.Logger.Info($"[Replay] After Play - CurrentPlayingProgram={_shell.CurrentPlayingProgram?.Title ?? "null"}");
                 _shell.CurrentPlayingProgram = targetProgram ?? previousProgram;
@@ -1282,7 +1308,23 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             var configuredHours = keepTimeshiftMode
                 ? AppSettings.Current.Timeshift?.DurationHours ?? 6
                 : AppSettings.Current.Replay?.DurationHours ?? 72;
-            var verdict = ArchiveRequestGuard.Validate(start, DateTime.Now, configuredHours);
+            var effectiveHours = LibmpvIptvClient.Services.ArchiveWindowMemory.GetEffectiveHours(
+                _shell.UserDataStore, ch, configuredHours, DateTime.UtcNow);
+            if (effectiveHours <= 0)
+            {
+                var sourceKey = "UI_Replay_Error_SourceUnsupported";
+                var sourceFallback = "当前源不支持回看";
+                string sourceMessage;
+                try { sourceMessage = LibmpvIptvClient.Helpers.ResxLocalizer.Get(sourceKey, sourceFallback); }
+                catch { sourceMessage = sourceFallback; }
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Replay] 本地拦截无回看源请求 {ch.Name} start={start:yyyy-MM-dd HH:mm:ss} reason=source_unsupported");
+                try { LibmpvIptvClient.Services.ToastService.ShowSimple(LibmpvIptvClient.Services.ToastKind.Error, ch.Name, sourceMessage, ch.Logo, 5000); }
+                catch { }
+                return false;
+            }
+
+            var budgetHours = Math.Max(1, (int)Math.Floor(effectiveHours));
+            var verdict = ArchiveRequestGuard.Validate(start, DateTime.Now, budgetHours);
             if (verdict == ArchiveGuardVerdict.Allowed) return true;
 
             var future = verdict == ArchiveGuardVerdict.Future;
@@ -1291,7 +1333,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             string message;
             try { message = LibmpvIptvClient.Helpers.ResxLocalizer.Get(key, fallback); }
             catch { message = fallback; }
-            LibmpvIptvClient.Diagnostics.Logger.Warn($"[Replay] 本地拦截越界请求 {ch.Name} start={start:yyyy-MM-dd HH:mm:ss} reason={verdict} window={configuredHours}h");
+            LibmpvIptvClient.Diagnostics.Logger.Warn($"[Replay] 本地拦截越界请求 {ch.Name} start={start:yyyy-MM-dd HH:mm:ss} reason={verdict} window={configuredHours}h effective={effectiveHours:0.#}h");
             try { LibmpvIptvClient.Services.ToastService.ShowSimple(LibmpvIptvClient.Services.ToastKind.Error, ch.Name, message, ch.Logo, 5000); }
             catch { }
             return false;

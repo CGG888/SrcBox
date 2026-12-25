@@ -178,6 +178,22 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                         if (assessment.Kind != LibmpvIptvClient.Services.ArchiveFailureKind.SourceUnsupported
                             && assessment.Kind != LibmpvIptvClient.Services.ArchiveFailureKind.OutOfRangeOrNoArchive)
                             return;
+
+                        var failedChannel = _shell.CurrentChannel;
+                        if (failedChannel != null)
+                        {
+                            if (assessment.Kind == LibmpvIptvClient.Services.ArchiveFailureKind.SourceUnsupported)
+                            {
+                                LibmpvIptvClient.Services.ArchiveWindowMemory.RecordUnsupported(
+                                    _shell.UserDataStore, failedChannel, DateTime.UtcNow);
+                            }
+                            else if (_shell.ArchiveRequestedStart.HasValue)
+                            {
+                                var depthHours = Math.Max(0, (DateTime.Now - _shell.ArchiveRequestedStart.Value).TotalHours);
+                                LibmpvIptvClient.Services.ArchiveWindowMemory.RecordRangeFailure(
+                                    _shell.UserDataStore, failedChannel, depthHours, DateTime.UtcNow);
+                            }
+                        }
                         var dispatcher = _window.Dispatcher;
                         if (dispatcher == null || dispatcher.HasShutdownStarted) return;
                         dispatcher.BeginInvoke(new Action(() =>

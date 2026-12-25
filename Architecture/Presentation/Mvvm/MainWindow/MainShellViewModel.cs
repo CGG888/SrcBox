@@ -1376,13 +1376,19 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 if (AppSettings.Current.Optimizations?.EnableArchiveWindowGuard == true
                     && (PlaybackMode == PlaybackMode.Replay || PlaybackMode == PlaybackMode.Timeshift))
                 {
-                    var hours = PlaybackMode == PlaybackMode.Timeshift
+                    var configuredHours = PlaybackMode == PlaybackMode.Timeshift
                         ? AppSettings.Current.Timeshift?.DurationHours ?? 6
                         : AppSettings.Current.Replay?.DurationHours ?? 72;
-                    var start = Services.ArchiveAvailableHint.WindowStart(DateTime.Now, hours);
-                    var template = LibmpvIptvClient.Helpers.ResxLocalizer.Get(
-                        "UI_Replay_AvailableUntil", "可回看至 {0:MM-dd HH:mm}");
-                    next = Services.ArchiveAvailableHint.Build(start, template);
+                    var hours = Services.ArchiveWindowMemory.GetEffectiveHours(
+                        UserDataStore, CurrentChannel, configuredHours, DateTime.UtcNow);
+                    if (hours > 0)
+                    {
+                        var start = Services.ArchiveAvailableHint.WindowStart(
+                            DateTime.Now, Math.Max(1, (int)Math.Floor(hours)));
+                        var template = LibmpvIptvClient.Helpers.ResxLocalizer.Get(
+                            "UI_Replay_AvailableUntil", "可回看至 {0:MM-dd HH:mm}");
+                        next = Services.ArchiveAvailableHint.Build(start, template);
+                    }
                 }
             }
             catch { next = ""; }
@@ -1413,6 +1419,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         /// fallback range so such a stream stays draggable even when mpv reports no duration.
         /// </summary>
         public DateTime? ArchiveWindowEnd { get; set; }
+        /// <summary>Start instant requested by the current archive load; used to learn window depth on failure.</summary>
+        public DateTime? ArchiveRequestedStart { get; set; }
 
         /// <summary>
         /// Wall-clock interval the archive meter covers: the playing programme when there is one, else the
