@@ -720,6 +720,32 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public async Task Dock_SearchPaginationBeyondLastPageKeepsCurrentCards()
+        {
+            var site = Site("a", "https://a.example/cat", primary: true);
+            var settings = Settings(site);
+            var provider = new CategoryProvider
+            {
+                SearchItemsByPage = (s, keyword, page) => page == 1
+                    ? new[] { Item(s, "s1", "唯一一页", "2024", 0) }
+                    : Array.Empty<VodItem>()
+            };
+            var vm = new VodDockViewModel(() => settings, new VodAggregator(_ => provider), TimeSpan.FromMilliseconds(1), new NullDouban());
+
+            vm.SearchText = "测试";
+            await vm.SearchNowAsync();
+            await WaitUntilAsync(() => vm.Cards.Count == 1 && !vm.IsSearching);
+            Assert.AreEqual(1, vm.CurrentPage);
+            Assert.IsTrue(vm.CanGoNextPage);
+
+            vm.NextPageCommand.Execute(null);
+            await WaitUntilAsync(() => !vm.IsSearching);
+            Assert.AreEqual(1, vm.CurrentPage, "a failed page probe must not advance the displayed page");
+            CollectionAssert.AreEqual(new[] { "唯一一页" }, vm.Cards.Select(c => c.Title).ToArray());
+            Assert.IsFalse(vm.CanGoNextPage);
+        }
+
+        [TestMethod]
         public async Task Aggregator_MultiSiteCategoryKeepsFullPerSitePageWithoutTruncation()
         {
             var a = Site("a", "https://a.example/cat", primary: true);

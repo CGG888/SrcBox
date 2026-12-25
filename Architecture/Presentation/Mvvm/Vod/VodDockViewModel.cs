@@ -1507,14 +1507,17 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 if (result == null) return;
                 if (replacePage && !replacedCards)
                 {
+                    // Keep the previous page intact when the requested page has no results.
+                    // Only clear the first page, and preserve HasMore so a transient empty
+                    // probe never permanently disables Next.
                     if (page == 0)
                     {
                         Cards.Clear();
                         ApplySubCategories(result.SubCategories, true);
                         _categoryPage = 0;
+                        HasSearched = true;
                     }
-                    _categoryHasMore = false;
-                    HasSearched = true;
+                    _categoryHasMore = result.HasMore;
                     SetCategoryStatus(BuildResultStatus(
                         new VodSearchResult { Items = result.Items, Statuses = result.Statuses },
                         Cards.Count,
@@ -1682,7 +1685,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                     }
                     if (pageItems.Count == 0 && page > 1)
                     {
-                        _searchHasMore = false;
+                        // Keep the current page visible; only mirror the latest HasMore so an
+                        // empty probe with more pages remaining can be retried instead of being
+                        // permanently stuck.
+                        _searchHasMore = hasMore;
                         return;
                     }
                     Cards.Clear();
@@ -1721,7 +1727,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 if (result == null) return;
                 if (result.Items.Count == 0 && page > 1)
                 {
-                    _searchHasMore = false;
+                    _searchHasMore = hasMore;
                     return;
                 }
                 Cards.Clear();
