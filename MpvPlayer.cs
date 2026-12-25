@@ -19,6 +19,7 @@ namespace LibmpvIptvClient
         private string _appliedAudioFilterChain = "";
         private PlaybackBufferMode _bufferMode = PlaybackBufferMode.Live;
         private PlaybackPhase _phase = PlaybackPhase.Playing;
+        private bool _recoveringPhaseRequested;
         private string? _probeOverrideSize;
         private string? _probeOverrideAnalyze;
         // Last successfully applied http-proxy value; empty means direct playback.
@@ -62,6 +63,15 @@ namespace LibmpvIptvClient
         /// </summary>
         public void SetPlaybackPhase(PlaybackPhase phase)
         {
+            // Recovering is a one-shot marker for the next recovery load (archive retry / auto-degrade);
+            // it must not re-apply the overlay to the failing stream that is about to be replaced.
+            if (phase == PlaybackPhase.Recovering)
+            {
+                _recoveringPhaseRequested = _settings?.Optimizations?.EnableCachePhaseOverlay == true;
+                _phase = phase;
+                return;
+            }
+            _recoveringPhaseRequested = false;
             if (_phase == phase) return;
             _phase = phase;
             if (_settings?.Optimizations?.EnableCachePhaseOverlay != true) return;
@@ -755,10 +765,11 @@ namespace LibmpvIptvClient
         /// Phase assigned at load time for the opt-in cache overlay. A pending probe override means
         /// this load is a no-audio recovery reload (Probing); every other load starts at Opening.
         /// </summary>
-        internal static PlaybackPhase ResolveLoadPhase(bool overlayEnabled, bool probeOverridePending)
+        internal static PlaybackPhase ResolveLoadPhase(bool overlayEnabled, bool probeOverridePending, bool recoveringPending = false)
         {
             if (!overlayEnabled) return PlaybackPhase.Playing;
-            return probeOverridePending ? PlaybackPhase.Probing : PlaybackPhase.Opening;
+            if (probeOverridePending) return PlaybackPhase.Probing;
+            return recoveringPending ? PlaybackPhase.Recovering : PlaybackPhase.Opening;
         }
 
         void LoadFileCore(string url, string? proxyUrl)
@@ -767,7 +778,9 @@ namespace LibmpvIptvClient
             if (!DisableRawDebugLogForCredentialedUrl(url, proxyUrl)) return;
             _phase = ResolveLoadPhase(
                 _settings?.Optimizations?.EnableCachePhaseOverlay == true,
-                _probeOverrideSize != null || _probeOverrideAnalyze != null);
+                _probeOverrideSize != null || _probeOverrideAnalyze != null,
+                _recoveringPhaseRequested);
+            _recoveringPhaseRequested = false;
             ResetBufferingOverrides();
             SetupProtocolOptions(url);
             ApplyPendingProbeOverride();
@@ -798,7 +811,9 @@ namespace LibmpvIptvClient
             mpv_command(_handle, clear);
             _phase = ResolveLoadPhase(
                 _settings?.Optimizations?.EnableCachePhaseOverlay == true,
-                _probeOverrideSize != null || _probeOverrideAnalyze != null);
+                _probeOverrideSize != null || _probeOverrideAnalyze != null,
+                _recoveringPhaseRequested);
+            _recoveringPhaseRequested = false;
             ResetBufferingOverrides();
             SetupProtocolOptions(url);
             ApplyPendingProbeOverride();
@@ -829,7 +844,9 @@ namespace LibmpvIptvClient
             mpv_command(_handle, clear);
             _phase = ResolveLoadPhase(
                 _settings?.Optimizations?.EnableCachePhaseOverlay == true,
-                _probeOverrideSize != null || _probeOverrideAnalyze != null);
+                _probeOverrideSize != null || _probeOverrideAnalyze != null,
+                _recoveringPhaseRequested);
+            _recoveringPhaseRequested = false;
             ResetBufferingOverrides();
             SetupProtocolOptions(url);
             ApplyPendingProbeOverride();

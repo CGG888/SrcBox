@@ -246,8 +246,45 @@ namespace LibmpvIptvClient.Tests
         {
             Assert.AreEqual(PlaybackPhase.Playing, MpvInterop.ResolveLoadPhase(false, false));
             Assert.AreEqual(PlaybackPhase.Playing, MpvInterop.ResolveLoadPhase(false, true));
+            Assert.AreEqual(PlaybackPhase.Playing, MpvInterop.ResolveLoadPhase(false, false, true));
             Assert.AreEqual(PlaybackPhase.Opening, MpvInterop.ResolveLoadPhase(true, false));
             Assert.AreEqual(PlaybackPhase.Probing, MpvInterop.ResolveLoadPhase(true, true));
+            Assert.AreEqual(PlaybackPhase.Probing, MpvInterop.ResolveLoadPhase(true, true, true));
+            Assert.AreEqual(PlaybackPhase.Recovering, MpvInterop.ResolveLoadPhase(true, false, true));
+        }
+
+        [TestMethod]
+        public void ArchiveRetry_MarksRecoveringPhaseOnlyWhenOverlayIsOn()
+        {
+            var original = AppSettings.Current;
+            var dir = NewDir();
+            try
+            {
+                AppSettings.Current = new PlaybackSettings();
+                AppSettings.Current.Optimizations.EnableCachePhaseOverlay = true;
+                var store = new UserDataStore(dir);
+                var channel = MakeChannel("pm-archive", "http://h/live.m3u8");
+                channel.CatchupSource = "http://h/live.m3u8?playseek=${(b)yyyyMMddHHmmss}-${(e)yyyyMMddHHmmss}";
+                var (shell, engine) = MakeShell(store);
+                shell.CurrentChannel = channel;
+                shell.PlaybackMode = PlaybackMode.Replay;
+                shell.CurrentUrl = "http://h/live.m3u8?playseek=20261226010000-20261226013000";
+
+                Assert.IsTrue(shell.ChannelPlaybackActions.RetryArchivePlayback());
+                Assert.AreEqual(PlaybackPhase.Recovering, engine.Phase);
+                Assert.AreEqual(1, engine.Played.Count);
+
+                AppSettings.Current.Optimizations.EnableCachePhaseOverlay = false;
+                var phaseChangesBefore = engine.PhaseHistory.Count;
+                Assert.IsTrue(shell.ChannelPlaybackActions.RetryArchivePlayback());
+                Assert.AreEqual(phaseChangesBefore, engine.PhaseHistory.Count,
+                    "overlay off keeps the legacy retry path without phase writes");
+            }
+            finally
+            {
+                AppSettings.Current = original;
+                TryDelete(dir);
+            }
         }
 
         [TestMethod]

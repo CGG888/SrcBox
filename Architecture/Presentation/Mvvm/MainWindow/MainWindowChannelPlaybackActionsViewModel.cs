@@ -350,6 +350,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     : $"[Source] Health check passed, continuing: {currentUrl}";
                 LibmpvIptvClient.Diagnostics.Logger.Warn(logMsg);
                 _shell.CurrentChannel.Tag = healthySource;
+                MarkRecoveringLoad();
                 PlayChannel(_shell.CurrentChannel);
             }
             else
@@ -394,6 +395,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 // Stop first so mpv closes the old demuxer/socket before the new group is joined;
                 // the reload path then does playlist-clear + "loadfile replace" as well.
                 _shell.PlayerEngine.Stop();
+                MarkRecoveringLoad();
                 PlayChannel(ch);
             }
             catch (Exception ex)
@@ -447,6 +449,17 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             _anchorReleaseTimer.Stop();
             _queuedZap = null;
             LibmpvIptvClient.Diagnostics.Logger.Warn($"[Live] Playback blocked: protected gateway credential unavailable for {ch?.Name}");
+        }
+
+        /// <summary>
+        /// Opt-in cache overlay recovery: marks the next live load as Recovering and suppresses new
+        /// DNS / connection / FCC prefetching for that recovery load only.
+        /// </summary>
+        private void MarkRecoveringLoad()
+        {
+            if (AppSettings.Current.Optimizations?.EnableCachePhaseOverlay != true) return;
+            _suppressPrefetchOnce = true;
+            try { _shell.PlayerEngine?.SetPlaybackPhase(PlaybackPhase.Recovering); } catch { }
         }
 
         /// <summary>
@@ -1285,6 +1298,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             if (string.IsNullOrWhiteSpace(raw)) return false;
             if (!TryResolveArchiveResumeUrl(raw, out var signedUrl)) return false;
             _shell.PlayerEngine.SetPlaybackBufferMode(PlaybackCacheProfiles.ForPlaybackModeName(_shell.PlaybackMode.ToString()));
+            if (AppSettings.Current.Optimizations?.EnableCachePhaseOverlay == true)
+                _shell.PlayerEngine.SetPlaybackPhase(PlaybackPhase.Recovering);
             _shell.PlayerEngine.Play(signedUrl);
             return true;
         }
