@@ -1345,4 +1345,6 @@
   <sys:String x:Key="UI_Optimizations_HealthMemory_Hint">Records real start, first-frame latency and stall evidence per channel and source. Health decisions favour actual playback over probes, and repeatedly failing sources are temporarily demoted.</sys:String>
   <sys:String x:Key="UI_Optimizations_AudioLimiter">Loudness limiter chain (gain in filter, limiter after)</sys:String>
   <sys:String x:Key="UI_Optimizations_AudioLimiter_Hint">Moves the user gain into the audio filter chain followed by an alimiter, keeping max volume as the final soft limiter. Off keeps the existing volume-gain path.</sys:String>
+  <sys:String x:Key="UI_Replay_Error_SourceUnsupported">This source does not support catch-up playback</sys:String>
+  <sys:String x:Key="UI_Replay_Error_OutOfRangeOrNoArchive">This time is outside the catch-up range or has no archive</sys:String>
 </ResourceDictionary>

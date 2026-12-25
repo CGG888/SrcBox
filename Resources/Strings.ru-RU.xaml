@@ -1347,4 +1347,6 @@
   <sys:String x:Key="UI_Optimizations_HealthMemory_Hint">Записывает фактический запуск, время до первого кадра и сбои для каждого канала и источника. Оценка опирается на реальное воспроизведение, а зондирование служит только предфильтром; постоянно сбойные источники временно понижаются.</sys:String>
   <sys:String x:Key="UI_Optimizations_AudioLimiter">Цепочка ограничения громкости (усиление в фильтре, лимитер после)</sys:String>
   <sys:String x:Key="UI_Optimizations_AudioLimiter_Hint">Переносит пользовательское усиление в цепочку аудиофильтров перед alimiter; максимальная громкость остаётся финальным мягким ограничителем. При выключении сохраняется прежний путь volume-gain.</sys:String>
+  <sys:String x:Key="UI_Replay_Error_SourceUnsupported">Этот источник не поддерживает просмотр архива</sys:String>
+  <sys:String x:Key="UI_Replay_Error_OutOfRangeOrNoArchive">Это время выходит за диапазон архива или архив отсутствует</sys:String>
 </ResourceDictionary>

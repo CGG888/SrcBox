@@ -18,6 +18,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
 
         /// <summary>The stream the first-frame clock currently belongs to.</summary>
         private string _playbackUrl = "";
+        /// <summary>Archive URL already sent to the post-failure HTTP status probe.</summary>
+        private string _lastArchiveFailureProbeUrl = "";
 
         /// <summary>Sessions already opened for the current archive window (the first request counts as one).</summary>
         private int _archiveAttempts = 1;
@@ -130,6 +132,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                         {
                             Logger.Warn($"[Playback] 起播{waited:0.#}s未见画面 time-pos={_window.PlayerInterop.GetTimePos() ?? 0:0.##} URL={_shell.CurrentUrl}");
                             _window.FirstFrameLoggedForManager = true;
+                            if (IsArchivePlayback()) DiagnoseArchiveFailure(url);
                         }
                     }
                 }
@@ -143,6 +146,64 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     _shell.PlayerEngine?.SetPlaybackPhase(PlaybackPhase.Playing);
                 _shell.HandlePlaybackTick(tpos, dur, _window.FirstFrameLoggedForManager);
                 _window.TickPauseResumeGuard(tpos);
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// Opt-in T-07 diagnostic after an archive start exhausted its retries: probes the HTTP
+        /// archive URL once, classifies 409 / 502-redirect-limit evidence and shows a one-shot
+        /// specific notice. Normal successful playback sends no extra request; the probe only runs
+        /// when EnableArchiveWindowGuard is on and only for failed HTTP/HTTPS archive attempts.
+        /// </summary>
+        private void DiagnoseArchiveFailure(string url)
+        {
+            try
+            {
+                if (AppSettings.Current.Optimizations?.EnableArchiveWindowGuard != true) return;
+                if (string.IsNullOrWhiteSpace(url)) return;
+                if (!url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                    && !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return;
+                if (string.Equals(_lastArchiveFailureProbeUrl, url, StringComparison.Ordinal)) return;
+                _lastArchiveFailureProbeUrl = url;
+                var channelName = _shell.CurrentChannel?.Name ?? "";
+                var channelLogo = _shell.CurrentChannel?.Logo ?? "";
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        var chain = LibmpvIptvClient.Services.HttpArchiveProbe.Describe(url, 2500);
+                        var assessment = LibmpvIptvClient.Services.ArchiveFailureClassifier.Classify(chain);
+                        Logger.Warn($"[Replay] 归档失败状态分类 kind={assessment.Kind} reason={assessment.Reason} status=[{chain}]");
+                        if (assessment.Kind != LibmpvIptvClient.Services.ArchiveFailureKind.SourceUnsupported
+                            && assessment.Kind != LibmpvIptvClient.Services.ArchiveFailureKind.OutOfRangeOrNoArchive)
+                            return;
+                        var dispatcher = _window.Dispatcher;
+                        if (dispatcher == null || dispatcher.HasShutdownStarted) return;
+                        dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            try
+                            {
+                                if (!string.Equals(_shell.CurrentUrl ?? "", url, StringComparison.Ordinal)) return;
+                                var unsupported = assessment.Kind == LibmpvIptvClient.Services.ArchiveFailureKind.SourceUnsupported;
+                                var key = unsupported ? "UI_Replay_Error_SourceUnsupported" : "UI_Replay_Error_OutOfRangeOrNoArchive";
+                                var fallback = unsupported ? "当前源不支持回看" : "该时间点超出可回看范围或没有存档";
+                                var message = LibmpvIptvClient.Helpers.ResxLocalizer.Get(key, fallback);
+                                LibmpvIptvClient.Services.ToastService.ShowSimple(
+                                    LibmpvIptvClient.Services.ToastKind.Error,
+                                    channelName,
+                                    message,
+                                    channelLogo,
+                                    5000);
+                            }
+                            catch { }
+                        }));
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.Warn($"[Replay] 归档失败状态探测异常: {ex.GetType().Name}");
+                    }
+                });
             }
             catch { }
         }
