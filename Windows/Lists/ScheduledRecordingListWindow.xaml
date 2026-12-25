@@ -40,7 +40,7 @@
       </Grid.ColumnDefinitions>
       <StackPanel Orientation="Horizontal">
         <TextBlock Text="{DynamicResource RecordingList_FilterLabel}" Style="{StaticResource UiSectionTitle}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,8,0"/>
-        <ComboBox x:Name="CmbStatusFilter" Style="{StaticResource UiComboBox}" SelectionChanged="CmbStatusFilter_SelectionChanged">
+        <ComboBox x:Name="CmbStatusFilter" Width="118" Height="34" Style="{StaticResource UiComboBox}" SelectionChanged="CmbStatusFilter_SelectionChanged">
           <ComboBoxItem Content="{DynamicResource RecordingList_FilterAll}" Tag="" IsSelected="True"/>
           <ComboBoxItem Content="{DynamicResource Recording_Recording}" Tag="Recording"/>
           <ComboBoxItem Content="{DynamicResource Recording_Waiting}" Tag="Waiting"/>
@@ -49,7 +49,7 @@
           <ComboBoxItem Content="{DynamicResource Recording_Cancelled}" Tag="Cancelled"/>
           <ComboBoxItem Content="{DynamicResource Recording_Failed}" Tag="Failed"/>
         </ComboBox>
-        <Button x:Name="BtnRefresh" Content="{DynamicResource ScheduledRecordingList_Refresh}" Margin="12,0,0,0" Click="BtnRefresh_Click" Style="{StaticResource UiPrimaryButton}"/>
+        <Button x:Name="BtnRefresh" Content="{DynamicResource ScheduledRecordingList_Refresh}" Width="118" Height="34" Margin="8,0,0,0" Click="BtnRefresh_Click" Style="{StaticResource UiPrimaryButton}"/>
       </StackPanel>
       <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
         <Button x:Name="BtnStop" Content="{DynamicResource ScheduledRecordingList_Stop}" Margin="0,0,8,0" Click="BtnStop_Click" Style="{StaticResource UiDangerButton}"/>

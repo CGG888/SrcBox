@@ -113,6 +113,37 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void RecordingListFilter_MatchesRefreshButtonAndUsesActionSpacing()
+        {
+            WpfTestHost.Invoke(() =>
+            {
+                var window = new ScheduledRecordingListWindow();
+                try
+                {
+                    window.Show();
+                    window.UpdateLayout();
+                    var filter = (System.Windows.Controls.ComboBox)window.FindName("CmbStatusFilter");
+                    var refresh = (System.Windows.Controls.Button)window.FindName("BtnRefresh");
+
+                    Assert.AreEqual(refresh.ActualWidth, filter.ActualWidth, 0.01, "Filter and refresh widths");
+                    Assert.AreEqual(refresh.ActualHeight, filter.ActualHeight, 0.01, "Filter and refresh heights");
+                    Assert.AreEqual(34, filter.ActualHeight, 0.01);
+                    Assert.AreEqual(8, refresh.Margin.Left, 0.01, "Gap before refresh");
+
+                    foreach (var name in new[] { "BtnStop", "BtnCancel", "BtnDelete", "BtnOpenFile" })
+                    {
+                        var action = (System.Windows.Controls.Button)window.FindName(name);
+                        Assert.AreEqual(8, action.Margin.Right, 0.01, $"Action spacing for {name}");
+                    }
+                }
+                finally
+                {
+                    window.Close();
+                }
+            });
+        }
+
+        [TestMethod]
         public void RecordingComboBox_DropDownUsesTheActiveThemePalette()
         {
             WpfTestHost.Invoke(() =>
