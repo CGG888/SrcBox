@@ -98,3 +98,6 @@ site-redesign-flat/
 
 # local agent memory (keep out of GitHub)
 /.workbuddy/
+
+# local optimization draft (keep out of GitHub)
+/REMAINING_OPTIMIZATIONS.md
