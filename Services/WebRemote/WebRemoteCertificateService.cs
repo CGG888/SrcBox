@@ -142,7 +142,7 @@ namespace LibmpvIptvClient.Services.WebRemote
             var profileUuid = DeriveUuid(der, 1);
             var encoded = Convert.ToBase64String(der, Base64FormattingOptions.InsertLineBreaks);
 
-            return $@"<?xml version=""1.0"" encoding=""UTF-8""?>
+            var profile = $@"<?xml version=""1.0"" encoding=""UTF-8""?>
 <!DOCTYPE plist PUBLIC ""-//Apple//DTD PLIST 1.0//EN"" ""http://www.apple.com/DTDs/PropertyList-1.0.dtd"">
 <plist version=""1.0"">
 <dict>
@@ -188,6 +188,9 @@ namespace LibmpvIptvClient.Services.WebRemote
 </dict>
 </plist>
 ";
+            // Keep the profile byte-identical regardless of how the source tree was checked out
+            // (LF locally, CRLF on some Windows CI checkouts); callers and tests expect '\n'.
+            return profile.Replace("\r\n", "\n").Replace('\r', '\n');
         }
 
         /// <summary>
