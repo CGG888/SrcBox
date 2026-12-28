@@ -81,8 +81,8 @@ namespace LibmpvIptvClient.Helpers
             return LayoutModeCatalog.Normalize(mode) switch
             {
                 LayoutModeCatalog.Screenbox => narrow
-                    ? new LayoutResponsiveSpec(48, new System.Windows.Thickness(0), new System.Windows.Thickness(8, 0, 8, 8))
-                    : new LayoutResponsiveSpec(60, new System.Windows.Thickness(0), new System.Windows.Thickness(12, 0, 12, 10)),
+                    ? new LayoutResponsiveSpec(52, new System.Windows.Thickness(0), new System.Windows.Thickness(8, 0, 8, 8))
+                    : new LayoutResponsiveSpec(64, new System.Windows.Thickness(0), new System.Windows.Thickness(12, 0, 12, 10)),
                 LayoutModeCatalog.Cinema => narrow
                     ? new LayoutResponsiveSpec(0, new System.Windows.Thickness(8, 6, 8, 0), new System.Windows.Thickness(8, 0, 8, 8))
                     : new LayoutResponsiveSpec(0, new System.Windows.Thickness(14, 10, 14, 0), new System.Windows.Thickness(16, 0, 16, 12)),

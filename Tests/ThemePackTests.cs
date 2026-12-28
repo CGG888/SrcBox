@@ -151,8 +151,8 @@ namespace LibmpvIptvClient.Tests
             Assert.IsNull(LayoutResponsiveRules.For("Classic", 800), "Classic never applies responsive chrome overrides");
             var sbNarrow = LayoutResponsiveRules.For("Screenbox", 900)!.Value;
             var sbWide = LayoutResponsiveRules.For("Screenbox", 1400)!.Value;
-            Assert.AreEqual(48, sbNarrow.NavRailWidth);
-            Assert.AreEqual(60, sbWide.NavRailWidth);
+            Assert.AreEqual(52, sbNarrow.NavRailWidth);
+            Assert.AreEqual(64, sbWide.NavRailWidth);
             var cnNarrow = LayoutResponsiveRules.For("Cinema", 900)!.Value;
             var cnWide = LayoutResponsiveRules.For("Cinema", 1400)!.Value;
             Assert.AreEqual(8, cnNarrow.TitleBarMargin.Left);
