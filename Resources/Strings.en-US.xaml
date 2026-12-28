@@ -28,6 +28,11 @@
   <sys:String x:Key="UI_Language">Language</sys:String>
   <sys:String x:Key="UI_Appearance">Appearance</sys:String>
   <sys:String x:Key="UI_ThemeStyle">Theme style</sys:String>
+  <sys:String x:Key="UI_LayoutMode">Layout</sys:String>
+  <sys:String x:Key="UI_Layout_Classic">Default workbench</sys:String>
+  <sys:String x:Key="UI_Layout_Screenbox">Screenbox</sys:String>
+  <sys:String x:Key="UI_Layout_Cinema">Cinema First</sys:String>
+  <sys:String x:Key="Msg_SettingsSavedRestart">Settings saved. The new layout will take effect after restarting SrcBox.</sys:String>
   <sys:String x:Key="UI_ThemePack_Classic">Default (current)</sys:String>
   <sys:String x:Key="UI_ThemePack_Screenbox">Screenbox</sys:String>
   <sys:String x:Key="UI_ThemePack_Cinema">Cinema First</sys:String>

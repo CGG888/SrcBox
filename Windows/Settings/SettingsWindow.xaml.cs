@@ -58,12 +58,14 @@ namespace LibmpvIptvClient
         private LogoConfig _tempLogo;
         private RecordingConfig _tempRecording;
         private HttpHeaderConfig _tempHttpHeader;
+        private string _initialLayoutMode = LibmpvIptvClient.Helpers.LayoutModeCatalog.Classic;
         
         // private FrameworkElement? _currentDrawer;
 
         public SettingsWindow(PlaybackSettings current, IEnumerable<string>? browseGroups = null)
         {
             InitializeComponent();
+            _initialLayoutMode = LibmpvIptvClient.Helpers.LayoutModeCatalog.Normalize(current.LayoutMode);
             LoadBrowseScopeOptions(browseGroups, current.BrowseScopeGroup);
             try { VodSettingsControl?.LoadSettings(current?.Vod); } catch { }
             PreviewKeyDown += Settings_PreviewKeyDown;
@@ -316,6 +318,10 @@ namespace LibmpvIptvClient
                 if (CbThemePack != null)
                 {
                     CbThemePack.SelectedIndex = _appearanceViewModel.ResolveThemePackIndex(current.ThemePack);
+                }
+                if (CbLayoutMode != null)
+                {
+                    CbLayoutMode.SelectedIndex = _appearanceViewModel.ResolveLayoutIndex(current.LayoutMode);
                 }
             }
             catch { }
@@ -685,6 +691,10 @@ namespace LibmpvIptvClient
                 {
                     CbThemePack.SelectedIndex = _appearanceViewModel.ResolveThemePackIndex(s.ThemePack);
                 }
+                if (CbLayoutMode != null)
+                {
+                    CbLayoutMode.SelectedIndex = _appearanceViewModel.ResolveLayoutIndex(s.LayoutMode);
+                }
                 // CDN 列表
                 _cdnViewModel.Load(s.UpdateCdnMirrors);
                 ListCdn.ItemsSource = _cdnViewModel.CdnList;
@@ -836,7 +846,8 @@ namespace LibmpvIptvClient
                     _tempLogo,
                     _tempRecording,
                     VodSettingsControl!.BuildSaveConfig(),
-                    CbThemePack?.SelectedIndex ?? 0);
+                    CbThemePack?.SelectedIndex ?? 0,
+                    CbLayoutMode?.SelectedIndex ?? 0);
             }
             catch (Exception ex)
             {
@@ -904,7 +915,22 @@ namespace LibmpvIptvClient
             Result = s;
             ApplySettingsRequested?.Invoke(s);
 
-            ModernMessageBox.Show(this, LibmpvIptvClient.Helpers.ResxLocalizer.Get("Msg_SettingsSaved", "设置已保存"), LibmpvIptvClient.Helpers.ResxLocalizer.Get("Common_Tips", "提示"), MessageBoxButton.OK);
+            var layoutChanged = !string.Equals(
+                _initialLayoutMode,
+                LibmpvIptvClient.Helpers.LayoutModeCatalog.Normalize(s.LayoutMode),
+                StringComparison.OrdinalIgnoreCase);
+            if (layoutChanged)
+            {
+                ModernMessageBox.Show(this,
+                    LibmpvIptvClient.Helpers.ResxLocalizer.Get("Msg_SettingsSavedRestart", "设置已保存，界面布局将在重启 SrcBox 后生效。"),
+                    LibmpvIptvClient.Helpers.ResxLocalizer.Get("Common_Tips", "提示"),
+                    MessageBoxButton.OK);
+                _initialLayoutMode = LibmpvIptvClient.Helpers.LayoutModeCatalog.Normalize(s.LayoutMode);
+            }
+            else
+            {
+                ModernMessageBox.Show(this, LibmpvIptvClient.Helpers.ResxLocalizer.Get("Msg_SettingsSaved", "设置已保存"), LibmpvIptvClient.Helpers.ResxLocalizer.Get("Common_Tips", "提示"), MessageBoxButton.OK);
+            }
             // DialogResult = true;
             // Close();
         }

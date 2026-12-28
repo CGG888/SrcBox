@@ -125,6 +125,28 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void LayoutMode_DefaultsToClassicAndMapsIndexes()
+        {
+            Assert.AreEqual("Classic", new PlaybackSettings().LayoutMode);
+            Assert.AreEqual("Classic", LayoutModeCatalog.Normalize(null));
+            Assert.AreEqual("Classic", LayoutModeCatalog.Normalize("unknown"));
+            Assert.AreEqual("Screenbox", LayoutModeCatalog.Normalize("screenbox"));
+            Assert.AreEqual("Cinema", LayoutModeCatalog.Normalize("cinema"));
+            Assert.IsFalse(LayoutModeCatalog.IsBcLayout("Classic"));
+            Assert.IsTrue(LayoutModeCatalog.IsBcLayout("Screenbox"));
+
+            var vm = new SettingsAppearanceViewModel();
+            Assert.AreEqual(0, vm.ResolveLayoutIndex("Classic"));
+            Assert.AreEqual(1, vm.ResolveLayoutIndex("Screenbox"));
+            Assert.AreEqual(2, vm.ResolveLayoutIndex("Cinema"));
+            Assert.AreEqual(0, vm.ResolveLayoutIndex("bad"));
+            Assert.AreEqual("Classic", vm.ResolveLayoutByIndex(0));
+            Assert.AreEqual("Screenbox", vm.ResolveLayoutByIndex(1));
+            Assert.AreEqual("Cinema", vm.ResolveLayoutByIndex(2));
+            Assert.AreEqual("Classic", vm.ResolveLayoutByIndex(99));
+        }
+
+        [TestMethod]
         public void ThemePackDictionaries_AreEmbeddedAndLoadable()
         {
             WpfTestHost.Invoke(() =>

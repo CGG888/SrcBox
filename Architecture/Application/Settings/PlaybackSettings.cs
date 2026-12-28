@@ -352,6 +352,8 @@ namespace LibmpvIptvClient
         public string ThemeMode { get; set; } = "System";
         // 主题风格：Classic（默认）/ Screenbox / Cinema
         public string ThemePack { get; set; } = "Classic";
+        // 界面布局：Classic（默认，现有工作台）/ Screenbox / Cinema（重启后生效）
+        public string LayoutMode { get; set; } = "Classic";
         public string LastLocalM3uPath { get; set; } = "";
         public bool AutoLoadLastSource { get; set; } = true;
         // Memory: resume the channel remembered per playlist, and the stream variant picked per channel

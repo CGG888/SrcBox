@@ -28,6 +28,11 @@
   <sys:String x:Key="UI_Language">Язык</sys:String>
   <sys:String x:Key="UI_Appearance">Внешний вид</sys:String>
   <sys:String x:Key="UI_ThemeStyle">Стиль темы</sys:String>
+  <sys:String x:Key="UI_LayoutMode">Макет</sys:String>
+  <sys:String x:Key="UI_Layout_Classic">Стандартная</sys:String>
+  <sys:String x:Key="UI_Layout_Screenbox">Screenbox</sys:String>
+  <sys:String x:Key="UI_Layout_Cinema">Cinema First</sys:String>
+  <sys:String x:Key="Msg_SettingsSavedRestart">Настройки сохранены. Новый макет вступит в силу после перезапуска SrcBox.</sys:String>
   <sys:String x:Key="UI_ThemePack_Classic">По умолчанию (текущая)</sys:String>
   <sys:String x:Key="UI_ThemePack_Screenbox">Screenbox</sys:String>
   <sys:String x:Key="UI_ThemePack_Cinema">Cinema First</sys:String>

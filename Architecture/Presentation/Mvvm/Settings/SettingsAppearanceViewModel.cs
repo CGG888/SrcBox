@@ -87,6 +87,24 @@ public sealed class SettingsAppearanceViewModel : ViewModelBase
         };
     }
 
+    public int ResolveLayoutIndex(string? layoutMode)
+    {
+        var mode = (layoutMode ?? "Classic").Trim();
+        if (string.Equals(mode, "Screenbox", StringComparison.OrdinalIgnoreCase)) return 1;
+        if (string.Equals(mode, "Cinema", StringComparison.OrdinalIgnoreCase)) return 2;
+        return 0;
+    }
+
+    public string ResolveLayoutByIndex(int selectedIndex)
+    {
+        return selectedIndex switch
+        {
+            1 => "Screenbox",
+            2 => "Cinema",
+            _ => "Classic"
+        };
+    }
+
     public SettingsAppearanceSelection BuildSelection(int languageIndex, int themeIndex)
     {
         return new SettingsAppearanceSelection(

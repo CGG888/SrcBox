@@ -233,6 +233,12 @@
                       <ComboBoxItem Content="{DynamicResource UI_ThemePack_Screenbox}" Tag="Screenbox"/>
                       <ComboBoxItem Content="{DynamicResource UI_ThemePack_Cinema}" Tag="Cinema"/>
                     </ComboBox>
+                    <TextBlock Text="{DynamicResource UI_LayoutMode}" FontWeight="SemiBold" Margin="0,16,0,8"/>
+                    <ComboBox x:Name="CbLayoutMode" Width="220" HorizontalAlignment="Left">
+                      <ComboBoxItem Content="{DynamicResource UI_Layout_Classic}" Tag="Classic"/>
+                      <ComboBoxItem Content="{DynamicResource UI_Layout_Screenbox}" Tag="Screenbox"/>
+                      <ComboBoxItem Content="{DynamicResource UI_Layout_Cinema}" Tag="Cinema"/>
+                    </ComboBox>
                     <TextBlock Text="{DynamicResource UI_LangThemeNote}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,12,0,0" FontSize="12" LineHeight="20"/>
                   </StackPanel>
                 </Border>

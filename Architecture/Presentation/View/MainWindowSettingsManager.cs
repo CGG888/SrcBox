@@ -192,6 +192,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             AppSettings.Current.Language = settings.Language;
             AppSettings.Current.ThemeMode = settings.ThemeMode;
             AppSettings.Current.ThemePack = settings.ThemePack;
+            AppSettings.Current.LayoutMode = LibmpvIptvClient.Helpers.LayoutModeCatalog.Normalize(settings.LayoutMode);
             try
             {
                 if (settings.WebDav != null)

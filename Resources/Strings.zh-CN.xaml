@@ -28,6 +28,11 @@
   <sys:String x:Key="UI_Language">语言</sys:String>
   <sys:String x:Key="UI_Appearance">外观</sys:String>
   <sys:String x:Key="UI_ThemeStyle">主题风格</sys:String>
+  <sys:String x:Key="UI_LayoutMode">界面布局</sys:String>
+  <sys:String x:Key="UI_Layout_Classic">默认工作台</sys:String>
+  <sys:String x:Key="UI_Layout_Screenbox">Screenbox 方向</sys:String>
+  <sys:String x:Key="UI_Layout_Cinema">Cinema First</sys:String>
+  <sys:String x:Key="Msg_SettingsSavedRestart">设置已保存，界面布局将在重启 SrcBox 后生效。</sys:String>
   <sys:String x:Key="UI_ThemePack_Classic">默认（现有）</sys:String>
   <sys:String x:Key="UI_ThemePack_Screenbox">Screenbox 方向</sys:String>
   <sys:String x:Key="UI_ThemePack_Cinema">Cinema First</sys:String>
