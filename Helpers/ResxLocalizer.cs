@@ -13,6 +13,14 @@ namespace LibmpvIptvClient.Helpers
         static readonly object _lock = new object();
         static CultureInfo _culture = CultureInfo.CurrentUICulture;
         static Dictionary<string, string> _cache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        static int _version;
+
+        /// <summary>
+        /// Bumped whenever the resolved strings may have changed (culture switch, reload). Callers that cache
+        /// a localized value - the guide rows do, because they bind it on every scroll frame - compare this
+        /// instead of taking this class's lock, so the read must stay lock free.
+        /// </summary>
+        public static int Version => System.Threading.Volatile.Read(ref _version);
 
         public static void SetCulture(CultureInfo ci)
         {
@@ -27,6 +35,7 @@ namespace LibmpvIptvClient.Helpers
         {
             lock (_lock)
             {
+                System.Threading.Volatile.Write(ref _version, _version + 1);
                 _cache.Clear();
                 var baseDir = AppDomain.CurrentDomain.BaseDirectory;
                 var folder = Path.Combine(baseDir, "Resources", "Resx");

@@ -65,11 +65,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 if (_window.ListEpg.ItemsSource is IEnumerable<EpgProgram> items)
                 {
                     var key = _shell.CurrentChannel.TvgId ?? _shell.CurrentChannel.Id ?? "";
-                    var changed = _shell.EpgReminderSyncActions.SyncBookedFlags(items, key, AppSettings.Current.ScheduledReminders);
-                    if (changed)
-                    {
-                        try { _window.ListEpg.Items.Refresh(); } catch { }
-                    }
+                    // Rows raise PropertyChanged for IsBooked, so a changed flag repaints just that row.
+                    _shell.EpgReminderSyncActions.SyncBookedFlags(items, key, AppSettings.Current.ScheduledReminders);
                 }
             }
             catch { }
@@ -487,8 +484,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             if (channel == null || program == null) return;
             if (!_shell.EpgReminderActions.CanCreateReminder(program, DateTime.Now)) return;
             var oldBooked = program.IsBooked;
-            program.IsBooked = true;
-            try { _window.ListEpg.Items.Refresh(); } catch { }
+            program.IsBooked = true;   // the row repaints itself through PropertyChanged
             var dlg = new ReminderDialog(channel.Name, program.Title, program.Start) { Owner = _window, WindowStartupLocation = WindowStartupLocation.CenterOwner, Topmost = _shell.WindowStateActions.IsFullscreen };
             if (dlg.ShowDialog() == true)
             {
@@ -499,7 +495,6 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             else
             {
                 program.IsBooked = oldBooked;
-                try { _window.ListEpg.Items.Refresh(); } catch { }
             }
         }
 
