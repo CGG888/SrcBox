@@ -104,6 +104,8 @@ namespace LibmpvIptvClient
                 if (mode == LayoutModeCatalog.Screenbox) SetScreenboxNavActive(NavBtnBrowse);
                 if (mode == LayoutModeCatalog.Cinema) WireCinemaDock();
                 ApplyResponsiveChrome(ActualWidth > 0 ? ActualWidth : Width);
+                if (mode == LayoutModeCatalog.Screenbox && _shell.CurrentChannel == null)
+                    ShowScreenboxShellPage("home");
             }
             catch
             {
@@ -263,13 +265,18 @@ namespace LibmpvIptvClient
                 var epgMargin = new Thickness(railWidth, 0, 0, 0);
                 if (ScreenboxEpgPage.Margin != epgMargin) ScreenboxEpgPage.Margin = epgMargin;
             }
+            if (ScreenboxShellBody != null)
+            {
+                var bodyMargin = new Thickness(railWidth + 28, 20, 28, 24);
+                if (ScreenboxShellBody.Margin != bodyMargin) ScreenboxShellBody.Margin = bodyMargin;
+            }
         }
 
         void SetScreenboxNavLabelsVisible(bool visible)
         {
             var visibility = visible ? Visibility.Visible : Visibility.Collapsed;
             var alignment = visible ? System.Windows.HorizontalAlignment.Left : System.Windows.HorizontalAlignment.Center;
-            foreach (var label in new[] { NavLblBrowse, NavLblEpg, NavLblChannels, NavLblVod, NavLblRecordings, NavLblSettings })
+            foreach (var label in new[] { NavLblBrowse, NavLblEpg, NavLblChannels, NavLblVod, NavLblRecordings, NavLblFavorites, NavLblHistory, NavLblSettings })
             {
                 if (label != null && label.Visibility != visibility) label.Visibility = visibility;
             }
@@ -305,6 +312,11 @@ namespace LibmpvIptvClient
         // Navigation rail handlers reuse the existing entry points; no new business logic.
         private void ScreenboxNavBrowse_Click(object sender, RoutedEventArgs e)
         {
+            if (ResolveLayoutMode() == LayoutModeCatalog.Screenbox)
+            {
+                ShowScreenboxShellPage("home");
+                return;
+            }
             HideBcModuleOverlays();
             SetScreenboxNavActive(NavBtnBrowse);
             BtnBrowse_Click(sender, e);
@@ -312,14 +324,12 @@ namespace LibmpvIptvClient
 
         private void ScreenboxNavEpg_Click(object sender, RoutedEventArgs e)
         {
-            SetScreenboxNavActive(NavBtnEpg);
-            // B/C each open their own demo page instead of the Classic left-hand EPG panel.
             if (ResolveLayoutMode() == LayoutModeCatalog.Screenbox)
             {
-                HideBcModuleOverlays(keepEpg: true);
-                ToggleScreenboxEpgPage();
+                ShowScreenboxShellPage("guide");
                 return;
             }
+            SetScreenboxNavActive(NavBtnEpg);
             if (ResolveLayoutMode() == LayoutModeCatalog.Cinema)
             {
                 HideBcModuleOverlays(keepEpg: true);
@@ -332,14 +342,12 @@ namespace LibmpvIptvClient
 
         private void ScreenboxNavChannels_Click(object sender, RoutedEventArgs e)
         {
-            SetScreenboxNavActive(NavBtnChannels);
-            // Screenbox opens the demo's full-page card wall instead of the right-hand drawer.
             if (ResolveLayoutMode() == LayoutModeCatalog.Screenbox)
             {
-                HideBcModuleOverlays(keepDrawer: true);
-                ToggleScreenboxChannelWall();
+                ShowScreenboxShellPage("channels");
                 return;
             }
+            SetScreenboxNavActive(NavBtnChannels);
             CbDrawer.IsChecked = !(CbDrawer.IsChecked == true);
             CbDrawer_Click(sender, e);
         }
@@ -360,6 +368,11 @@ namespace LibmpvIptvClient
 
         private void ScreenboxNavRecordings_Click(object sender, RoutedEventArgs e)
         {
+            if (ResolveLayoutMode() == LayoutModeCatalog.Screenbox)
+            {
+                ShowScreenboxShellPage("recordings");
+                return;
+            }
             HideBcModuleOverlays();
             SetScreenboxNavActive(NavBtnRecordings);
             try
@@ -370,11 +383,180 @@ namespace LibmpvIptvClient
             catch { }
         }
 
+        private void ScreenboxNavFavorites_Click(object sender, RoutedEventArgs e)
+        {
+            if (ResolveLayoutMode() == LayoutModeCatalog.Screenbox)
+                ShowScreenboxShellPage("favorites");
+        }
+
+        private void ScreenboxNavHistory_Click(object sender, RoutedEventArgs e)
+        {
+            if (ResolveLayoutMode() == LayoutModeCatalog.Screenbox)
+                ShowScreenboxShellPage("history");
+        }
+
         private void ScreenboxNavSettings_Click(object sender, RoutedEventArgs e)
         {
+            if (ResolveLayoutMode() == LayoutModeCatalog.Screenbox)
+            {
+                ShowScreenboxShellPage("settings");
+                return;
+            }
             HideBcModuleOverlays();
             SetScreenboxNavActive(NavBtnSettings);
             OpenSettings();
+        }
+
+        // ----- Screenbox full-page shell (NavigationView pages, demo v2) ---------------------
+
+        void ShowScreenboxShellPage(string page)
+        {
+            if (ResolveLayoutMode() != LayoutModeCatalog.Screenbox) return;
+            try
+            {
+                // Shell is the only visible B surface: close overlays/drawers that would stack above it.
+                HideBcModuleOverlays();
+                CloseScreenboxVodPage();
+                if (CbEpg.IsChecked == true) { CbEpg.IsChecked = false; CbEpg_Click(CbEpg, new RoutedEventArgs()); }
+                if (CbDrawer.IsChecked == true) { CbDrawer.IsChecked = false; CbDrawer_Click(CbDrawer, new RoutedEventArgs()); }
+
+                ScreenboxShell.Visibility = Visibility.Visible;
+                ScreenboxPageHome.Visibility = page == "home" ? Visibility.Visible : Visibility.Collapsed;
+                ScreenboxPageChannels.Visibility = page == "channels" ? Visibility.Visible : Visibility.Collapsed;
+                ScreenboxPageGuide.Visibility = page == "guide" ? Visibility.Visible : Visibility.Collapsed;
+                ScreenboxPageFavorites.Visibility = page == "favorites" ? Visibility.Visible : Visibility.Collapsed;
+                ScreenboxPageHistory.Visibility = page == "history" ? Visibility.Visible : Visibility.Collapsed;
+                ScreenboxPageRecordings.Visibility = page == "recordings" ? Visibility.Visible : Visibility.Collapsed;
+                ScreenboxPageSettings.Visibility = page == "settings" ? Visibility.Visible : Visibility.Collapsed;
+
+                var nav = page switch
+                {
+                    "home" => NavBtnBrowse,
+                    "channels" => NavBtnChannels,
+                    "guide" => NavBtnEpg,
+                    "recordings" => NavBtnRecordings,
+                    "favorites" => NavBtnFavorites,
+                    "history" => NavBtnHistory,
+                    "settings" => NavBtnSettings,
+                    _ => NavBtnBrowse
+                };
+                SetScreenboxNavActive(nav);
+
+                if (page == "home") RefreshScreenboxHomePage();
+                else if (page == "guide") RefreshScreenboxShellEpg();
+                else if (page == "channels") { try { _shell.UpdateGroups(); } catch { } }
+            }
+            catch { }
+        }
+
+        void HideScreenboxShell()
+        {
+            if (ScreenboxShell == null) return;
+            if (ScreenboxShell.Visibility != Visibility.Collapsed)
+                ScreenboxShell.Visibility = Visibility.Collapsed;
+        }
+
+        void RefreshScreenboxHomePage()
+        {
+            try
+            {
+                var channels = _shell.Channels;
+                var hero = _shell.CurrentChannel ?? (channels != null && channels.Count > 0 ? channels[0] : null);
+                if (hero == null)
+                {
+                    ScreenboxHomeTitle.Text = ResxLocalizer.Get("EPG_NoData", "暂无频道");
+                    ScreenboxHomeSub.Text = "";
+                    ScreenboxHomeNow.Text = "";
+                    ScreenboxHomeArt.Text = "";
+                    ScreenboxHomePlayBtn.Tag = null;
+                    return;
+                }
+                ScreenboxHomeArt.Text = string.IsNullOrEmpty(hero.Name) ? "" : hero.Name.Substring(0, Math.Min(1, hero.Name.Length));
+                try { ImageExtensions.SetRemoteUrl(ScreenboxHomeLogo, hero.Logo ?? ""); } catch { }
+                ScreenboxHomeTitle.Text = hero.Name ?? "";
+                var group = string.IsNullOrWhiteSpace(hero.Group) ? "" : hero.Group + " · ";
+                var prog = string.IsNullOrWhiteSpace(hero.CurrentProgramTitle) ? "" : hero.CurrentProgramTitle;
+                ScreenboxHomeSub.Text = (group + prog).Trim(' ', '·');
+                ScreenboxHomeNow.Text = ResxLocalizer.Get("EPG_Status_Live", "正在播出") + (prog.Length > 0 ? " · " + prog : "");
+                ScreenboxHomePlayBtn.Tag = hero;
+                var last = _shell.History != null && _shell.History.Count > 0 ? _shell.History[0] : null;
+                ScreenboxHomeLastBtn.IsEnabled = last != null;
+            }
+            catch { }
+        }
+
+        void RefreshScreenboxShellEpg()
+        {
+            try
+            {
+                var ch = _shell.CurrentChannel;
+                if (ScreenboxGuideSub != null)
+                    ScreenboxGuideSub.Text = ch == null
+                        ? ResxLocalizer.Get("EPG_NoData", "暂无节目数据")
+                        : ch.Name + " · " + ResxLocalizer.Get("EPG_Title", "节目指南");
+                if (ch != null) RefreshEpgList(ch);
+                if (ScreenboxShellEpgList != null) ScreenboxShellEpgList.ItemsSource = ListEpg?.ItemsSource;
+                if (ScreenboxGuideNow != null)
+                {
+                    var now = DateTime.Now;
+                    var current = _shell.CurrentPlayingProgram ?? (ch == null ? null : _epgService?.GetCurrentProgram(ch.TvgId, ch.TvgName, ch.Name));
+                    ScreenboxGuideNow.Text = ResxLocalizer.Get("EPG_Status_Live", "正在播出") + " " + now.ToString("HH:mm")
+                        + (current != null && !string.IsNullOrEmpty(current.Title) ? " · " + current.Title : "");
+                }
+            }
+            catch { }
+        }
+
+        private void ScreenboxHomePlay_Click(object sender, RoutedEventArgs e)
+        {
+            var ch = ScreenboxHomePlayBtn.Tag as Models.Channel
+                     ?? _shell.CurrentChannel
+                     ?? (_shell.Channels != null && _shell.Channels.Count > 0 ? _shell.Channels[0] : null);
+            if (ch != null) PlayChannel(ch);
+        }
+
+        private void ScreenboxHomePlayLast_Click(object sender, RoutedEventArgs e)
+        {
+            var last = _shell.History != null && _shell.History.Count > 0 ? _shell.History[0] : null;
+            if (last == null || _shell.Channels == null) return;
+            var ch = _shell.Channels.FirstOrDefault(c => c != null && string.Equals(c.Name, last.Name, StringComparison.OrdinalIgnoreCase));
+            if (ch != null) PlayChannel(ch);
+        }
+
+        private void ScreenboxHomeHistory_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                if (sender is FrameworkElement fe && fe.DataContext is Services.HistoryItem item && _shell.Channels != null)
+                {
+                    var ch = _shell.Channels.FirstOrDefault(c => c != null && string.Equals(c.Name, item.Name, StringComparison.OrdinalIgnoreCase));
+                    if (ch != null) PlayChannel(ch);
+                }
+            }
+            catch { }
+        }
+
+        private void ScreenboxSettingsPageOpen_Click(object sender, RoutedEventArgs e) => OpenSettings();
+
+        private void ScreenboxShellGroupChip_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not System.Windows.Controls.Button btn) return;
+            var group = btn.CommandParameter as string;
+            _shell.SelectedGroup = string.IsNullOrWhiteSpace(group) ? null : group;
+            UpdateChipActive(btn, ScreenboxPageChannels);
+        }
+
+        static void UpdateChipActive(System.Windows.Controls.Button active, DependencyObject? root)
+        {
+            if (root == null) return;
+            var count = System.Windows.Media.VisualTreeHelper.GetChildrenCount(root);
+            for (var i = 0; i < count; i++)
+            {
+                var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+                if (child is System.Windows.Controls.Button b && b.CommandParameter != null)
+                    b.Tag = ReferenceEquals(b, active) ? "active" : null;
+                UpdateChipActive(active, child);
+            }
         }
 
         // ----- Screenbox full-page channel card wall -----------------------------------------

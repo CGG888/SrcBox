@@ -823,6 +823,8 @@ namespace LibmpvIptvClient
         void PlayChannel(Channel ch)
         {
             if (_mpv == null || ch == null) return;
+            // Screenbox plays on the player surface: leave the library page before starting.
+            if (ResolveLayoutMode() == LayoutModeCatalog.Screenbox) HideScreenboxShell();
             Behaviors.ChannelPreviewBehavior.CloseActivePopupIfAny();
             _shell.ChannelPlaybackActions.PlayChannel(ch, ListEpg.ItemsSource as IEnumerable<EpgProgram>);
         }
@@ -845,6 +847,8 @@ namespace LibmpvIptvClient
                 ChannelListSelection.Sync(ListChannels, channel);
                 ChannelListSelection.Sync(ListFavorites, channel);
                 if (ScreenboxChannelWallList != null) ChannelListSelection.Sync(ScreenboxChannelWallList, channel);
+                if (ScreenboxShellChannelList != null) ChannelListSelection.Sync(ScreenboxShellChannelList, channel);
+                if (ScreenboxHomeChannelList != null) ChannelListSelection.Sync(ScreenboxHomeChannelList, channel);
             }
             catch { }
         }

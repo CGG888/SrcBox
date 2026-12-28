@@ -1373,4 +1373,11 @@
   <sys:String x:Key="UI_TabExperimental">Experimental</sys:String>
   <sys:String x:Key="Menu_Quality">Quality</sys:String>
   <sys:String x:Key="Vod_Quality_Auto">Auto</sys:String>
+  <sys:String x:Key="Screenbox_PlayNow">Play now</sys:String>
+  <sys:String x:Key="Screenbox_PlayLast">Continue last channel</sys:String>
+  <sys:String x:Key="Screenbox_Continue">Continue watching</sys:String>
+  <sys:String x:Key="Screenbox_AllChannels">All channels</sys:String>
+  <sys:String x:Key="Screenbox_HistoryHint">Recently played channels</sys:String>
+  <sys:String x:Key="Screenbox_RecordingsHint">Local recordings</sys:String>
+  <sys:String x:Key="Screenbox_SettingsHint">All settings, playlists and EPG cache stay on this device</sys:String>
 </ResourceDictionary>

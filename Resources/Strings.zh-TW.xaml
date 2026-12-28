@@ -1373,4 +1373,11 @@
   <sys:String x:Key="UI_TabExperimental">實驗性</sys:String>
   <sys:String x:Key="Menu_Quality">清晰度</sys:String>
   <sys:String x:Key="Vod_Quality_Auto">自動</sys:String>
+  <sys:String x:Key="Screenbox_PlayNow">開始播放</sys:String>
+  <sys:String x:Key="Screenbox_PlayLast">繼續上次頻道</sys:String>
+  <sys:String x:Key="Screenbox_Continue">繼續觀看</sys:String>
+  <sys:String x:Key="Screenbox_AllChannels">全部頻道</sys:String>
+  <sys:String x:Key="Screenbox_HistoryHint">最近播放的頻道</sys:String>
+  <sys:String x:Key="Screenbox_RecordingsHint">本地錄製列表</sys:String>
+  <sys:String x:Key="Screenbox_SettingsHint">所有設定、播放清單與 EPG 快取均儲存於本機</sys:String>
 </ResourceDictionary>

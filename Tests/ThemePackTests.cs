@@ -259,6 +259,14 @@ namespace LibmpvIptvClient.Tests
                 var xamlPath = Path.Combine(dir.FullName, "MainWindow.xaml");
                 if (!File.Exists(xamlPath)) continue;
                 var xaml = File.ReadAllText(xamlPath);
+                StringAssert.Contains(xaml, "x:Name=\"ScreenboxShell\"");
+                StringAssert.Contains(xaml, "x:Name=\"ScreenboxPageHome\"");
+                StringAssert.Contains(xaml, "x:Name=\"ScreenboxPageChannels\"");
+                StringAssert.Contains(xaml, "x:Name=\"ScreenboxPageGuide\"");
+                StringAssert.Contains(xaml, "x:Name=\"ScreenboxPageFavorites\"");
+                StringAssert.Contains(xaml, "x:Name=\"ScreenboxPageHistory\"");
+                StringAssert.Contains(xaml, "x:Name=\"ScreenboxPageRecordings\"");
+                StringAssert.Contains(xaml, "x:Name=\"ScreenboxPageSettings\"");
                 StringAssert.Contains(xaml, "x:Name=\"ScreenboxChannelWall\"");
                 StringAssert.Contains(xaml, "x:Name=\"ScreenboxChannelWallList\"");
                 StringAssert.Contains(xaml, "ItemsSource=\"{Binding FilteredChannels}\"", "card wall must share the filtered channel source");
@@ -273,6 +281,8 @@ namespace LibmpvIptvClient.Tests
                 var layout = File.ReadAllText(Path.Combine(dir.FullName, "MainWindow.Layout.partial.cs"));
                 StringAssert.Contains(layout, "BuildCinemaEpgTimeline");
                 StringAssert.Contains(layout, "ScreenboxGroupChip_Click");
+                StringAssert.Contains(layout, "ShowScreenboxShellPage");
+                StringAssert.Contains(layout, "RefreshScreenboxHomePage");
                 StringAssert.Contains(layout, "ShowScreenboxChannelWall");
                 StringAssert.Contains(layout, "ToggleCinemaEpgTimeline");
                 StringAssert.Contains(layout, "ShowScreenboxEpgPage");
@@ -289,6 +299,8 @@ namespace LibmpvIptvClient.Tests
                 var settingsCode = File.ReadAllText(Path.Combine(dir.FullName, "Windows", "Settings", "SettingsWindow.xaml.cs"));
                 StringAssert.Contains(settingsCode, "ApplyAppearanceChrome(current)");
                 StringAssert.Contains(settingsCode, "SettingsTabCinema");
+                var manager = File.ReadAllText(Path.Combine(dir.FullName, "Architecture", "Presentation", "View", "MainWindowSettingsManager.cs"));
+                StringAssert.Contains(manager, "if (!layoutChanged)", "layout changes must not live-swap only the palette");
                 return;
             }
             Assert.Fail("MainWindow.xaml not found");

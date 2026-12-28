@@ -192,9 +192,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             AppSettings.Current.Language = settings.Language;
             AppSettings.Current.ThemeMode = settings.ThemeMode;
             // Keep palette and layout paired for B/C (one combined appearance like the demos).
+            var previousLayout = LibmpvIptvClient.Helpers.LayoutModeCatalog.Normalize(AppSettings.Current.LayoutMode);
             var effectiveAppearance = LibmpvIptvClient.Helpers.AppearanceProfile.Resolve(settings.ThemePack, settings.LayoutMode);
             AppSettings.Current.ThemePack = effectiveAppearance;
             AppSettings.Current.LayoutMode = effectiveAppearance;
+            var layoutChanged = !string.Equals(previousLayout, effectiveAppearance, StringComparison.OrdinalIgnoreCase);
             try
             {
                 if (settings.WebDav != null)
@@ -331,7 +333,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             try
             {
                 App.ApplyLanguage(AppSettings.Current.Language);
-                App.ApplyTheme(AppSettings.Current.ThemeMode, AppSettings.Current.ThemePack);
+                // A layout change takes effect on restart. Do not live-swap only the palette here:
+                // that would leave the current window with mixed chrome (e.g. B palette + Classic layout).
+                if (!layoutChanged)
+                    App.ApplyTheme(AppSettings.Current.ThemeMode, AppSettings.Current.ThemePack);
             }
             catch { }
             try

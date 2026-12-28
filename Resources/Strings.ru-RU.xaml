@@ -1375,4 +1375,11 @@
   <sys:String x:Key="UI_TabExperimental">Экспериментальные</sys:String>
   <sys:String x:Key="Menu_Quality">Качество</sys:String>
   <sys:String x:Key="Vod_Quality_Auto">Авто</sys:String>
+  <sys:String x:Key="Screenbox_PlayNow">Смотреть</sys:String>
+  <sys:String x:Key="Screenbox_PlayLast">Продолжить канал</sys:String>
+  <sys:String x:Key="Screenbox_Continue">Продолжить просмотр</sys:String>
+  <sys:String x:Key="Screenbox_AllChannels">Все каналы</sys:String>
+  <sys:String x:Key="Screenbox_HistoryHint">Недавно просмотренные каналы</sys:String>
+  <sys:String x:Key="Screenbox_RecordingsHint">Локальные записи</sys:String>
+  <sys:String x:Key="Screenbox_SettingsHint">Все настройки, плейлисты и кэш EPG хранятся на этом устройстве</sys:String>
 </ResourceDictionary>
