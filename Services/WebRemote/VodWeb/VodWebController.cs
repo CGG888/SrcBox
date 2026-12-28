@@ -168,6 +168,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                     case "vodProgress": return SaveBrowserProgress(json);
                     case "vodOpen": return await OpenAsync(json, ct).ConfigureAwait(false);
                     case "vodSource": return await SwitchSourceAsync(json, ct).ConfigureAwait(false);
+                    case "vodSourceTest": return await TestSourceAsync(json, ct).ConfigureAwait(false);
                     case "vodPlay": return await PlayAsync(json, ct).ConfigureAwait(false);
                     case "vodState": return State();
                     case "vodPause": return Control(() => _host.Pause());
@@ -596,6 +597,36 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 return OkDetail(session, publicId);
             }
             finally { _queryGate.Release(); }
+        }
+
+        /// <summary>Probes one source of the open detail session: latency to headers plus download speed.</summary>
+        async Task<VodWebReply> TestSourceAsync(JsonElement json, CancellationToken ct)
+        {
+            var settings = _settingsProvider();
+            if (!Available(settings)) return Fail("vod_disabled");
+            var sid = ReadString(json, "sessionId", 96);
+            var siteId = ReadString(json, "siteId", 128);
+            if (!_sessions.TryGetValue(sid, out var session) || session.TouchedUtc < DateTime.UtcNow - SessionTtl) return Fail("session_expired");
+            if (VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(session.Detail)) return Fail("content_blocked");
+            VodSourceRef source;
+            lock (session)
+            {
+                var found = session.Sources.FirstOrDefault(s => string.Equals(s.SiteId, siteId, StringComparison.Ordinal));
+                if (found == null) return Fail("source_unavailable");
+                source = found;
+                session.TouchedUtc = DateTime.UtcNow;
+            }
+            var result = await VodSourceTester.TestAsync(settings, source, ct).ConfigureAwait(false);
+            return Ok(new
+            {
+                siteId,
+                ok = result.Ok,
+                latencyMs = result.LatencyMs,
+                bytesPerSecond = result.BytesPerSecond,
+                latencyQuality = VodSourceTester.LatencyQuality(result.LatencyMs),
+                speedQuality = VodSourceTester.SpeedQuality(result.BytesPerSecond),
+                error = result.Error
+            });
         }
 
         async Task<VodWebReply> PlayAsync(JsonElement json, CancellationToken ct)

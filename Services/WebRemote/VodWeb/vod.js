@@ -15,7 +15,7 @@
     dockBack: $('dockBack'), dockToggle: $('dockToggle'), dockForward: $('dockForward'), dockFs: $('dockFs'), dockStop: $('dockStop'),
     dockMute: $('dockMute'), dockVolume: $('dockVolume'), dockVolumeValue: $('dockVolumeValue'),
     detailOverlay: $('detailOverlay'), detailClose: $('detailClose'), detailLoading: $('detailLoading'),
-    detailContent: $('detailContent'), detailPoster: $('detailPoster'), detailFallback: $('detailFallback'), detailPosterRetry: $('detailPosterRetry'),
+    detailContent: $('detailContent'), detailPoster: $('detailPoster'), detailFallback: $('detailFallback'), detailPosterRetry: $('detailPosterRetry'), detailTestAll: $('detailTestAll'),
     detailEyebrow: $('detailEyebrow'), detailTitle: $('detailTitle'), detailFavorite: $('detailFavorite'), detailMeta: $('detailMeta'),
     detailDesc: $('detailDesc'), detailSources: $('detailSources'), detailLinesGroup: $('detailLinesGroup'),
     detailLines: $('detailLines'), detailEpisodeHint: $('detailEpisodeHint'), detailEpisodes: $('detailEpisodes'),
@@ -33,6 +33,7 @@
     loadError: null, querySeq: 0, unavailable: null,
     libraryView: 'history', library: { history: [], favorites: [], loaded: false }, libraryDirty: false,
     detail: null, detailOrigin: 'library', detailPlaying: null, detailSeq: 0, detailBusy: false, playBusy: null, favoriteBusy: false,
+    sourceTests: {}, testingAll: false,
     selectedLine: 0, selectedEpisode: 0,
     desktop: null, nowId: '', dockCollapsed: false, dockScrubbing: false, dockScrubValue: 0, dockActionBusy: false, polling: false,
     volumeBusy: false, volumeDragging: false, connectedOnce: false, filterRevision: null, adultFilterEnabled: false
@@ -816,6 +817,7 @@
   // -------------------------------------------------------------------------
   function closeDetail() {
     state.detailSeq++; state.detail = null; state.detailBusy = false; state.playBusy = null; state.favoriteBusy = false;
+    state.sourceTests = {}; state.testingAll = false;
     state.detailOrigin = 'library'; state.detailPlaying = null;
     refs.detailOverlay.hidden = true; refs.detailPoster.onload = null; refs.detailPoster.onerror = null; setDetailPosterRetryVisible(false); syncBodyLock();
     if (state.libraryDirty && state.tab === 'library' && state.ready) { state.libraryDirty = false; loadLibrary(); }
@@ -826,6 +828,7 @@
     var snapshot = fromDock ? options.snapshot : null;
     var seq = ++state.detailSeq;
     state.detail = null; state.detailBusy = false; state.playBusy = null; state.favoriteBusy = false;
+    state.sourceTests = {}; state.testingAll = false;
     state.detailOrigin = fromDock ? 'dock' : 'library';
     state.detailPlaying = fromDock && snapshot ? { lineIndex: asInt(snapshot.lineIndex, 0), episodeIndex: Math.max(0, asInt(snapshot.episodeIndex, 1) - 1) } : null;
     state.selectedLine = 0; state.selectedEpisode = 0;
@@ -879,7 +882,15 @@
   }
   function setDetailInteractionBusy() {
     var busy = !!state.detailBusy || !!state.playBusy;
-    refs.detailSources.querySelectorAll('button').forEach(function (b) { b.disabled = busy; });
+    refs.detailSources.querySelectorAll('button').forEach(function (b) {
+      if (b.hasAttribute('data-test-source')) {
+        var t = state.sourceTests[b.getAttribute('data-test-source')];
+        b.disabled = busy || (t && t.state === 'testing');
+      } else {
+        b.disabled = busy;
+      }
+    });
+    if (refs.detailTestAll) refs.detailTestAll.disabled = busy || state.testingAll;
     refs.detailLines.querySelectorAll('button').forEach(function (b) { b.disabled = busy; });
     refs.detailEpisodes.querySelectorAll('button').forEach(function (b) { b.disabled = busy; });
     refs.playDesktop.disabled = busy; refs.playBrowser.disabled = busy;
@@ -890,6 +901,54 @@
   function setDetailPosterRetryVisible(visible) {
     if (!refs.detailPosterRetry) return;
     refs.detailPosterRetry.hidden = !visible;
+  }
+  function formatLatencyMs(ms) { return ms > 0 ? Math.round(ms) + ' ms' : '—'; }
+  function formatSpeedBps(bps) {
+    if (!(bps > 0)) return '—';
+    return bps >= 1024 * 1024 ? (bps / (1024 * 1024)).toFixed(1) + ' MB/s' : Math.max(1, Math.round(bps / 1024)) + ' KB/s';
+  }
+  function testErrorText(error) {
+    var text = clean(error);
+    if (!text) return '测试失败';
+    var lower = text.toLowerCase();
+    if (lower === 'timeout') return '超时';
+    if (lower === 'unavailable') return '来源不可用';
+    if (lower.indexOf('http ') === 0) return 'HTTP ' + text.slice(5);
+    return text;
+  }
+  function latencyQuality(ms) { return ms <= 0 ? 'unknown' : ms <= 300 ? 'good' : ms <= 800 ? 'fair' : 'slow'; }
+  function speedQuality(bps) { return bps <= 0 ? 'unknown' : bps >= 512 * 1024 ? 'good' : bps >= 128 * 1024 ? 'fair' : 'slow'; }
+  function sourceTestHtml(siteId) {
+    var t = state.sourceTests[siteId];
+    if (!t) return '<span class="test-chip is-idle">未测试</span>';
+    if (t.state === 'testing') return '<span class="test-chip is-testing"><span class="mini-spinner"></span>测试中…</span>';
+    if (t.state === 'failed') return '<span class="test-chip is-bad">' + esc(t.error ? '测试失败：' + testErrorText(t.error) : '测试失败') + '</span>';
+    return '<span class="test-chip q-' + latencyQuality(t.latencyMs) + '"><b>延迟</b> ' + esc(formatLatencyMs(t.latencyMs)) + '</span>' +
+      '<span class="test-chip q-' + speedQuality(t.bytesPerSecond) + '"><b>速度</b> ' + esc(formatSpeedBps(t.bytesPerSecond)) + '</span>';
+  }
+  function renderDetailSources() {
+    var d = state.detail; if (!d) return;
+    var sources = Array.isArray(d.sources) ? d.sources : [];
+    refs.detailSources.innerHTML = sources.map(function (s) {
+      var active = s.siteId === d.selectedSourceId;
+      var t = state.sourceTests[s.siteId];
+      var testing = t && t.state === 'testing';
+      return '<div class="source-card' + (active ? ' active' : '') + '">' +
+        '<button type="button" class="source-pick" data-detail-source="' + esc(s.siteId) + '" title="' + esc(s.name || '') + '"' + (active ? ' aria-current="true"' : '') + '>' +
+          '<span class="source-radio" aria-hidden="true"></span>' +
+          '<span class="source-name">' + esc(s.name || '未命名片源') + '</span>' +
+          (s.primary ? '<span class="source-badge">主源</span>' : '') +
+        '</button>' +
+        '<div class="source-test-row">' +
+          '<div class="source-test-result">' + sourceTestHtml(s.siteId) + '</div>' +
+          '<button type="button" class="source-test-btn" data-test-source="' + esc(s.siteId) + '"' + (testing ? ' disabled' : '') + '>' + (testing ? '测试中…' : (t ? '重测' : '测速')) + '</button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+    if (refs.detailTestAll) {
+      refs.detailTestAll.disabled = state.testingAll || !!state.detailBusy || !!state.playBusy;
+      refs.detailTestAll.textContent = state.testingAll ? '测速中…' : '全部测速';
+    }
   }
   function renderDetail() {
     var d = state.detail; if (!d) return;
@@ -935,10 +994,7 @@
     if (cast.text) tags.push(['', '主演 ' + cast.text, cast.full]); if (crew.text) tags.push(['', '导演 ' + crew.text, crew.full]);
     refs.detailMeta.innerHTML = tags.map(function (t) { return '<span class="meta-tag ' + t[0] + '"' + (t[2] ? ' title="' + esc(t[2]) + '"' : '') + '>' + esc(t[1]) + '</span>'; }).join('');
     refs.detailDesc.textContent = clean(d.description) || '暂无简介，选一集开始播放吧。';
-    var sources = Array.isArray(d.sources) ? d.sources : [];
-    refs.detailSources.innerHTML = sources.map(function (s) {
-      return '<button type="button" class="choice' + (s.siteId === d.selectedSourceId ? ' active' : '') + '" data-detail-source="' + esc(s.siteId) + '" title="' + esc(s.name || '') + '">' + esc(s.name || '未命名片源') + (s.primary ? ' · 主源' : '') + '</button>';
-    }).join('');
+    renderDetailSources();
     updateFavoriteButton(); renderDetailSelections(false); setDetailInteractionBusy();
   }
   function renderDetailSelections(keepScroll) {
@@ -948,7 +1004,7 @@
     state.selectedLine = clamp(asInt(state.selectedLine, 0), 0, Math.max(0, lines.length - 1));
     refs.detailLinesGroup.hidden = lines.length === 0;
     refs.detailLines.innerHTML = lines.map(function (line, i) {
-      return '<button type="button" class="choice' + (i === state.selectedLine ? ' active' : '') + '" data-detail-line="' + i + '">' + esc(line.name || ('线路 ' + (i + 1))) + '</button>';
+      return '<button type="button" class="choice line-choice' + (i === state.selectedLine ? ' active' : '') + '" data-detail-line="' + i + '" title="第 ' + (i + 1) + ' 条线路">线路 ' + (i + 1) + '</button>';
     }).join('');
     var episodes = lines.length && Array.isArray(lines[state.selectedLine].episodes) ? lines[state.selectedLine].episodes : [];
     state.selectedEpisode = clamp(asInt(state.selectedEpisode, 0), 0, Math.max(0, episodes.length - 1));
@@ -962,6 +1018,53 @@
     var selectedName = episodes[state.selectedEpisode] ? (episodes[state.selectedEpisode].name || ('第 ' + (state.selectedEpisode + 1) + ' 集')) : '';
     refs.detailEpisodeHint.textContent = episodes.length ? '共 ' + episodes.length + ' 集 · 已选 ' + selectedName : '暂无可选剧集';
     setDetailInteractionBusy();
+  }
+  async function runSourceTest(siteId) {
+    var d = state.detail; if (!d || !siteId || state.detailBusy || state.playBusy) return;
+    var existing = state.sourceTests[siteId];
+    if (existing && existing.state === 'testing') return;
+    state.sourceTests[siteId] = { state: 'testing' };
+    renderDetailSources();
+    setDetailInteractionBusy();
+    var seq = state.detailSeq, sessionId = d.sessionId;
+    try {
+      var data = await vod('vodSourceTest', { sessionId: sessionId, siteId: siteId }, 12000);
+      if (seq !== state.detailSeq || !state.detail || state.detail.sessionId !== sessionId) return;
+      if (data && data.ok) {
+        state.sourceTests[siteId] = { state: 'done', latencyMs: asInt(data.latencyMs, 0), bytesPerSecond: Number(data.bytesPerSecond) || 0 };
+      } else {
+        state.sourceTests[siteId] = { state: 'failed', error: (data && data.error) || 'failed' };
+      }
+    } catch (error) {
+      if (seq !== state.detailSeq || !state.detail) return;
+      state.sourceTests[siteId] = { state: 'failed', error: apiMessage(error) };
+    }
+    if (seq !== state.detailSeq || !state.detail) return;
+    renderDetailSources();
+    setDetailInteractionBusy();
+  }
+  async function runAllSourceTests() {
+    var d = state.detail; if (!d || state.testingAll || state.detailBusy || state.playBusy) return;
+    var sources = Array.isArray(d.sources) ? d.sources : [];
+    if (!sources.length) return;
+    state.testingAll = true;
+    renderDetailSources();
+    setDetailInteractionBusy();
+    try {
+      var queue = sources.map(function (s) { return s.siteId; });
+      var limit = Math.min(3, queue.length);
+      var workers = [];
+      for (var w = 0; w < limit; w++) workers.push((async function () {
+        while (queue.length && state.detail) {
+          var siteId = queue.shift();
+          if (siteId) await runSourceTest(siteId);
+        }
+      })());
+      await Promise.all(workers);
+    } finally {
+      state.testingAll = false;
+      if (state.detail) { renderDetailSources(); setDetailInteractionBusy(); }
+    }
   }
   async function switchDetailSource(siteId) {
     var d = state.detail; if (!d || state.detailBusy || state.playBusy || !siteId || siteId === d.selectedSourceId) return;
@@ -1329,7 +1432,13 @@
     refs.detailClose.addEventListener('click', closeDetail);
     refs.detailOverlay.addEventListener('click', function (event) { if (event.target.closest('[data-close-detail]')) closeDetail(); });
     refs.detailFavorite.addEventListener('click', toggleDetailFavorite);
-    refs.detailSources.addEventListener('click', function (event) { var button = event.target.closest('[data-detail-source]'); if (button) switchDetailSource(button.getAttribute('data-detail-source')); });
+    refs.detailSources.addEventListener('click', function (event) {
+      var testBtn = event.target.closest('[data-test-source]');
+      if (testBtn) { event.preventDefault(); event.stopPropagation(); runSourceTest(testBtn.getAttribute('data-test-source')); return; }
+      var button = event.target.closest('[data-detail-source]');
+      if (button) switchDetailSource(button.getAttribute('data-detail-source'));
+    });
+    if (refs.detailTestAll) refs.detailTestAll.addEventListener('click', runAllSourceTests);
     refs.detailLines.addEventListener('click', function (event) {
       var button = event.target.closest('[data-detail-line]'); if (!button || state.detailBusy || state.playBusy) return;
       var line = asInt(button.getAttribute('data-detail-line'), state.selectedLine); if (line === state.selectedLine) return;

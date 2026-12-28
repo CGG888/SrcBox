@@ -51,8 +51,8 @@ namespace LibmpvIptvClient.Tests
         public void VodHtml_BustsCachedAssetsForThePosterVisibilityFix()
         {
             var html = ReadAsset("SrcBox.VodWeb.vod.html");
-            StringAssert.Contains(html, "/vod/vod.css?v=19");
-            StringAssert.Contains(html, "/vod/vod.js?v=19");
+            StringAssert.Contains(html, "/vod/vod.css?v=20");
+            StringAssert.Contains(html, "/vod/vod.js?v=20");
         }
     }
 }

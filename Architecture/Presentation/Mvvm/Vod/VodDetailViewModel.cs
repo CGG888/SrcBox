@@ -11,9 +11,14 @@ using LibmpvIptvClient.Services.Vod;
 
 namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 {
-    /// <summary>One "site" chip in the detail window.</summary>
-    public sealed class VodDetailSource
+    /// <summary>One playback source in the detail window, including its live latency/speed probe state.</summary>
+    public sealed class VodDetailSource : ObservableObject
     {
+        string _testState = "idle";
+        int _latencyMs;
+        double _bytesPerSecond;
+        string _testError = string.Empty;
+
         public VodDetailSource(VodSourceRef reference, bool selected)
         {
             Ref = reference;
@@ -26,6 +31,67 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         public string Name { get; }
         public bool IsPrimary { get; }
         public bool IsSelected { get; set; }
+
+        public bool IsTesting => _testState == "testing";
+        public bool CanTest => _testState != "testing";
+        public bool HasTestResult => _testState == "done";
+        public bool TestFailed => _testState == "failed";
+        public bool IsIdle => _testState == "idle";
+        public string TestButtonText => _testState == "testing"
+            ? ResxLocalizer.Get("Vod_Detail_Testing", "测试中…")
+            : _testState == "idle"
+                ? ResxLocalizer.Get("Vod_Detail_Test", "测试")
+                : ResxLocalizer.Get("Vod_Detail_Retest", "重测");
+        public string LatencyText => _testState == "done" ? VodSourceTester.FormatLatency(_latencyMs) : "—";
+        public string SpeedText => _testState == "done" ? VodSourceTester.FormatSpeed(_bytesPerSecond) : "—";
+        public string LatencyQuality => VodSourceTester.LatencyQuality(_latencyMs);
+        public string SpeedQuality => VodSourceTester.SpeedQuality(_bytesPerSecond);
+        public string IdleText => ResxLocalizer.Get("Vod_Detail_TestIdle", "未测试");
+        public string TestingText => ResxLocalizer.Get("Vod_Detail_Testing", "测试中…");
+        public string ErrorText => string.Format(
+            ResxLocalizer.Get("Vod_Detail_TestFailed", "测试失败：{0}"),
+            DescribeError(_testError));
+
+        public void MarkTesting()
+        {
+            _testState = "testing";
+            NotifyTestChanged();
+        }
+
+        public void ApplyResult(VodSourceTestResult result)
+        {
+            _latencyMs = result.LatencyMs;
+            _bytesPerSecond = result.BytesPerSecond;
+            _testError = result.Error ?? string.Empty;
+            _testState = result.Ok ? "done" : "failed";
+            NotifyTestChanged();
+        }
+
+        void NotifyTestChanged()
+        {
+            OnPropertyChanged(nameof(IsTesting));
+            OnPropertyChanged(nameof(CanTest));
+            OnPropertyChanged(nameof(HasTestResult));
+            OnPropertyChanged(nameof(TestFailed));
+            OnPropertyChanged(nameof(IsIdle));
+            OnPropertyChanged(nameof(TestButtonText));
+            OnPropertyChanged(nameof(LatencyText));
+            OnPropertyChanged(nameof(SpeedText));
+            OnPropertyChanged(nameof(LatencyQuality));
+            OnPropertyChanged(nameof(SpeedQuality));
+            OnPropertyChanged(nameof(ErrorText));
+        }
+
+        static string DescribeError(string error)
+        {
+            if (string.IsNullOrWhiteSpace(error)) return string.Empty;
+            if (string.Equals(error, "timeout", StringComparison.OrdinalIgnoreCase))
+                return ResxLocalizer.Get("Vod_Detail_TestTimeout", "超时");
+            if (string.Equals(error, "unavailable", StringComparison.OrdinalIgnoreCase))
+                return ResxLocalizer.Get("Vod_Detail_TestUnavailable", "来源不可用");
+            if (error.StartsWith("http ", StringComparison.OrdinalIgnoreCase)) return "HTTP " + error.Substring(5);
+            return error;
+        }
     }
 
     /// <summary>One episode button; index is 0-based inside the selected line.</summary>
@@ -63,6 +129,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         int _selectedLineIndex;
         VodDetailEpisode? _selectedEpisode;
         bool _isBusy;
+        bool _isTestingAll;
         string _statusText = string.Empty;
         string _resumeHint = string.Empty;
 
@@ -83,6 +150,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             PlayCommand = new RelayCommand(() => Play(openInBrowser: false), () => CanPlay);
             OpenInBrowserCommand = new RelayCommand(() => Play(openInBrowser: true), () => CanPlay);
             RefreshCommand = new RelayCommand(() => _ = ReloadCurrentSourceAsync());
+            TestSourceCommand = new RelayCommand<VodDetailSource>(source => { if (source != null) _ = TestSourceAsync(source); });
+            TestAllCommand = new RelayCommand(() => _ = TestAllSourcesAsync(), () => !IsTestingAll && Sources.Count > 0);
         }
 
         /// <summary>Raised when the user asked to play; the host owns the actual playback.</summary>
@@ -99,6 +168,58 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         public ICommand PlayCommand { get; }
         public ICommand OpenInBrowserCommand { get; }
         public ICommand RefreshCommand { get; }
+        public ICommand TestSourceCommand { get; }
+        public ICommand TestAllCommand { get; }
+
+        public bool IsTestingAll
+        {
+            get => _isTestingAll;
+            private set
+            {
+                if (!SetProperty(ref _isTestingAll, value)) return;
+                OnPropertyChanged(nameof(TestAllText));
+                (TestAllCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            }
+        }
+
+        public string TestAllText => IsTestingAll
+            ? ResxLocalizer.Get("Vod_Detail_Testing", "测试中…")
+            : ResxLocalizer.Get("Vod_Detail_TestAll", "全部测试");
+        public string SourceHintText => ResxLocalizer.Get("Vod_Detail_SourceHint", "切换片源，可先测速再决定");
+        public string LineHintText => ResxLocalizer.Get("Vod_Detail_LineHint", "选择播放线路");
+
+        async Task TestSourceAsync(VodDetailSource source)
+        {
+            if (source == null || source.IsTesting) return;
+            source.MarkTesting();
+            var result = await VodSourceTester
+                .TestAsync(_settingsProvider(), source.Ref, CancellationToken.None)
+                .ConfigureAwait(true);
+            source.ApplyResult(result);
+        }
+
+        async Task TestAllSourcesAsync()
+        {
+            if (IsTestingAll || Sources.Count == 0) return;
+            IsTestingAll = true;
+            try
+            {
+                // Probe up to three sources at once: fast enough to feel instant without saturating
+                // the connection that playback itself will use.
+                using var gate = new SemaphoreSlim(3, 3);
+                var tasks = Sources.Select(async source =>
+                {
+                    await gate.WaitAsync().ConfigureAwait(true);
+                    try { await TestSourceAsync(source).ConfigureAwait(true); }
+                    finally { gate.Release(); }
+                }).ToList();
+                await Task.WhenAll(tasks).ConfigureAwait(true);
+            }
+            finally
+            {
+                IsTestingAll = false;
+            }
+        }
 
         public string Title => Item.Title;
         public string MetaLine => Item.MetaLine;
@@ -229,7 +350,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         public string EpisodeCountText => string.Format(
             ResxLocalizer.Get("Vod_Detail_EpisodeCount", "共 {0} 集"), Episodes.Count);
 
-        public bool HasLines => Lines.Count > 1;
+        public bool HasLines => Lines.Count > 0;
         public bool HasEpisodes => Episodes.Count > 0;
         public bool CanPlay => SelectedEpisode != null && !IsBusy;
 
@@ -329,6 +450,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             }
             for (var i = 0; i < sources.Count; i++)
                 Sources.Add(new VodDetailSource(sources[i], i == preferredIndex));
+            (TestAllCommand as RelayCommand)?.RaiseCanExecuteChanged();
             // Started only after Sources is populated: the poster fallback walks those chips.
             _ = LoadPosterAsync();
 
@@ -371,8 +493,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         void RebuildLines()
         {
             Lines.Clear();
+            // The old template reused the bare "线路" label with no {0} placeholder, which made every
+            // entry render as the same text. Use a dedicated numbered template instead.
+            var template = ResxLocalizer.Get("Vod_Detail_LineN", "线路 {0}");
             for (var i = 0; i < _groups.Count; i++)
-                Lines.Add(string.Format(ResxLocalizer.Get("Vod_Detail_Line", "线路 {0}"), i + 1));
+                Lines.Add(string.Format(template, i + 1));
 
             _selectedLineIndex = Math.Clamp(_selectedLineIndex, 0, Math.Max(0, _groups.Count - 1));
             OnPropertyChanged(nameof(SelectedLineIndex));
