@@ -67,6 +67,7 @@ namespace LibmpvIptvClient
         {
             InitializeComponent();
             _initialLayoutMode = LibmpvIptvClient.Helpers.LayoutModeCatalog.Normalize(current.LayoutMode);
+            ApplyAppearanceChrome(current);
             LoadBrowseScopeOptions(browseGroups, current.BrowseScopeGroup);
             try { VodSettingsControl?.LoadSettings(current?.Vod); } catch { }
             PreviewKeyDown += Settings_PreviewKeyDown;
@@ -2021,6 +2022,50 @@ namespace LibmpvIptvClient
                         cb.SelectedItem = item;
                         return;
                     }
+                }
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// Screenbox / Cinema settings chrome: keeps the existing modal window and all tabs, but
+        /// presents them as the demo's left navigation page (B) or rounded overlay sheet with top
+        /// segmented pills (C). Classic returns immediately so the default window is untouched.
+        /// </summary>
+        private void ApplyAppearanceChrome(PlaybackSettings current)
+        {
+            try
+            {
+                var profile = LibmpvIptvClient.Helpers.AppearanceProfile.Resolve(current.ThemePack, current.LayoutMode);
+                if (profile == LibmpvIptvClient.Helpers.LayoutModeCatalog.Classic) return;
+                if (profile == LibmpvIptvClient.Helpers.LayoutModeCatalog.Screenbox)
+                {
+                    Width = 1080;
+                    Height = 720;
+                    RootBorder.CornerRadius = new CornerRadius(8);
+                    SettingsTitleBar.Height = 48;
+                    SettingsContentHost.Margin = new Thickness(24, 16, 24, 16);
+                    NavTabs.TabStripPlacement = Dock.Left;
+                    NavTabs.Padding = new Thickness(0, 0, 16, 0);
+                    NavTabs.ItemContainerStyle = (Style)FindResource("SettingsTabScreenbox");
+                }
+                else
+                {
+                    Width = 1120;
+                    Height = 720;
+                    RootBorder.CornerRadius = new CornerRadius(24);
+                    RootBorder.BorderThickness = new Thickness(1);
+                    SettingsTitleBar.Height = 44;
+                    SettingsContentHost.Margin = new Thickness(18, 12, 18, 18);
+                    NavTabs.TabStripPlacement = Dock.Top;
+                    NavTabs.Padding = new Thickness(18, 8, 18, 0);
+                    NavTabs.ItemContainerStyle = (Style)FindResource("SettingsTabCinema");
+                    try
+                    {
+                        var chrome = System.Windows.Shell.WindowChrome.GetWindowChrome(this);
+                        if (chrome != null) chrome.CornerRadius = new CornerRadius(24);
+                    }
+                    catch { }
                 }
             }
             catch { }

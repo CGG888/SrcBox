@@ -1052,6 +1052,182 @@
             </StackPanel>
         </Border>
 
+        <!-- Screenbox 整页频道卡片墙（仅 LayoutMode=Screenbox 时由导航「频道」打开；默认隐藏） -->
+        <Grid x:Name="ScreenboxChannelWall" Grid.Row="1" Grid.RowSpan="3" Grid.Column="1"
+              Background="{DynamicResource AppBackgroundBrush}" Panel.ZIndex="36" Visibility="Collapsed">
+            <Grid.Resources>
+                <Style x:Key="ScreenboxGroupChip" TargetType="Button">
+                    <Setter Property="Height" Value="32"/>
+                    <Setter Property="Padding" Value="12,0"/>
+                    <Setter Property="Margin" Value="0,0,8,0"/>
+                    <Setter Property="Cursor" Value="Hand"/>
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushCommon}"/>
+                    <Setter Property="BorderThickness" Value="1"/>
+                    <Setter Property="FontSize" Value="12"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ButtonHoverBackgroundBrush}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                                    </Trigger>
+                                    <Trigger Property="Tag" Value="active">
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+                                        <Setter TargetName="Bd" Property="BorderBrush" Value="Transparent"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+                <Style x:Key="ScreenboxChannelCard" TargetType="Border">
+                    <Setter Property="Width" Value="210"/>
+                    <Setter Property="Margin" Value="0,0,16,16"/>
+                    <Setter Property="CornerRadius" Value="8"/>
+                    <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}"/>
+                    <Setter Property="BorderThickness" Value="1"/>
+                    <Setter Property="Cursor" Value="Hand"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Playing}" Value="True">
+                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=IsSelected}" Value="True">
+                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Resources>
+            <Grid Margin="28,20,28,24">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <Grid Grid.Row="0" Margin="0,0,0,14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="{DynamicResource Drawer_Title}" FontSize="28" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock Text="{Binding FilterCountText}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
+                        <Button x:Name="WallBtnRefresh" Style="{StaticResource BcChipButtonScreenbox}" Content="{DynamicResource Drawer_Recordings_Refresh}" Click="BtnChannelsRefresh_Click" Margin="0,0,8,0"/>
+                        <Button x:Name="WallBtnClose" Style="{StaticResource BcChipButtonScreenbox}" Content="{DynamicResource Drawer_Collapse}" Click="ScreenboxWallClose_Click"/>
+                    </StackPanel>
+                </Grid>
+                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Margin="0,0,0,14">
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="WallAllChip" Style="{StaticResource ScreenboxGroupChip}" Content="{DynamicResource Tab_AllChannels}" Tag="active" CommandParameter="" Click="ScreenboxGroupChip_Click"/>
+                        <ItemsControl x:Name="WallGroupChips" ItemsSource="{Binding ChannelGroups}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource ScreenboxGroupChip}" CommandParameter="{Binding Name}" Click="ScreenboxGroupChip_Click">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Name}" FontSize="12"/>
+                                            <TextBlock Text="{Binding Count}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="6,0,0,0"/>
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+                <ListBox x:Name="ScreenboxChannelWallList" Grid.Row="2" Background="Transparent" BorderThickness="0"
+                         ItemsSource="{Binding FilteredChannels}" HorizontalAlignment="Stretch"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         VirtualizingPanel.IsVirtualizing="True"
+                         VirtualizingPanel.VirtualizationMode="Recycling"
+                         ItemContainerStyle="{StaticResource DrawerListItem}">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel Orientation="Horizontal"/>
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource ScreenboxChannelCard}" PreviewMouseLeftButtonDown="OnPreviewMouseLeftButtonDown" PreviewMouseRightButtonUp="ListChannelItem_ContextMenu">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="118"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <Border Grid.Row="0" CornerRadius="8,8,0,0" ClipToBounds="True">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                <GradientStop Color="#2A2F3A" Offset="0"/>
+                                                <GradientStop Color="#232833" Offset="0.55"/>
+                                                <GradientStop Color="#1E222B" Offset="1"/>
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                        <Grid>
+                                            <TextBlock Text="{Binding Name}" FontSize="26" FontWeight="SemiBold" Foreground="#E6FFFFFF"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="10,0"/>
+                                            <Border Background="#A0000000" CornerRadius="4" Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8">
+                                                <TextBlock Text="{Binding Group}" FontSize="11" Foreground="White" TextTrimming="CharacterEllipsis" MaxWidth="110"/>
+                                            </Border>
+                                            <Button Style="{StaticResource BarButton}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,4,0"
+                                                    Click="ToggleFavorite_Click" ToolTip="{DynamicResource Favorite_Toggle}">
+                                                <TextBlock Text="{Binding Favorite, Converter={StaticResource BoolToStar}}" FontSize="16" Foreground="White"/>
+                                            </Button>
+                                            <Border Width="32" Height="32" CornerRadius="16" Background="#A6000000" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,8,8">
+                                                <TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </Grid>
+                                    </Border>
+                                    <StackPanel Grid.Row="1" Margin="10,10,12,12">
+                                        <TextBlock Text="{Binding Name}" FontSize="14" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding CurrentProgramTitle}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Grid>
+        </Grid>
+
+        <!-- Cinema 横向多频道节目时间轴（仅 LayoutMode=Cinema 时由「节目单」胶囊打开；默认隐藏） -->
+        <Border x:Name="CinemaEpgTimelineHost" Grid.Row="1" Grid.RowSpan="3" Grid.Column="1"
+                Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1"
+                CornerRadius="24" Margin="18,18,18,18" Panel.ZIndex="37" Visibility="Collapsed">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Grid Grid.Row="0" Margin="20,16,16,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{DynamicResource EPG_Title}" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock x:Name="CinemaEpgSub" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="12,4,0,0" VerticalAlignment="Bottom"/>
+                    </StackPanel>
+                    <Button Grid.Column="1" Style="{StaticResource BcChipButtonCinema}" Content="{DynamicResource Drawer_Collapse}" Click="CinemaEpgClose_Click"/>
+                </Grid>
+                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Margin="0,0,0,0">
+                    <Grid x:Name="CinemaEpgGrid" Margin="20,0,20,0"/>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+
         <!-- 左侧 EPG 抽屉 (Row 1，底部有边框) -->
         <Border x:Name="EpgPanelShell" Grid.Row="1" Grid.RowSpan="3" Grid.Column="0"
                 Background="Transparent" BorderThickness="0" CornerRadius="0"

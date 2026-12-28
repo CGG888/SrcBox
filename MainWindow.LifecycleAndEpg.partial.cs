@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -844,6 +844,7 @@ namespace LibmpvIptvClient
                 }
                 ChannelListSelection.Sync(ListChannels, channel);
                 ChannelListSelection.Sync(ListFavorites, channel);
+                if (ScreenboxChannelWallList != null) ChannelListSelection.Sync(ScreenboxChannelWallList, channel);
             }
             catch { }
         }

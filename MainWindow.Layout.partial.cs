@@ -16,6 +16,8 @@ namespace LibmpvIptvClient
         // Cinema floating dock auto-collapse state (visual only; playback state is never touched).
         private bool _cinemaDockCollapsed;
         private DispatcherTimer? _cinemaDockTimer;
+        private System.Windows.Controls.Button? _wallActiveChip;
+        private bool _cinemaEpgOpen;
 
         /// <summary>
         /// Screenbox / Cinema are a single combined appearance in the demos (palette + layout).
@@ -250,6 +252,11 @@ namespace LibmpvIptvClient
                     _bottomBarBaseMargin.Bottom);
                 if (BottomBar.Margin != barMargin) BottomBar.Margin = barMargin;
             }
+            if (ScreenboxChannelWall != null)
+            {
+                var wallMargin = new Thickness(railWidth, 0, 0, 0);
+                if (ScreenboxChannelWall.Margin != wallMargin) ScreenboxChannelWall.Margin = wallMargin;
+            }
         }
 
         void SetScreenboxNavLabelsVisible(bool visible)
@@ -292,6 +299,7 @@ namespace LibmpvIptvClient
         // Navigation rail handlers reuse the existing entry points; no new business logic.
         private void ScreenboxNavBrowse_Click(object sender, RoutedEventArgs e)
         {
+            HideBcModuleOverlays();
             SetScreenboxNavActive(NavBtnBrowse);
             BtnBrowse_Click(sender, e);
         }
@@ -299,6 +307,15 @@ namespace LibmpvIptvClient
         private void ScreenboxNavEpg_Click(object sender, RoutedEventArgs e)
         {
             SetScreenboxNavActive(NavBtnEpg);
+            // Cinema uses the demo's multi-channel horizontal timeline instead of the Classic
+            // vertical list; Screenbox keeps the existing EPG panel.
+            if (ResolveLayoutMode() == LayoutModeCatalog.Cinema)
+            {
+                HideScreenboxChannelWall();
+                ToggleCinemaEpgTimeline();
+                return;
+            }
+            HideBcModuleOverlays(keepEpg: true);
             CbEpg.IsChecked = !(CbEpg.IsChecked == true);
             CbEpg_Click(sender, e);
         }
@@ -306,18 +323,28 @@ namespace LibmpvIptvClient
         private void ScreenboxNavChannels_Click(object sender, RoutedEventArgs e)
         {
             SetScreenboxNavActive(NavBtnChannels);
+            // Screenbox opens the demo's full-page card wall instead of the right-hand drawer.
+            if (ResolveLayoutMode() == LayoutModeCatalog.Screenbox)
+            {
+                HideCinemaEpgTimeline();
+                ToggleScreenboxChannelWall();
+                return;
+            }
+            HideBcModuleOverlays(keepDrawer: true);
             CbDrawer.IsChecked = !(CbDrawer.IsChecked == true);
             CbDrawer_Click(sender, e);
         }
 
         private void ScreenboxNavVod_Click(object sender, RoutedEventArgs e)
         {
+            HideBcModuleOverlays();
             SetScreenboxNavActive(NavBtnVod);
             BtnVodResourcesTop_Click(sender, e);
         }
 
         private void ScreenboxNavRecordings_Click(object sender, RoutedEventArgs e)
         {
+            HideBcModuleOverlays();
             SetScreenboxNavActive(NavBtnRecordings);
             try
             {
@@ -329,8 +356,313 @@ namespace LibmpvIptvClient
 
         private void ScreenboxNavSettings_Click(object sender, RoutedEventArgs e)
         {
+            HideBcModuleOverlays();
             SetScreenboxNavActive(NavBtnSettings);
             OpenSettings();
+        }
+
+        // ----- Screenbox full-page channel card wall -----------------------------------------
+
+        void HideBcModuleOverlays(bool keepEpg = false, bool keepDrawer = false)
+        {
+            HideScreenboxChannelWall();
+            if (!keepEpg) HideCinemaEpgTimeline();
+            if (!keepDrawer) { /* drawer keeps its own toggle state */ }
+        }
+
+        void ToggleScreenboxChannelWall()
+        {
+            if (ScreenboxChannelWall.Visibility == Visibility.Visible) HideScreenboxChannelWall();
+            else ShowScreenboxChannelWall();
+        }
+
+        void ShowScreenboxChannelWall()
+        {
+            if (ResolveLayoutMode() != LayoutModeCatalog.Screenbox) return;
+            try
+            {
+                // The wall shares FilteredChannels with the drawer; close the drawer so the two
+                // channel surfaces never stack on top of each other.
+                if (CbDrawer.IsChecked == true)
+                {
+                    CbDrawer.IsChecked = false;
+                    CbDrawer_Click(CbDrawer, new RoutedEventArgs());
+                }
+                ScreenboxChannelWall.Visibility = Visibility.Visible;
+                SyncChannelListSelection(_shell.CurrentChannel);
+            }
+            catch { }
+        }
+
+        void HideScreenboxChannelWall()
+        {
+            if (ScreenboxChannelWall == null) return;
+            if (ScreenboxChannelWall.Visibility != Visibility.Collapsed)
+                ScreenboxChannelWall.Visibility = Visibility.Collapsed;
+        }
+
+        private void ScreenboxWallClose_Click(object sender, RoutedEventArgs e) => HideScreenboxChannelWall();
+
+        private void ScreenboxGroupChip_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                if (sender is not System.Windows.Controls.Button btn) return;
+                var group = btn.CommandParameter as string;
+                _shell.SelectedGroup = string.IsNullOrWhiteSpace(group) ? null : group;
+                if (_wallActiveChip != null) _wallActiveChip.Tag = null;
+                btn.Tag = "active";
+                _wallActiveChip = btn;
+                if (ScreenboxChannelWallList != null) ScreenboxChannelWallList.ScrollIntoView(ScreenboxChannelWallList.Items.Count > 0 ? ScreenboxChannelWallList.Items[0] : null);
+            }
+            catch { }
+        }
+
+        // ----- Cinema horizontal multi-channel EPG timeline ---------------------------------
+
+        void ToggleCinemaEpgTimeline()
+        {
+            if (_cinemaEpgOpen) HideCinemaEpgTimeline();
+            else ShowCinemaEpgTimeline();
+        }
+
+        void ShowCinemaEpgTimeline()
+        {
+            if (ResolveLayoutMode() != LayoutModeCatalog.Cinema) return;
+            try
+            {
+                _cinemaEpgOpen = true;
+                CinemaEpgTimelineHost.Visibility = Visibility.Visible;
+                if (CbEpg != null) CbEpg.IsChecked = true;
+                BuildCinemaEpgTimeline();
+            }
+            catch { }
+        }
+
+        void HideCinemaEpgTimeline()
+        {
+            if (CinemaEpgTimelineHost == null) return;
+            if (!_cinemaEpgOpen && CinemaEpgTimelineHost.Visibility == Visibility.Collapsed) return;
+            _cinemaEpgOpen = false;
+            CinemaEpgTimelineHost.Visibility = Visibility.Collapsed;
+            try { if (CbEpg != null && CbEpg.IsChecked == true) CbEpg.IsChecked = false; } catch { }
+        }
+
+        private void CinemaEpgClose_Click(object sender, RoutedEventArgs e) => HideCinemaEpgTimeline();
+
+        void BuildCinemaEpgTimeline()
+        {
+            if (CinemaEpgGrid == null) return;
+            var grid = CinemaEpgGrid;
+            grid.Children.Clear();
+            grid.RowDefinitions.Clear();
+            grid.ColumnDefinitions.Clear();
+
+            var channels = _shell.Channels?.ToList() ?? new System.Collections.Generic.List<Models.Channel>();
+            if (CinemaEpgSub != null)
+                CinemaEpgSub.Text = string.Format(LibmpvIptvClient.Helpers.ResxLocalizer.Get("Drawer_CountAll", "共 {0} 个频道"), channels.Count);
+
+            const double laneWidth = 116;
+            const double pxPerMinute = 3.2; // demo: 30 minutes = 96px
+            var now = DateTime.Now;
+            var start = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0).AddMinutes(-(now.Minute % 30)).AddHours(-2);
+            var end = start.AddHours(6);
+            var totalMinutes = (end - start).TotalMinutes;
+            var trackWidth = totalMinutes * pxPerMinute;
+
+            grid.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(laneWidth) });
+            grid.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(trackWidth) });
+            grid.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = new GridLength(34) });
+
+            // Ruler ticks every 30 minutes (demo .ruler .tick).
+            for (var t = 0; t <= totalMinutes; t += 30)
+            {
+                var tick = new System.Windows.Controls.TextBlock
+                {
+                    Text = start.AddMinutes(t).ToString("HH:mm"),
+                    FontSize = 11,
+                    FontFamily = new System.Windows.Media.FontFamily("Consolas"),
+                    Foreground = (System.Windows.Media.Brush)FindResource("TextSecondaryBrush"),
+                    Margin = new Thickness(t * pxPerMinute + 8, 8, 0, 0)
+                };
+                System.Windows.Controls.Grid.SetRow(tick, 0);
+                System.Windows.Controls.Grid.SetColumn(tick, 1);
+                tick.HorizontalAlignment = System.Windows.HorizontalAlignment.Left;
+                grid.Children.Add(tick);
+            }
+
+            var rowIndex = 1;
+            foreach (var channel in channels)
+            {
+                if (channel == null) continue;
+                grid.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = new GridLength(58) });
+                var row = rowIndex++;
+
+                // Sticky-looking channel lane label.
+                var lane = new System.Windows.Controls.Border
+                {
+                    BorderBrush = (System.Windows.Media.Brush)FindResource("DividerBrush"),
+                    BorderThickness = new Thickness(0, 0, 1, 1),
+                    Background = System.Windows.Media.Brushes.Transparent
+                };
+                var laneContent = new System.Windows.Controls.StackPanel
+                {
+                    Orientation = System.Windows.Controls.Orientation.Horizontal,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(10, 0, 6, 0)
+                };
+                var mark = new System.Windows.Controls.Border
+                {
+                    Width = 30,
+                    Height = 24,
+                    CornerRadius = new CornerRadius(6),
+                    Background = (System.Windows.Media.Brush)FindResource("ButtonHoverBackgroundBrush"),
+                    Margin = new Thickness(0, 0, 8, 0)
+                };
+                var markText = new System.Windows.Controls.TextBlock
+                {
+                    Text = string.IsNullOrEmpty(channel.Name) ? "" : channel.Name.Substring(0, Math.Min(1, channel.Name.Length)),
+                    FontSize = 10,
+                    Foreground = (System.Windows.Media.Brush)FindResource("TextSecondaryBrush"),
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                mark.Child = markText;
+                var name = new System.Windows.Controls.TextBlock
+                {
+                    Text = channel.Name ?? "",
+                    FontSize = 12,
+                    Foreground = (System.Windows.Media.Brush)FindResource("TextPrimaryBrush"),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    MaxWidth = 58
+                };
+                laneContent.Children.Add(mark);
+                laneContent.Children.Add(name);
+                lane.Child = laneContent;
+                System.Windows.Controls.Grid.SetRow(lane, row);
+                System.Windows.Controls.Grid.SetColumn(lane, 0);
+                grid.Children.Add(lane);
+
+                var track = new System.Windows.Controls.Canvas
+                {
+                    Background = System.Windows.Media.Brushes.Transparent,
+                    ClipToBounds = true
+                };
+                System.Windows.Controls.Grid.SetRow(track, row);
+                System.Windows.Controls.Grid.SetColumn(track, 1);
+                grid.Children.Add(track);
+
+                var rowLine = new System.Windows.Controls.Border
+                {
+                    BorderBrush = (System.Windows.Media.Brush)FindResource("DividerBrush"),
+                    BorderThickness = new Thickness(0, 0, 0, 1),
+                    IsHitTestVisible = false
+                };
+                System.Windows.Controls.Grid.SetRow(rowLine, row);
+                System.Windows.Controls.Grid.SetColumn(rowLine, 0);
+                System.Windows.Controls.Grid.SetColumnSpan(rowLine, 2);
+                grid.Children.Add(rowLine);
+
+                System.Collections.Generic.List<Models.EpgProgram> programs;
+                try { programs = _epgService?.GetPrograms(channel.TvgId, channel.TvgName, channel.Name) ?? new System.Collections.Generic.List<Models.EpgProgram>(); }
+                catch { programs = new System.Collections.Generic.List<Models.EpgProgram>(); }
+                foreach (var prog in programs)
+                {
+                    if (prog == null || prog.End <= start || prog.Start >= end) continue;
+                    var from = prog.Start < start ? start : prog.Start;
+                    var to = prog.End > end ? end : prog.End;
+                    var left = (from - start).TotalMinutes * pxPerMinute;
+                    var width = Math.Max(28, (to - from).TotalMinutes * pxPerMinute - 6);
+                    var isLive = prog.TimeState == Models.EpgProgramTimeState.Live;
+                    var block = new System.Windows.Controls.Button
+                    {
+                        Width = width,
+                        Height = 46,
+                        Padding = new Thickness(8, 4, 8, 4),
+                        HorizontalContentAlignment = System.Windows.HorizontalAlignment.Left,
+                        VerticalContentAlignment = VerticalAlignment.Center,
+                        Background = (System.Windows.Media.Brush)FindResource(isLive ? "AccentSubtleBrush" : "CardBackgroundBrush"),
+                        BorderBrush = (System.Windows.Media.Brush)FindResource(isLive ? "AccentBrush" : "DividerBrush"),
+                        BorderThickness = new Thickness(1),
+                        Cursor = System.Windows.Input.Cursors.Hand,
+                        ToolTip = prog.Title
+                    };
+                    block.Template = BuildTimelineBlockTemplate();
+                    var content = new System.Windows.Controls.StackPanel();
+                    content.Children.Add(new System.Windows.Controls.TextBlock
+                    {
+                        Text = prog.Title ?? "",
+                        FontSize = 12,
+                        Foreground = (System.Windows.Media.Brush)FindResource("TextPrimaryBrush"),
+                        TextTrimming = TextTrimming.CharacterEllipsis
+                    });
+                    content.Children.Add(new System.Windows.Controls.TextBlock
+                    {
+                        Text = prog.Start.ToString("HH:mm") + "-" + prog.End.ToString("HH:mm"),
+                        FontSize = 10,
+                        FontFamily = new System.Windows.Media.FontFamily("Consolas"),
+                        Foreground = (System.Windows.Media.Brush)FindResource("TextSecondaryBrush"),
+                        TextTrimming = TextTrimming.CharacterEllipsis
+                    });
+                    block.Content = content;
+                    var capturedChannel = channel;
+                    var capturedProgram = prog;
+                    block.Click += (_, _) => OnCinemaEpgBlockClick(capturedChannel, capturedProgram);
+                    System.Windows.Controls.Canvas.SetLeft(block, left);
+                    System.Windows.Controls.Canvas.SetTop(block, 6);
+                    track.Children.Add(block);
+                }
+            }
+
+            // Live "now" line across every lane (demo .nowline).
+            var nowLine = new System.Windows.Controls.Border
+            {
+                Width = 2,
+                Background = (System.Windows.Media.Brush)FindResource("StatusLiveBrush"),
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+                IsHitTestVisible = false,
+                Margin = new Thickness((now - start).TotalMinutes * pxPerMinute, 0, 0, 0)
+            };
+            System.Windows.Controls.Grid.SetRow(nowLine, 0);
+            System.Windows.Controls.Grid.SetRowSpan(nowLine, grid.RowDefinitions.Count);
+            System.Windows.Controls.Grid.SetColumn(nowLine, 1);
+            grid.Children.Add(nowLine);
+        }
+
+        static System.Windows.Controls.ControlTemplate BuildTimelineBlockTemplate()
+        {
+            var template = new System.Windows.Controls.ControlTemplate(typeof(System.Windows.Controls.Button));
+            var border = new System.Windows.FrameworkElementFactory(typeof(System.Windows.Controls.Border));
+            border.Name = "Bd";
+            border.SetValue(System.Windows.Controls.Border.BackgroundProperty, new System.Windows.TemplateBindingExtension(System.Windows.Controls.Control.BackgroundProperty));
+            border.SetValue(System.Windows.Controls.Border.BorderBrushProperty, new System.Windows.TemplateBindingExtension(System.Windows.Controls.Border.BorderBrushProperty));
+            border.SetValue(System.Windows.Controls.Border.BorderThicknessProperty, new System.Windows.TemplateBindingExtension(System.Windows.Controls.Border.BorderThicknessProperty));
+            border.SetValue(System.Windows.Controls.Border.CornerRadiusProperty, new System.Windows.CornerRadius(6));
+            border.SetValue(System.Windows.FrameworkElement.MarginProperty, new Thickness(0));
+            var presenter = new System.Windows.FrameworkElementFactory(typeof(System.Windows.Controls.ContentPresenter));
+            presenter.SetValue(System.Windows.Controls.ContentPresenter.ContentProperty, new System.Windows.TemplateBindingExtension(System.Windows.Controls.ContentControl.ContentProperty));
+            presenter.SetValue(System.Windows.FrameworkElement.MarginProperty, new System.Windows.TemplateBindingExtension(System.Windows.Controls.Control.PaddingProperty));
+            presenter.SetValue(System.Windows.FrameworkElement.HorizontalAlignmentProperty, System.Windows.HorizontalAlignment.Left);
+            presenter.SetValue(System.Windows.FrameworkElement.VerticalAlignmentProperty, System.Windows.VerticalAlignment.Center);
+            border.AppendChild(presenter);
+            template.VisualTree = border;
+            return template;
+        }
+
+        void OnCinemaEpgBlockClick(Models.Channel channel, Models.EpgProgram program)
+        {
+            try
+            {
+                if (channel == null || program == null) return;
+                if (program.TimeState == Models.EpgProgramTimeState.Replayable && _shell.CurrentChannel != null)
+                {
+                    _shell.ChannelPlaybackActions.PlayCatchup(_shell.CurrentChannel, program);
+                    return;
+                }
+                PlayChannel(channel);
+            }
+            catch { }
         }
 
         // ----- Cinema dock auto-collapse (matches v3-cinema demo: 5s idle while playing) -----

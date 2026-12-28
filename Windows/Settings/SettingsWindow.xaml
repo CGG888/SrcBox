@@ -103,15 +103,73 @@
               </Setter.Value>
           </Setter>
       </Style>
+      <!-- Screenbox settings navigation: left rail items, 6px radius, hover/selected fill. -->
+      <Style x:Key="SettingsTabScreenbox" TargetType="{x:Type TabItem}">
+          <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+          <Setter Property="Background" Value="Transparent"/>
+          <Setter Property="Padding" Value="12,8"/>
+          <Setter Property="Margin" Value="0,0,0,2"/>
+          <Setter Property="Height" Value="38"/>
+          <Setter Property="Width" Value="200"/>
+          <Setter Property="FontSize" Value="13"/>
+          <Setter Property="Template">
+              <Setter.Value>
+                  <ControlTemplate TargetType="{x:Type TabItem}">
+                      <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}" Margin="0,0,0,2">
+                          <ContentPresenter x:Name="HeaderPresenter" ContentSource="Header" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                      </Border>
+                      <ControlTemplate.Triggers>
+                          <Trigger Property="IsSelected" Value="True">
+                              <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ButtonHoverBackgroundBrush}"/>
+                              <Setter TargetName="HeaderPresenter" Property="TextElement.Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                              <Setter TargetName="HeaderPresenter" Property="TextElement.FontWeight" Value="SemiBold"/>
+                          </Trigger>
+                          <Trigger Property="IsMouseOver" Value="True">
+                              <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ButtonHoverBackgroundBrush}"/>
+                          </Trigger>
+                      </ControlTemplate.Triggers>
+                  </ControlTemplate>
+              </Setter.Value>
+          </Setter>
+      </Style>
+
+      <!-- Cinema settings sheet: top segmented pills, 16px radius, card fill when selected. -->
+      <Style x:Key="SettingsTabCinema" TargetType="{x:Type TabItem}">
+          <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+          <Setter Property="Background" Value="Transparent"/>
+          <Setter Property="Padding" Value="14,6"/>
+          <Setter Property="Margin" Value="0,0,2,0"/>
+          <Setter Property="Height" Value="32"/>
+          <Setter Property="FontSize" Value="12"/>
+          <Setter Property="Template">
+              <Setter.Value>
+                  <ControlTemplate TargetType="{x:Type TabItem}">
+                      <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="16" Padding="{TemplateBinding Padding}" Margin="0,2,2,2">
+                          <ContentPresenter x:Name="HeaderPresenter" ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      </Border>
+                      <ControlTemplate.Triggers>
+                          <Trigger Property="IsSelected" Value="True">
+                              <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+                              <Setter TargetName="HeaderPresenter" Property="TextElement.Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                              <Setter TargetName="HeaderPresenter" Property="TextElement.FontWeight" Value="SemiBold"/>
+                          </Trigger>
+                          <Trigger Property="IsMouseOver" Value="True">
+                              <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ButtonHoverBackgroundBrush}"/>
+                          </Trigger>
+                      </ControlTemplate.Triggers>
+                  </ControlTemplate>
+              </Setter.Value>
+          </Setter>
+      </Style>
   </Window.Resources>
-  <Border Background="{DynamicResource AppBackgroundBrush}" CornerRadius="8" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1">
+  <Border x:Name="RootBorder" Background="{DynamicResource AppBackgroundBrush}" CornerRadius="8" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1">
     <Grid>
       <Grid.RowDefinitions>
         <RowDefinition Height="40"/>
         <RowDefinition Height="*"/>
       </Grid.RowDefinitions>
 
-      <Border Grid.Row="0" Background="{DynamicResource TitleBarBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="0,0,0,1" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+      <Border x:Name="SettingsTitleBar" Grid.Row="0" Background="{DynamicResource TitleBarBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="0,0,0,1" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
         <Grid Margin="12,0">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto"/>
@@ -139,7 +197,7 @@
         </Grid>
       </Border>
 
-      <Grid Grid.Row="1" Margin="16,12,16,16">
+      <Grid x:Name="SettingsContentHost" Grid.Row="1" Margin="16,12,16,16">
         <Grid.RowDefinitions>
           <RowDefinition Height="*"/>
           <RowDefinition Height="Auto"/>

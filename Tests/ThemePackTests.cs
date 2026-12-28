@@ -251,6 +251,42 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void BcModules_ChannelWallTimelineAndSettingsChrome_AreBcScoped()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            for (var i = 0; i < 10 && dir != null; i++, dir = dir.Parent)
+            {
+                var xamlPath = Path.Combine(dir.FullName, "MainWindow.xaml");
+                if (!File.Exists(xamlPath)) continue;
+                var xaml = File.ReadAllText(xamlPath);
+                StringAssert.Contains(xaml, "x:Name=\"ScreenboxChannelWall\"");
+                StringAssert.Contains(xaml, "x:Name=\"ScreenboxChannelWallList\"");
+                StringAssert.Contains(xaml, "ItemsSource=\"{Binding FilteredChannels}\"", "card wall must share the filtered channel source");
+                StringAssert.Contains(xaml, "x:Key=\"ScreenboxChannelCard\"");
+                StringAssert.Contains(xaml, "x:Name=\"CinemaEpgTimelineHost\"");
+                StringAssert.Contains(xaml, "x:Name=\"CinemaEpgGrid\"");
+                var layout = File.ReadAllText(Path.Combine(dir.FullName, "MainWindow.Layout.partial.cs"));
+                StringAssert.Contains(layout, "BuildCinemaEpgTimeline");
+                StringAssert.Contains(layout, "ScreenboxGroupChip_Click");
+                StringAssert.Contains(layout, "ShowScreenboxChannelWall");
+                StringAssert.Contains(layout, "ToggleCinemaEpgTimeline");
+                var lifecycle = File.ReadAllText(Path.Combine(dir.FullName, "MainWindow.LifecycleAndEpg.partial.cs"));
+                StringAssert.Contains(lifecycle, "ChannelListSelection.Sync(ScreenboxChannelWallList, channel)",
+                    "wall selection must stay in sync with the existing list");
+
+                var settingsXaml = File.ReadAllText(Path.Combine(dir.FullName, "Windows", "Settings", "SettingsWindow.xaml"));
+                StringAssert.Contains(settingsXaml, "x:Key=\"SettingsTabScreenbox\"");
+                StringAssert.Contains(settingsXaml, "x:Key=\"SettingsTabCinema\"");
+                StringAssert.Contains(settingsXaml, "x:Name=\"RootBorder\"");
+                var settingsCode = File.ReadAllText(Path.Combine(dir.FullName, "Windows", "Settings", "SettingsWindow.xaml.cs"));
+                StringAssert.Contains(settingsCode, "ApplyAppearanceChrome(current)");
+                StringAssert.Contains(settingsCode, "SettingsTabCinema");
+                return;
+            }
+            Assert.Fail("MainWindow.xaml not found");
+        }
+
+        [TestMethod]
         public void ScreenboxNavRail_IsPresentButCollapsedByDefault()
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
