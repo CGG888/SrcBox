@@ -95,6 +95,23 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void ThemePackStyleOverrides_AreEmbeddedAndLoadable()
+        {
+            WpfTestHost.Invoke(() =>
+            {
+                foreach (var path in new[] { "Styles/Packs/Screenbox.xaml", "Styles/Packs/Cinema.xaml" })
+                {
+                    var dictionary = new ResourceDictionary
+                    {
+                        Source = new Uri($"pack://application:,,,/SrcBox;component/{path}", UriKind.Absolute)
+                    };
+                    foreach (var key in new[] { "ChipButton", "AccentButtonStyle", "UiCard", "UiTextBox", "ThickSlider", "UnifiedThickSlider" })
+                        Assert.IsTrue(dictionary.Contains(key), $"{path} must override {key}");
+                }
+            });
+        }
+
+        [TestMethod]
         public void ThemePackDictionaries_AreEmbeddedAndLoadable()
         {
             WpfTestHost.Invoke(() =>

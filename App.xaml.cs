@@ -247,15 +247,24 @@ namespace LibmpvIptvClient
                 {
                     var source = rd.Source?.OriginalString;
                     if (source != null && (source.StartsWith("Resources/Colors.", StringComparison.OrdinalIgnoreCase)
-                                           || source.StartsWith("Resources/Themes/", StringComparison.OrdinalIgnoreCase)))
+                                           || source.StartsWith("Resources/Themes/", StringComparison.OrdinalIgnoreCase)
+                                           || source.StartsWith("Styles/Packs/", StringComparison.OrdinalIgnoreCase)))
                         remove.Add(rd);
                 }
                 foreach (var r in remove) app.Resources.MergedDictionaries.Remove(r);
                 var actual = ThemeManager.Current.ActualApplicationTheme;
-                var src = LibmpvIptvClient.Helpers.ThemePackCatalog.GetDictionaryPath(
-                    themePack ?? AppSettings.Current?.ThemePack,
-                    actual == ApplicationTheme.Light);
+                var pack = LibmpvIptvClient.Helpers.ThemePackCatalog.Normalize(themePack ?? AppSettings.Current?.ThemePack);
+                var src = LibmpvIptvClient.Helpers.ThemePackCatalog.GetDictionaryPath(pack, actual == ApplicationTheme.Light);
                 app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri(src, UriKind.Relative) });
+                if (pack != LibmpvIptvClient.Helpers.ThemePackCatalog.Classic)
+                {
+                    // Optional control-level overrides (radius/density/thumb sizes) merged last so
+                    // they win over the base styles without touching any code-behind behaviour.
+                    app.Resources.MergedDictionaries.Add(new ResourceDictionary
+                    {
+                        Source = new Uri($"Styles/Packs/{pack}.xaml", UriKind.Relative)
+                    });
+                }
                 foreach (Window w in app.Windows)
                 {
                     try
