@@ -1,0 +1,56 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <SolidColorBrush x:Key="AppBackgroundBrush" Color="#FAFAFC"/>
+  <SolidColorBrush x:Key="TitleBarBrush" Color="#F4F5F9"/>
+  <SolidColorBrush x:Key="CardBackgroundBrush" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="BorderBrushCommon" Color="#E8EAF0"/>
+  <SolidColorBrush x:Key="DividerBrush" Color="#1A000000"/>
+  <SolidColorBrush x:Key="TextPrimaryBrush" Color="#1E2430"/>
+  <SolidColorBrush x:Key="TextSecondaryBrush" Color="#5C6478"/>
+
+  <SolidColorBrush x:Key="ChipButtonBackgroundBrush" Color="#F4F5F9"/>
+  <SolidColorBrush x:Key="ChipButtonBorderBrush" Color="#E8EAF0"/>
+  <SolidColorBrush x:Key="ChipButtonHoverBrush" Color="#ECEEF4"/>
+  <SolidColorBrush x:Key="ChipButtonPressedBrush" Color="#E2E5EC"/>
+
+  <SolidColorBrush x:Key="InputBackgroundBrush" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="InputTextBrush" Color="#1E2430"/>
+  <SolidColorBrush x:Key="InputBorderBrush" Color="#D6DAE3"/>
+
+  <SolidColorBrush x:Key="PrimaryButtonBackgroundBrush" Color="#2F6BFF"/>
+  <SolidColorBrush x:Key="PrimaryButtonForegroundBrush" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="SecondaryButtonBackgroundBrush" Color="#EEF0F5"/>
+  <SolidColorBrush x:Key="SecondaryButtonForegroundBrush" Color="#1E2430"/>
+  <SolidColorBrush x:Key="DangerButtonBackgroundBrush" Color="#C0332B"/>
+  <SolidColorBrush x:Key="DangerButtonForegroundBrush" Color="#FFFFFF"/>
+
+  <SolidColorBrush x:Key="AccentBrush" Color="#FF2F6BFF"/>
+  <SolidColorBrush x:Key="AccentSubtleBrush" Color="#332F6BFF"/>
+  <SolidColorBrush x:Key="MutedBrush" Color="#FF6B7385"/>
+  <SolidColorBrush x:Key="SliderInactiveBrush" Color="#D6DAE3"/>
+  <SolidColorBrush x:Key="SliderThumbFillBrush" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="SliderThumbStrokeBrush" Color="#D6DAE3"/>
+
+  <SolidColorBrush x:Key="ButtonHoverBackgroundBrush" Color="#0D000000"/>
+  <SolidColorBrush x:Key="ButtonPressedBackgroundBrush" Color="#1A000000"/>
+
+  <SolidColorBrush x:Key="OverlayBackgroundBrush" Color="#CCFAFAFC"/>
+  <SolidColorBrush x:Key="StatusIndicatorBackgroundBrush" Color="#80FAFAFC"/>
+
+  <SolidColorBrush x:Key="StatusLiveBrush" Color="#FFC0332B"/>
+  <SolidColorBrush x:Key="StatusReplayBrush" Color="#FF2F6BFF"/>
+  <SolidColorBrush x:Key="StatusTimeshiftBrush" Color="#FFB87A1E"/>
+  <SolidColorBrush x:Key="StatusVodBrush" Color="#FF2F6BFF"/>
+  <SolidColorBrush x:Key="StatusRecordingBrush" Color="#FF7B61FF"/>
+  <SolidColorBrush x:Key="StatusLocalBrush" Color="#FF6B7385"/>
+  <SolidColorBrush x:Key="StatusBookBrush" Color="#FF2F6BFF"/>
+
+  <SolidColorBrush x:Key="StatusLiveFillBrush" Color="#FFC0332B"/>
+  <SolidColorBrush x:Key="StatusReplayFillBrush" Color="#FF2F6BFF"/>
+  <SolidColorBrush x:Key="StatusTimeshiftFillBrush" Color="#FFB87A1E"/>
+
+  <LinearGradientBrush x:Key="TopOverlayScrimBrush" StartPoint="0,0" EndPoint="0,1">
+    <GradientStop Color="#CCFAFAFC" Offset="0"/>
+    <GradientStop Color="#00FAFAFC" Offset="1"/>
+  </LinearGradientBrush>
+</ResourceDictionary>

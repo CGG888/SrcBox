@@ -69,6 +69,24 @@ public sealed class SettingsAppearanceViewModel : ViewModelBase
         };
     }
 
+    public int ResolveThemePackIndex(string? themePack)
+    {
+        var pack = (themePack ?? "Classic").Trim();
+        if (string.Equals(pack, "Screenbox", StringComparison.OrdinalIgnoreCase)) return 1;
+        if (string.Equals(pack, "Cinema", StringComparison.OrdinalIgnoreCase)) return 2;
+        return 0;
+    }
+
+    public string ResolveThemePackByIndex(int selectedIndex)
+    {
+        return selectedIndex switch
+        {
+            1 => "Screenbox",
+            2 => "Cinema",
+            _ => "Classic"
+        };
+    }
+
     public SettingsAppearanceSelection BuildSelection(int languageIndex, int themeIndex)
     {
         return new SettingsAppearanceSelection(

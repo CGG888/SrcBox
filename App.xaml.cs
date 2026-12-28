@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Text;
@@ -228,7 +228,9 @@ namespace LibmpvIptvClient
             catch { }
             base.OnExit(e);
         }
-        public static void ApplyTheme(string mode)
+        public static void ApplyTheme(string mode) => ApplyTheme(mode, null);
+
+        public static void ApplyTheme(string mode, string? themePack)
         {
             try
             {
@@ -243,12 +245,16 @@ namespace LibmpvIptvClient
                 var remove = new System.Collections.Generic.List<ResourceDictionary>();
                 foreach (var rd in app.Resources.MergedDictionaries)
                 {
-                    if (rd.Source != null && rd.Source.OriginalString.StartsWith("Resources/Colors.", StringComparison.OrdinalIgnoreCase))
+                    var source = rd.Source?.OriginalString;
+                    if (source != null && (source.StartsWith("Resources/Colors.", StringComparison.OrdinalIgnoreCase)
+                                           || source.StartsWith("Resources/Themes/", StringComparison.OrdinalIgnoreCase)))
                         remove.Add(rd);
                 }
                 foreach (var r in remove) app.Resources.MergedDictionaries.Remove(r);
                 var actual = ThemeManager.Current.ActualApplicationTheme;
-                var src = actual == ApplicationTheme.Light ? "Resources/Colors.Light.xaml" : "Resources/Colors.Dark.xaml";
+                var src = LibmpvIptvClient.Helpers.ThemePackCatalog.GetDictionaryPath(
+                    themePack ?? AppSettings.Current?.ThemePack,
+                    actual == ApplicationTheme.Light);
                 app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri(src, UriKind.Relative) });
                 foreach (Window w in app.Windows)
                 {

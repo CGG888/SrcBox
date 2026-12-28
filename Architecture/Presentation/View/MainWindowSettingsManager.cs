@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Windows;
 using LibmpvIptvClient.Architecture.Application.Player;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
@@ -191,6 +191,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             catch { }
             AppSettings.Current.Language = settings.Language;
             AppSettings.Current.ThemeMode = settings.ThemeMode;
+            AppSettings.Current.ThemePack = settings.ThemePack;
             try
             {
                 if (settings.WebDav != null)
@@ -327,7 +328,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             try
             {
                 App.ApplyLanguage(AppSettings.Current.Language);
-                App.ApplyTheme(AppSettings.Current.ThemeMode);
+                App.ApplyTheme(AppSettings.Current.ThemeMode, AppSettings.Current.ThemePack);
             }
             catch { }
             try

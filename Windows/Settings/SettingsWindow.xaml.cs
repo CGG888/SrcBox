@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using System.Reflection;
 using System.Globalization;
@@ -312,6 +312,10 @@ namespace LibmpvIptvClient
                 if (CbTheme != null)
                 {
                     CbTheme.SelectedIndex = _appearanceViewModel.ResolveThemeIndex(current.ThemeMode);
+                }
+                if (CbThemePack != null)
+                {
+                    CbThemePack.SelectedIndex = _appearanceViewModel.ResolveThemePackIndex(current.ThemePack);
                 }
             }
             catch { }
@@ -677,6 +681,10 @@ namespace LibmpvIptvClient
                 {
                     CbTheme.SelectedIndex = _appearanceViewModel.ResolveThemeIndex(s.ThemeMode);
                 }
+                if (CbThemePack != null)
+                {
+                    CbThemePack.SelectedIndex = _appearanceViewModel.ResolveThemePackIndex(s.ThemePack);
+                }
                 // CDN 列表
                 _cdnViewModel.Load(s.UpdateCdnMirrors);
                 ListCdn.ItemsSource = _cdnViewModel.CdnList;
@@ -827,7 +835,8 @@ namespace LibmpvIptvClient
                     _tempEpg,
                     _tempLogo,
                     _tempRecording,
-                    VodSettingsControl!.BuildSaveConfig());
+                    VodSettingsControl!.BuildSaveConfig(),
+                    CbThemePack?.SelectedIndex ?? 0);
             }
             catch (Exception ex)
             {

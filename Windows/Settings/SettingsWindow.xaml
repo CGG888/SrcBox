@@ -227,6 +227,12 @@
                       <ComboBoxItem Content="{DynamicResource UI_Light}" Tag="Light"/>
                       <ComboBoxItem Content="{DynamicResource UI_Dark}" Tag="Dark"/>
                     </ComboBox>
+                    <TextBlock Text="{DynamicResource UI_ThemeStyle}" FontWeight="SemiBold" Margin="0,16,0,8"/>
+                    <ComboBox x:Name="CbThemePack" Width="220" HorizontalAlignment="Left">
+                      <ComboBoxItem Content="{DynamicResource UI_ThemePack_Classic}" Tag="Classic"/>
+                      <ComboBoxItem Content="{DynamicResource UI_ThemePack_Screenbox}" Tag="Screenbox"/>
+                      <ComboBoxItem Content="{DynamicResource UI_ThemePack_Cinema}" Tag="Cinema"/>
+                    </ComboBox>
                     <TextBlock Text="{DynamicResource UI_LangThemeNote}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,12,0,0" FontSize="12" LineHeight="20"/>
                   </StackPanel>
                 </Border>

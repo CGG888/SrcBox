@@ -35,7 +35,8 @@ public sealed class SettingsSaveCoordinatorViewModel : ViewModelBase
         EpgConfig epg,
         LogoConfig logo,
         RecordingConfig recording,
-        VodSettings vod)
+        VodSettings vod,
+        int themePackIndex = 0)
     {
         var settings = new PlaybackSettings();
         try { _playbackViewModel.UpdateSettings(settings, playbackForm); } catch { }
@@ -50,6 +51,7 @@ public sealed class SettingsSaveCoordinatorViewModel : ViewModelBase
         try { settings.UpdateCdnMirrors = _cdnViewModel.GetCleanList(); } catch { }
         try { settings.Language = _appearanceViewModel.ResolveLanguageTagByIndex(languageIndex); } catch { }
         try { settings.ThemeMode = _appearanceViewModel.ResolveThemeModeByIndex(themeIndex); } catch { }
+        try { settings.ThemePack = _appearanceViewModel.ResolveThemePackByIndex(themePackIndex); } catch { }
         try { settings.TimeOverride = _timeOverrideViewModel.BuildSaveConfig(timeOverrideForm); } catch { }
         try { settings.WebDav = _webDavViewModel.BuildSaveConfig(webDavForm); } catch { }
         return settings;

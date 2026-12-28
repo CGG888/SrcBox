@@ -27,6 +27,10 @@
 
   <sys:String x:Key="UI_Language">語言</sys:String>
   <sys:String x:Key="UI_Appearance">外觀</sys:String>
+  <sys:String x:Key="UI_ThemeStyle">主題風格</sys:String>
+  <sys:String x:Key="UI_ThemePack_Classic">經典（預設）</sys:String>
+  <sys:String x:Key="UI_ThemePack_Screenbox">Screenbox 方向</sys:String>
+  <sys:String x:Key="UI_ThemePack_Cinema">Cinema First</sys:String>
   <sys:String x:Key="UI_FollowSystem">跟隨系統</sys:String>
   <sys:String x:Key="UI_Light">淺色</sys:String>
   <sys:String x:Key="UI_Dark">深色</sys:String>

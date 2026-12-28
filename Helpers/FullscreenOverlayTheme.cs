@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Runtime.CompilerServices;
 using System.Windows;
 
@@ -13,16 +13,17 @@ namespace LibmpvIptvClient.Helpers
     /// </summary>
     public static class FullscreenOverlayTheme
     {
-        /// <summary>Theme dictionary that defines the fullscreen palette.</summary>
-        private const string DarkDictionaryPath = "Resources/Colors.Dark.xaml";
-
         /// <summary>
-        /// Pack URI of that dictionary. It is addressed through the owning assembly instead of a relative
-        /// URI so it also resolves when the dictionary is merged outside the application, e.g. in a test.
+        /// Pack URI of the dark dictionary for the active theme pack. It is addressed through the
+        /// owning assembly instead of a relative URI so it also resolves when merged in a test.
         /// </summary>
-        private static readonly Uri DarkDictionaryUri = new(
-            $"pack://application:,,,/{typeof(FullscreenOverlayTheme).Assembly.GetName().Name};component/{DarkDictionaryPath}",
-            UriKind.Absolute);
+        private static Uri GetDarkDictionaryUri()
+        {
+            var path = ThemePackCatalog.GetDictionaryPath(AppSettings.Current?.ThemePack, light: false);
+            return new Uri(
+                $"pack://application:,,,/{typeof(FullscreenOverlayTheme).Assembly.GetName().Name};component/{path}",
+                UriKind.Absolute);
+        }
 
         /// <summary>
         /// The dictionary each window got from <see cref="UseDarkPalette"/>, so turning the palette off
@@ -42,9 +43,18 @@ namespace LibmpvIptvClient.Helpers
             {
                 if (dark)
                 {
-                    if (Merged.TryGetValue(window, out _)) return;
+                    var uri = GetDarkDictionaryUri();
+                    if (Merged.TryGetValue(window, out var existing))
+                    {
+                        // The active theme pack changed while the overlay stayed open: swap the
+                        // dark dictionary in place so fullscreen surfaces follow the new pack.
+                        if (string.Equals(existing.Source?.OriginalString, uri.OriginalString, StringComparison.OrdinalIgnoreCase))
+                            return;
+                        window.Resources.MergedDictionaries.Remove(existing);
+                        Merged.Remove(window);
+                    }
 
-                    var dictionary = new ResourceDictionary { Source = DarkDictionaryUri };
+                    var dictionary = new ResourceDictionary { Source = uri };
                     window.Resources.MergedDictionaries.Add(dictionary);
                     Merged.Add(window, dictionary);
                 }

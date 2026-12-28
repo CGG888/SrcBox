@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net8.0-windows</TargetFramework>
@@ -25,6 +25,7 @@
   <ItemGroup>
     <Content Include="..\Resources\Strings.*.xaml" Link="Resources\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\Resources\Colors.*.xaml" Link="Resources\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\Resources\Themes\*.xaml" Link="Resources\Themes\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\Controls\Components\TopOverlay.xaml" Link="Controls\Components\TopOverlay.xaml" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\Controls\Components\OverlayControls.xaml" Link="Controls\Components\OverlayControls.xaml" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\Controls\Components\TimeshiftTimeline.xaml" Link="Controls\Components\TimeshiftTimeline.xaml" CopyToOutputDirectory="PreserveNewest" />
