@@ -4,12 +4,16 @@ import UiIcon from './UiIcon.vue'
 import DownloadSourceModal from './DownloadSourceModal.vue'
 import { useDownloadFlow } from './useDownloadFlow'
 import {
+  DOWNLOAD_SOURCES,
   assetSha256,
   formatBytes,
   formatDate,
   formatDateTime,
   renderNotesHtml,
+  resolveDownloadUrl,
+  sourceDisplayLabel,
   useReleases,
+  type DownloadSourceDef,
   type ReleaseAsset,
 } from './releases'
 
@@ -17,7 +21,7 @@ const props = withDefaults(defineProps<{ locale?: string }>(), { locale: 'zh' })
 
 const { releases, source, syncing, error, lastSyncedAt, latest, refresh } = useReleases()
 const flow = useDownloadFlow(() => props.locale)
-const { copy, sourceId, selected, modalOpen, modalMode, pending, feedback } = flow
+const { copy, sourceId, selected, modalOpen, modalMode, pending, feedback, selectSource } = flow
 
 const selectedVersion = ref(latest.value?.version || '')
 watch(
@@ -83,6 +87,33 @@ async function copySha(key: string, value: string) {
   }
 }
 
+function labelOf(source: DownloadSourceDef): string {
+  return sourceDisplayLabel(source, copy.value.sourceDirectName)
+}
+
+const copiedSource = ref(false)
+let sourceCopyTimer: number | undefined
+const currentAsset = computed<ReleaseAsset | null>(() => installerAsset.value || portableAsset.value)
+const currentDownloadUrl = computed(() => {
+  if (!selectedRelease.value || !currentAsset.value) return ''
+  return resolveDownloadUrl(selectedRelease.value, currentAsset.value, sourceId.value).url
+})
+async function copyCurrentLink() {
+  const url = currentDownloadUrl.value
+  if (!url) return
+  try {
+    if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(url)
+    else fallbackCopy(url)
+  } catch {
+    fallbackCopy(url)
+  }
+  copiedSource.value = true
+  if (typeof window !== 'undefined') {
+    if (sourceCopyTimer) window.clearTimeout(sourceCopyTimer)
+    sourceCopyTimer = window.setTimeout(() => { copiedSource.value = false }, 1800)
+  }
+}
+
 const titleParts = computed(() => {
   const text = copy.value.pageTitle
   const idx = text.lastIndexOf(' ')
@@ -129,7 +160,7 @@ const syncState = computed(() => {
             </span>
             <span class="dl-meta-chip">
               <UiIcon name="download" :size="14" />
-              {{ copy.sourceLabel }}：{{ selected.label }}
+              {{ copy.sourceLabel }}：{{ labelOf(selected) }}
             </span>
           </div>
 
@@ -178,7 +209,16 @@ const syncState = computed(() => {
         <div class="dl-toolbar">
           <div class="dl-source-bar">
             <span class="dl-toolbar-label">{{ copy.sourceLabel }}</span>
-            <code class="dl-source-pill">{{ selected.label }}</code>
+            <code class="dl-source-pill">{{ labelOf(selected) }}</code>
+            <button
+              type="button"
+              class="dl-copy-inline"
+              :class="{ copied: copiedSource }"
+              :disabled="!currentDownloadUrl"
+              @click="copyCurrentLink()"
+            >
+              {{ copiedSource ? copy.linkCopied : copy.copyLink }}
+            </button>
             <button type="button" class="sb-text-link dl-text-btn" @click="flow.openSourcePicker()">
               <span>{{ copy.changeSource }}</span>
               <UiIcon name="arrow-right" :size="14" />
@@ -200,6 +240,24 @@ const syncState = computed(() => {
             </button>
           </div>
         </div>
+
+        <!-- Quick source switcher: every mirror and direct GitHub stay one click away -->
+        <div class="dl-source-chips" role="radiogroup" :aria-label="copy.sourceLabel">
+          <button
+            v-for="item in DOWNLOAD_SOURCES"
+            :key="item.id"
+            type="button"
+            role="radio"
+            class="dl-source-chip"
+            :class="{ active: sourceId === item.id, recommended: item.recommended }"
+            :aria-checked="sourceId === item.id"
+            @click="selectSource(item.id)"
+          >
+            <span>{{ labelOf(item) }}</span>
+            <em v-if="item.recommended">{{ copy.sourceRecommendedTag }}</em>
+          </button>
+        </div>
+        <p class="dl-source-hint">{{ copy.sourceListHint }}</p>
 
         <!-- Sync fallback / cache banner -->
         <div v-if="syncState === 'fallback' || syncState === 'cache'" class="dl-notice" :class="`is-${syncState}`">
@@ -547,6 +605,92 @@ const syncState = computed(() => {
   background: none;
   font: inherit;
   cursor: pointer;
+}
+
+.dl-copy-inline {
+  padding: 4px 10px;
+  border: 1px solid rgba(130, 234, 214, 0.3);
+  border-radius: 999px;
+  background: rgba(130, 234, 214, 0.08);
+  color: #8cebd9;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.dl-copy-inline:hover:not(:disabled) {
+  border-color: rgba(130, 234, 214, 0.55);
+  background: rgba(130, 234, 214, 0.14);
+}
+
+.dl-copy-inline.copied {
+  color: #04231f;
+  background: #82ead6;
+  border-color: transparent;
+}
+
+.dl-copy-inline:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.dl-source-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+
+.dl-source-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--sb-border, rgba(143, 178, 222, 0.16));
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.03);
+  color: #9eb1c8;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
+}
+
+.dl-source-chip:hover {
+  color: #fff;
+  border-color: var(--sb-border-strong, rgba(155, 190, 234, 0.25));
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.dl-source-chip.active {
+  color: #04231f;
+  border-color: transparent;
+  background: linear-gradient(135deg, #a8f5e2, #7be6d4);
+}
+
+.dl-source-chip em {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(130, 234, 214, 0.16);
+  color: #8cebd9;
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.dl-source-chip.active em {
+  background: rgba(4, 35, 31, 0.16);
+  color: #04231f;
+}
+
+.dl-source-hint {
+  margin: 0 0 18px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #7388a2;
 }
 
 .dl-text-btn:disabled {

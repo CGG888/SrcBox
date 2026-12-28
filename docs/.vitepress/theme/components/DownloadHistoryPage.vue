@@ -9,7 +9,9 @@ import {
   formatDate,
   formatDateTime,
   renderNotesHtml,
+  sourceDisplayLabel,
   useReleases,
+  type DownloadSourceDef,
   type ReleaseAsset,
   type ReleaseInfo,
 } from './releases'
@@ -19,6 +21,10 @@ const props = withDefaults(defineProps<{ locale?: string }>(), { locale: 'zh' })
 const { releases, source, syncing, error, lastSyncedAt, latest, refresh } = useReleases()
 const flow = useDownloadFlow(() => props.locale)
 const { copy, sourceId, selected, modalOpen, modalMode, pending, feedback } = flow
+
+function labelOf(source: DownloadSourceDef): string {
+  return sourceDisplayLabel(source, copy.value.sourceDirectName)
+}
 
 const expanded = reactive<Record<string, boolean>>({})
 function toggleNotes(version: string) {
@@ -116,7 +122,7 @@ async function copySha(key: string, value: string) {
             </span>
             <span class="dlh-meta-chip">
               <UiIcon name="download" :size="14" />
-              {{ copy.sourceLabel }}：{{ selected.label }}
+              {{ copy.sourceLabel }}：{{ labelOf(selected) }}
             </span>
           </div>
 
@@ -146,7 +152,7 @@ async function copySha(key: string, value: string) {
         <div class="dlh-toolbar">
           <div class="dlh-source-bar">
             <span class="dlh-toolbar-label">{{ copy.sourceLabel }}</span>
-            <code class="dlh-source-pill">{{ selected.label }}</code>
+            <code class="dlh-source-pill">{{ labelOf(selected) }}</code>
             <button type="button" class="sb-text-link dlh-text-btn" @click="flow.openSourcePicker()">
               <span>{{ copy.changeSource }}</span>
               <UiIcon name="arrow-right" :size="14" />

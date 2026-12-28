@@ -339,53 +339,116 @@ export function useReleases() {
 // Download source selection
 // ---------------------------------------------------------------------------
 
-export type DownloadSourceId = 'gh-proxy' | 'jsdelivr'
+export type DownloadSourceId =
+  | 'direct'
+  | 'gh-proxy'
+  | 'gh-proxy-v6'
+  | 'gh-proxy-cdn'
+  | 'gh-proxy-v4'
+  | 'gh-proxy-cn'
+
+export type DownloadSourceKind = 'direct' | 'prefix'
 
 export interface DownloadSourceDef {
   id: DownloadSourceId
   label: string
   shortLabel: string
   baseUrl: string
+  kind: DownloadSourceKind
   supportsReleaseAssets: boolean
+  recommended?: boolean
 }
 
+/**
+ * Mirrors offered on the download pages. `direct` is always kept as the plain GitHub link;
+ * every mirror simply prefixes the full GitHub release URL. `gh-proxy-cn` uses the
+ * https://gh.gh-proxy.cn/github/<full GitHub link> form, which is the same prefix rule with
+ * the /github/ path baked into its base URL.
+ */
 export const DOWNLOAD_SOURCES: DownloadSourceDef[] = [
+  {
+    id: 'direct',
+    label: 'GitHub',
+    shortLabel: 'GitHub',
+    baseUrl: '',
+    kind: 'direct',
+    supportsReleaseAssets: true,
+  },
   {
     id: 'gh-proxy',
     label: 'https://gh-proxy.com/',
     shortLabel: 'gh-proxy.com',
     baseUrl: 'https://gh-proxy.com/',
+    kind: 'prefix',
+    supportsReleaseAssets: true,
+    recommended: true,
+  },
+  {
+    id: 'gh-proxy-v6',
+    label: 'https://v6.gh-proxy.org/',
+    shortLabel: 'v6.gh-proxy.org',
+    baseUrl: 'https://v6.gh-proxy.org/',
+    kind: 'prefix',
     supportsReleaseAssets: true,
   },
   {
-    id: 'jsdelivr',
-    label: 'https://gcore.jsdelivr.net/',
-    shortLabel: 'gcore.jsdelivr.net',
-    baseUrl: 'https://gcore.jsdelivr.net/',
-    supportsReleaseAssets: false,
+    id: 'gh-proxy-cdn',
+    label: 'https://cdn.gh-proxy.org/',
+    shortLabel: 'cdn.gh-proxy.org',
+    baseUrl: 'https://cdn.gh-proxy.org/',
+    kind: 'prefix',
+    supportsReleaseAssets: true,
+  },
+  {
+    id: 'gh-proxy-v4',
+    label: 'https://v4.gh-proxy.org/',
+    shortLabel: 'v4.gh-proxy.org',
+    baseUrl: 'https://v4.gh-proxy.org/',
+    kind: 'prefix',
+    supportsReleaseAssets: true,
+  },
+  {
+    id: 'gh-proxy-cn',
+    label: 'https://gh.gh-proxy.cn/github/',
+    shortLabel: 'gh.gh-proxy.cn',
+    baseUrl: 'https://gh.gh-proxy.cn/github/',
+    kind: 'prefix',
+    supportsReleaseAssets: true,
   },
 ]
 
+export const DEFAULT_DOWNLOAD_SOURCE_ID: DownloadSourceId = 'gh-proxy'
+
 const SOURCE_KEY = 'srcbox_download_source_v1'
 
-function readSource(): DownloadSourceId {
-  if (typeof window === 'undefined') return 'gh-proxy'
-  try {
-    const saved = window.localStorage.getItem(SOURCE_KEY)
-    if (saved === 'gh-proxy' || saved === 'jsdelivr') return saved
-  } catch { /* ignore */ }
-  return 'gh-proxy'
+export function isDownloadSourceId(value: unknown): value is DownloadSourceId {
+  return typeof value === 'string' && DOWNLOAD_SOURCES.some((item) => item.id === value)
 }
 
-const downloadSource = ref<DownloadSourceId>('gh-proxy')
+function readSource(): DownloadSourceId {
+  if (typeof window === 'undefined') return DEFAULT_DOWNLOAD_SOURCE_ID
+  try {
+    const saved = window.localStorage.getItem(SOURCE_KEY)
+    if (isDownloadSourceId(saved)) return saved
+    // Legacy choices such as gcore.jsdelivr.net are no longer offered; drop them so the
+    // default mirror is used instead of a dead source.
+    if (saved) window.localStorage.removeItem(SOURCE_KEY)
+  } catch { /* ignore */ }
+  return DEFAULT_DOWNLOAD_SOURCE_ID
+}
+
+const downloadSource = ref<DownloadSourceId>(DEFAULT_DOWNLOAD_SOURCE_ID)
 
 export function useDownloadSource() {
   onMounted(() => {
     const saved = readSource()
     if (saved !== downloadSource.value) downloadSource.value = saved
   })
-  const selected = computed(() => DOWNLOAD_SOURCES.find((item) => item.id === downloadSource.value) || DOWNLOAD_SOURCES[0])
+  const selected = computed(
+    () => DOWNLOAD_SOURCES.find((item) => item.id === downloadSource.value) || DOWNLOAD_SOURCES[0]
+  )
   const selectSource = (id: DownloadSourceId) => {
+    if (!isDownloadSourceId(id)) return
     downloadSource.value = id
     if (typeof window !== 'undefined') {
       try { window.localStorage.setItem(SOURCE_KEY, id) } catch { /* ignore */ }
@@ -401,6 +464,8 @@ export interface ResolvedDownload {
   requested: DownloadSourceId
   /** Source that actually serves the bytes. */
   effective: DownloadSourceId
+  /** Original github.com release asset URL, before any mirror prefix. */
+  directUrl: string
   /** Set when the requested source cannot serve Release binaries. */
   note?: string
 }
@@ -410,27 +475,30 @@ export function directAssetUrl(release: ReleaseInfo, asset: ReleaseAsset): strin
   return `https://github.com/${REPO}/releases/download/${release.tagName}/${asset.name}`
 }
 
+/** Joins a mirror base and the full GitHub URL with exactly one slash at the boundary. */
+export function buildSourceUrl(source: DownloadSourceDef, direct: string): string {
+  const target = (direct || '').trim()
+  if (source.kind === 'direct' || !source.baseUrl) return target
+  const base = source.baseUrl.endsWith('/') ? source.baseUrl : `${source.baseUrl}/`
+  return `${base}${target.replace(/^\/+/, '')}`
+}
+
+export function sourceDisplayLabel(source: DownloadSourceDef, directLabel: string): string {
+  return source.id === 'direct' ? directLabel : source.label
+}
+
 export function resolveDownloadUrl(
   release: ReleaseInfo,
   asset: ReleaseAsset,
   sourceId: DownloadSourceId
 ): ResolvedDownload {
   const direct = directAssetUrl(release, asset)
-  if (sourceId === 'jsdelivr') {
-    // jsDelivr's GitHub endpoint only mirrors files committed to the repository (and rejects
-    // large files); GitHub Release attachments such as the installer and portable ZIP are not
-    // available through it, so the binary falls back to gh-proxy while keeping the user's choice.
-    return {
-      url: `https://gh-proxy.com/${direct}`,
-      requested: 'jsdelivr',
-      effective: 'gh-proxy',
-      note: 'gcore.jsdelivr.net 仅加速仓库静态文件，无法代理 GitHub Release 安装包，已自动改用 gh-proxy.com 下载。',
-    }
-  }
+  const source = DOWNLOAD_SOURCES.find((item) => item.id === sourceId) || DOWNLOAD_SOURCES[0]
   return {
-    url: `https://gh-proxy.com/${direct}`,
-    requested: 'gh-proxy',
-    effective: 'gh-proxy',
+    url: buildSourceUrl(source, direct),
+    requested: source.id,
+    effective: source.id,
+    directUrl: direct,
   }
 }
 

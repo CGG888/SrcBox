@@ -6,6 +6,7 @@ import {
   DOWNLOAD_SOURCES,
   formatBytes,
   resolveDownloadUrl,
+  type DownloadSourceDef,
   type DownloadSourceId,
   type ReleaseAsset,
   type ReleaseInfo,
@@ -46,6 +47,57 @@ const preview = computed(() => {
   if (!props.release || !props.asset) return null
   return resolveDownloadUrl(props.release, props.asset, chosen.value)
 })
+
+const copiedId = ref('')
+let copyTimer: number | undefined
+
+function sourceLabel(source: DownloadSourceDef): string {
+  return source.id === 'direct' ? copy.value.sourceDirectName : source.label
+}
+function sourceDesc(source: DownloadSourceDef): string {
+  if (source.id === 'direct') return copy.value.sourceDirectDesc
+  if (source.id === 'gh-proxy-cn') return copy.value.sourceCnDesc
+  return copy.value.sourceProxyDesc
+}
+function sourceTag(source: DownloadSourceDef): string {
+  if (source.id === 'direct') return copy.value.sourceDirectTag
+  return source.recommended ? copy.value.sourceRecommendedTag : copy.value.sourceProxyTag
+}
+function urlFor(source: DownloadSourceDef): string {
+  if (!props.release || !props.asset) return ''
+  return resolveDownloadUrl(props.release, props.asset, source.id).url
+}
+function fallbackCopy(value: string) {
+  try {
+    const area = document.createElement('textarea')
+    area.value = value
+    area.style.position = 'fixed'
+    area.style.opacity = '0'
+    document.body.appendChild(area)
+    area.select()
+    document.execCommand('copy')
+    area.remove()
+  } catch {
+    // Clipboard access may be blocked; the URL stays visible for manual selection.
+  }
+}
+async function copySourceUrl(source: DownloadSourceDef) {
+  const url = urlFor(source)
+  if (!url) return
+  try {
+    if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(url)
+    else fallbackCopy(url)
+  } catch {
+    fallbackCopy(url)
+  }
+  copiedId.value = source.id
+  if (typeof window !== 'undefined') {
+    if (copyTimer) window.clearTimeout(copyTimer)
+    copyTimer = window.setTimeout(() => {
+      if (copiedId.value === source.id) copiedId.value = ''
+    }, 1800)
+  }
+}
 
 function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape' && props.open) emit('close')
@@ -89,35 +141,42 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <span v-if="formatBytes(asset.size)" class="dl-target-size">{{ formatBytes(asset.size) }}</span>
           </div>
 
+          <p class="dl-source-hint">{{ copy.sourceListHint }}</p>
+
           <div class="dl-source-options" role="radiogroup" :aria-label="copy.sourceModalTitle">
-            <button
+            <div
               v-for="source in DOWNLOAD_SOURCES"
               :key="source.id"
-              type="button"
-              role="radio"
               class="dl-source-card"
               :class="{ active: chosen === source.id, unavailable: !source.supportsReleaseAssets }"
-              :aria-checked="chosen === source.id"
-              @click="chosen = source.id"
             >
-              <span class="dl-radio" aria-hidden="true"></span>
-              <span class="dl-source-body">
-                <span class="dl-source-top">
-                  <strong>{{ source.label }}</strong>
-                  <span v-if="source.id === 'gh-proxy'" class="dl-source-tag tag-rec">{{ copy.sourceGhTag }}</span>
-                  <span v-else class="dl-source-tag tag-warn">{{ copy.sourceJsTag }}</span>
+              <button
+                type="button"
+                role="radio"
+                class="dl-source-pick"
+                :aria-checked="chosen === source.id"
+                @click="chosen = source.id"
+              >
+                <span class="dl-radio" aria-hidden="true"></span>
+                <span class="dl-source-body">
+                  <span class="dl-source-top">
+                    <strong>{{ sourceLabel(source) }}</strong>
+                    <span class="dl-source-tag" :class="source.recommended ? 'tag-rec' : 'tag-direct'">{{ sourceTag(source) }}</span>
+                  </span>
+                  <span class="dl-source-desc">{{ sourceDesc(source) }}</span>
                 </span>
-                <span class="dl-source-desc">
-                  {{ source.id === 'gh-proxy' ? copy.sourceGhDesc : copy.sourceJsDesc }}
-                </span>
-              </span>
-            </button>
+              </button>
+              <button
+                type="button"
+                class="dl-copy-link"
+                :class="{ copied: copiedId === source.id }"
+                :title="copiedId === source.id ? copy.linkCopied : copy.copyLink"
+                @click="copySourceUrl(source)"
+              >
+                {{ copiedId === source.id ? copy.linkCopied : copy.copyLink }}
+              </button>
+            </div>
           </div>
-
-          <p v-if="chosen === 'jsdelivr'" class="dl-source-warn">
-            <UiIcon name="info" :size="15" />
-            <span>{{ copy.sourceJsWarn }}</span>
-          </p>
 
           <div v-if="preview && !isSelectOnly" class="dl-source-preview">
             <span class="dl-preview-label">{{ copy.downloadingVia }}</span>
@@ -238,27 +297,67 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   font-size: 12px;
   color: var(--vp-c-text-3, #7388a2);
 }
+.dl-source-hint {
+  margin: 14px 0 10px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--vp-c-text-3, #7388a2);
+}
 .dl-source-options {
   display: grid;
   gap: 10px;
 }
 .dl-source-card {
   display: flex;
-  align-items: flex-start;
-  gap: 11px;
+  align-items: center;
+  gap: 8px;
   width: 100%;
-  padding: 12px 13px;
-  text-align: left;
+  padding: 10px 12px 10px 13px;
   border: 1px solid var(--sb-border, rgba(143, 178, 222, 0.16));
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.025);
   color: inherit;
-  cursor: pointer;
   transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
 }
 .dl-source-card:hover {
   border-color: var(--sb-border-strong, rgba(155, 190, 234, 0.25));
   background: rgba(255, 255, 255, 0.045);
+}
+.dl-source-pick {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dl-copy-link {
+  flex: 0 0 auto;
+  padding: 5px 10px;
+  border: 1px solid var(--sb-border, rgba(143, 178, 222, 0.16));
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--vp-c-text-2, #a4b7ce);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
+}
+.dl-copy-link:hover {
+  color: #fff;
+  border-color: rgba(130, 234, 214, 0.5);
+}
+.dl-copy-link.copied {
+  color: #04231f;
+  background: var(--sb-mint, #82ead6);
+  border-color: transparent;
 }
 .dl-source-card.active {
   border-color: rgba(130, 234, 214, 0.6);
@@ -310,9 +409,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   color: #04231f;
   background: var(--sb-mint, #82ead6);
 }
-.tag-warn {
-  color: #f1c986;
-  background: rgba(241, 201, 134, 0.12);
+.tag-direct {
+  color: var(--sb-mint, #82ead6);
+  background: rgba(130, 234, 214, 0.12);
 }
 .dl-source-desc {
   font-size: 12px;

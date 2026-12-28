@@ -3,6 +3,7 @@ import { getDownloadCopy } from './downloadCopy'
 import {
   DOWNLOAD_SOURCES,
   resolveDownloadUrl,
+  sourceDisplayLabel,
   useDownloadSource,
   type DownloadSourceId,
   type ReleaseAsset,
@@ -57,7 +58,8 @@ export function useDownloadFlow(getLocale: () => string) {
     const source = DOWNLOAD_SOURCES.find((item) => item.id === id) || DOWNLOAD_SOURCES[0]
     if (modalMode.value === 'select') {
       modalOpen.value = false
-      showFeedback({ text: copy.value.sourceSaved(source.label), effectiveLabel: source.label })
+      const label = sourceDisplayLabel(source, copy.value.sourceDirectName)
+      showFeedback({ text: copy.value.sourceSaved(label), effectiveLabel: label })
       return
     }
     const target = pending.value
@@ -83,11 +85,12 @@ export function useDownloadFlow(getLocale: () => string) {
         window.open(resolved.url, '_blank', 'noopener,noreferrer')
       }
     }
+    const effectiveLabel = sourceDisplayLabel(effective, copy.value.sourceDirectName)
     showFeedback({
-      text: `${copy.value.downloadingVia} ${effective.label} · ${target.asset.name}`,
+      text: `${copy.value.downloadingVia} ${effectiveLabel} · ${target.asset.name}`,
       url: resolved.url,
       note: resolved.note,
-      effectiveLabel: effective.label,
+      effectiveLabel,
     })
   }
 

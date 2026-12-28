@@ -23,13 +23,16 @@ export interface DownloadCopy {
   changeSource: string
   sourceModalTitle: string
   sourceModalSubtitle: string
-  sourceGhName: string
-  sourceGhDesc: string
-  sourceGhTag: string
-  sourceJsName: string
-  sourceJsDesc: string
-  sourceJsTag: string
-  sourceJsWarn: string
+  sourceDirectName: string
+  sourceDirectDesc: string
+  sourceDirectTag: string
+  sourceProxyDesc: string
+  sourceProxyTag: string
+  sourceRecommendedTag: string
+  sourceCnDesc: string
+  sourceListHint: string
+  copyLink: string
+  linkCopied: string
   sourceConfirm: string
   sourceSave: string
   sourceSaved: (label: string) => string
@@ -90,13 +93,16 @@ const zh: DownloadCopy = {
   changeSource: '更换下载源',
   sourceModalTitle: '选择下载源',
   sourceModalSubtitle: '请选择本次下载使用的下载源，选择结果会被记住，可在下载页随时更换。',
-  sourceGhName: 'gh-proxy.com',
-  sourceGhDesc: 'GitHub 下载加速，支持安装包与便携包，推荐使用。',
-  sourceGhTag: '推荐',
-  sourceJsName: 'gcore.jsdelivr.net',
-  sourceJsDesc: 'jsDelivr 静态资源加速，不支持 GitHub Release 安装包附件。',
-  sourceJsTag: '仅静态资源',
-  sourceJsWarn: 'jsDelivr 仅加速仓库内的静态文件，无法代理 GitHub Release 安装包/便携包；选择后实际下载会自动回退到 gh-proxy.com，并在下方明确提示。',
+  sourceDirectName: 'GitHub 直连',
+  sourceDirectDesc: '直接从 github.com 下载，不经过任何加速节点；GitHub 可正常访问时最可靠。',
+  sourceDirectTag: '直连',
+  sourceProxyDesc: 'GitHub 下载加速节点，支持安装包与便携包，完整 GitHub 链接直接拼接在地址后。',
+  sourceProxyTag: '加速',
+  sourceRecommendedTag: '推荐',
+  sourceCnDesc: '将完整 GitHub 链接拼接为 https://gh.gh-proxy.cn/github/<GitHub 链接> 后下载。',
+  sourceListHint: '可点击切换下载源；点击“复制链接”可复制当前源下的完整下载地址。',
+  copyLink: '复制链接',
+  linkCopied: '已复制',
   sourceConfirm: '确认并下载',
   sourceSave: '保存选择',
   sourceSaved: (label) => `已选择下载源：${label}`,
@@ -157,13 +163,16 @@ const zhTW: DownloadCopy = {
   changeSource: '更換下載源',
   sourceModalTitle: '選擇下載源',
   sourceModalSubtitle: '請選擇本次下載使用的下載源，選擇結果會被記住，可在下載頁隨時更換。',
-  sourceGhName: 'gh-proxy.com',
-  sourceGhDesc: 'GitHub 下載加速，支援安裝包與可攜包，推薦使用。',
-  sourceGhTag: '推薦',
-  sourceJsName: 'gcore.jsdelivr.net',
-  sourceJsDesc: 'jsDelivr 靜態資源加速，不支援 GitHub Release 安裝包附件。',
-  sourceJsTag: '僅靜態資源',
-  sourceJsWarn: 'jsDelivr 僅加速倉庫內的靜態檔案，無法代理 GitHub Release 安裝包/可攜包；選擇後實際下載會自動回退到 gh-proxy.com，並在下方明確提示。',
+  sourceDirectName: 'GitHub 直連',
+  sourceDirectDesc: '直接從 github.com 下載，不經過任何加速節點；GitHub 可正常連線時最可靠。',
+  sourceDirectTag: '直連',
+  sourceProxyDesc: 'GitHub 下載加速節點，支援安裝包與可攜包，完整 GitHub 連結直接拼接在位址後。',
+  sourceProxyTag: '加速',
+  sourceRecommendedTag: '推薦',
+  sourceCnDesc: '將完整 GitHub 連結拼接為 https://gh.gh-proxy.cn/github/<GitHub 連結> 後下載。',
+  sourceListHint: '可點擊切換下載源；點擊「複製連結」可複製目前來源下的完整下載網址。',
+  copyLink: '複製連結',
+  linkCopied: '已複製',
   sourceConfirm: '確認並下載',
   sourceSave: '儲存選擇',
   sourceSaved: (label) => `已選擇下載源：${label}`,
@@ -224,13 +233,16 @@ const en: DownloadCopy = {
   changeSource: 'Change source',
   sourceModalTitle: 'Choose a download source',
   sourceModalSubtitle: 'Pick the mirror for this download. Your choice is remembered and can be changed at any time.',
-  sourceGhName: 'gh-proxy.com',
-  sourceGhDesc: 'GitHub download acceleration for the installer and portable ZIP. Recommended.',
-  sourceGhTag: 'Recommended',
-  sourceJsName: 'gcore.jsdelivr.net',
-  sourceJsDesc: 'jsDelivr static asset CDN; it cannot serve GitHub Release attachments.',
-  sourceJsTag: 'Static files only',
-  sourceJsWarn: 'jsDelivr only mirrors files committed to the repository and cannot proxy GitHub Release attachments. Selecting it falls back to gh-proxy.com for the binary and shows this note.',
+  sourceDirectName: 'GitHub direct',
+  sourceDirectDesc: 'Download straight from github.com with no acceleration node; the most reliable option when GitHub is reachable.',
+  sourceDirectTag: 'Direct',
+  sourceProxyDesc: 'GitHub download acceleration mirror for the installer and portable ZIP; the full GitHub URL is appended to the mirror address.',
+  sourceProxyTag: 'Mirror',
+  sourceRecommendedTag: 'Recommended',
+  sourceCnDesc: 'Prefixes the full GitHub link as https://gh.gh-proxy.cn/github/<full GitHub link>.',
+  sourceListHint: 'Click to switch download source; click Copy link to copy the full download URL for the selected source.',
+  copyLink: 'Copy link',
+  linkCopied: 'Copied',
   sourceConfirm: 'Confirm and download',
   sourceSave: 'Save choice',
   sourceSaved: (label) => `Download source selected: ${label}`,
@@ -291,13 +303,16 @@ const ru: DownloadCopy = {
   changeSource: 'Сменить источник',
   sourceModalTitle: 'Выберите источник загрузки',
   sourceModalSubtitle: 'Выберите зеркало для этой загрузки. Выбор запоминается и может быть изменён в любой момент.',
-  sourceGhName: 'gh-proxy.com',
-  sourceGhDesc: 'Ускорение загрузки GitHub для установщика и портативного ZIP. Рекомендуется.',
-  sourceGhTag: 'Рекомендуется',
-  sourceJsName: 'gcore.jsdelivr.net',
-  sourceJsDesc: 'CDN jsDelivr для статических файлов; не поддерживает вложения GitHub Releases.',
-  sourceJsTag: 'Только статика',
-  sourceJsWarn: 'jsDelivr зеркалирует только файлы репозитория и не проксирует вложения GitHub Releases. При выборе этого источника двоичный файл загружается через gh-proxy.com, о чём будет показано уведомление.',
+  sourceDirectName: 'GitHub напрямую',
+  sourceDirectDesc: 'Загрузка напрямую с github.com без узлов ускорения; самый надёжный вариант, если GitHub доступен.',
+  sourceDirectTag: 'Напрямую',
+  sourceProxyDesc: 'Зеркало ускорения загрузки GitHub для установщика и портативного ZIP; полная ссылка GitHub добавляется после адреса зеркала.',
+  sourceProxyTag: 'Зеркало',
+  sourceRecommendedTag: 'Рекомендуется',
+  sourceCnDesc: 'Полная ссылка GitHub добавляется в виде https://gh.gh-proxy.cn/github/<полная ссылка GitHub>.',
+  sourceListHint: 'Нажмите, чтобы сменить источник; кнопка «Копировать ссылку» копирует полный адрес загрузки для выбранного источника.',
+  copyLink: 'Копировать ссылку',
+  linkCopied: 'Скопировано',
   sourceConfirm: 'Подтвердить и скачать',
   sourceSave: 'Сохранить выбор',
   sourceSaved: (label) => `Выбран источник загрузки: ${label}`,
