@@ -78,6 +78,7 @@ namespace LibmpvIptvClient.Tests
         {
             public VodSiteFormat Format => VodSiteFormat.Json;
             public int CategoryPageCalls { get; private set; }
+            public string TitlePrefix { get; set; } = "分类片";
 
             public Task<IReadOnlyList<VodItem>> SearchAsync(VodSite site, string keyword, int page, int timeoutSeconds, CancellationToken cancellationToken)
                 => Task.FromResult<IReadOnlyList<VodItem>>(Array.Empty<VodItem>());
@@ -97,7 +98,7 @@ namespace LibmpvIptvClient.Tests
                         SiteId = site.Id,
                         SiteName = site.Name,
                         VodId = categoryId + "-" + page + "-" + i,
-                        Title = "分类片-" + page + "-" + i,
+                        Title = TitlePrefix + "-" + page + "-" + i,
                         DetailApiUrl = site.Api
                     })
                     .ToArray();
@@ -152,6 +153,59 @@ namespace LibmpvIptvClient.Tests
             {
                 Interlocked.Increment(ref SearchCalls);
                 throw new TimeoutException("search timed out");
+            }
+        }
+
+        [TestMethod]
+        public async Task CategoryPage_ServesStaleDiskSnapshotThenRefreshesInBackground()
+        {
+            var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "srcbox-list-cache-tests", Guid.NewGuid().ToString("N"));
+            var previous = VodListDiskCache.DirectoryOverride;
+            var previousEnabled = VodListDiskCache.Enabled;
+            VodListDiskCache.DirectoryOverride = dir;
+            VodListDiskCache.Enabled = true;
+            try
+            {
+                var settings = Settings(10);
+                var firstProvider = new CountingCategoryProvider { TitlePrefix = "旧片" };
+                var firstAggregator = new VodAggregator(_ => firstProvider);
+                var first = await firstAggregator.LoadCategoryAsync(settings, "movie", 1, CancellationToken.None);
+                Assert.IsTrue(first.Items.All(i => i.Title.StartsWith("旧片")));
+
+                // A new aggregator simulates an app restart: memory cache is empty, disk snapshot remains.
+                var secondProvider = new CountingCategoryProvider { TitlePrefix = "新片" };
+                var secondAggregator = new VodAggregator(_ => secondProvider);
+                var stale = await secondAggregator.LoadCategoryAsync(settings, "movie", 1, CancellationToken.None);
+                Assert.IsTrue(stale.Stale, "the disk snapshot must be served first");
+                Assert.IsTrue(stale.Items.All(i => i.Title.StartsWith("旧片")));
+
+                // Background refresh replaces the memory cache; the next call returns fresh data.
+                var deadline = DateTime.UtcNow.AddSeconds(3);
+                VodCategoryResult? fresh = null;
+                while (DateTime.UtcNow < deadline)
+                {
+                    fresh = await secondAggregator.LoadCategoryAsync(settings, "movie", 1, CancellationToken.None);
+                    if (!fresh.Stale) break;
+                    await Task.Delay(30);
+                }
+                Assert.IsNotNull(fresh);
+                Assert.IsFalse(fresh!.Stale);
+                Assert.IsTrue(fresh.Items.All(i => i.Title.StartsWith("新片")));
+                Assert.IsTrue(secondProvider.CategoryPageCalls >= 1);
+
+                // A different signature (page size) must not reuse the old snapshot.
+                var otherSettings = Settings(20);
+                var otherProvider = new CountingCategoryProvider { TitlePrefix = "另一片" };
+                var otherAggregator = new VodAggregator(_ => otherProvider);
+                var other = await otherAggregator.LoadCategoryAsync(otherSettings, "movie", 1, CancellationToken.None);
+                Assert.IsFalse(other.Stale);
+                Assert.IsTrue(other.Items.All(i => i.Title.StartsWith("另一片")));
+            }
+            finally
+            {
+                VodListDiskCache.Enabled = previousEnabled;
+                VodListDiskCache.DirectoryOverride = previous;
+                try { System.IO.Directory.Delete(dir, true); } catch { }
             }
         }
 

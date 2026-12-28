@@ -36,6 +36,8 @@ namespace LibmpvIptvClient.Services.Vod
         readonly ConcurrentDictionary<string, Lazy<Task<VodSearchResult>>> _inflightSearch = new ConcurrentDictionary<string, Lazy<Task<VodSearchResult>>>(StringComparer.Ordinal);
         /// <summary>Sites that recently timed out twice are skipped briefly instead of slowing every query.</summary>
         readonly ConcurrentDictionary<string, SiteHealth> _siteHealth = new ConcurrentDictionary<string, SiteHealth>(StringComparer.Ordinal);
+        /// <summary>Deduplicates background stale-while-revalidate refreshes per list key.</summary>
+        readonly ConcurrentDictionary<string, byte> _refreshingLists = new ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
         static readonly TimeSpan SiteCooldown = TimeSpan.FromSeconds(45);
         const int SiteFailureThreshold = 2;
         readonly Func<VodSiteFormat, IVodProvider?> _providerFactory;
@@ -200,8 +202,36 @@ namespace LibmpvIptvClient.Services.Vod
                 };
             }
 
+            if (VodListDiskCache.TryRead(latestKey, out var snapshot) && snapshot != null)
+            {
+                ScheduleListRefresh(latestKey, () => RefreshLatestAsync(
+                    settings!, site, currentPage, yearToken, regionToken, genreToken, latestKey, CancellationToken.None));
+                return new VodSearchResult
+                {
+                    Items = VodAdultContentFilter.Filter(snapshot.Items, settings),
+                    Statuses = snapshot.Statuses,
+                    HasMore = snapshot.HasMore,
+                    FromCache = true,
+                    Stale = true
+                };
+            }
+
+            return await RefreshLatestAsync(
+                settings!, site, currentPage, yearToken, regionToken, genreToken, latestKey, cancellationToken).ConfigureAwait(false);
+        }
+
+        async Task<VodSearchResult> RefreshLatestAsync(
+            VodSettings settings,
+            VodSite site,
+            int currentPage,
+            string? yearToken,
+            string? regionToken,
+            string? genreToken,
+            string latestKey,
+            CancellationToken cancellationToken)
+        {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            cts.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(settings!.TimeoutSeconds, 3, 30)));
+            cts.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(settings.TimeoutSeconds, 3, 30)));
             var provider = _providerFactory(site.Format);
             if (provider == null)
             {
@@ -217,7 +247,18 @@ namespace LibmpvIptvClient.Services.Vod
             var watch = Stopwatch.StartNew();
             try
             {
+                if (IsCoolingDown(site))
+                {
+                    return new VodSearchResult
+                    {
+                        Statuses = new List<VodSearchStatus>
+                        {
+                            new() { SiteId = site.Id, SiteName = site.Name, Ok = false, Message = "cooling down", ElapsedMs = watch.ElapsedMilliseconds }
+                        }
+                    };
+                }
                 var items = await provider.SearchAsync(site, string.Empty, currentPage, settings.TimeoutSeconds, cts.Token).ConfigureAwait(false);
+                RecordSiteSuccess(site);
                 items = VodAdultContentFilter.Filter(items, settings);
                 var filtered = ApplyFilters(items, yearToken, regionToken, genreToken).ToList();
                 var limited = filtered.Take(Math.Clamp(settings.PageSize, 10, 60)).ToList();
@@ -227,6 +268,12 @@ namespace LibmpvIptvClient.Services.Vod
                 };
                 var hasMore = currentPage < MaxPage && limited.Count > 0;
                 StoreList(latestKey, new ListCacheEntry(limited, statuses, null, hasMore, DateTime.UtcNow + ListCacheTtl));
+                VodListDiskCache.Write(latestKey, new VodListSnapshot
+                {
+                    Items = limited.ToList(),
+                    Statuses = statuses,
+                    HasMore = hasMore
+                });
                 return new VodSearchResult
                 {
                     Items = limited,
@@ -240,6 +287,8 @@ namespace LibmpvIptvClient.Services.Vod
             }
             catch (Exception ex)
             {
+                if (ex is TimeoutException or OperationCanceledException or System.Net.Http.HttpRequestException)
+                    RecordSiteFailure(site);
                 return new VodSearchResult
                 {
                     Statuses = new List<VodSearchStatus>
@@ -374,9 +423,44 @@ namespace LibmpvIptvClient.Services.Vod
                 };
             }
 
+            if (VodListDiskCache.TryRead(categoryKeyCache, out var snapshot) && snapshot != null)
+            {
+                ScheduleListRefresh(categoryKeyCache, () => RefreshCategoryAsync(
+                    settings!, canonical, sites, currentPage, secondaryKey, yearToken, regionToken, genreToken,
+                    categoryKeyCache, VodAdultProtection.IsActive(settings), CancellationToken.None));
+                var subCategories = VodAdultProtection.IsActive(settings)
+                    ? snapshot.SubCategories.Where(s => !VodAdultContentFilter.IsAdultCategory(s.Name)).ToList()
+                    : snapshot.SubCategories;
+                return new VodCategoryResult
+                {
+                    Items = VodAdultContentFilter.Filter(snapshot.Items, settings),
+                    Statuses = snapshot.Statuses,
+                    SubCategories = subCategories,
+                    HasMore = snapshot.HasMore,
+                    Stale = true
+                };
+            }
+
+            return await RefreshCategoryAsync(
+                settings!, canonical, sites, currentPage, secondaryKey, yearToken, regionToken, genreToken,
+                categoryKeyCache, VodAdultProtection.IsActive(settings), cancellationToken).ConfigureAwait(false);
+        }
+
+        async Task<VodCategoryResult> RefreshCategoryAsync(
+            VodSettings settings,
+            VodCategoryCatalog.Canonical canonical,
+            IReadOnlyList<VodSite> sites,
+            int currentPage,
+            string? secondaryKey,
+            string? yearToken,
+            string? regionToken,
+            string? genreToken,
+            string categoryKeyCache,
+            bool filterAdult,
+            CancellationToken cancellationToken)
+        {
             using var gate = new SemaphoreSlim(MaxConcurrency, MaxConcurrency);
-            var timeout = Math.Clamp(settings!.TimeoutSeconds, 3, 30);
-            var filterAdult = VodAdultProtection.IsActive(settings);
+            var timeout = Math.Clamp(settings.TimeoutSeconds, 3, 30);
             var tasks = sites.Select(site =>
                 LoadCategorySiteAsync(site, canonical, currentPage, timeout, gate, cancellationToken, secondaryKey, filterAdult)).ToList();
 
@@ -408,7 +492,16 @@ namespace LibmpvIptvClient.Services.Vod
             if (filterAdult)
                 subCategories = subCategories.Where(s => !VodAdultContentFilter.IsAdultCategory(s.Name)).ToList();
             if (statuses.Any(status => status.Ok))
+            {
                 StoreList(categoryKeyCache, new ListCacheEntry(sorted, statuses, subCategories, hasMore, DateTime.UtcNow + ListCacheTtl));
+                VodListDiskCache.Write(categoryKeyCache, new VodListSnapshot
+                {
+                    Items = sorted.ToList(),
+                    Statuses = statuses,
+                    SubCategories = subCategories.ToList(),
+                    HasMore = hasMore
+                });
+            }
             return new VodCategoryResult
             {
                 Items = sorted,
@@ -715,6 +808,20 @@ namespace LibmpvIptvClient.Services.Vod
                 return null;
             }
         }
+        void ScheduleListRefresh(string key, Func<Task> refresh)
+        {
+            if (!_refreshingLists.TryAdd(key, 0)) return;
+            _ = Task.Run(async () =>
+            {
+                try { await refresh().ConfigureAwait(false); }
+                catch
+                {
+                    // Background refresh failures keep the old snapshot intact; the next visit retries.
+                }
+                finally { _refreshingLists.TryRemove(key, out _); }
+            });
+        }
+
         void StoreList(string key, ListCacheEntry entry)
         {
             if (_listCache.Count >= MaxListCacheEntries)
@@ -735,6 +842,9 @@ namespace LibmpvIptvClient.Services.Vod
             _categoryCache.Clear();
             _listCache.Clear();
             _siteHealth.Clear();
+            // Disk snapshots are keyed by signature, so stale entries would already miss; still drop
+            // them so protected/removed site content does not linger on disk.
+            _ = Task.Run(() => VodListDiskCache.Clear());
         }
 
         sealed class ListCacheEntry

@@ -67,7 +67,8 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             bool HasMore,
             IReadOnlyList<VodSearchStatus>? Statuses,
             IReadOnlyList<VodCategorySubOption>? SubCategories,
-            bool FromCache);
+            bool FromCache,
+            bool Stale = false);
 
         /// <summary>
         /// Aggregated page buffer for one web list query. Aggregator pages are merged per-site pages
@@ -86,6 +87,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             public IReadOnlyList<VodSearchStatus> Statuses = Array.Empty<VodSearchStatus>();
             public IReadOnlyList<VodCategorySubOption> SubCategories = Array.Empty<VodCategorySubOption>();
             public bool FromCache;
+            public bool Stale;
         }
 
         const int MaxListBuffers = 6;
@@ -260,15 +262,18 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                     var result = await _aggregator
                         .LoadLatestAsync(paged, siteId.Length == 0 ? null : siteId, token, p, year, region, genre)
                         .ConfigureAwait(false);
-                    return new PagedFetchResult(result.Items, result.HasMore, result.Statuses, null, false);
+                    return new PagedFetchResult(result.Items, result.HasMore, result.Statuses, null, result.FromCache, result.Stale);
                 }
                 var (items, statuses, _, hasMore) = await GetPagedItemsAsync(
                     key, BufferSignature(settings), page, pageSize, PagedSettings(settings, pageSize), Fetch, ct).ConfigureAwait(false);
+                _buffers.TryGetValue(key, out var buffer);
                 return Ok(new
                 {
                     items = items.Select(MapCard).ToList(),
                     statuses = MapStatuses(statuses),
                     hasMore,
+                    fromCache = buffer?.FromCache ?? false,
+                    stale = buffer?.Stale ?? false,
                     page,
                     pageSize
                 });
@@ -310,6 +315,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 var (items, statuses, _, hasMore) = await GetPagedItemsAsync(
                     key, BufferSignature(settings), page, pageSize, PagedSettings(settings, pageSize), Fetch, ct).ConfigureAwait(false);
                 var fromCache = _buffers.TryGetValue(key, out var buffer) && buffer.FromCache;
+                var stale = buffer?.Stale ?? false;
                 return Ok(new
                 {
                     keyword = q,
@@ -317,6 +323,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                     statuses = MapStatuses(statuses),
                     hasMore,
                     fromCache,
+                    stale,
                     page,
                     pageSize
                 });
@@ -347,10 +354,11 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                     var result = await _aggregator
                         .LoadCategoryAsync(paged, canonical.Key, p, token, secondaryKey, year, region, genre)
                         .ConfigureAwait(false);
-                    return new PagedFetchResult(result.Items, result.HasMore, result.Statuses, result.SubCategories, false);
+                    return new PagedFetchResult(result.Items, result.HasMore, result.Statuses, result.SubCategories, false, result.Stale);
                 }
                 var (items, statuses, subCategories, hasMore) = await GetPagedItemsAsync(
                     bufferKey, BufferSignature(settings), page, pageSize, PagedSettings(settings, pageSize), Fetch, ct).ConfigureAwait(false);
+                _buffers.TryGetValue(bufferKey, out var buffer);
                 return Ok(new
                 {
                     key = canonical.Key,
@@ -358,6 +366,8 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                     statuses = MapStatuses(statuses),
                     subCategories = subCategories.Select(s => new { key = s.Key, name = s.Name }).ToList(),
                     hasMore,
+                    fromCache = buffer?.FromCache ?? false,
+                    stale = buffer?.Stale ?? false,
                     page,
                     pageSize
                 });
@@ -925,8 +935,10 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             await bufferLock.WaitAsync(ct).ConfigureAwait(false);
             try
             {
-                if (!_buffers.TryGetValue(key, out var buffer) || !string.Equals(buffer.Signature, signature, StringComparison.Ordinal))
+                if (!_buffers.TryGetValue(key, out var buffer) || !string.Equals(buffer.Signature, signature, StringComparison.Ordinal) || buffer.Stale)
                 {
+                    // A stale disk snapshot is only good for the immediate response; rebuild the buffer
+                    // from the refreshed aggregator data on the next request instead of serving it forever.
                     buffer = new ListBuffer { Signature = signature };
                     _buffers[key] = buffer;
                     TrimBuffers();
@@ -948,6 +960,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                     buffer.Statuses = result.Statuses ?? Array.Empty<VodSearchStatus>();
                     buffer.SubCategories = result.SubCategories ?? Array.Empty<VodCategorySubOption>();
                     buffer.FromCache = result.FromCache;
+                    if (result.Stale) buffer.Stale = true;
                     // Stop when the source is done or when a page contributes no new title (some sites
                     // repeat their last page forever); otherwise filling one page could walk to MaxPage.
                     if (incoming.Count == 0 || added == 0 || !result.HasMore)

@@ -52,7 +52,7 @@ namespace LibmpvIptvClient.Tests
         {
             var html = ReadAsset("SrcBox.VodWeb.vod.html");
             StringAssert.Contains(html, "/vod/vod.css?v=23");
-            StringAssert.Contains(html, "/vod/vod.js?v=23");
+            StringAssert.Contains(html, "/vod/vod.js?v=24");
         }
     }
 }

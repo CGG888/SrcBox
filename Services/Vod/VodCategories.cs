@@ -22,6 +22,8 @@ namespace LibmpvIptvClient.Services.Vod
         public IReadOnlyList<VodSearchStatus> Statuses { get; init; } = Array.Empty<VodSearchStatus>();
         public IReadOnlyList<VodCategorySubOption> SubCategories { get; init; } = Array.Empty<VodCategorySubOption>();
         public bool HasMore { get; init; }
+        /// <summary>True when the result came from the stale disk snapshot while a refresh runs in the background.</summary>
+        public bool Stale { get; init; }
     }
 
     /// <summary>Second-level filter derived from the source sites' category lists for one canonical bucket.</summary>

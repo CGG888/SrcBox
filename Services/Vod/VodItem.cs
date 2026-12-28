@@ -150,6 +150,8 @@ namespace LibmpvIptvClient.Services.Vod
         public IReadOnlyList<VodItem> Items { get; init; } = Array.Empty<VodItem>();
         public IReadOnlyList<VodSearchStatus> Statuses { get; init; } = Array.Empty<VodSearchStatus>();
         public bool FromCache { get; init; }
+        /// <summary>True when the result came from the stale disk snapshot while a refresh runs in the background.</summary>
+        public bool Stale { get; init; }
         public bool HasMore { get; init; }
     }
 

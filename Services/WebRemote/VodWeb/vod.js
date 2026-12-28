@@ -29,7 +29,7 @@
     config: null, catalog: { categories: [], sources: [], rankings: [], filters: { years: [], regions: [], genres: [] } }, ready: false, initialized: false, authenticated: false,
     tab: 'home', q: '', categoryKey: '', secondaryKey: '', rankingId: 'douban_top250', homeSiteId: '', searchSiteId: 'all',
     filters: { year: '', region: '', genre: '' },
-    subCategories: [], items: [], statuses: [], page: 0, pageSize: 20, hasMore: false, fromCache: false, loading: false,
+    subCategories: [], items: [], statuses: [], page: 0, pageSize: 20, hasMore: false, fromCache: false, stale: false, revalidating: false, loading: false,
     loadError: null, querySeq: 0, unavailable: null,
     libraryView: 'history', library: { history: [], favorites: [], loaded: false }, libraryDirty: false,
     detail: null, detailOrigin: 'library', detailPlaying: null, detailSeq: 0, detailBusy: false, playBusy: null, favoriteBusy: false,
@@ -489,7 +489,7 @@
     var seq = ++state.querySeq;
     if (!state.ready || state.tab === 'library') return;
     state.loading = true; state.loadError = null;
-    if (reset) { state.items = []; state.statuses = []; state.page = 0; state.hasMore = false; state.fromCache = false; if (state.tab !== 'category') state.subCategories = []; }
+    if (reset) { state.items = []; state.statuses = []; state.page = 0; state.hasMore = false; state.fromCache = false; state.stale = false; state.revalidating = false; if (state.tab !== 'category') state.subCategories = []; }
     renderCatalog();
     var request = buildViewRequest(page);
     try {
@@ -507,10 +507,22 @@
       state.page = asInt(data.page, page);
       state.pageSize = asInt(data.pageSize, 20);
       state.fromCache = !!data.fromCache;
+      state.stale = !!data.stale;
       if (state.tab === 'category') state.subCategories = Array.isArray(data.subCategories) ? data.subCategories : [];
       state.loading = false; state.loadError = null;
       if (state.tab === 'category') { renderSubcategoryBar(); renderFilterBar(); }
-      if (page > 1) scrollResultsToTop();
+      if (page > 1 && !options.silent) scrollResultsToTop();
+      // Stale-while-revalidate: show the cached page immediately, then silently re-request once
+      // after the background refresh has had time to land.
+      if (state.stale && !state.revalidating) {
+        state.revalidating = true;
+        var revalidateSeq = seq, revalidatePage = state.page, revalidateTab = state.tab;
+        setTimeout(function () {
+          if (revalidateSeq !== state.querySeq || state.tab !== revalidateTab || !state.ready) return;
+          if (state.loading) { state.revalidating = false; return; }
+          loadView({ page: revalidatePage, silent: true });
+        }, 1500);
+      }
     } catch (error) {
       if (seq !== state.querySeq) return;
       state.loading = false;
@@ -708,7 +720,8 @@
       var text = ok ? (clean(s.siteName) || '片源') + ' · ' + asInt(s.count, 0) + ' 条' : (clean(s.siteName) || '片源') + ' · ' + (clean(s.message) || '暂时不可用');
       return '<span class="status-item' + (ok ? '' : ' failed') + '"' + (clean(s.message) ? ' title="' + esc(s.message) + '"' : '') + '><i></i>' + esc(text) + '</span>';
     });
-    if (state.fromCache && state.tab === 'search') html.push('<span class="status-item cache"><i></i>来自搜索缓存</span>');
+    if (state.stale) html.push('<span class="status-item cache"><i></i>缓存数据，后台刷新中</span>');
+    else if (state.fromCache && state.tab === 'search') html.push('<span class="status-item cache"><i></i>来自搜索缓存</span>');
     return html.join('');
   }
   function emptyHtml(title, text, action) {
