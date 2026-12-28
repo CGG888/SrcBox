@@ -152,6 +152,37 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public async Task StreamProxy_SniffsPlaylistWithoutM3u8AndUsesRedirectBase()
+        {
+            var handler = new StubHttpMessageHandler(request =>
+            {
+                var body = "#EXTM3U\n#EXTINF:6,\nseg1.ts\n";
+                var response = new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(body, Encoding.UTF8, "text/plain")
+                };
+                // Simulate a redirect: the playlist was finally served from another directory.
+                response.RequestMessage = new HttpRequestMessage(HttpMethod.Get, "https://cdn.example/redirected/dir/index.php");
+                return response;
+            });
+            using var proxy = new VodStreamProxy(handler);
+            var ticketPath = proxy.Issue("https://cdn.example/play?id=1");
+            var ticketId = ticketPath.Substring("/vod/hls/".Length);
+            using var output = new MemoryStream();
+            await proxy.ServeAsync(output, ticketId, null, null, false, CancellationToken.None);
+            var text = Encoding.UTF8.GetString(output.ToArray());
+            StringAssert.Contains(text, "HTTP/1.1 200 OK");
+            StringAssert.Contains(text, "application/vnd.apple.mpegurl");
+            var marker = "/vod/hls/" + ticketId + "?u=";
+            var at = text.IndexOf(marker, StringComparison.Ordinal);
+            Assert.IsTrue(at >= 0, "sniffed playlist must have its URIs rewritten");
+            var end = text.IndexOf('\n', at);
+            var encoded = text.Substring(at + marker.Length, (end < 0 ? text.Length : end) - at - marker.Length).Trim();
+            Assert.AreEqual("https://cdn.example/redirected/dir/seg1.ts", Uri.UnescapeDataString(encoded),
+                "relative segment URIs must resolve against the final URL after redirects");
+        }
+
+        [TestMethod]
         public async Task StreamProxy_RetriesWithoutRefererWhenCdnRejectsHotlink()
         {
             var handler = new StubHttpMessageHandler(request =>

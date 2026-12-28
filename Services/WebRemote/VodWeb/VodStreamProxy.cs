@@ -109,11 +109,26 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
 
                 var contentType = upstream.Content.Headers.ContentType?.MediaType ?? "";
                 var isPlaylist = LooksLikePlaylist(url, contentType);
+                // Relative URIs inside a playlist resolve against the final URL after redirects,
+                // not against the URL the browser asked for.
+                var baseUri = upstream.RequestMessage?.RequestUri ?? uri;
+                byte[]? prefix = null;
+                System.IO.Stream? body = null;
+                if (!isPlaylist && !headOnly)
+                {
+                    body = await upstream.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                    prefix = await ReadPrefixAsync(body, 32 * 1024, ct).ConfigureAwait(false);
+                    // Some sites serve an HLS playlist from a URL without .m3u8 and a generic
+                    // Content-Type; detect it by the mandatory #EXTM3U header instead of streaming
+                    // the playlist text to hls.js as if it were a media segment.
+                    if (LooksLikePlaylistText(prefix)) isPlaylist = true;
+                }
                 if (isPlaylist)
                 {
-                    var bytes = await ReadCappedAsync(upstream, MaxPlaylistBytes, ct).ConfigureAwait(false);
+                    body ??= await upstream.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                    var bytes = await ReadCappedWithPrefixAsync(body, prefix, MaxPlaylistBytes, ct).ConfigureAwait(false);
                     var text = Encoding.UTF8.GetString(bytes);
-                    var rewritten = RewritePlaylist(text, uri, ticketId, ticket);
+                    var rewritten = RewritePlaylist(text, baseUri, ticketId, ticket);
                     await WriteTextAsync(output, 200, "OK", rewritten, ct, headOnly, "application/vnd.apple.mpegurl").ConfigureAwait(false);
                     return;
                 }
@@ -135,7 +150,9 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                     await output.FlushAsync(ct).ConfigureAwait(false);
                     return;
                 }
-                using var body = await upstream.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                if (prefix != null && prefix.Length > 0)
+                    await output.WriteAsync(prefix, ct).ConfigureAwait(false);
+                body ??= await upstream.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
                 await body.CopyToAsync(output, 64 * 1024, ct).ConfigureAwait(false);
                 await output.FlushAsync(ct).ConfigureAwait(false);
                 }
@@ -158,7 +175,72 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 request.Headers.TryAddWithoutValidation("Referer", uri.GetLeftPart(UriPartial.Authority) + "/");
             if (!string.IsNullOrWhiteSpace(rangeHeader))
                 request.Headers.TryAddWithoutValidation("Range", rangeHeader);
+            ApplyConfiguredHeaders(request);
             return await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Mirrors the custom HTTP headers the desktop mpv player sends (for CDNs that require a
+        /// specific Origin/Referer/UA). Range, Referer and User-Agent are owned by the proxy logic.
+        /// </summary>
+        static void ApplyConfiguredHeaders(HttpRequestMessage request)
+        {
+            var raw = AppSettings.Current?.HttpHeaders?.Headers;
+            if (string.IsNullOrWhiteSpace(raw)) return;
+            foreach (var line in raw!.Replace("\r\n", "\n").Split('\n'))
+            {
+                var trimmed = line.Trim();
+                if (trimmed.Length == 0) continue;
+                var colon = trimmed.IndexOf(':');
+                if (colon <= 0) continue;
+                var name = trimmed[..colon].Trim();
+                var value = trimmed[(colon + 1)..].Trim();
+                if (value.Length == 0) continue;
+                if (name.Equals("Range", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals("Referer", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals("User-Agent", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals("Host", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals("Content-Length", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals("Connection", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals("Accept-Encoding", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                try { request.Headers.TryAddWithoutValidation(name, value); } catch { }
+            }
+        }
+
+        static bool LooksLikePlaylistText(byte[]? bytes)
+        {
+            if (bytes == null || bytes.Length == 0) return false;
+            var text = Encoding.UTF8.GetString(bytes);
+            if (text.Length > 0 && text[0] == '\uFEFF') text = text[1..];
+            return text.TrimStart().StartsWith("#EXTM3U", StringComparison.Ordinal);
+        }
+
+        static async Task<byte[]> ReadPrefixAsync(Stream stream, int maxBytes, CancellationToken ct)
+        {
+            var buffer = new byte[maxBytes];
+            var total = 0;
+            while (total < maxBytes)
+            {
+                var read = await stream.ReadAsync(buffer.AsMemory(total, maxBytes - total), ct).ConfigureAwait(false);
+                if (read <= 0) break;
+                total += read;
+            }
+            if (total == buffer.Length) return buffer;
+            var result = new byte[total];
+            Array.Copy(buffer, result, total);
+            return result;
+        }
+
+        static async Task<byte[]> ReadCappedWithPrefixAsync(Stream stream, byte[]? prefix, int maxBytes, CancellationToken ct)
+        {
+            using var buffer = new MemoryStream();
+            if (prefix != null && prefix.Length > 0) buffer.Write(prefix, 0, Math.Min(prefix.Length, maxBytes));
+            var chunk = new byte[16 * 1024];
+            int read;
+            while (buffer.Length < maxBytes && (read = await stream.ReadAsync(chunk.AsMemory(0, chunk.Length), ct).ConfigureAwait(false)) > 0)
+                buffer.Write(chunk, 0, read);
+            return buffer.ToArray();
         }
 
         static bool LooksLikePlaylist(string url, string contentType)
