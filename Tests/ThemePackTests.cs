@@ -65,6 +65,18 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void DefaultTheme_ReusesExistingDictionariesWithoutDuplicatingClassic()
+        {
+            Assert.AreEqual("Classic", new PlaybackSettings().ThemePack);
+            Assert.AreEqual("Resources/Colors.Dark.xaml", ThemePackCatalog.GetDictionaryPath(ThemePackCatalog.Classic, false));
+            Assert.AreEqual("Resources/Colors.Light.xaml", ThemePackCatalog.GetDictionaryPath(ThemePackCatalog.Classic, true));
+            Assert.IsFalse(File.Exists(Path.Combine(AppContext.BaseDirectory, "Resources", "Themes", "Classic.Dark.xaml")),
+                "the default theme must not be duplicated as a new Classic dictionary");
+            Assert.IsFalse(File.Exists(Path.Combine(AppContext.BaseDirectory, "Styles", "Packs", "Classic.xaml")),
+                "the default theme must not add a Classic style pack");
+        }
+
+        [TestMethod]
         public void ThemePackCatalog_NormalizesAndMapsDictionaryPaths()
         {
             Assert.AreEqual("Classic", ThemePackCatalog.Normalize(null));
@@ -99,6 +111,7 @@ namespace LibmpvIptvClient.Tests
         {
             WpfTestHost.Invoke(() =>
             {
+                WpfTestHost.EnsureAppResources();
                 foreach (var path in new[] { "Styles/Packs/Screenbox.xaml", "Styles/Packs/Cinema.xaml" })
                 {
                     var dictionary = new ResourceDictionary
@@ -116,6 +129,7 @@ namespace LibmpvIptvClient.Tests
         {
             WpfTestHost.Invoke(() =>
             {
+                WpfTestHost.EnsureAppResources();
                 foreach (var path in new[]
                          {
                              "Resources/Themes/Screenbox.Dark.xaml", "Resources/Themes/Screenbox.Light.xaml",

@@ -28,7 +28,7 @@
   <sys:String x:Key="UI_Language">Язык</sys:String>
   <sys:String x:Key="UI_Appearance">Внешний вид</sys:String>
   <sys:String x:Key="UI_ThemeStyle">Стиль темы</sys:String>
-  <sys:String x:Key="UI_ThemePack_Classic">Классическая (по умолчанию)</sys:String>
+  <sys:String x:Key="UI_ThemePack_Classic">По умолчанию (текущая)</sys:String>
   <sys:String x:Key="UI_ThemePack_Screenbox">Screenbox</sys:String>
   <sys:String x:Key="UI_ThemePack_Cinema">Cinema First</sys:String>
   <sys:String x:Key="UI_FollowSystem">Следовать системе</sys:String>

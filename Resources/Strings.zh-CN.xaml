@@ -28,7 +28,7 @@
   <sys:String x:Key="UI_Language">语言</sys:String>
   <sys:String x:Key="UI_Appearance">外观</sys:String>
   <sys:String x:Key="UI_ThemeStyle">主题风格</sys:String>
-  <sys:String x:Key="UI_ThemePack_Classic">经典（默认）</sys:String>
+  <sys:String x:Key="UI_ThemePack_Classic">默认（现有）</sys:String>
   <sys:String x:Key="UI_ThemePack_Screenbox">Screenbox 方向</sys:String>
   <sys:String x:Key="UI_ThemePack_Cinema">Cinema First</sys:String>
   <sys:String x:Key="UI_FollowSystem">跟随系统</sys:String>
