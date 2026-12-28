@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using LibmpvIptvClient.Models;
 
@@ -46,7 +46,13 @@ namespace LibmpvIptvClient.Services
                 }
                 foreach (var source in channel.Sources)
                 {
-                    if (source == null || !seen.Add(source)) continue;
+                    if (source == null) continue;
+                    if (!string.IsNullOrEmpty(source.CatchupSource))
+                    {
+                        source.CatchupSource = GatewayUrlPolicy.StripGatewayTokensFromTemplate(
+                            source.CatchupSource, playlistUri, type);
+                    }
+                    if (!seen.Add(source)) continue;
                     source.Url = GatewayUrlPolicy.StripGatewayTokens(source.Url, origin, type);
                 }
             }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using LibmpvIptvClient.Models;
@@ -25,6 +25,17 @@ namespace LibmpvIptvClient.Services
         public static ArchiveSourceChoice? Select(Channel? current, IEnumerable<Channel>? allChannels)
         {
             if (current == null) return null;
+
+            // Per-source metadata: the live source's own catchup-source is authoritative and no
+            // sibling/channel-level template may be borrowed for it.
+            var activeSource = FirstUsableSource(current);
+            if (activeSource != null && !string.IsNullOrWhiteSpace(activeSource.CatchupSource))
+            {
+                if (activeSource.CatchupSupported == false) return null;
+                return new ArchiveSourceChoice(current, activeSource, activeSource.CatchupSource, false);
+            }
+            if (ArchiveUrlBuilder.HasPerSourceCatchupMetadata(current))
+                return null;
 
             if (!string.IsNullOrWhiteSpace(current.CatchupSource))
                 return new ArchiveSourceChoice(current, FirstUsableSource(current), current.CatchupSource, false);

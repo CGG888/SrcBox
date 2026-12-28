@@ -1,4 +1,4 @@
-using LibmpvIptvClient.Architecture.Presentation.Mvvm;
+﻿using LibmpvIptvClient.Architecture.Presentation.Mvvm;
 using LibmpvIptvClient.Architecture.Application.Player;
 using LibmpvIptvClient.Models;
 using LibmpvIptvClient.Services;
@@ -943,6 +943,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             var timeshift = AppSettings.Current.Timeshift;
             var template = ArchiveUrlBuilder.ResolveArchiveUrl(
                 channel,
+                channel.Tag,
                 replay.Enabled ? replay.UrlFormat : null,
                 timeshift.Enabled ? timeshift.UrlFormat : null,
                 AppSettings.Current.HttpHeaders?.Rtp2httpdTimezoneEnabled == true);
@@ -1562,7 +1563,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             // the live multicast source. Live playback keeps the original channel/source untouched.
             var target = ch;
             if (AppSettings.Current.Optimizations?.EnableArchiveWindowGuard == true
-                && string.IsNullOrWhiteSpace(ch.CatchupSource))
+                && string.IsNullOrWhiteSpace(ch.CatchupSource)
+                && !LibmpvIptvClient.Services.ArchiveUrlBuilder.HasPerSourceCatchupMetadata(ch))
             {
                 try
                 {
@@ -1581,6 +1583,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             var timeshift = AppSettings.Current.Timeshift;
             return LibmpvIptvClient.Services.ArchiveUrlBuilder.ResolveArchiveUrl(
                 target,
+                target.Tag,
                 replay.Enabled ? replay.UrlFormat : null,
                 timeshift.Enabled ? timeshift.UrlFormat : null,
                 AppSettings.Current?.HttpHeaders?.Rtp2httpdTimezoneEnabled == true);

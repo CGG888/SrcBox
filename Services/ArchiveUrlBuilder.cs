@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using LibmpvIptvClient.Models;
 
 namespace LibmpvIptvClient.Services
@@ -19,14 +19,32 @@ namespace LibmpvIptvClient.Services
         /// is cleaned the same way playback cleans it, so an archive query is appended to the url the
         /// player really opens and never to the raw playlist entry.
         /// </summary>
-        internal static string GetLiveUrl(Channel? ch)
+        internal static string GetLiveUrl(Channel? ch) => GetLiveUrl(ch, ch?.Tag);
+
+        /// <summary>
+        /// Live url of the selected source (falling back to the channel tag then the first source).
+        /// A source passed explicitly wins so a per-source archive template always pairs with the
+        /// live url of that same source.
+        /// </summary>
+        internal static string GetLiveUrl(Channel? ch, Source? source)
         {
+            if (source != null && !string.IsNullOrWhiteSpace(source.Url))
+                return PlayUrlSanitizer.Clean(source.Url) ?? "";
             if (ch == null) return "";
             if (ch.Tag is Source tagged && !string.IsNullOrWhiteSpace(tagged.Url)) return PlayUrlSanitizer.Clean(tagged.Url) ?? "";
             if (ch.Sources != null && ch.Sources.Count > 0 && !string.IsNullOrWhiteSpace(ch.Sources[0].Url))
                 return PlayUrlSanitizer.Clean(ch.Sources[0].Url) ?? "";
             return "";
         }
+
+        /// <summary>True when any source carries its own archive metadata (new merged playlists).</summary>
+        internal static bool HasPerSourceCatchupMetadata(Channel? ch)
+            => ch?.Sources != null && ch.Sources.Any(SourceHasCatchupMetadata);
+
+        internal static bool SourceHasCatchupMetadata(Source? source)
+            => source != null && (!string.IsNullOrWhiteSpace(source.CatchupSource)
+                                  || !string.IsNullOrWhiteSpace(source.Catchup)
+                                  || source.CatchupSupported.HasValue);
 
         /// <summary>True for values that carry no host and therefore have to be appended to the live url.</summary>
         internal static bool IsParameterOnly(string? fmt)
@@ -37,8 +55,13 @@ namespace LibmpvIptvClient.Services
         }
 
         /// <summary>True when the playlist marks the channel with catchup="append".</summary>
-        internal static bool IsAppendMode(Channel? ch)
-            => ch != null && string.Equals((ch.Catchup ?? "").Trim(), "append", StringComparison.OrdinalIgnoreCase);
+        internal static bool IsAppendMode(Channel? ch) => IsAppendMode(ch, ch?.Tag);
+
+        internal static bool IsAppendMode(Channel? ch, Source? source)
+        {
+            var mode = !string.IsNullOrWhiteSpace(source?.Catchup) ? source!.Catchup : ch?.Catchup;
+            return string.Equals((mode ?? "").Trim(), "append", StringComparison.OrdinalIgnoreCase);
+        }
 
         /// <summary>Default port of an rtp2httpd instance.</summary>
         private const int Rtp2httpdDefaultPort = 5140;
@@ -75,13 +98,15 @@ namespace LibmpvIptvClient.Services
         /// else is returned as is with the {id} placeholder replaced. Null means no usable url.
         /// </summary>
         internal static string? BuildFromFormat(Channel? ch, string? fmt, bool appendOnly = false)
+            => BuildFromFormat(ch, fmt, appendOnly, GetLiveUrl(ch));
+
+        internal static string? BuildFromFormat(Channel? ch, string? fmt, bool appendOnly, string liveUrl)
         {
             if (ch == null || string.IsNullOrWhiteSpace(fmt)) return null;
 
             var value = fmt!.Trim().Replace("{id}", ch.Id ?? ch.Name);
             if (IsParameterOnly(value) || (appendOnly && !value.Contains("://", StringComparison.Ordinal)))
             {
-                var liveUrl = GetLiveUrl(ch);
                 if (string.IsNullOrEmpty(liveUrl)) return null;
                 return AppendToLiveUrl(liveUrl, value);
             }
@@ -95,26 +120,51 @@ namespace LibmpvIptvClient.Services
         /// playseek request for a channel that carries no template of its own.
         /// </summary>
         internal static string? ResolveArchiveUrl(Channel? ch, string? replayFormat, string? timeshiftFormat, bool rtp2httpdTimeZoneMarker = false)
+            => ResolveArchiveUrl(ch, ch?.Tag, replayFormat, timeshiftFormat, rtp2httpdTimeZoneMarker);
+
+        /// <summary>
+        /// Per-source resolution: the selected source's own catchup-source wins; when the channel
+        /// has any per-source archive metadata, another source's/channel-level template is never
+        /// borrowed. Legacy channels with no per-source metadata keep using the channel-level
+        /// template so old caches and TXT/checker playlists behave exactly as before.
+        /// </summary>
+        internal static string? ResolveArchiveUrl(
+            Channel? ch,
+            Source? source,
+            string? replayFormat,
+            string? timeshiftFormat,
+            bool rtp2httpdTimeZoneMarker = false)
         {
             if (ch == null) return null;
+            source ??= ch.Tag ?? ch.Sources?.FirstOrDefault();
+            var liveUrl = GetLiveUrl(ch, source);
+            var appendOnly = IsAppendMode(ch, source);
+            var perSourceMetadata = HasPerSourceCatchupMetadata(ch);
 
-            if (!string.IsNullOrEmpty(ch.CatchupSource))
+            if (source != null && source.CatchupSupported != false && !string.IsNullOrWhiteSpace(source.CatchupSource))
             {
-                var fromChannel = BuildFromFormat(ch, ch.CatchupSource, IsAppendMode(ch));
+                var fromSource = BuildFromFormat(ch, source.CatchupSource, appendOnly, liveUrl);
+                if (!string.IsNullOrEmpty(fromSource)) return fromSource;
+            }
+
+            // Legacy compatibility only: when no source carries per-source metadata, the channel
+            // level catchup-source is still the template for the current live url.
+            if (!perSourceMetadata && ch.CatchupSupported != false && !string.IsNullOrWhiteSpace(ch.CatchupSource))
+            {
+                var fromChannel = BuildFromFormat(ch, ch.CatchupSource, appendOnly, liveUrl);
                 if (!string.IsNullOrEmpty(fromChannel)) return fromChannel;
             }
 
-            var fromReplay = BuildFromFormat(ch, replayFormat);
+            var fromReplay = BuildFromFormat(ch, replayFormat, false, liveUrl);
             if (!string.IsNullOrEmpty(fromReplay)) return fromReplay;
 
-            var fromTimeshift = BuildFromFormat(ch, timeshiftFormat);
+            var fromTimeshift = BuildFromFormat(ch, timeshiftFormat, false, liveUrl);
             if (!string.IsNullOrEmpty(fromTimeshift)) return fromTimeshift;
 
             // rtp2httpd answers an archive request on the live url with "playseek=START-END", so a
             // channel that carries no template at all is still replayable on such a url. Naive times
             // are read as UTC unless the request carries the "TZ/UTC+N" user agent marker, therefore
             // the time zone aware request can use local times and the plain one has to use UTC.
-            var liveUrl = GetLiveUrl(ch);
             if (!LooksLikeRtp2httpd(liveUrl)) return null;
 
             var playseek = rtp2httpdTimeZoneMarker

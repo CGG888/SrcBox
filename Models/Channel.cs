@@ -1,4 +1,5 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
+using System.Linq;
 using System.Runtime.CompilerServices;
 
 namespace LibmpvIptvClient.Models
@@ -45,10 +46,43 @@ namespace LibmpvIptvClient.Models
             get => _currentProgramTitle;
             set { if (_currentProgramTitle != value) { _currentProgramTitle = value; OnPropertyChanged(); } }
         }
-        public bool HasCatchup => !string.IsNullOrEmpty(Catchup) || !string.IsNullOrEmpty(CatchupSource); // Helper for UI
-        public bool HasTimeshift => !string.IsNullOrEmpty(CatchupSource) 
-            || (LibmpvIptvClient.AppSettings.Current?.Timeshift?.Enabled == true 
-                && !string.IsNullOrEmpty(LibmpvIptvClient.AppSettings.Current?.Timeshift?.UrlFormat));
+        /// <summary>True when any merged source carries its own archive metadata.</summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool HasPerSourceCatchupMetadata => Sources != null && Sources.Any(s => s != null
+            && (!string.IsNullOrWhiteSpace(s.CatchupSource) || !string.IsNullOrWhiteSpace(s.Catchup) || s.CatchupSupported.HasValue));
+
+        Source? ActiveSource => Tag ?? Sources?.FirstOrDefault();
+
+        public bool HasCatchup
+        {
+            get
+            {
+                if (HasPerSourceCatchupMetadata)
+                {
+                    var active = ActiveSource;
+                    return active != null && active.CatchupSupported != false && !string.IsNullOrEmpty(active.CatchupSource);
+                }
+                return !string.IsNullOrEmpty(Catchup) || !string.IsNullOrEmpty(CatchupSource);
+            }
+        }
+
+        public bool HasTimeshift
+        {
+            get
+            {
+                if (HasPerSourceCatchupMetadata)
+                {
+                    var active = ActiveSource;
+                    if (active != null && active.CatchupSupported != false && !string.IsNullOrEmpty(active.CatchupSource)) return true;
+                }
+                else if (!string.IsNullOrEmpty(CatchupSource))
+                {
+                    return true;
+                }
+                return LibmpvIptvClient.AppSettings.Current?.Timeshift?.Enabled == true
+                       && !string.IsNullOrEmpty(LibmpvIptvClient.AppSettings.Current?.Timeshift?.UrlFormat);
+            }
+        }
         private Source? _tag;
         public Source? Tag
         {

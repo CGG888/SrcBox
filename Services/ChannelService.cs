@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
@@ -296,12 +296,27 @@ namespace LibmpvIptvClient.Services
             void mergeSources(Channel dst, Channel src)
             {
                 if (src.Tag != null && dst.Tag == null) dst.Tag = src.Tag;
+                if (string.IsNullOrWhiteSpace(dst.Catchup) && !string.IsNullOrWhiteSpace(src.Catchup)) dst.Catchup = src.Catchup;
+                if (string.IsNullOrWhiteSpace(dst.CatchupSource) && !string.IsNullOrWhiteSpace(src.CatchupSource)) dst.CatchupSource = src.CatchupSource;
+                if (!dst.CatchupSupported.HasValue && src.CatchupSupported.HasValue) dst.CatchupSupported = src.CatchupSupported;
                 if (src.Sources != null)
                 {
                     foreach (var s in src.Sources)
                     {
-                        if (!dst.Sources.Exists(x => string.Equals(x.Url, s.Url, StringComparison.OrdinalIgnoreCase)))
+                        var existing = dst.Sources.FirstOrDefault(x => string.Equals(x.Url, s.Url, StringComparison.OrdinalIgnoreCase));
+                        if (existing == null)
+                        {
                             dst.Sources.Add(s);
+                        }
+                        else
+                        {
+                            if (string.IsNullOrWhiteSpace(existing.CatchupSource) && !string.IsNullOrWhiteSpace(s.CatchupSource))
+                                existing.CatchupSource = s.CatchupSource;
+                            if (string.IsNullOrWhiteSpace(existing.Catchup) && !string.IsNullOrWhiteSpace(s.Catchup))
+                                existing.Catchup = s.Catchup;
+                            if (!existing.CatchupSupported.HasValue && s.CatchupSupported.HasValue)
+                                existing.CatchupSupported = s.CatchupSupported;
+                        }
                     }
                 }
             }

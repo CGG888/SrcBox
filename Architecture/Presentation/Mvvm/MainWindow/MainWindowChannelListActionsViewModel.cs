@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm;
@@ -130,15 +130,30 @@ public sealed class MainWindowChannelListActionsViewModel : ViewModelBase
                 var scoreNew = ScoreChannel(c);
                 if (scoreNew > scoreExist) map[c.Name] = c;
                 if (string.IsNullOrWhiteSpace(map[c.Name].Logo) && !string.IsNullOrWhiteSpace(c.Logo)) map[c.Name].Logo = c.Logo;
+                if (string.IsNullOrWhiteSpace(map[c.Name].CatchupSource) && !string.IsNullOrWhiteSpace(c.CatchupSource)) map[c.Name].CatchupSource = c.CatchupSource;
+                if (string.IsNullOrWhiteSpace(map[c.Name].Catchup) && !string.IsNullOrWhiteSpace(c.Catchup)) map[c.Name].Catchup = c.Catchup;
+                if (!map[c.Name].CatchupSupported.HasValue && c.CatchupSupported.HasValue) map[c.Name].CatchupSupported = c.CatchupSupported;
                 // Merge sources from duplicate channel
                 if (c.Sources != null)
                 {
                     foreach (var src in c.Sources)
                     {
                         if (src == null || string.IsNullOrWhiteSpace(src.Url)) continue;
-                        if (!map[c.Name].Sources.Any(s => string.Equals(s.Url, src.Url, StringComparison.OrdinalIgnoreCase)))
+                        var existing = map[c.Name].Sources.FirstOrDefault(s => string.Equals(s.Url, src.Url, StringComparison.OrdinalIgnoreCase));
+                        if (existing == null)
                         {
                             map[c.Name].Sources.Add(src);
+                        }
+                        else
+                        {
+                            // Same live url declared twice: keep the first entry's order but fill any
+                            // missing per-source catchup metadata instead of dropping the second tag.
+                            if (string.IsNullOrWhiteSpace(existing.CatchupSource) && !string.IsNullOrWhiteSpace(src.CatchupSource))
+                                existing.CatchupSource = src.CatchupSource;
+                            if (string.IsNullOrWhiteSpace(existing.Catchup) && !string.IsNullOrWhiteSpace(src.Catchup))
+                                existing.Catchup = src.Catchup;
+                            if (!existing.CatchupSupported.HasValue && src.CatchupSupported.HasValue)
+                                existing.CatchupSupported = src.CatchupSupported;
                         }
                     }
                 }

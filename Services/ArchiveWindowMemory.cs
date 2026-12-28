@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using LibmpvIptvClient.Diagnostics;
@@ -129,7 +129,7 @@ namespace LibmpvIptvClient.Services
         {
             var configured = Math.Clamp(configuredHours, 1, ArchiveWindow.MaxHours);
             if (channel == null) return configured;
-            if (channel.CatchupSupported == false) return 0;
+            if (channel.CatchupSupported == false || channel.Tag?.CatchupSupported == false) return 0;
             if (!Enabled || store == null) return configured;
             try
             {

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -248,7 +248,10 @@ namespace LibmpvIptvClient.Services
                 Url = u,
                 Protocol = GuessProtocol(u),
                 Transport = TransportHint.Auto,
-                Quality = srcQual
+                Quality = srcQual,
+                Catchup = ch.Catchup,
+                CatchupSource = ch.CatchupSource,
+                CatchupSupported = ch.CatchupSupported
             };
             ch.Tag = src;
             ch.Sources.Add(src);

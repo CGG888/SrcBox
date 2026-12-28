@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
 namespace LibmpvIptvClient.Models
@@ -50,6 +50,13 @@ namespace LibmpvIptvClient.Models
         public string Region { get; set; } = "";
         public int Priority { get; set; }
         public SourceFcc? Fcc { get; set; }
+
+        // Per-source archive metadata. A channel can merge several same-name sources (multicast,
+        // unicast, different resolutions); each source keeps the catchup tags declared on its own
+        // playlist entry so replay/timeshift never borrows another source's template.
+        public string Catchup { get; set; } = "";
+        public string CatchupSource { get; set; } = "";
+        public bool? CatchupSupported { get; set; }
 
         #region Health Status (writable, notify on change)
 
