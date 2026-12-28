@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
@@ -819,12 +819,13 @@ namespace LibmpvIptvClient.Tests
             Assert.IsTrue(vm.IsCategoryView);
             Assert.AreEqual(0, provider.SearchCalls, "category pages must use LoadCategoryAsync, not SearchAsync");
 
-            var before = provider.CategoryCalls.Count;
             vm.ResourceCommand.Execute(null);
             Assert.IsFalse(vm.IsExpanded);
             vm.ResourceCommand.Execute(null);
             Assert.IsTrue(vm.IsExpanded);
-            await WaitUntilAsync(() => provider.CategoryCalls.Count > before && vm.Cards.Count == 1 && !vm.IsSearching);
+            // A reopened category may be served from the aggregator's short list cache, so the
+            // provider is not required to be called again; the view must still show category cards.
+            await WaitUntilAsync(() => vm.Cards.Count == 1 && !vm.IsSearching);
 
             Assert.IsTrue(vm.IsCategoryView);
             Assert.AreEqual("分类片", vm.Cards[0].Title);

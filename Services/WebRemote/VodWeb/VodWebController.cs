@@ -34,8 +34,12 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
         readonly IDoubanClient _douban;
         readonly ConcurrentDictionary<string, WebSession> _sessions = new(StringComparer.Ordinal);
         readonly ConcurrentDictionary<string, KnownItem> _known = new(StringComparer.Ordinal);
-        readonly SemaphoreSlim _queryGate = new(1, 1);
+        // Bounded concurrency instead of a single-slot gate: a slow search/ranking request must not
+        // queue every later category switch or detail open behind it.
+        readonly SemaphoreSlim _queryGate = new(4, 4);
         readonly SemaphoreSlim _playGate = new(1, 1);
+        /// <summary>Striped locks protecting one list buffer while it appends aggregator pages.</summary>
+        readonly SemaphoreSlim[] _bufferLocks = Enumerable.Range(0, 8).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
         readonly object _nowGate = new();
         readonly object _protectionGate = new();
         string _nowId = "";
@@ -536,8 +540,6 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 SiteId = item.SiteId, SiteName = item.SiteName, VodId = item.VodId,
                 DetailApiUrl = item.DetailApiUrl, SiteOrder = item.SiteOrder, IsPrimarySite = item.IsPrimarySite
             };
-            await _queryGate.WaitAsync(ct).ConfigureAwait(false);
-            try
             {
                 var detail = await _aggregator.LoadDetailAsync(settings, source, ct).ConfigureAwait(false);
                 if (detail == null || string.IsNullOrWhiteSpace(detail.PlayUrl)) return Fail("detail_failed");
@@ -557,7 +559,6 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 _sessions[session.Id] = session;
                 return OkDetail(session, id);
             }
-            finally { _queryGate.Release(); }
         }
 
         async Task<VodWebReply> SwitchSourceAsync(JsonElement json, CancellationToken ct)
@@ -575,8 +576,6 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 if (found == null) return Fail("source_unavailable");
                 source = found;
             }
-            await _queryGate.WaitAsync(ct).ConfigureAwait(false);
-            try
             {
                 var detail = await _aggregator.LoadDetailAsync(settings, source, ct).ConfigureAwait(false);
                 if (detail == null || string.IsNullOrWhiteSpace(detail.PlayUrl)) return Fail("source_failed");
@@ -596,7 +595,6 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 }
                 return OkDetail(session, publicId);
             }
-            finally { _queryGate.Release(); }
         }
 
         /// <summary>Probes one source of the open detail session: latency to headers plus download speed.</summary>
@@ -897,6 +895,9 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
         {
             var clone = source.Clone();
             clone.PageSize = pageSize;
+            // The web page is interactive: cap one site's wait lower than the desktop default so a
+            // single dead source cannot hold the list skeleton for the full timeout.
+            clone.TimeoutSeconds = Math.Min(source.TimeoutSeconds, 6);
             return clone;
         }
 
@@ -918,49 +919,59 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             CancellationToken ct)
         {
             var want = page * pageSize;
-            if (!_buffers.TryGetValue(key, out var buffer) || !string.Equals(buffer.Signature, signature, StringComparison.Ordinal))
+            var bufferLock = _bufferLocks[(StringComparer.Ordinal.GetHashCode(key) & 0x7FFFFFFF) % _bufferLocks.Length];
+            await bufferLock.WaitAsync(ct).ConfigureAwait(false);
+            try
             {
-                buffer = new ListBuffer { Signature = signature };
-                _buffers[key] = buffer;
-                TrimBuffers();
-            }
-            buffer.LastUsedUtc = DateTime.UtcNow;
+                if (!_buffers.TryGetValue(key, out var buffer) || !string.Equals(buffer.Signature, signature, StringComparison.Ordinal))
+                {
+                    buffer = new ListBuffer { Signature = signature };
+                    _buffers[key] = buffer;
+                    TrimBuffers();
+                }
+                buffer.LastUsedUtc = DateTime.UtcNow;
 
-            // Fetch aggregator pages until this web page is full, plus one extra item to know
-            // whether a next page exists, or until the source is exhausted.
-            while (!buffer.Exhausted && buffer.Items.Count <= want)
+                // Fetch aggregator pages only until this web page is full. When the buffer ends
+                // exactly at the page boundary we already know from HasMore whether more exists, so
+                // there is no speculative extra fan-out just to answer hasMore.
+                while (!buffer.Exhausted && buffer.Items.Count < want)
+                {
+                    if (buffer.NextAggregatorPage > VodAggregator.MaxPage)
+                    {
+                        buffer.Exhausted = true;
+                        break;
+                    }
+                    var result = await fetch(pagedSettings, buffer.NextAggregatorPage, ct).ConfigureAwait(false);
+                    buffer.NextAggregatorPage++;
+                    var incoming = result.Items ?? Array.Empty<VodItem>();
+                    var added = 0;
+                    foreach (var item in incoming)
+                    {
+                        if (item == null || string.IsNullOrWhiteSpace(item.Title)) continue;
+                        if (!buffer.SeenKeys.Add(item.MergeKey)) continue;
+                        buffer.Items.Add(item);
+                        added++;
+                    }
+                    buffer.Statuses = result.Statuses ?? Array.Empty<VodSearchStatus>();
+                    buffer.SubCategories = result.SubCategories ?? Array.Empty<VodCategorySubOption>();
+                    buffer.FromCache = result.FromCache;
+                    // Stop when the source is done or when a page contributes no new title (some sites
+                    // repeat their last page forever); otherwise filling one page could walk to MaxPage.
+                    if (incoming.Count == 0 || added == 0 || !result.HasMore) buffer.Exhausted = true;
+                }
+
+                var start = (page - 1) * pageSize;
+                if (start >= buffer.Items.Count)
+                    return (new List<VodItem>(), buffer.Statuses, buffer.SubCategories, false);
+                var count = Math.Min(pageSize, buffer.Items.Count - start);
+                var items = buffer.Items.GetRange(start, count);
+                var hasMore = buffer.Items.Count > start + count || !buffer.Exhausted;
+                return (items, buffer.Statuses, buffer.SubCategories, hasMore);
+            }
+            finally
             {
-                if (buffer.NextAggregatorPage > VodAggregator.MaxPage)
-                {
-                    buffer.Exhausted = true;
-                    break;
-                }
-                var result = await fetch(pagedSettings, buffer.NextAggregatorPage, ct).ConfigureAwait(false);
-                buffer.NextAggregatorPage++;
-                var incoming = result.Items ?? Array.Empty<VodItem>();
-                var added = 0;
-                foreach (var item in incoming)
-                {
-                    if (item == null || string.IsNullOrWhiteSpace(item.Title)) continue;
-                    if (!buffer.SeenKeys.Add(item.MergeKey)) continue;
-                    buffer.Items.Add(item);
-                    added++;
-                }
-                buffer.Statuses = result.Statuses ?? Array.Empty<VodSearchStatus>();
-                buffer.SubCategories = result.SubCategories ?? Array.Empty<VodCategorySubOption>();
-                buffer.FromCache = result.FromCache;
-                // Stop when the source is done or when a page contributes no new title (some sites
-                // repeat their last page forever); otherwise filling one page could walk to MaxPage.
-                if (incoming.Count == 0 || added == 0 || !result.HasMore) buffer.Exhausted = true;
+                bufferLock.Release();
             }
-
-            var start = (page - 1) * pageSize;
-            if (start >= buffer.Items.Count)
-                return (new List<VodItem>(), buffer.Statuses, buffer.SubCategories, false);
-            var count = Math.Min(pageSize, buffer.Items.Count - start);
-            var items = buffer.Items.GetRange(start, count);
-            var hasMore = buffer.Items.Count > start + count || !buffer.Exhausted;
-            return (items, buffer.Statuses, buffer.SubCategories, hasMore);
         }
 
         void TrimBuffers()

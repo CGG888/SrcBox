@@ -18,16 +18,20 @@ namespace LibmpvIptvClient.Services.Vod
         public static VodAggregator Instance { get; } = new VodAggregator();
 
         public const int MaxPage = 200;
-        const int MaxConcurrency = 6;
+        const int MaxConcurrency = 8;
         const int MaxMergedPageItems = 120;
         static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(10);
+        /// <summary>Home / category pages change slowly; a short cache makes back-and-forth browsing instant.</summary>
+        static readonly TimeSpan ListCacheTtl = TimeSpan.FromMinutes(3);
         const int MaxCacheEntries = 24;
+        const int MaxListCacheEntries = 48;
 
         static readonly IVodProvider JsonProvider = new AppleCmsJsonProvider();
         static readonly IVodProvider XmlProvider = new AppleCmsXmlProvider();
 
         readonly ConcurrentDictionary<string, CacheEntry> _cache = new ConcurrentDictionary<string, CacheEntry>(StringComparer.Ordinal);
         readonly ConcurrentDictionary<string, CategoryCacheEntry> _categoryCache = new ConcurrentDictionary<string, CategoryCacheEntry>(StringComparer.Ordinal);
+        readonly ConcurrentDictionary<string, ListCacheEntry> _listCache = new ConcurrentDictionary<string, ListCacheEntry>(StringComparer.Ordinal);
         readonly Func<VodSiteFormat, IVodProvider?> _providerFactory;
 
         public VodAggregator()
@@ -146,6 +150,20 @@ namespace LibmpvIptvClient.Services.Vod
             var site = sites.FirstOrDefault(s => s.Primary) ?? sites.FirstOrDefault();
             if (site == null) return new VodSearchResult();
 
+            var currentPage = Math.Max(1, page);
+            var latestKey = "latest|" + BuildCacheKey(settings!, string.Empty, new[] { site }, false, yearToken, regionToken, genreToken, currentPage)
+                            + "|" + (VodAdultProtection.IsActive(settings) ? "a" : "n");
+            if (_listCache.TryGetValue(latestKey, out var cachedLatest) && !cachedLatest.Expired)
+            {
+                return new VodSearchResult
+                {
+                    Items = VodAdultContentFilter.Filter(cachedLatest.Items, settings),
+                    Statuses = cachedLatest.Statuses,
+                    HasMore = cachedLatest.HasMore,
+                    FromCache = true
+                };
+            }
+
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             cts.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(settings!.TimeoutSeconds, 3, 30)));
             var provider = _providerFactory(site.Format);
@@ -163,19 +181,21 @@ namespace LibmpvIptvClient.Services.Vod
             var watch = Stopwatch.StartNew();
             try
             {
-                var currentPage = Math.Max(1, page);
                 var items = await provider.SearchAsync(site, string.Empty, currentPage, settings.TimeoutSeconds, cts.Token).ConfigureAwait(false);
                 items = VodAdultContentFilter.Filter(items, settings);
                 var filtered = ApplyFilters(items, yearToken, regionToken, genreToken).ToList();
                 var limited = filtered.Take(Math.Clamp(settings.PageSize, 10, 60)).ToList();
+                var statuses = new List<VodSearchStatus>
+                {
+                    new() { SiteId = site.Id, SiteName = site.Name, Ok = true, Count = limited.Count, ElapsedMs = watch.ElapsedMilliseconds }
+                };
+                var hasMore = currentPage < MaxPage && limited.Count > 0;
+                StoreList(latestKey, new ListCacheEntry(limited, statuses, null, hasMore, DateTime.UtcNow + ListCacheTtl));
                 return new VodSearchResult
                 {
                     Items = limited,
-                    HasMore = currentPage < MaxPage && limited.Count > 0,
-                    Statuses = new List<VodSearchStatus>
-                    {
-                        new() { SiteId = site.Id, SiteName = site.Name, Ok = true, Count = limited.Count, ElapsedMs = watch.ElapsedMilliseconds }
-                    }
+                    HasMore = hasMore,
+                    Statuses = statuses
                 };
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -262,6 +282,20 @@ namespace LibmpvIptvClient.Services.Vod
             if (sites.Count == 0) return new VodCategoryResult();
 
             var currentPage = Math.Max(1, page);
+            var categoryKeyCache = "category|" + canonical.Key + "|" + (secondaryKey ?? string.Empty) + "|"
+                                   + BuildCacheKey(settings!, string.Empty, sites, false, yearToken, regionToken, genreToken, currentPage)
+                                   + "|" + (VodAdultProtection.IsActive(settings) ? "a" : "n");
+            if (_listCache.TryGetValue(categoryKeyCache, out var cachedCategory) && !cachedCategory.Expired)
+            {
+                return new VodCategoryResult
+                {
+                    Items = VodAdultContentFilter.Filter(cachedCategory.Items, settings),
+                    Statuses = cachedCategory.Statuses,
+                    SubCategories = cachedCategory.SubCategories ?? Array.Empty<VodCategorySubOption>(),
+                    HasMore = cachedCategory.HasMore
+                };
+            }
+
             using var gate = new SemaphoreSlim(MaxConcurrency, MaxConcurrency);
             var timeout = Math.Clamp(settings!.TimeoutSeconds, 3, 30);
             var filterAdult = VodAdultProtection.IsActive(settings);
@@ -295,6 +329,8 @@ namespace LibmpvIptvClient.Services.Vod
             var subCategories = CollectSubCategories(outcomes);
             if (filterAdult)
                 subCategories = subCategories.Where(s => !VodAdultContentFilter.IsAdultCategory(s.Name)).ToList();
+            if (statuses.Any(status => status.Ok))
+                StoreList(categoryKeyCache, new ListCacheEntry(sorted, statuses, subCategories, hasMore, DateTime.UtcNow + ListCacheTtl));
             return new VodCategoryResult
             {
                 Items = sorted,
@@ -595,11 +631,49 @@ namespace LibmpvIptvClient.Services.Vod
                 return null;
             }
         }
+        void StoreList(string key, ListCacheEntry entry)
+        {
+            if (_listCache.Count >= MaxListCacheEntries)
+            {
+                foreach (var pair in _listCache)
+                    if (pair.Value.Expired) _listCache.TryRemove(pair.Key, out _);
+                if (_listCache.Count >= MaxListCacheEntries)
+                    foreach (var pair in _listCache.OrderBy(p => p.Value.ExpiresUtc).Take(MaxListCacheEntries / 4).ToList())
+                        _listCache.TryRemove(pair.Key, out _);
+            }
+            _listCache[key] = entry;
+        }
+
         /// <summary>Called when sites/settings change so a stale aggregate is not shown.</summary>
         public void ClearCache()
         {
             _cache.Clear();
             _categoryCache.Clear();
+            _listCache.Clear();
+        }
+
+        sealed class ListCacheEntry
+        {
+            public ListCacheEntry(
+                IReadOnlyList<VodItem> items,
+                IReadOnlyList<VodSearchStatus> statuses,
+                IReadOnlyList<VodCategorySubOption>? subCategories,
+                bool hasMore,
+                DateTime expiresUtc)
+            {
+                Items = items;
+                Statuses = statuses;
+                SubCategories = subCategories;
+                HasMore = hasMore;
+                ExpiresUtc = expiresUtc;
+            }
+
+            public IReadOnlyList<VodItem> Items { get; }
+            public IReadOnlyList<VodSearchStatus> Statuses { get; }
+            public IReadOnlyList<VodCategorySubOption>? SubCategories { get; }
+            public bool HasMore { get; }
+            public DateTime ExpiresUtc { get; }
+            public bool Expired => DateTime.UtcNow >= ExpiresUtc;
         }
 
         sealed class CategoryCacheEntry

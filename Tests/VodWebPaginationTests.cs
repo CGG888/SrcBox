@@ -74,6 +74,51 @@ namespace LibmpvIptvClient.Tests
             return JsonSerializer.SerializeToElement(reply.Data, Camel);
         }
 
+        sealed class CountingCategoryProvider : IVodProvider
+        {
+            public VodSiteFormat Format => VodSiteFormat.Json;
+            public int CategoryPageCalls { get; private set; }
+
+            public Task<IReadOnlyList<VodItem>> SearchAsync(VodSite site, string keyword, int page, int timeoutSeconds, CancellationToken cancellationToken)
+                => Task.FromResult<IReadOnlyList<VodItem>>(Array.Empty<VodItem>());
+
+            public Task<IReadOnlyList<VodSiteCategory>> LoadCategoriesAsync(VodSite site, int timeoutSeconds, CancellationToken cancellationToken)
+                => Task.FromResult<IReadOnlyList<VodSiteCategory>>(new[]
+                {
+                    new VodSiteCategory { SiteId = site.Id, SiteName = site.Name, Id = "1", Name = "电影", Order = 0 }
+                });
+
+            public Task<IReadOnlyList<VodItem>> LoadCategoryAsync(VodSite site, string categoryId, int page, int timeoutSeconds, CancellationToken cancellationToken)
+            {
+                CategoryPageCalls++;
+                var items = Enumerable.Range(1, 20)
+                    .Select(i => new VodItem
+                    {
+                        SiteId = site.Id,
+                        SiteName = site.Name,
+                        VodId = categoryId + "-" + page + "-" + i,
+                        Title = "分类片-" + page + "-" + i,
+                        DetailApiUrl = site.Api
+                    })
+                    .ToArray();
+                return Task.FromResult<IReadOnlyList<VodItem>>(items);
+            }
+        }
+
+        [TestMethod]
+        public async Task CategoryPage_IsCachedForRepeatNavigation()
+        {
+            var settings = Settings(10);
+            var provider = new CountingCategoryProvider();
+            var aggregator = new VodAggregator(_ => provider);
+
+            var first = await aggregator.LoadCategoryAsync(settings, "movie", 1, CancellationToken.None);
+            Assert.AreEqual(1, provider.CategoryPageCalls);
+            var second = await aggregator.LoadCategoryAsync(settings, "movie", 1, CancellationToken.None);
+            Assert.AreEqual(1, provider.CategoryPageCalls, "repeat category navigation must reuse the cached page");
+            Assert.AreEqual(first.Items.Count, second.Items.Count);
+        }
+
         [TestMethod]
         public async Task Search_PagesUseConfiguredPageSizeAndKeepDistinctItems()
         {

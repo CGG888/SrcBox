@@ -66,7 +66,17 @@ namespace LibmpvIptvClient.Services.Vod
         const string RankingUrl = "https://m.douban.com/rexxar/api/v2/subject_collection/{0}/items?start={1}&count={2}";
         const string UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36";
         static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(30);
+        /// <summary>Ranking lists are static for hours; a five-minute page cache removes repeat Douban round trips.</summary>
+        static readonly TimeSpan RankingCacheTtl = TimeSpan.FromMinutes(5);
+        const int MaxRankingCacheEntries = 64;
         static readonly ConcurrentDictionary<string, CacheEntry> Cache = new(StringComparer.Ordinal);
+        static readonly ConcurrentDictionary<string, RankingCacheEntry> RankingCache = new(StringComparer.Ordinal);
+
+        sealed class RankingCacheEntry
+        {
+            public IReadOnlyList<DoubanSubject> Items { get; init; } = Array.Empty<DoubanSubject>();
+            public DateTime ExpiresUtc { get; init; }
+        }
 
         public static DoubanClient Instance { get; } = new();
 
@@ -173,26 +183,48 @@ namespace LibmpvIptvClient.Services.Vod
             var timeout = Math.Clamp(timeoutSeconds <= 0 ? 8 : timeoutSeconds, 3, 15);
             var total = Math.Clamp(count, 1, 200);
             var startIndex = Math.Max(0, start);
+            var cacheKey = "rank|" + ranking.Key + "|" + startIndex + "|" + total + "|" + ProxySignature(settings);
+            if (RankingCache.TryGetValue(cacheKey, out var cached) && cached.ExpiresUtc > DateTime.UtcNow)
+                return new List<DoubanSubject>(cached.Items);
+
             try
             {
                 // The Douban collection endpoint caps one request at 50 items, so larger configured
-                // page sizes are filled with consecutive chunks instead of being silently truncated.
-                while (list.Count < total)
+                // page sizes are filled with consecutive chunks. Chunks are fetched in parallel
+                // instead of sequentially to keep page sizes above 50 responsive.
+                var chunks = new List<(int Offset, int Count)>();
+                for (var offset = 0; offset < total; offset += 50)
+                    chunks.Add((offset, Math.Min(50, total - offset)));
+                var tasks = chunks
+                    .Select(chunk => FetchRankingChunkAsync(settings, ranking, startIndex + chunk.Offset, chunk.Count, timeout, cancellationToken))
+                    .ToList();
+                var results = await Task.WhenAll(tasks).ConfigureAwait(false);
+                foreach (var pageItems in results)
                 {
-                    var remaining = total - list.Count;
-                    var chunk = Math.Min(50, remaining);
-                    var url = string.Format(
-                        CultureInfo.InvariantCulture,
-                        RankingUrl,
-                        ranking.Slug,
-                        startIndex + list.Count,
-                        chunk);
-                    var json = await GetJsonAsync(settings, url, timeout, cancellationToken).ConfigureAwait(false);
-                    if (string.IsNullOrWhiteSpace(json)) break;
-                    var pageItems = ParseRankingJson(json!);
-                    if (pageItems.Count == 0) break;
+                    if (pageItems == null || pageItems.Count == 0)
+                    {
+                        if (list.Count == 0) break;
+                        continue;
+                    }
                     list.AddRange(pageItems);
-                    if (pageItems.Count < chunk) break;
+                    if (list.Count >= total) break;
+                }
+                if (list.Count > total) list.RemoveRange(total, list.Count - total);
+                if (list.Count > 0)
+                {
+                    if (RankingCache.Count >= MaxRankingCacheEntries)
+                    {
+                        foreach (var pair in RankingCache)
+                            if (pair.Value.ExpiresUtc <= DateTime.UtcNow) RankingCache.TryRemove(pair.Key, out _);
+                        if (RankingCache.Count >= MaxRankingCacheEntries)
+                            foreach (var pair in RankingCache.OrderBy(p => p.Value.ExpiresUtc).Take(MaxRankingCacheEntries / 4).ToList())
+                                RankingCache.TryRemove(pair.Key, out _);
+                    }
+                    RankingCache[cacheKey] = new RankingCacheEntry
+                    {
+                        Items = list.ToList(),
+                        ExpiresUtc = DateTime.UtcNow + RankingCacheTtl
+                    };
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -206,16 +238,44 @@ namespace LibmpvIptvClient.Services.Vod
             return list;
         }
 
+        async Task<List<DoubanSubject>> FetchRankingChunkAsync(
+            VodSettings settings,
+            DoubanRankingDefinition ranking,
+            int start,
+            int count,
+            int timeoutSeconds,
+            CancellationToken cancellationToken)
+        {
+            var url = string.Format(
+                CultureInfo.InvariantCulture,
+                RankingUrl,
+                ranking.Slug,
+                Math.Max(0, start),
+                count);
+            var json = await GetJsonAsync(settings, url, timeoutSeconds, cancellationToken).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(json)) return new List<DoubanSubject>();
+            return ParseRankingJson(json!).ToList();
+        }
+
         /// <summary>Drops cached lookups, e.g. after the Douban proxy settings changed or a manual refresh.</summary>
-        public static void ClearCache() => Cache.Clear();
+        public static void ClearCache()
+        {
+            Cache.Clear();
+            RankingCache.Clear();
+        }
+
+        static string ProxySignature(VodSettings settings)
+        {
+            var proxy = (settings?.DoubanDataProxy ?? DoubanDataProxy.Direct).ToString();
+            if (settings?.DoubanDataProxy == DoubanDataProxy.Custom)
+                proxy += ":" + (settings.DoubanDataProxyUrl ?? string.Empty);
+            return proxy;
+        }
 
         static string BuildCacheKey(VodSettings settings, string normalizedTitle, string year)
         {
             var normalizedYear = (year ?? string.Empty).Trim();
-            var proxy = (settings?.DoubanDataProxy ?? DoubanDataProxy.Direct).ToString();
-            if (settings?.DoubanDataProxy == DoubanDataProxy.Custom)
-                proxy += ":" + (settings.DoubanDataProxyUrl ?? string.Empty);
-            return normalizedTitle + "|" + normalizedYear + "|" + proxy;
+            return normalizedTitle + "|" + normalizedYear + "|" + ProxySignature(settings);
         }
 
         static DoubanSubject? CacheStore(string key, DoubanSubject? subject)
