@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -110,6 +110,24 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual("纳米科学家 汪淼 进入游戏。", items[0].Description);
             Assert.AreEqual("剧集", items[0].TypeName);
             StringAssert.Contains(items[0].DetailApiUrl, "ids=9");
+        }
+
+        [TestMethod]
+        public void XmlParser_ReadsAliasesAttributesAndRejectsDtd()
+        {
+            const string payload = @"<rss><list>
+                <vod id=""42""><title>属性ID影片</title><year>2024</year><area>大陆</area><remarks>更新至10集</remarks><play_url>第1集$https://cdn/42.m3u8</play_url></vod>
+              </list></rss>";
+            var site = Site("xml", "https://api.example/api", VodSiteFormat.Xml, false, 0);
+            var items = AppleCmsXmlParser.Parse(payload, site);
+            Assert.AreEqual(1, items.Count);
+            Assert.AreEqual("42", items[0].VodId);
+            Assert.AreEqual("属性ID影片", items[0].Title);
+            Assert.AreEqual("2024", items[0].Year);
+            Assert.AreEqual("第1集$https://cdn/42.m3u8", items[0].PlayUrl);
+
+            const string dtd = "<!DOCTYPE foo [<!ENTITY xxe SYSTEM \"file:///c:/windows/win.ini\">]><rss><list><video><name>&xxe;</name></video></list></rss>";
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => AppleCmsXmlParser.Parse(dtd, site));
         }
 
         [TestMethod]
