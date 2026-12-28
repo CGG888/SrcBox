@@ -74,6 +74,19 @@ jobs:
           Write-Host "Found libmpv: $($dll.FullName)"
         id: libmpv
 
+      - name: Run unit tests
+        shell: pwsh
+        run: |
+          # VolumeGainIntegrationTests exercise the bundled libmpv, so the extracted DLL must sit at the
+          # repository root where the project copies it into the test output. A failing test blocks the
+          # signing build before anything is published.
+          Copy-Item -LiteralPath "${{ steps.libmpv.outputs.dll_path }}" -Destination "libmpv-2.dll" -Force
+          dotnet test Tests/LibmpvIptvClient.Tests.csproj -c Release --nologo
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "##[error]Unit tests failed"
+            exit 1
+          }
+
       - name: Build Release
         shell: pwsh
         run: |
