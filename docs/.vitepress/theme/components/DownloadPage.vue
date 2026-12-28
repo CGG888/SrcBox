@@ -44,10 +44,6 @@ const portableAsset = computed<ReleaseAsset | null>(
   () => selectedRelease.value?.assets.find((asset) => asset.kind === 'portable') || null
 )
 const notesHtml = computed(() => renderNotesHtml(selectedRelease.value?.notes || ''))
-const notesOpen = ref(false)
-watch(selectedVersion, () => {
-  notesOpen.value = false
-})
 const verifiableAssets = computed(() =>
   (selectedRelease.value?.assets || []).filter(
     (asset) => (asset.kind === 'installer' || asset.kind === 'portable') && !!asset.sha256
@@ -341,11 +337,16 @@ const syncState = computed(() => {
                 <UiIcon name="book" :size="19" />
                 <span>{{ copy.notesLabel }}</span>
               </h3>
-              <button v-if="notesHtml" type="button" class="sb-text-link dl-text-btn" @click="notesOpen = !notesOpen">
-                <span>{{ notesOpen ? copy.hideNotes : copy.showNotes }}</span>
-              </button>
             </header>
-            <div v-if="notesHtml" class="dl-notes" :class="{ expanded: notesOpen }" v-html="notesHtml"></div>
+            <div
+              v-if="notesHtml"
+              class="dl-notes-scroll"
+              tabindex="0"
+              role="region"
+              :aria-label="copy.notesLabel"
+            >
+              <div class="dl-notes" v-html="notesHtml"></div>
+            </div>
             <p v-else class="dl-notes-empty">—</p>
           </aside>
         </div>
@@ -673,7 +674,7 @@ const syncState = computed(() => {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
   gap: 20px;
-  align-items: start;
+  align-items: stretch;
 }
 
 .dl-card {
@@ -705,7 +706,14 @@ const syncState = computed(() => {
 
 .dl-card--notes {
   --accent-rgb: 124, 203, 255;
-  padding: 26px 26px 28px;
+  display: flex;
+  flex-direction: column;
+  /* Let the main card determine the row height; the notes card stretches to match it
+     and scrolls internally instead of expanding the row. */
+  height: 0;
+  min-height: 100%;
+  overflow: hidden;
+  padding: 26px 22px 24px 26px;
 }
 
 .dl-badge-row {
@@ -1050,11 +1058,14 @@ const syncState = computed(() => {
 }
 
 .dl-notes-head {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(155, 183, 220, 0.12);
 }
 
 .dl-notes-head h3 {
@@ -1072,19 +1083,48 @@ const syncState = computed(() => {
   color: #7ccbff;
 }
 
+.dl-notes-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 14px;
+  border: 1px solid rgba(155, 183, 220, 0.12);
+  border-radius: 14px;
+  background: rgba(8, 17, 30, 0.45);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(130, 234, 214, 0.35) transparent;
+}
+
+.dl-notes-scroll:focus-visible {
+  outline: 2px solid rgba(130, 234, 214, 0.5);
+  outline-offset: 2px;
+}
+
+.dl-notes-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.dl-notes-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.dl-notes-scroll::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-color: rgba(130, 234, 214, 0.32);
+  background-clip: content-box;
+}
+
+.dl-notes-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(130, 234, 214, 0.5);
+}
+
 .dl-notes {
   position: relative;
-  max-height: 290px;
-  overflow: hidden;
   font-size: 14px;
   line-height: 1.85;
   color: #9eb1c8;
-  mask-image: linear-gradient(180deg, #000 72%, transparent 100%);
-}
-
-.dl-notes.expanded {
-  max-height: none;
-  mask-image: none;
 }
 
 .dl-notes :deep(h2),
@@ -1225,6 +1265,13 @@ const syncState = computed(() => {
   }
   .dl-grid {
     grid-template-columns: 1fr;
+  }
+  .dl-card--notes {
+    height: auto;
+    min-height: 0;
+  }
+  .dl-notes-scroll {
+    max-height: min(420px, 60vh);
   }
   .dl-section {
     padding-top: 40px;
