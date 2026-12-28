@@ -184,6 +184,8 @@ namespace LibmpvIptvClient.Tests
             StringAssert.Contains(html, "quality");
             StringAssert.Contains(html, "start");
             StringAssert.Contains(html, "/vod/hls.js", "the player must load the bundled hls.js, not only a CDN copy");
+            StringAssert.Contains(html, "url.slice(0, 7)", "mixed-content check must avoid escaped regex literals that break the inline script");
+            Assert.IsFalse(html.Contains("http://///"), "a malformed regex literal makes the whole player script fail to parse");
             using var hls = asm.GetManifestResourceStream("SrcBox.VodWeb.hls.min.js");
             Assert.IsNotNull(hls, "hls.js must be embedded so the player works offline");
         }

@@ -69,6 +69,16 @@
 </style>
 </head>
 <body>
+<script>
+window.addEventListener('error', function (e) {
+  var el = document.getElementById('status');
+  if (el) { el.textContent = '脚本错误：' + (e.message || '未知') + ' (line ' + (e.lineno || 0) + ')'; el.className = 'error'; }
+});
+window.addEventListener('unhandledrejection', function (e) {
+  var el = document.getElementById('status');
+  if (el) { el.textContent = '脚本异常：' + ((e.reason && (e.reason.message || e.reason)) || '未知'); el.className = 'error'; }
+});
+</script>
 <header>
   <div class="title-wrap">
     <span id="title">SrcBox 播放</span>
@@ -146,6 +156,8 @@
   var hls = null;
   var retries = 0;
   var skipAppliedFor = '';
+  var outroHandledFor = '';
+  var switching = false;
   var lastSentAt = 0, lastSentSeconds = -1;
   var skipPollTimer = 0;
 
@@ -224,7 +236,9 @@
     var skip = state && state.skip;
     if (!skip || !skip.enabled || skip.outroSeconds <= 0) return;
     var dur = Number.isFinite(video.duration) ? video.duration : 0;
-    if (dur > skip.outroSeconds + 1 && video.currentTime >= skip.outroSeconds) {
+    var key = state.episodeIndex + '|' + state.lineIndex;
+    if (dur > skip.outroSeconds + 1 && video.currentTime >= skip.outroSeconds && outroHandledFor !== key) {
+      outroHandledFor = key;
       if (state.episodeIndex < state.episodeCount - 1) switchPlayer({ episodeIndex: state.episodeIndex + 1 });
       else { video.pause(); setStatus('已跳过片尾（最后一集）。'); }
     }
@@ -249,6 +263,11 @@
   video.addEventListener('timeupdate', function () {
     if (video.currentTime > 0) { reportProgress(false); checkOutro(); }
   });
+  video.addEventListener('playing', function () {
+    setBusy(null);
+    if (!document.hidden) setStatus('正在播放');
+  });
+  video.addEventListener('waiting', function () { if (!switching) setStatus('正在缓冲…'); });
   video.addEventListener('loadedmetadata', function () { applySkipRules(); });
   video.addEventListener('pause', function () { reportProgress(true); });
   video.addEventListener('seeked', function () { reportProgress(true); });
@@ -264,9 +283,10 @@
     retries = 0;
     video.onerror = null;
     skipAppliedFor = '';
+    outroHandledFor = '';
     // HTTPS remote page + HTTP source is blocked as mixed content by every browser; go through
     // the same-origin relay right away instead of waiting for a failed direct attempt.
-    if (location.protocol === 'https:' && /^http:///////i.test(url) && state && state.proxySrc && state.proxySrc !== url) {
+    if (location.protocol === 'https:' && url.slice(0, 7).toLowerCase() === 'http://' && state && state.proxySrc && state.proxySrc !== url) {
       url = state.proxySrc;
       triedProxy = true;
     } else {
@@ -382,7 +402,8 @@
   }
 
   async function switchPlayer(payload) {
-    if (!token || !state) return;
+    if (!token || !state || switching) return;
+    switching = true;
     var keepTime = 0;
     if (payload.lineIndex != null || payload.siteId != null) keepTime = Number(video.currentTime) || 0;
     var oldEpisode = state.episodeIndex;
@@ -396,6 +417,7 @@
         var msg = code === 'source_failed' || code === 'resolve_failed' ? '该来源暂时无法解析出播放地址，请换一个片源或线路。' : (code === 'progress_expired' ? '播放会话已过期，请返回重新打开。' : '切换失败，请重试。');
         setStatus(msg, true);
         setBusy(null);
+        switching = false;
         return;
       }
       state = res.data.state;
@@ -409,6 +431,8 @@
     } catch (e) {
       setStatus('切换失败，请检查网络连接。', true);
       setBusy(null);
+    } finally {
+      switching = false;
     }
   }
 
