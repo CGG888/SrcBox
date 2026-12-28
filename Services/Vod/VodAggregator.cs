@@ -32,6 +32,12 @@ namespace LibmpvIptvClient.Services.Vod
         readonly ConcurrentDictionary<string, CacheEntry> _cache = new ConcurrentDictionary<string, CacheEntry>(StringComparer.Ordinal);
         readonly ConcurrentDictionary<string, CategoryCacheEntry> _categoryCache = new ConcurrentDictionary<string, CategoryCacheEntry>(StringComparer.Ordinal);
         readonly ConcurrentDictionary<string, ListCacheEntry> _listCache = new ConcurrentDictionary<string, ListCacheEntry>(StringComparer.Ordinal);
+        /// <summary>Coalesces identical searches that are already running so rapid triggers share one fan-out.</summary>
+        readonly ConcurrentDictionary<string, Lazy<Task<VodSearchResult>>> _inflightSearch = new ConcurrentDictionary<string, Lazy<Task<VodSearchResult>>>(StringComparer.Ordinal);
+        /// <summary>Sites that recently timed out twice are skipped briefly instead of slowing every query.</summary>
+        readonly ConcurrentDictionary<string, SiteHealth> _siteHealth = new ConcurrentDictionary<string, SiteHealth>(StringComparer.Ordinal);
+        static readonly TimeSpan SiteCooldown = TimeSpan.FromSeconds(45);
+        const int SiteFailureThreshold = 2;
         readonly Func<VodSiteFormat, IVodProvider?> _providerFactory;
 
         public VodAggregator()
@@ -89,46 +95,76 @@ namespace LibmpvIptvClient.Services.Vod
                     HasMore = cached.HasMore
                 };
 
-            using var gate = new SemaphoreSlim(MaxConcurrency, MaxConcurrency);
-            var timeout = Math.Clamp(settings!.TimeoutSeconds, 3, 30);
-            var tasks = sites.Select(site => SearchSiteAsync(site, keyword!, currentPage, timeout, gate, cancellationToken)).ToList();
+            // Lazy defers starting the shared task until after the dictionary entry exists, so a
+            // synchronously completed search can remove its own entry without racing the insert.
+            var lazy = _inflightSearch.GetOrAdd(key, _ => new Lazy<Task<VodSearchResult>>(
+                () => RunSearchAsync(settings!, keyword ?? string.Empty, needle, sites, yearToken, regionToken, genreToken, currentPage, key),
+                LazyThreadSafetyMode.ExecutionAndPublication));
+            return await lazy.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
 
-            SearchSiteOutcome[] outcomes;
+        async Task<VodSearchResult> RunSearchAsync(
+            VodSettings settings,
+            string keyword,
+            string needle,
+            IReadOnlyList<VodSite> sites,
+            string? yearToken,
+            string? regionToken,
+            string? genreToken,
+            int currentPage,
+            string key)
+        {
             try
             {
-                outcomes = await Task.WhenAll(tasks).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
+                // Another caller may have finished the same search between the cache check and registration.
+                if (_cache.TryGetValue(key, out var cached) && !cached.Expired)
+                    return new VodSearchResult
+                    {
+                        Keyword = keyword,
+                        Items = VodAdultContentFilter.Filter(cached.Items, settings),
+                        Statuses = cached.Statuses,
+                        FromCache = true,
+                        HasMore = cached.HasMore
+                    };
 
-            if (VodAdultProtection.IsActive(settings))
-            {
-                outcomes = outcomes.Select(o => new SearchSiteOutcome(
-                    o.Site, VodAdultContentFilter.Filter(o.Items, settings), o.Error, o.ElapsedMs, o.SubCategories)).ToArray();
-            }
+                using var gate = new SemaphoreSlim(MaxConcurrency, MaxConcurrency);
+                var timeout = Math.Clamp(settings.TimeoutSeconds, 3, 30);
+                // Shared work runs without any single caller's token: one caller cancelling must not
+                // abort the fan-out for the others or discard a cache fill already in progress.
+                var tasks = sites.Select(site => SearchSiteAsync(site, keyword, currentPage, timeout, gate, CancellationToken.None)).ToList();
+                var outcomes = await Task.WhenAll(tasks).ConfigureAwait(false);
 
-            var statuses = outcomes
-                .Select(o => new VodSearchStatus
+                if (VodAdultProtection.IsActive(settings))
                 {
-                    SiteId = o.Site.Id,
-                    SiteName = o.Site.Name,
-                    Ok = o.Error == null,
-                    Count = o.Items.Count,
-                    ElapsedMs = o.ElapsedMs,
-                    Message = o.Error ?? string.Empty
-                })
-                .ToList();
+                    outcomes = outcomes.Select(o => new SearchSiteOutcome(
+                        o.Site, VodAdultContentFilter.Filter(o.Items, settings), o.Error, o.ElapsedMs, o.SubCategories)).ToArray();
+                }
 
-            var merged = Merge(outcomes, needle);
-            var filtered = ApplyFilters(merged, yearToken, regionToken, genreToken);
-            var sorted = Sort(filtered, settings.Sort, needle).Take(EffectivePageLimit(settings, sites.Count)).ToList();
-            var hasMore = currentPage < MaxPage && outcomes.Any(o => o.Error == null && o.Items.Count > 0);
-            var result = new VodSearchResult { Keyword = keyword!, Items = sorted, Statuses = statuses, HasMore = hasMore };
+                var statuses = outcomes
+                    .Select(o => new VodSearchStatus
+                    {
+                        SiteId = o.Site.Id,
+                        SiteName = o.Site.Name,
+                        Ok = o.Error == null,
+                        Count = o.Items.Count,
+                        ElapsedMs = o.ElapsedMs,
+                        Message = o.Error ?? string.Empty
+                    })
+                    .ToList();
 
-            Store(key, result);
-            return result;
+                var merged = Merge(outcomes, needle);
+                var filtered = ApplyFilters(merged, yearToken, regionToken, genreToken);
+                var sorted = Sort(filtered, settings.Sort, needle).Take(EffectivePageLimit(settings, sites.Count)).ToList();
+                var hasMore = currentPage < MaxPage && outcomes.Any(o => o.Error == null && o.Items.Count > 0);
+                var result = new VodSearchResult { Keyword = keyword, Items = sorted, Statuses = statuses, HasMore = hasMore };
+
+                Store(key, result);
+                return result;
+            }
+            finally
+            {
+                _inflightSearch.TryRemove(key, out _);
+            }
         }
 
         /// <summary>
@@ -214,9 +250,47 @@ namespace LibmpvIptvClient.Services.Vod
             }
         }
 
+        static string SiteHealthKey(VodSite site) => site.Id + "|" + site.Api;
+
+        sealed class SiteHealth
+        {
+            public int Failures;
+            public DateTime RetryAfterUtc;
+        }
+
+        bool IsCoolingDown(VodSite site)
+        {
+            var key = SiteHealthKey(site);
+            if (!_siteHealth.TryGetValue(key, out var health)) return false;
+            lock (health)
+            {
+                if (health.RetryAfterUtc > DateTime.UtcNow) return true;
+                if (health.RetryAfterUtc != DateTime.MinValue) _siteHealth.TryRemove(key, out _);
+                return false;
+            }
+        }
+
+        void RecordSiteSuccess(VodSite site) => _siteHealth.TryRemove(SiteHealthKey(site), out _);
+
+        void RecordSiteFailure(VodSite site)
+        {
+            var health = _siteHealth.GetOrAdd(SiteHealthKey(site), _ => new SiteHealth());
+            lock (health)
+            {
+                health.Failures++;
+                if (health.Failures >= SiteFailureThreshold)
+                {
+                    health.RetryAfterUtc = DateTime.UtcNow + SiteCooldown;
+                    health.Failures = 0;
+                }
+            }
+        }
+
         async Task<SearchSiteOutcome> SearchSiteAsync(VodSite site, string keyword, int page, int timeoutSeconds, SemaphoreSlim gate, CancellationToken cancellationToken)
         {
             var watch = Stopwatch.StartNew();
+            if (IsCoolingDown(site))
+                return new SearchSiteOutcome(site, Array.Empty<VodItem>(), "cooling down", watch.ElapsedMilliseconds);
             await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
@@ -229,6 +303,7 @@ namespace LibmpvIptvClient.Services.Vod
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 cts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds + 1));
                 var items = await provider.SearchAsync(site, keyword, page, timeoutSeconds, cts.Token).ConfigureAwait(false);
+                RecordSiteSuccess(site);
                 return new SearchSiteOutcome(site, items, null, watch.ElapsedMilliseconds);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -237,14 +312,17 @@ namespace LibmpvIptvClient.Services.Vod
             }
             catch (TimeoutException)
             {
+                RecordSiteFailure(site);
                 return new SearchSiteOutcome(site, Array.Empty<VodItem>(), "timeout", watch.ElapsedMilliseconds);
             }
             catch (OperationCanceledException)
             {
+                RecordSiteFailure(site);
                 return new SearchSiteOutcome(site, Array.Empty<VodItem>(), "timeout", watch.ElapsedMilliseconds);
             }
             catch (System.Net.Http.HttpRequestException ex)
             {
+                RecordSiteFailure(site);
                 var status = ex.StatusCode.HasValue
                     ? ((int)ex.StatusCode.Value).ToString(System.Globalization.CultureInfo.InvariantCulture)
                     : ex.Message;
@@ -351,6 +429,8 @@ namespace LibmpvIptvClient.Services.Vod
             bool filterAdult)
         {
             var watch = Stopwatch.StartNew();
+            if (IsCoolingDown(site))
+                return new SearchSiteOutcome(site, Array.Empty<VodItem>(), "cooling down", watch.ElapsedMilliseconds);
             await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
@@ -388,6 +468,7 @@ namespace LibmpvIptvClient.Services.Vod
                     return new SearchSiteOutcome(site, Array.Empty<VodItem>(), null, watch.ElapsedMilliseconds, subs);
 
                 var items = await provider.LoadCategoryAsync(site, matched.Id, page, timeoutSeconds, cts.Token).ConfigureAwait(false);
+                RecordSiteSuccess(site);
                 return new SearchSiteOutcome(site, items, null, watch.ElapsedMilliseconds, subs);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -396,14 +477,17 @@ namespace LibmpvIptvClient.Services.Vod
             }
             catch (TimeoutException)
             {
+                RecordSiteFailure(site);
                 return new SearchSiteOutcome(site, Array.Empty<VodItem>(), "timeout", watch.ElapsedMilliseconds);
             }
             catch (OperationCanceledException)
             {
+                RecordSiteFailure(site);
                 return new SearchSiteOutcome(site, Array.Empty<VodItem>(), "timeout", watch.ElapsedMilliseconds);
             }
             catch (System.Net.Http.HttpRequestException ex)
             {
+                RecordSiteFailure(site);
                 var status = ex.StatusCode.HasValue
                     ? ((int)ex.StatusCode.Value).ToString(System.Globalization.CultureInfo.InvariantCulture)
                     : ex.Message;
@@ -650,6 +734,7 @@ namespace LibmpvIptvClient.Services.Vod
             _cache.Clear();
             _categoryCache.Clear();
             _listCache.Clear();
+            _siteHealth.Clear();
         }
 
         sealed class ListCacheEntry

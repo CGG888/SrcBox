@@ -303,7 +303,7 @@ namespace LibmpvIptvClient.Services.Vod
                     request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
                     request.Headers.TryAddWithoutValidation("Referer", referer);
                     request.Headers.TryAddWithoutValidation("Accept", "application/json, text/plain, */*");
-                    using var response = await HttpClientService.Instance.Client
+                    using var response = await VodHttpClient.Instance
                         .SendAsync(request, HttpCompletionOption.ResponseContentRead, timeoutCts.Token)
                         .ConfigureAwait(false);
                     if (!response.IsSuccessStatusCode) continue;

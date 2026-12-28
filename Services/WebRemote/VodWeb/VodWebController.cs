@@ -197,6 +197,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
         VodWebReply Config()
         {
             var settings = _settingsProvider();
+            if (Available(settings)) _ = VodHttpClient.WarmupAsync(settings);
             string? reason = settings == null || !settings.Enabled ? "disabled"
                 : !settings.HasLegalConsent ? "consent"
                 : settings.GetAvailableSites().Count == 0 ? "sites"
@@ -215,6 +216,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
         {
             var settings = _settingsProvider();
             if (!Available(settings)) return Fail("vod_disabled");
+            _ = VodHttpClient.WarmupAsync(settings);
             var categories = VodCategoryCatalog.All.Select(c => new { key = c.Key, name = c.Name }).ToList();
             var rankings = DoubanRankingCatalog.All.Select(r => new { key = r.Key, name = r.FallbackName, badge = r.Badge }).ToList();
             var filters = new
@@ -931,18 +933,9 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 }
                 buffer.LastUsedUtc = DateTime.UtcNow;
 
-                // Fetch aggregator pages only until this web page is full. When the buffer ends
-                // exactly at the page boundary we already know from HasMore whether more exists, so
-                // there is no speculative extra fan-out just to answer hasMore.
-                while (!buffer.Exhausted && buffer.Items.Count < want)
+                // Appends one aggregator page; returns true when the source is exhausted.
+                bool Append(PagedFetchResult result)
                 {
-                    if (buffer.NextAggregatorPage > VodAggregator.MaxPage)
-                    {
-                        buffer.Exhausted = true;
-                        break;
-                    }
-                    var result = await fetch(pagedSettings, buffer.NextAggregatorPage, ct).ConfigureAwait(false);
-                    buffer.NextAggregatorPage++;
                     var incoming = result.Items ?? Array.Empty<VodItem>();
                     var added = 0;
                     foreach (var item in incoming)
@@ -957,7 +950,45 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                     buffer.FromCache = result.FromCache;
                     // Stop when the source is done or when a page contributes no new title (some sites
                     // repeat their last page forever); otherwise filling one page could walk to MaxPage.
-                    if (incoming.Count == 0 || added == 0 || !result.HasMore) buffer.Exhausted = true;
+                    if (incoming.Count == 0 || added == 0 || !result.HasMore)
+                    {
+                        buffer.Exhausted = true;
+                        return true;
+                    }
+                    return false;
+                }
+
+                // Fetch aggregator pages only until this web page is full. When the buffer ends
+                // exactly at the page boundary we already know from HasMore whether more exists, so
+                // there is no speculative extra fan-out just to answer hasMore. When filters make a
+                // page sparse, the next two aggregator pages are fetched concurrently instead of
+                // paying one full site fan-out per sequential refill round.
+                while (!buffer.Exhausted && buffer.Items.Count < want)
+                {
+                    if (buffer.NextAggregatorPage > VodAggregator.MaxPage)
+                    {
+                        buffer.Exhausted = true;
+                        break;
+                    }
+                    var firstPage = buffer.NextAggregatorPage++;
+                    var first = await fetch(pagedSettings, firstPage, ct).ConfigureAwait(false);
+                    if (Append(first)) break;
+                    if (buffer.Items.Count >= want) break;
+
+                    var prefetchPages = new List<int>(2);
+                    while (prefetchPages.Count < 2 && buffer.NextAggregatorPage <= VodAggregator.MaxPage)
+                        prefetchPages.Add(buffer.NextAggregatorPage++);
+                    if (prefetchPages.Count == 0)
+                    {
+                        buffer.Exhausted = true;
+                        break;
+                    }
+                    var prefetched = await Task.WhenAll(prefetchPages.Select(pageNo => fetch(pagedSettings, pageNo, ct))).ConfigureAwait(false);
+                    foreach (var result in prefetched)
+                    {
+                        if (Append(result)) break;
+                        if (buffer.Items.Count >= want) break;
+                    }
                 }
 
                 var start = (page - 1) * pageSize;

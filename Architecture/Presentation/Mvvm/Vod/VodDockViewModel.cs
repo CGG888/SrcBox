@@ -104,7 +104,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             BackToLiveCommand = new RelayCommand(() => BackToLiveRequested?.Invoke());
             ShowNowPlayingDetailCommand = new RelayCommand(() => ShowNowPlayingDetailRequested?.Invoke());
             ToggleBrowseCommand = new RelayCommand(ToggleBrowseWhilePlaying);
-            OpenDrawerCommand = new RelayCommand(() => IsExpanded = true);
+            OpenDrawerCommand = new RelayCommand(() =>
+            {
+                IsExpanded = true;
+                _ = VodHttpClient.WarmupAsync(_settingsProvider());
+            });
             CloseDrawerCommand = new RelayCommand(() => IsExpanded = false);
             ToggleDrawerCommand = new RelayCommand(() => IsExpanded = !IsExpanded);
             ResourceCommand = new RelayCommand(() =>
@@ -840,6 +844,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             {
                 if (SetProperty(ref _isVisible, value))
                 {
+                    if (value) _ = VodHttpClient.WarmupAsync(_settingsProvider());
                     (ExpandCommand as RelayCommand)?.RaiseCanExecuteChanged();
                     OnPropertyChanged(nameof(DrawerVisible));
                     OnPropertyChanged(nameof(ShowDock));

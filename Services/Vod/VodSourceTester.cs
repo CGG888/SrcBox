@@ -34,7 +34,7 @@ namespace LibmpvIptvClient.Services.Vod
             var url = !string.IsNullOrWhiteSpace(source.VodId)
                 ? VodApiUrl.DetailUrl(site.Api, source.VodId)
                 : VodApiUrl.CategoryListUrl(site.Api);
-            return await MeasureAsync(HttpClientService.Instance.Client, url, cancellationToken).ConfigureAwait(false);
+            return await MeasureAsync(VodHttpClient.Instance, url, cancellationToken).ConfigureAwait(false);
         }
 
         internal static async Task<VodSourceTestResult> MeasureAsync(

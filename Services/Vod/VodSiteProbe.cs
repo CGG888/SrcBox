@@ -36,7 +36,7 @@ public static class VodSiteProbe
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
-            using var response = await LibmpvIptvClient.Services.HttpClientService.Instance.Client
+            using var response = await LibmpvIptvClient.Services.Vod.VodHttpClient.Instance
                 .SendAsync(request, HttpCompletionOption.ResponseContentRead, timeout.Token)
                 .ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)

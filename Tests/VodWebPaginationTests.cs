@@ -105,6 +105,108 @@ namespace LibmpvIptvClient.Tests
             }
         }
 
+        sealed class GatedSearchProvider : IVodProvider
+        {
+            public VodSiteFormat Format => VodSiteFormat.Json;
+            public int SearchCalls;
+            public readonly TaskCompletionSource<bool> Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            public async Task<IReadOnlyList<VodItem>> SearchAsync(VodSite site, string keyword, int page, int timeoutSeconds, CancellationToken cancellationToken)
+            {
+                Interlocked.Increment(ref SearchCalls);
+                await Gate.Task.ConfigureAwait(false);
+                return new[]
+                {
+                    new VodItem { SiteId = site.Id, SiteName = site.Name, VodId = "v1", Title = "合并搜索片", DetailApiUrl = site.Api }
+                };
+            }
+        }
+
+        sealed class SparsePageProvider : IVodProvider
+        {
+            public VodSiteFormat Format => VodSiteFormat.Json;
+            public int PageCalls;
+
+            public Task<IReadOnlyList<VodItem>> SearchAsync(VodSite site, string keyword, int page, int timeoutSeconds, CancellationToken cancellationToken)
+            {
+                Interlocked.Increment(ref PageCalls);
+                var items = Enumerable.Range(0, 3)
+                    .Select(i => new VodItem
+                    {
+                        SiteId = site.Id,
+                        SiteName = site.Name,
+                        VodId = "s" + page + "-" + i,
+                        Title = "稀疏片-" + page + "-" + i,
+                        DetailApiUrl = site.Api
+                    })
+                    .ToArray();
+                return Task.FromResult<IReadOnlyList<VodItem>>(items);
+            }
+        }
+
+        sealed class FailingProvider : IVodProvider
+        {
+            public VodSiteFormat Format => VodSiteFormat.Json;
+            public int SearchCalls;
+            public Task<IReadOnlyList<VodItem>> SearchAsync(VodSite site, string keyword, int page, int timeoutSeconds, CancellationToken cancellationToken)
+            {
+                Interlocked.Increment(ref SearchCalls);
+                throw new TimeoutException("search timed out");
+            }
+        }
+
+        [TestMethod]
+        public async Task Search_CoalescesConcurrentIdenticalRequests()
+        {
+            var settings = Settings(10);
+            var provider = new GatedSearchProvider();
+            var aggregator = new VodAggregator(_ => provider);
+
+            var first = aggregator.SearchAsync(settings, "片", false, CancellationToken.None);
+            var second = aggregator.SearchAsync(settings, "片", false, CancellationToken.None);
+            provider.Gate.SetResult(true);
+            var results = await Task.WhenAll(first, second);
+
+            Assert.AreEqual(1, provider.SearchCalls, "identical in-flight searches must share one fan-out");
+            Assert.AreEqual("合并搜索片", results[0].Items[0].Title);
+            Assert.AreEqual("合并搜索片", results[1].Items[0].Title);
+        }
+
+        [TestMethod]
+        public async Task Search_CoolsDownRepeatedlyFailingSites()
+        {
+            var settings = Settings(10);
+            var provider = new FailingProvider();
+            var aggregator = new VodAggregator(_ => provider);
+
+            var first = await aggregator.SearchAsync(settings, "片", false, CancellationToken.None, page: 1);
+            var second = await aggregator.SearchAsync(settings, "片", false, CancellationToken.None, page: 2);
+            var callsBeforeCooldown = provider.SearchCalls;
+            var third = await aggregator.SearchAsync(settings, "片", false, CancellationToken.None, page: 3);
+
+            Assert.AreEqual(2, callsBeforeCooldown);
+            Assert.AreEqual(2, provider.SearchCalls, "a site that timed out twice must be skipped during cooldown");
+            Assert.AreEqual("cooling down", third.Statuses[0].Message);
+        }
+
+        [TestMethod]
+        public async Task SparseSearchPages_FillFixedPageSizeAcrossParallelPrefetch()
+        {
+            var settings = Settings(10);
+            var provider = new SparsePageProvider();
+            var controller = new VodWebController(() => settings, new VodAggregator(_ => provider), douban: new NullDouban());
+
+            var first = await Search(controller, 1);
+            Assert.AreEqual(10, first.GetProperty("items").GetArrayLength());
+            Assert.IsTrue(first.GetProperty("hasMore").GetBoolean());
+            var firstTitles = first.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("title").GetString()).ToArray();
+
+            var second = await Search(controller, 2);
+            Assert.AreEqual(10, second.GetProperty("items").GetArrayLength());
+            var secondTitles = second.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("title").GetString()).ToArray();
+            Assert.IsFalse(firstTitles.Intersect(secondTitles).Any(), "sparse pages must stay distinct across page boundaries");
+        }
+
         [TestMethod]
         public async Task CategoryPage_IsCachedForRepeatNavigation()
         {

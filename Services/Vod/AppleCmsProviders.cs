@@ -29,7 +29,7 @@ namespace LibmpvIptvClient.Services.Vod
 
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             cts.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 3, 30)));
-            var client = HttpClientService.Instance.Client;
+            var client = VodHttpClient.Instance;
             var needle = VodText.Normalize(keyword);
             var results = await SearchByNameAsync(client, site, keyword, page, needle, cancellationToken, cts.Token)
                 .ConfigureAwait(false);
@@ -94,7 +94,7 @@ namespace LibmpvIptvClient.Services.Vod
 
             try
             {
-                var payload = await GetStringAsync(HttpClientService.Instance.Client, VodApiUrl.DetailUrl(site.Api, vodId), cts.Token).ConfigureAwait(false);
+                var payload = await GetStringAsync(VodHttpClient.Instance, VodApiUrl.DetailUrl(site.Api, vodId), cts.Token).ConfigureAwait(false);
                 return Parse(payload, site).FirstOrDefault();
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -111,7 +111,7 @@ namespace LibmpvIptvClient.Services.Vod
             cts.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 3, 30)));
             try
             {
-                var payload = await GetStringAsync(HttpClientService.Instance.Client, VodApiUrl.CategoryListUrl(site.Api), cts.Token).ConfigureAwait(false);
+                var payload = await GetStringAsync(VodHttpClient.Instance, VodApiUrl.CategoryListUrl(site.Api), cts.Token).ConfigureAwait(false);
                 var trimmed = payload.TrimStart('\uFEFF', ' ', '\t', '\r', '\n');
                 if (trimmed.Length == 0) return Array.Empty<VodSiteCategory>();
                 return trimmed[0] == '<'
@@ -133,7 +133,7 @@ namespace LibmpvIptvClient.Services.Vod
             cts.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 3, 30)));
             try
             {
-                var payload = await GetStringAsync(HttpClientService.Instance.Client, VodApiUrl.CategoryUrl(site.Api, categoryId, page), cts.Token).ConfigureAwait(false);
+                var payload = await GetStringAsync(VodHttpClient.Instance, VodApiUrl.CategoryUrl(site.Api, categoryId, page), cts.Token).ConfigureAwait(false);
                 return Parse(payload, site);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)

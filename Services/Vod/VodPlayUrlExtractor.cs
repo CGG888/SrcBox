@@ -46,7 +46,7 @@ namespace LibmpvIptvClient.Services.Vod
 
             try
             {
-                using var response = await HttpClientService.Instance.Client
+                using var response = await VodHttpClient.Instance
                     .GetAsync(pageUrl, HttpCompletionOption.ResponseHeadersRead, cts.Token)
                     .ConfigureAwait(false);
                 if (!response.IsSuccessStatusCode) return string.Empty;
