@@ -144,7 +144,7 @@ namespace LibmpvIptvClient.Tests
 
                 shell.RememberChannelSource(channel, channel.Sources[1]);
 
-                Assert.IsNull(shell.UserDataStore.GetPreferredSource("cctv2"));
+                Assert.IsNull(shell.UserDataStore!.GetPreferredSource("cctv2"));
             }
             finally
             {

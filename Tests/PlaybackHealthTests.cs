@@ -856,7 +856,7 @@ namespace LibmpvIptvClient.Tests
     {
         static PlaybackSettings Defaults() => new PlaybackSettings();
 
-        static string ValueOf(PlaybackCacheProfile profile, string key)
+        static string? ValueOf(PlaybackCacheProfile profile, string key)
         {
             foreach (var kv in profile.ToMpvProperties())
             {

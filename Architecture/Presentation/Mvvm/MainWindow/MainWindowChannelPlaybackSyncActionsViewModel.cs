@@ -14,7 +14,7 @@ public sealed class MainWindowChannelPlaybackSyncActionsViewModel : ViewModelBas
         Channel activeChannel,
         EpgProgram? currentPlayingProgram,
         IEnumerable<EpgProgram>? epgItems,
-        Func<EpgProgram?, IEnumerable<EpgProgram>?, EpgSelectionSyncResult> clearEpg)
+        Func<EpgProgram?, IEnumerable<EpgProgram>?, EpgSelectionSyncResult>? clearEpg)
     {
         if (channels != null)
         {
@@ -36,7 +36,7 @@ public sealed class MainWindowChannelPlaybackSyncActionsViewModel : ViewModelBas
         IReadOnlyList<Channel> channels,
         EpgProgram? currentPlayingProgram,
         IEnumerable<EpgProgram>? epgItems,
-        Func<EpgProgram?, IEnumerable<EpgProgram>?, EpgSelectionSyncResult> clearEpg)
+        Func<EpgProgram?, IEnumerable<EpgProgram>?, EpgSelectionSyncResult>? clearEpg)
     {
         if (channels != null)
         {

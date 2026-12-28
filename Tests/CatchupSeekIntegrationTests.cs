@@ -281,7 +281,7 @@ namespace LibmpvIptvClient.Tests
             var shell = MakeRtp2httpdShell(engine);
             var program = new EpgProgram { Title = "P", Start = ProgStart, End = ProgEnd };
 
-            shell.ChannelPlaybackActions.PlayCatchup(shell.CurrentChannel, program);
+            shell.ChannelPlaybackActions.PlayCatchup(shell.CurrentChannel!, program);
 
             Assert.AreEqual(1, engine.Played.Count);
             AssertPlayseekUrl(engine.Played[0], ProgStart.ToString("yyyyMMddHHmmss") + "-");
@@ -309,7 +309,7 @@ namespace LibmpvIptvClient.Tests
         {
             var engine = new FakePlayerEngine();
             var shell = MakeRtp2httpdShell(engine);
-            var channel = shell.CurrentChannel;
+            var channel = shell.CurrentChannel!;
             channel.CatchupSource = "";
             var headers = AppSettings.Current.HttpHeaders;
             var zone = headers.Rtp2httpdTimezoneEnabled;
@@ -333,7 +333,7 @@ namespace LibmpvIptvClient.Tests
         {
             var engine = new FakePlayerEngine();
             var shell = MakeRtp2httpdShell(engine);
-            var channel = shell.CurrentChannel;
+            var channel = shell.CurrentChannel!;
             channel.CatchupSource = "";
             var headers = AppSettings.Current.HttpHeaders;
             var zone = headers.Rtp2httpdTimezoneEnabled;
@@ -370,7 +370,7 @@ namespace LibmpvIptvClient.Tests
                 cfg.Layout = "start_end";
                 cfg.Encoding = "local";
 
-                shell.ChannelPlaybackActions.PlayCatchupAt(shell.CurrentChannel, ProgStart);
+                shell.ChannelPlaybackActions.PlayCatchupAt(shell.CurrentChannel!, ProgStart);
             }
             finally
             {

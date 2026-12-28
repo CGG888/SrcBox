@@ -89,7 +89,7 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual(5, stats.ConsecutiveFailures);
             Assert.IsNotNull(PlaybackHealthRules.ActiveCooldown(stats, T0.AddMinutes(50)),
                 "five failures escalate to one hour");
-            Assert.IsTrue(PlaybackHealthRules.ActiveCooldown(stats, T0.AddMinutes(50)).Value > TimeSpan.FromMinutes(30));
+            Assert.IsTrue(PlaybackHealthRules.ActiveCooldown(stats, T0.AddMinutes(50)).GetValueOrDefault() > TimeSpan.FromMinutes(30));
             Assert.IsFalse(PlaybackHealthRules.ActiveCooldown(stats, T0.AddMinutes(92)).HasValue);
 
             PlaybackHealthRules.RecordSuccess(stats, 900, T0.AddMinutes(93));

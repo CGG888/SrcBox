@@ -52,7 +52,7 @@ namespace LibmpvIptvClient.Tests
                 var shell1 = BuildShell(new UserDataStore(tempDir));
                 var channel1 = BuildChannel("CCTV-1", "cctv1", "http://a/1.m3u8", "http://b/1.m3u8");
                 shell1.RememberChannelSource(channel1, channel1.Sources[1]);
-                Assert.AreEqual("http://b/1.m3u8", shell1.UserDataStore.GetPreferredSource("cctv1"));
+                Assert.AreEqual("http://b/1.m3u8", shell1.UserDataStore!.GetPreferredSource("cctv1"));
 
                 // Session 2: fresh process, fresh channel objects, store loaded from disk.
                 var shell2 = BuildShell(new UserDataStore(tempDir));
@@ -103,7 +103,7 @@ namespace LibmpvIptvClient.Tests
                 shell.RememberChannelSource(channel, null);
                 shell.RememberChannelSource(channel, new Source { Url = "   " });
 
-                Assert.IsNull(shell.UserDataStore.GetPreferredSource("cctv3"));
+                Assert.IsNull(shell.UserDataStore!.GetPreferredSource("cctv3"));
                 Assert.AreEqual(0, CountPreferredSources(tempDir), "nothing should have been persisted");
             }
             finally

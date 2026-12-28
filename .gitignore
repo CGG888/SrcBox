@@ -101,3 +101,6 @@ site-redesign-flat/
 
 # local optimization draft (keep out of GitHub)
 /REMAINING_OPTIMIZATIONS.md
+
+# local EPG probe dumps (keep out of GitHub and release artifacts)
+/tmp_eds_fetch/
