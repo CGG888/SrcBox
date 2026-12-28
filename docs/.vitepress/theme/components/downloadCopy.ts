@@ -39,6 +39,7 @@ export interface DownloadCopy {
   historyLink: string
   historyTitle: string
   historyLead: string
+  historyListHint: string
   historyCount: (count: number) => string
   backToDownload: string
   selectVersion: string
@@ -59,6 +60,11 @@ export interface DownloadCopy {
   noteNoPortableForOld: string
   close: string
   dataNote: string
+  checksumTitle: string
+  checksumHint: string
+  copyChecksum: string
+  copied: string
+  checksumMissing: string
 }
 
 const zh: DownloadCopy = {
@@ -100,6 +106,7 @@ const zh: DownloadCopy = {
   historyLink: '历史版本下载',
   historyTitle: '历史版本下载',
   historyLead: '按版本号从新到旧完整列出所有已发布的 SrcBox 版本，可下载任意历史版本。',
+  historyListHint: '按版本号从新到旧排列，点击对应按钮即可通过所选下载源下载该版本。',
   historyCount: (count) => `共 ${count} 个已发布版本`,
   backToDownload: '返回最新版本下载',
   selectVersion: '选择版本',
@@ -119,7 +126,12 @@ const zh: DownloadCopy = {
   viewAllHistory: '查看全部历史版本',
   noteNoPortableForOld: '早期版本仅提供安装包',
   close: '关闭',
-  dataNote: '自动同步字段：版本号、发布时间、下载链接与文件大小、更新说明、预发布标记。触发时机：页面加载、切回前台、每 10 分钟及手动刷新；加载失败时依次回退到本地缓存与构建时内置快照。',
+  dataNote: '自动同步字段：版本号、发布时间、下载链接与文件大小、SHA-256 校验值、更新说明、预发布标记。触发时机：页面加载、切回前台、每 10 分钟及手动刷新；加载失败时依次回退到本地缓存与构建时内置快照。',
+  checksumTitle: '文件校验（SHA-256）',
+  checksumHint: '下载完成后请核对文件 SHA-256，确保与所选版本一致。Windows 可运行 certutil -hashfile <文件名> SHA256，或在终端执行 Get-FileHash <文件名> -Algorithm SHA256。',
+  copyChecksum: '复制校验值',
+  copied: '已复制',
+  checksumMissing: '该版本未提供 SHA-256 校验值。',
 }
 
 const zhTW: DownloadCopy = {
@@ -161,6 +173,7 @@ const zhTW: DownloadCopy = {
   historyLink: '歷史版本下載',
   historyTitle: '歷史版本下載',
   historyLead: '按版本號從新到舊完整列出所有已發布的 SrcBox 版本，可下載任意歷史版本。',
+  historyListHint: '按版本號從新到舊排列，點擊對應按鈕即可透過所選下載源下載該版本。',
   historyCount: (count) => `共 ${count} 個已發布版本`,
   backToDownload: '返回最新版本下載',
   selectVersion: '選擇版本',
@@ -180,7 +193,12 @@ const zhTW: DownloadCopy = {
   viewAllHistory: '查看全部歷史版本',
   noteNoPortableForOld: '早期版本僅提供安裝包',
   close: '關閉',
-  dataNote: '自動同步欄位：版本號、發布時間、下載連結與檔案大小、更新說明、預發布標記。觸發時機：頁面載入、切回前景、每 10 分鐘及手動重新整理；載入失敗時依次回退到本地快取與建置時內建快照。',
+  dataNote: '自動同步欄位：版本號、發布時間、下載連結與檔案大小、SHA-256 校驗值、更新說明、預發布標記。觸發時機：頁面載入、切回前景、每 10 分鐘及手動重新整理；載入失敗時依次回退到本地快取與建置時內建快照。',
+  checksumTitle: '檔案校驗（SHA-256）',
+  checksumHint: '下載完成後請核對檔案 SHA-256，確保與所選版本一致。Windows 可執行 certutil -hashfile <檔案名稱> SHA256，或在終端執行 Get-FileHash <檔案名稱> -Algorithm SHA256。',
+  copyChecksum: '複製校驗值',
+  copied: '已複製',
+  checksumMissing: '該版本未提供 SHA-256 校驗值。',
 }
 
 const en: DownloadCopy = {
@@ -222,6 +240,7 @@ const en: DownloadCopy = {
   historyLink: 'Version history',
   historyTitle: 'Version history',
   historyLead: 'All published SrcBox releases, ordered from newest to oldest, with download links for every version.',
+  historyListHint: 'Ordered from newest to oldest. Click a button to download that version through the selected source.',
   historyCount: (count) => `${count} published releases`,
   backToDownload: 'Back to latest download',
   selectVersion: 'Select version',
@@ -241,7 +260,12 @@ const en: DownloadCopy = {
   viewAllHistory: 'View all historical versions',
   noteNoPortableForOld: 'Early releases only provide the installer',
   close: 'Close',
-  dataNote: 'Auto-synced fields: version, publish time, download links and file sizes, release notes, pre-release flag. Triggers: page load, tab refocus, every 10 minutes and manual refresh; on failure it falls back to the local cache and then the built-in build-time snapshot.',
+  dataNote: 'Auto-synced fields: version, publish time, download links and file sizes, SHA-256 checksums, release notes, pre-release flag. Triggers: page load, tab refocus, every 10 minutes and manual refresh; on failure it falls back to the local cache and then the built-in build-time snapshot.',
+  checksumTitle: 'File checksum (SHA-256)',
+  checksumHint: 'After downloading, verify the file SHA-256 matches the selected version. On Windows run certutil -hashfile <file> SHA256 or Get-FileHash <file> -Algorithm SHA256.',
+  copyChecksum: 'Copy checksum',
+  copied: 'Copied',
+  checksumMissing: 'This version does not provide a SHA-256 checksum.',
 }
 
 const ru: DownloadCopy = {
@@ -283,6 +307,7 @@ const ru: DownloadCopy = {
   historyLink: 'История версий',
   historyTitle: 'История версий',
   historyLead: 'Все опубликованные версии SrcBox в порядке от новых к старым с ссылками для загрузки.',
+  historyListHint: 'Отсортировано от новых к старым. Нажмите кнопку, чтобы скачать нужную версию через выбранный источник.',
   historyCount: (count) => `Опубликовано версий: ${count}`,
   backToDownload: 'К загрузке последней версии',
   selectVersion: 'Выберите версию',
@@ -302,7 +327,12 @@ const ru: DownloadCopy = {
   viewAllHistory: 'Все предыдущие версии',
   noteNoPortableForOld: 'Ранние версии содержат только установщик',
   close: 'Закрыть',
-  dataNote: 'Автосинхронизируемые поля: версия, дата публикации, ссылки для загрузки и размеры файлов, примечания к выпуску, флаг предрелиза. Триггеры: загрузка страницы, возврат вкладки в фокус, каждые 10 минут и ручное обновление; при ошибке используются локальный кэш и встроенный снимок сборки.',
+  dataNote: 'Автосинхронизируемые поля: версия, дата публикации, ссылки для загрузки и размеры файлов, контрольные суммы SHA-256, примечания к выпуску, флаг предрелиза. Триггеры: загрузка страницы, возврат вкладки в фокус, каждые 10 минут и ручное обновление; при ошибке используются локальный кэш и встроенный снимок сборки.',
+  checksumTitle: 'Проверка файла (SHA-256)',
+  checksumHint: 'После загрузки сверьте SHA-256 файла с выбранной версией. В Windows выполните certutil -hashfile <файл> SHA256 или Get-FileHash <файл> -Algorithm SHA256.',
+  copyChecksum: 'Копировать',
+  copied: 'Скопировано',
+  checksumMissing: 'Для этой версии контрольная сумма SHA-256 не указана.',
 }
 
 export function getDownloadCopy(locale: string): DownloadCopy {

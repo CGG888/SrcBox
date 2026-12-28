@@ -9,7 +9,7 @@ import fallbackSnapshot from './releasesFallback.json'
  *  - publishedAt (ISO timestamp)
  *  - prerelease / htmlUrl
  *  - notes (release body, rendered with a small HTML-escaping markdown renderer)
- *  - assets[{ name, size, downloadUrl, kind: installer | portable | other }]
+ *  - assets[{ name, size, downloadUrl, sha256, kind: installer | portable | other }]
  *
  * Trigger timing:
  *  - page mount: render the build-time snapshot immediately, then revalidate in the background
@@ -28,6 +28,7 @@ export interface ReleaseAsset {
   name: string
   size: number
   downloadUrl: string
+  sha256?: string
   kind: AssetKind
 }
 
@@ -73,6 +74,13 @@ function compareVersions(a: string, b: string): number {
   return aPre - bPre
 }
 
+function normalizeSha256(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const raw = value.trim().toLowerCase()
+  const hex = raw.startsWith('sha256:') ? raw.slice(7) : raw
+  return /^[0-9a-f]{64}$/.test(hex) ? hex : undefined
+}
+
 function classifyAsset(name: string): AssetKind {
   const lower = name.toLowerCase()
   if (lower.endsWith('.exe') && (lower.includes('setup') || lower.includes('srcbox'))) return 'installer'
@@ -85,6 +93,8 @@ interface RawAsset {
   size?: unknown
   downloadUrl?: unknown
   browser_download_url?: unknown
+  sha256?: unknown
+  digest?: unknown
 }
 
 interface RawRelease {
@@ -116,6 +126,7 @@ function normalizeRelease(raw: RawRelease): ReleaseInfo | null {
       name: String(asset.name),
       size: Number(asset.size) || 0,
       downloadUrl: String(asset.downloadUrl ?? asset.browser_download_url ?? ''),
+      sha256: normalizeSha256(asset.sha256 ?? asset.digest),
       kind: classifyAsset(String(asset.name)),
     }))
   if (!assets.some((asset) => asset.kind === 'installer' || asset.kind === 'portable')) return null
@@ -400,6 +411,10 @@ export function formatDateTime(iso: string): string {
   const hh = String(date.getHours()).padStart(2, '0')
   const mm = String(date.getMinutes()).padStart(2, '0')
   return `${formatDate(iso)} ${hh}:${mm}`
+}
+
+export function assetSha256(asset: ReleaseAsset | null | undefined): string {
+  return asset?.sha256 ? `sha256:${asset.sha256}` : ''
 }
 
 export function formatBytes(bytes: number): string {

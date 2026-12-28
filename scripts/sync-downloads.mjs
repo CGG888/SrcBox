@@ -4,7 +4,7 @@
 // complete, ordered list of releases even when the API is unreachable or rate limited.
 //
 // Synced fields per release: version, tagName, title, publishedAt, prerelease, htmlUrl,
-// notes (release body), assets[{ name, size, downloadUrl }].
+// notes (release body), assets[{ name, size, downloadUrl, sha256 }].
 //
 // Usage: node scripts/sync-downloads.mjs
 // Env:   GITHUB_TOKEN (optional, avoids the unauthenticated 60 req/h rate limit)
@@ -16,6 +16,13 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const outPath = resolve(root, 'docs/.vitepress/theme/components/releasesFallback.json')
 const API = 'https://api.github.com/repos/CGG888/SrcBox/releases?per_page=100'
 const MAX_PAGES = 10
+
+function normalizeSha256(value) {
+  if (typeof value !== 'string') return ''
+  const raw = value.trim().toLowerCase()
+  const hex = raw.startsWith('sha256:') ? raw.slice(7) : raw
+  return /^[0-9a-f]{64}$/.test(hex) ? hex : ''
+}
 
 function normalizeVersion(tag) {
   if (typeof tag !== 'string') return null
@@ -35,6 +42,7 @@ function normalizeRelease(raw) {
           name: asset.name,
           size: Number(asset.size) || 0,
           downloadUrl: typeof asset.browser_download_url === 'string' ? asset.browser_download_url : '',
+          sha256: normalizeSha256(asset.digest ?? asset.sha256),
         }))
     : []
   return {

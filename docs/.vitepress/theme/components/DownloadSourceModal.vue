@@ -157,7 +157,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   padding: 22px;
   border: 1px solid var(--sb-border-strong, rgba(155, 190, 234, 0.25));
   border-radius: 22px;
-  background: linear-gradient(160deg, #0c1728 0%, #081120 100%);
+  background: linear-gradient(155deg, rgba(13, 28, 46, 0.98), rgba(8, 17, 30, 0.99));
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55);
   color: var(--vp-c-text-1, #e8f0fb);
 }
@@ -181,7 +181,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   flex: 0 0 auto;
   border-radius: 12px;
   color: #04231f;
-  background: linear-gradient(135deg, #a5f4e0, #78e5d4);
+  background: linear-gradient(135deg, #a8f5e2, #7be6d4);
 }
 .dl-modal-head h3 {
   margin: 0;
@@ -369,12 +369,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   gap: 7px;
   min-height: 38px;
   padding: 0 16px;
-  border-radius: 10px;
+  border-radius: 13px;
   border: 1px solid transparent;
-  font-size: 13px;
+  font-family: inherit;
+  font-size: 14px;
   font-weight: 700;
+  letter-spacing: 0.012em;
   cursor: pointer;
-  transition: transform 0.15s ease, filter 0.15s ease, border-color 0.15s ease;
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
 }
 .dl-btn:active {
   transform: translateY(1px);
@@ -389,12 +391,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   border-color: var(--sb-border-strong, rgba(155, 190, 234, 0.25));
 }
 .dl-btn-primary {
+  border-color: rgba(190, 255, 243, 0.52);
   color: #04231f;
-  background: linear-gradient(135deg, #a5f4e0, #78e5d4);
-  box-shadow: 0 8px 20px -8px rgba(100, 226, 204, 0.55);
+  background: linear-gradient(135deg, #a8f5e2 0%, #7be6d4 100%);
+  box-shadow: 0 12px 30px -10px rgba(97, 224, 203, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.5);
 }
 .dl-btn-primary:hover {
-  filter: brightness(1.05);
+  background: linear-gradient(135deg, #b4f9e9 0%, #88eedd 100%);
+  transform: translateY(-2px);
 }
 .dl-modal-enter-active,
 .dl-modal-leave-active {
