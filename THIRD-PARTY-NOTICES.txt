@@ -65,7 +65,7 @@ QRCoder 1.8.0
   Copyright © 2024-2025 Shane Krueger
   Source: https://github.com/Shane32/QRCoder
 
-SixLabors.ImageSharp 2.1.9
+SixLabors.ImageSharp 2.1.13
   File: SixLabors.ImageSharp.dll
   License: Apache License 2.0
   Copyright © Six Labors and contributors

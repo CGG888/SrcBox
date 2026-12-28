@@ -141,7 +141,7 @@ namespace LibmpvIptvClient.Services.Vod
                    or System.Net.HttpStatusCode.TooManyRequests
             || (int)status >= 500;
 
-        static BitmapImage? Decode(byte[] bytes, int decodePixelWidth)
+        internal static BitmapImage? Decode(byte[] bytes, int decodePixelWidth)
         {
             if (IsWebp(bytes)) return DecodeWebp(bytes, decodePixelWidth);
 

@@ -31,8 +31,10 @@
     <PackageReference Include="QRCoder" Version="1.8.0" />
     <!-- Pure-managed image codec: AppleCMS posters (e.g. 宸ㄩ噺's CDN) are often .webp, which WIC
          cannot decode on a stock Windows install. ImageSharp 2.x is Apache-2.0 and ships no native
-         binaries (WebP_Net's bundled libwebp turned out to be unloadable on clean installs). -->
-    <PackageReference Include="SixLabors.ImageSharp" Version="2.1.9" />
+         binaries (WebP_Net's bundled libwebp turned out to be unloadable on clean installs).
+         2.1.13 is the last 2.x patch line; it fixes the decoder out-of-bounds write (GHSA-2cmq-823j-5qj8).
+         The remaining advisories only affect TIFF encoders / HistogramEqualization, which SrcBox does not use. -->
+    <PackageReference Include="SixLabors.ImageSharp" Version="2.1.13" />
     <PackageReference Include="System.Text.Encoding.CodePages" Version="8.0.0" />
     <PackageReference Include="Downloader" Version="4.1.1" />
     <!-- Offline speech recognition for the web remote's push-to-talk: ONNX Runtime plus the Paraformer/
