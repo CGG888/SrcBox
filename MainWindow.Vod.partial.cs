@@ -571,8 +571,16 @@ namespace LibmpvIptvClient
                 var sinceLast = _vodLastAutoRecoveryUtc == DateTime.MinValue
                     ? -1
                     : (now - _vodLastAutoRecoveryUtc).TotalSeconds;
-                if (!VodPlaybackHealthRules.ShouldEscalate(underruns, sinceLast, HasAlternativeVodLine(), _vodRecovering)) return;
+                var lowerQuality = VodHlsVariants.LowerVariantIndex(_vodHlsVariants, _vodSelectedQualityIndex);
+                if (!VodPlaybackHealthRules.ShouldEscalate(underruns, sinceLast, HasAlternativeVodLine() || lowerQuality.HasValue, _vodRecovering)) return;
                 _vodLastAutoRecoveryUtc = now;
+                if (lowerQuality.HasValue)
+                {
+                    // Adaptive first step: drop to a lower bitrate variant before abandoning the line.
+                    Diagnostics.Logger.Info($"[Vod] 持续卡顿（{underruns} 次缓冲不足），自动降低清晰度 -> {_vodHlsVariants[lowerQuality.Value].Label}");
+                    SwitchVodQuality(lowerQuality.Value);
+                    return;
+                }
                 Diagnostics.Logger.Info($"[Vod] 持续卡顿（{underruns} 次缓冲不足），尝试自动切换到下一条线路");
                 _ = PlayVodForRecoveryAsync(NextLineRequest(item, source));
             }

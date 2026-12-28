@@ -65,6 +65,18 @@ namespace LibmpvIptvClient.Services.Vod
                 .ToList();
         }
 
+        /// <summary>
+        /// Picks the next lower quality for adaptive downgrade. Variants are sorted high to low;
+        /// auto (-1) downgrades to the lowest level, an explicit level moves one step down.
+        /// </summary>
+        public static int? LowerVariantIndex(IReadOnlyList<VodHlsVariant>? variants, int selectedIndex)
+        {
+            if (variants == null || variants.Count < 2) return null;
+            if (selectedIndex < 0) return variants.Count - 1;
+            if (selectedIndex + 1 < variants.Count) return selectedIndex + 1;
+            return null;
+        }
+
         static string? NextUriLine(string[] lines, int start)
         {
             for (var i = start; i < lines.Length; i++)

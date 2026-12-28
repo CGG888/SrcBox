@@ -37,6 +37,16 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void HlsVariants_LowerVariantIndexWalksDownLevels()
+        {
+            var variants = VodHlsVariants.Parse(Master, "https://cdn.example/video/master.m3u8");
+            Assert.AreEqual(1, VodHlsVariants.LowerVariantIndex(variants, -1), "auto downgrades to the lowest level");
+            Assert.AreEqual(1, VodHlsVariants.LowerVariantIndex(variants, 0));
+            Assert.IsNull(VodHlsVariants.LowerVariantIndex(variants, 1), "already at the lowest level");
+            Assert.IsNull(VodHlsVariants.LowerVariantIndex(new[] { variants[0] }, 0));
+        }
+
+        [TestMethod]
         public async Task StreamProxy_RewritesPlaylistAndForwardsSegments()
         {
             var handler = new StubHttpMessageHandler(request =>
