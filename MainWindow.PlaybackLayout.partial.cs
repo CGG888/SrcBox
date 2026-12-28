@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Windows;
 using System.Windows.Threading;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
@@ -317,6 +317,9 @@ namespace LibmpvIptvClient
                 if (double.IsNaN(_baseWindowHeight)) return;
                 if (WindowState != WindowState.Normal) return;
                 if (_shell.WindowStateActions.IsFullscreen || _shell.IsMinimalMode) return;
+                // Screenbox renders VOD as a full-page overlay inside the existing video stage, so it
+                // must not grow the window height like the bottom dock does.
+                if (_screenboxVodPageOpen) return;
 
                 // Only the bottom dock lives inside VodDockHost; drawer mode keeps it empty, so any
                 // visible dock height is added outside the window to keep the video height fixed.

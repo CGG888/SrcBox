@@ -18,6 +18,7 @@ namespace LibmpvIptvClient
         private DispatcherTimer? _cinemaDockTimer;
         private System.Windows.Controls.Button? _wallActiveChip;
         private bool _cinemaEpgOpen;
+        private bool _screenboxVodPageOpen;
 
         /// <summary>
         /// Screenbox / Cinema are a single combined appearance in the demos (palette + layout).
@@ -257,6 +258,11 @@ namespace LibmpvIptvClient
                 var wallMargin = new Thickness(railWidth, 0, 0, 0);
                 if (ScreenboxChannelWall.Margin != wallMargin) ScreenboxChannelWall.Margin = wallMargin;
             }
+            if (ScreenboxEpgPage != null)
+            {
+                var epgMargin = new Thickness(railWidth, 0, 0, 0);
+                if (ScreenboxEpgPage.Margin != epgMargin) ScreenboxEpgPage.Margin = epgMargin;
+            }
         }
 
         void SetScreenboxNavLabelsVisible(bool visible)
@@ -307,15 +313,19 @@ namespace LibmpvIptvClient
         private void ScreenboxNavEpg_Click(object sender, RoutedEventArgs e)
         {
             SetScreenboxNavActive(NavBtnEpg);
-            // Cinema uses the demo's multi-channel horizontal timeline instead of the Classic
-            // vertical list; Screenbox keeps the existing EPG panel.
+            // B/C each open their own demo page instead of the Classic left-hand EPG panel.
+            if (ResolveLayoutMode() == LayoutModeCatalog.Screenbox)
+            {
+                HideBcModuleOverlays(keepEpg: true);
+                ToggleScreenboxEpgPage();
+                return;
+            }
             if (ResolveLayoutMode() == LayoutModeCatalog.Cinema)
             {
-                HideScreenboxChannelWall();
+                HideBcModuleOverlays(keepEpg: true);
                 ToggleCinemaEpgTimeline();
                 return;
             }
-            HideBcModuleOverlays(keepEpg: true);
             CbEpg.IsChecked = !(CbEpg.IsChecked == true);
             CbEpg_Click(sender, e);
         }
@@ -326,19 +336,25 @@ namespace LibmpvIptvClient
             // Screenbox opens the demo's full-page card wall instead of the right-hand drawer.
             if (ResolveLayoutMode() == LayoutModeCatalog.Screenbox)
             {
-                HideCinemaEpgTimeline();
+                HideBcModuleOverlays(keepDrawer: true);
                 ToggleScreenboxChannelWall();
                 return;
             }
-            HideBcModuleOverlays(keepDrawer: true);
             CbDrawer.IsChecked = !(CbDrawer.IsChecked == true);
             CbDrawer_Click(sender, e);
         }
 
         private void ScreenboxNavVod_Click(object sender, RoutedEventArgs e)
         {
-            HideBcModuleOverlays();
             SetScreenboxNavActive(NavBtnVod);
+            var layout = ResolveLayoutMode();
+            if (layout == LayoutModeCatalog.Screenbox || layout == LayoutModeCatalog.Cinema)
+            {
+                HideBcModuleOverlays(keepVod: true);
+                ToggleScreenboxVodPage();
+                return;
+            }
+            HideBcModuleOverlays();
             BtnVodResourcesTop_Click(sender, e);
         }
 
@@ -363,11 +379,174 @@ namespace LibmpvIptvClient
 
         // ----- Screenbox full-page channel card wall -----------------------------------------
 
-        void HideBcModuleOverlays(bool keepEpg = false, bool keepDrawer = false)
+        void HideBcModuleOverlays(bool keepEpg = false, bool keepDrawer = false, bool keepVod = false)
         {
             HideScreenboxChannelWall();
-            if (!keepEpg) HideCinemaEpgTimeline();
-            if (!keepDrawer) { /* drawer keeps its own toggle state */ }
+            if (!keepEpg)
+            {
+                HideScreenboxEpgPage();
+                HideCinemaEpgTimeline();
+            }
+            if (!keepVod) CloseScreenboxVodPage();
+        }
+
+        // ----- Screenbox full-page EPG guide ------------------------------------------------
+
+        void ToggleScreenboxEpgPage()
+        {
+            if (ScreenboxEpgPage.Visibility == Visibility.Visible) HideScreenboxEpgPage();
+            else ShowScreenboxEpgPage();
+        }
+
+        void ShowScreenboxEpgPage()
+        {
+            if (ResolveLayoutMode() != LayoutModeCatalog.Screenbox) return;
+            try
+            {
+                // Close the Classic EPG panel / drawer so the B page never stacks under them.
+                if (CbEpg.IsChecked == true)
+                {
+                    CbEpg.IsChecked = false;
+                    CbEpg_Click(CbEpg, new RoutedEventArgs());
+                }
+                if (CbDrawer.IsChecked == true)
+                {
+                    CbDrawer.IsChecked = false;
+                    CbDrawer_Click(CbDrawer, new RoutedEventArgs());
+                }
+                ScreenboxEpgPage.Visibility = Visibility.Visible;
+                RefreshScreenboxEpgPage();
+            }
+            catch { }
+        }
+
+        void HideScreenboxEpgPage()
+        {
+            if (ScreenboxEpgPage == null) return;
+            if (ScreenboxEpgPage.Visibility != Visibility.Collapsed)
+                ScreenboxEpgPage.Visibility = Visibility.Collapsed;
+        }
+
+        void RefreshScreenboxEpgPage()
+        {
+            try
+            {
+                var ch = _shell.CurrentChannel;
+                if (ScreenboxEpgSub != null)
+                    ScreenboxEpgSub.Text = ch == null
+                        ? ResxLocalizer.Get("EPG_NoData", "暂无节目数据")
+                        : ch.Name + " · " + ResxLocalizer.Get("EPG_Title", "节目指南");
+                if (ch != null) RefreshEpgList(ch);
+                if (ScreenboxEpgList != null) ScreenboxEpgList.ItemsSource = ListEpg?.ItemsSource;
+                if (ScreenboxEpgNowText != null)
+                {
+                    var now = DateTime.Now;
+                    var current = _shell.CurrentPlayingProgram ?? (ch == null ? null : _epgService?.GetCurrentProgram(ch.TvgId, ch.TvgName, ch.Name));
+                    ScreenboxEpgNowText.Text = ResxLocalizer.Get("EPG_Status_Live", "正在播出") + " " + now.ToString("HH:mm")
+                        + (current != null && !string.IsNullOrEmpty(current.Title) ? " · " + current.Title : "");
+                }
+            }
+            catch { }
+        }
+
+        private void ScreenboxEpgPrev_Click(object sender, RoutedEventArgs e)
+        {
+            BtnPrevDay_Click(sender, e);
+            if (ScreenboxEpgList != null) ScreenboxEpgList.ItemsSource = ListEpg?.ItemsSource;
+        }
+
+        private void ScreenboxEpgNext_Click(object sender, RoutedEventArgs e)
+        {
+            BtnNextDay_Click(sender, e);
+            if (ScreenboxEpgList != null) ScreenboxEpgList.ItemsSource = ListEpg?.ItemsSource;
+        }
+
+        private void ScreenboxEpgClose_Click(object sender, RoutedEventArgs e) => HideScreenboxEpgPage();
+
+        private void ScreenboxEpgList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            try
+            {
+                var source = e.OriginalSource as DependencyObject;
+                while (source != null && source is not System.Windows.Controls.ListBoxItem)
+                    source = System.Windows.Media.VisualTreeHelper.GetParent(source);
+                if (source is System.Windows.Controls.ListBoxItem item && item.DataContext is Models.EpgProgram prog
+                    && prog.IsReplayableSlot && _shell.CurrentChannel != null)
+                {
+                    _shell.ChannelPlaybackActions.PlayCatchup(_shell.CurrentChannel, prog);
+                    e.Handled = true;
+                }
+            }
+            catch { }
+        }
+
+        // ----- Screenbox full-page VOD (same page-opening pattern as the channel wall) -------
+
+        void ToggleScreenboxVodPage()
+        {
+            if (_screenboxVodPageOpen) { CloseScreenboxVodPage(); return; }
+            try
+            {
+                if (!_shell.VodDock.IsExpanded)
+                {
+                    OpenVodResourcesFromToolbar();
+                    if (!_shell.VodDock.IsExpanded) return; // consent declined or entry unavailable
+                }
+                _screenboxVodPageOpen = true;
+                ApplyScreenboxVodPageLayout(true);
+            }
+            catch { }
+        }
+
+        void CloseScreenboxVodPage()
+        {
+            if (!_screenboxVodPageOpen) return;
+            _screenboxVodPageOpen = false;
+            try
+            {
+                ApplyScreenboxVodPageLayout(false);
+                if (_shell.VodDock.IsExpanded) _shell.VodDock.CloseDrawerCommand.Execute(null);
+            }
+            catch { }
+        }
+
+        void ApplyScreenboxVodPageLayout(bool page)
+        {
+            if (page)
+            {
+                if (CbEpg.IsChecked == true) { CbEpg.IsChecked = false; CbEpg_Click(CbEpg, new RoutedEventArgs()); }
+                if (CbDrawer.IsChecked == true) { CbDrawer.IsChecked = false; CbDrawer_Click(CbDrawer, new RoutedEventArgs()); }
+                HideScreenboxChannelWall();
+                HideScreenboxEpgPage();
+                var isCinema = ResolveLayoutMode() == LayoutModeCatalog.Cinema;
+                Grid.SetRow(VodDockHost, 1);
+                Grid.SetRowSpan(VodDockHost, 3);
+                System.Windows.Controls.Panel.SetZIndex(VodDockHost, isCinema ? 34 : 36);
+                if (isCinema)
+                {
+                    VodDockHost.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "CardBackgroundBrush");
+                    VodDockHost.Margin = new Thickness(18, 58, 18, 18);
+                }
+                else
+                {
+                    VodDockHost.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "AppBackgroundBrush");
+                    VodDockHost.Margin = new Thickness((ScreenboxNavRail?.Width ?? 0) + ScreenboxNavRail.Margin.Left + 28, 20, 28, 24);
+                }
+                VodDock.Height = double.NaN;
+                VodDock.VerticalAlignment = VerticalAlignment.Stretch;
+                VodDock.HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch;
+            }
+            else
+            {
+                Grid.SetRow(VodDockHost, 3);
+                Grid.SetRowSpan(VodDockHost, 1);
+                System.Windows.Controls.Panel.SetZIndex(VodDockHost, 0);
+                VodDockHost.ClearValue(System.Windows.Controls.Panel.BackgroundProperty);
+                var p = LayoutPanelRules.For(LayoutModeCatalog.Screenbox);
+                VodDockHost.Margin = p?.VodDockMargin ?? new Thickness(12, 0, 12, 12);
+                VodDock.ClearValue(FrameworkElement.HeightProperty);
+                VodDock.VerticalAlignment = VerticalAlignment.Stretch;
+            }
         }
 
         void ToggleScreenboxChannelWall()
@@ -381,8 +560,13 @@ namespace LibmpvIptvClient
             if (ResolveLayoutMode() != LayoutModeCatalog.Screenbox) return;
             try
             {
-                // The wall shares FilteredChannels with the drawer; close the drawer so the two
+                // The wall shares FilteredChannels with the drawer; close the drawer/EPG so the two
                 // channel surfaces never stack on top of each other.
+                if (CbEpg.IsChecked == true)
+                {
+                    CbEpg.IsChecked = false;
+                    CbEpg_Click(CbEpg, new RoutedEventArgs());
+                }
                 if (CbDrawer.IsChecked == true)
                 {
                     CbDrawer.IsChecked = false;

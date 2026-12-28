@@ -265,11 +265,19 @@ namespace LibmpvIptvClient.Tests
                 StringAssert.Contains(xaml, "x:Key=\"ScreenboxChannelCard\"");
                 StringAssert.Contains(xaml, "x:Name=\"CinemaEpgTimelineHost\"");
                 StringAssert.Contains(xaml, "x:Name=\"CinemaEpgGrid\"");
+                StringAssert.Contains(xaml, "x:Name=\"ScreenboxEpgPage\"");
+                StringAssert.Contains(xaml, "x:Name=\"ScreenboxEpgList\"");
+                StringAssert.Contains(xaml, "helpers:ImageExtensions.RemoteUrl=\"{Binding Logo}\"",
+                    "B channel wall cards must load channel logos");
+                StringAssert.Contains(xaml, "PreviewMouseLeftButtonDown=\"ScreenboxEpgList_PreviewMouseLeftButtonDown\"");
                 var layout = File.ReadAllText(Path.Combine(dir.FullName, "MainWindow.Layout.partial.cs"));
                 StringAssert.Contains(layout, "BuildCinemaEpgTimeline");
                 StringAssert.Contains(layout, "ScreenboxGroupChip_Click");
                 StringAssert.Contains(layout, "ShowScreenboxChannelWall");
                 StringAssert.Contains(layout, "ToggleCinemaEpgTimeline");
+                StringAssert.Contains(layout, "ShowScreenboxEpgPage");
+                StringAssert.Contains(layout, "ToggleScreenboxVodPage");
+                StringAssert.Contains(layout, "ApplyScreenboxVodPageLayout");
                 var lifecycle = File.ReadAllText(Path.Combine(dir.FullName, "MainWindow.LifecycleAndEpg.partial.cs"));
                 StringAssert.Contains(lifecycle, "ChannelListSelection.Sync(ScreenboxChannelWallList, channel)",
                     "wall selection must stay in sync with the existing list");

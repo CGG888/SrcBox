@@ -1175,8 +1175,10 @@
                                             </LinearGradientBrush>
                                         </Border.Background>
                                         <Grid>
-                                            <TextBlock Text="{Binding Name}" FontSize="26" FontWeight="SemiBold" Foreground="#E6FFFFFF"
+                                            <TextBlock Text="{Binding Name}" FontSize="26" FontWeight="SemiBold" Foreground="#66FFFFFF"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="10,0"/>
+                                            <Image helpers:ImageExtensions.RemoteUrl="{Binding Logo}" Stretch="Uniform" Width="128" Height="72"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                             <Border Background="#A0000000" CornerRadius="4" Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8">
                                                 <TextBlock Text="{Binding Group}" FontSize="11" Foreground="White" TextTrimming="CharacterEllipsis" MaxWidth="110"/>
                                             </Border>
@@ -1201,10 +1203,99 @@
             </Grid>
         </Grid>
 
+        <!-- Screenbox 整页节目指南（仅 LayoutMode=Screenbox 时由导航「节目单」打开；默认隐藏） -->
+        <Grid x:Name="ScreenboxEpgPage" Grid.Row="1" Grid.RowSpan="3" Grid.Column="1"
+              Background="{DynamicResource AppBackgroundBrush}" Panel.ZIndex="36" Visibility="Collapsed">
+            <Grid.Resources>
+                <Style x:Key="ScreenboxEpgRow" TargetType="ListBoxItem">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Setter Property="SnapsToDevicePixels" Value="True"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ListBoxItem">
+                                <Border x:Name="RowBd" Background="{TemplateBinding Background}" Padding="16,10" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DividerBrush}" MinHeight="58">
+                                    <ContentPresenter/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="RowBd" Property="Background" Value="{DynamicResource ButtonHoverBackgroundBrush}"/>
+                                    </Trigger>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter TargetName="RowBd" Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+                                    </Trigger>
+                                    <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                        <Setter TargetName="RowBd" Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+                                    </DataTrigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </Grid.Resources>
+            <Grid Margin="28,20,28,24">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <Grid Grid.Row="0" Margin="0,0,0,14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="{DynamicResource EPG_Title}" FontSize="28" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock x:Name="ScreenboxEpgSub" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
+                        <Button x:Name="ScreenboxEpgPrev" Style="{StaticResource BcChipButtonScreenbox}" Content="{DynamicResource EPG_PrevDay}" Click="ScreenboxEpgPrev_Click" Margin="0,0,8,0"/>
+                        <Border x:Name="ScreenboxEpgTodayChip" Background="{DynamicResource AccentSubtleBrush}" CornerRadius="6" Height="32" Padding="14,0" Margin="0,0,8,0">
+                            <TextBlock x:Name="ScreenboxEpgTodayText" Text="{DynamicResource EPG_Today}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                        </Border>
+                        <Button x:Name="ScreenboxEpgNext" Style="{StaticResource BcChipButtonScreenbox}" Content="{DynamicResource EPG_NextDay}" Click="ScreenboxEpgNext_Click" Margin="0,0,8,0"/>
+                        <Button x:Name="ScreenboxEpgClose" Style="{StaticResource BcChipButtonScreenbox}" Content="{DynamicResource Drawer_Collapse}" Click="ScreenboxEpgClose_Click"/>
+                    </StackPanel>
+                </Grid>
+                <Border Grid.Row="1" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,14">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse Width="6" Height="6" Fill="{DynamicResource StatusLiveBrush}" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="ScreenboxEpgNowText" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
+                <Border Grid.Row="2" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
+                    <ListBox x:Name="ScreenboxEpgList" Background="Transparent" BorderThickness="0" PreviewMouseLeftButtonDown="ScreenboxEpgList_PreviewMouseLeftButtonDown"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.CanContentScroll="True"
+                             VirtualizingPanel.IsVirtualizing="True"
+                             VirtualizingPanel.VirtualizationMode="Recycling"
+                             ItemContainerStyle="{StaticResource ScreenboxEpgRow}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="62"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{Binding Start, StringFormat=HH:mm}" FontFamily="Consolas" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="14,0,0,0">
+                                        <TextBlock Text="{Binding Title}" FontSize="14" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Status}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="2" Text="{Binding End, StringFormat=HH:mm}" FontFamily="Consolas" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Border>
+            </Grid>
+        </Grid>
+
         <!-- Cinema 横向多频道节目时间轴（仅 LayoutMode=Cinema 时由「节目单」胶囊打开；默认隐藏） -->
         <Border x:Name="CinemaEpgTimelineHost" Grid.Row="1" Grid.RowSpan="3" Grid.Column="1"
                 Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1"
-                CornerRadius="24" Margin="18,18,18,18" Panel.ZIndex="37" Visibility="Collapsed">
+                CornerRadius="24" Margin="18,58,18,18" Panel.ZIndex="34" Visibility="Collapsed">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
