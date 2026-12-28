@@ -52,6 +52,11 @@ namespace LibmpvIptvClient.Helpers
         }
     }
 
+    public readonly record struct LayoutResponsiveSpec(
+        double NavRailWidth,
+        System.Windows.Thickness TitleBarMargin,
+        System.Windows.Thickness BottomBarMargin);
+
     public readonly record struct LayoutChromeSpec(
         double TitleBarHeight,
         System.Windows.Thickness TitleBarMargin,
@@ -61,4 +66,28 @@ namespace LibmpvIptvClient.Helpers
         double BottomBarCornerRadius,
         System.Windows.Thickness BottomBarBorderThickness,
         bool BottomBarOverlaysVideo = false);
+
+    public static class LayoutResponsiveRules
+    {
+        public const double NarrowWidthThreshold = 1000;
+
+        /// <summary>
+        /// Window-width dependent chrome metrics for opt-in layouts. Classic returns null so the
+        /// default window keeps its original layout at every size.
+        /// </summary>
+        public static LayoutResponsiveSpec? For(string? mode, double width)
+        {
+            var narrow = width > 0 && width < NarrowWidthThreshold;
+            return LayoutModeCatalog.Normalize(mode) switch
+            {
+                LayoutModeCatalog.Screenbox => narrow
+                    ? new LayoutResponsiveSpec(48, new System.Windows.Thickness(0), new System.Windows.Thickness(8, 0, 8, 8))
+                    : new LayoutResponsiveSpec(60, new System.Windows.Thickness(0), new System.Windows.Thickness(12, 0, 12, 10)),
+                LayoutModeCatalog.Cinema => narrow
+                    ? new LayoutResponsiveSpec(0, new System.Windows.Thickness(8, 6, 8, 0), new System.Windows.Thickness(8, 0, 8, 8))
+                    : new LayoutResponsiveSpec(0, new System.Windows.Thickness(14, 10, 14, 0), new System.Windows.Thickness(16, 0, 16, 12)),
+                _ => null
+            };
+        }
+    }
 }

@@ -13,8 +13,11 @@ namespace LibmpvIptvClient
         /// </summary>
         void ApplyLayoutChrome()
         {
-            var spec = LayoutModeCatalog.GetChromeSpec(AppSettings.Current?.LayoutMode);
+            var mode = LayoutModeCatalog.Normalize(AppSettings.Current?.LayoutMode);
+            var spec = LayoutModeCatalog.GetChromeSpec(mode);
             if (!spec.HasValue) return;
+
+            SizeChanged += (_, e) => ApplyResponsiveChrome(e.NewSize.Width);
 
             var s = spec.Value;
             try
@@ -45,13 +48,32 @@ namespace LibmpvIptvClient
                 }
 
                 // Screenbox adds a compact left navigation rail; Cinema keeps the stage clean.
-                ScreenboxNavRail.Visibility = LayoutModeCatalog.Normalize(AppSettings.Current?.LayoutMode)
-                    == LayoutModeCatalog.Screenbox ? Visibility.Visible : Visibility.Collapsed;
+                ScreenboxNavRail.Visibility = mode == LayoutModeCatalog.Screenbox ? Visibility.Visible : Visibility.Collapsed;
+                ApplyResponsiveChrome(ActualWidth > 0 ? ActualWidth : Width);
             }
             catch
             {
                 // Chrome is purely cosmetic; a failure must never prevent the window from loading.
             }
+        }
+
+        /// <summary>
+        /// Adjusts only margins/rail width at narrow window sizes for opt-in layouts. Classic is
+        /// ignored entirely; no control visibility, content or behaviour is changed.
+        /// </summary>
+        void ApplyResponsiveChrome(double width)
+        {
+            var responsive = LayoutResponsiveRules.For(AppSettings.Current?.LayoutMode, width);
+            if (!responsive.HasValue) return;
+            try
+            {
+                var r = responsive.Value;
+                if (r.NavRailWidth > 0 && Math.Abs(ScreenboxNavRail.Width - r.NavRailWidth) > 0.5)
+                    ScreenboxNavRail.Width = r.NavRailWidth;
+                TitleBarBorder.Margin = r.TitleBarMargin;
+                BottomBar.Margin = r.BottomBarMargin;
+            }
+            catch { }
         }
 
         // Navigation rail handlers reuse the existing entry points; no new business logic.
