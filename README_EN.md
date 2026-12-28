@@ -95,8 +95,9 @@ After enabling VOD and adding your own lawful AppleCMS APIs (JSON / XML) under S
 - **Speed & skipping**: VOD supports 0.5x–5.0x speed; intro/outro skipping can be toggled, markers set/cleared from the speed menu and saved per series
 - **Consent & safe defaults**: VOD is off by default and enabling it requires acknowledging the risk notice. After enabling, the default is "Open site page in browser"; built-in direct playback (mpv m3u8 extraction) is an explicit opt-in, and auto-next episode / showing primary-site latest on empty search are off by default. Collection sites are configured by users; this project does not bundle, provide or recommend any site. RSS collection sites are not supported yet
 
-## Recent Updates (v1.1.30)
+## Recent Updates (v1.1.31)
 
+- 🐞 **Web remote & VOD deadlock fix** - Fixed a UI-thread deadlock in adult-protection sync that left remote commands unresponsive in both standard and full modes and made the VOD page time out; CI tests no longer depend on source line endings or wall-clock timing
 - 🛠️ **.NET 10 SDK toolchain** - Build and CI now use the .NET 10 SDK (SDK 8 still accepted) and Microsoft.NET.Test.Sdk 18.13.0; the app still targets `net8.0-windows`, the installer still bundles the .NET 8 runtime and users do not need .NET 10
 - 🧪 **Experimental playback optimizations (off by default)** - New "Experimental" settings tab with silent-start auto recovery, tiered startup timeout/backoff, opening-phase small cache, catch-up/timeshift range pre-check, shared warm-up table, source health memory and audio limiter chain; one-click recommended preset with automatic backup and restore
 - 📺 **More reliable catch-up / timeshift** - Follows a sibling source's `catchup-source`, parses `catchup_supported` to skip unsupported sources, learns per-channel archive windows, classifies failures (source unsupported / out of range or no archive), shows an available-until hint and suppresses duplicate confirmed requests for five minutes
@@ -105,7 +106,7 @@ After enabling VOD and adding your own lawful AppleCMS APIs (JSON / XML) under S
 - 🎬 **VOD loading & episode switching** - Loading page deferred by one second to avoid flashing on fast sources; hardened startup detection for duration-less HTTP-TS streams, timeline reset on episode switch and scoped probe tuning (PR #62)
 - 🔐 **Dependencies & release hardening** - ImageSharp 2.1.13 with hardened WebP poster decoding (pre-decode pixel cap, metadata skipped); the release workflow runs the full test suite before publishing, and SignPath test signing is isolated from official releases
 
-[v1.1.30 release notes →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.30) | [View All Updates →](https://github.com/CGG888/SrcBox/releases)
+[v1.1.31 release notes →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.31) | [View All Updates →](https://github.com/CGG888/SrcBox/releases)
 
 ## Architecture
 
