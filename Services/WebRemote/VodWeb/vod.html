@@ -18,7 +18,7 @@
       } catch (_) { /* Use the light default when storage is unavailable. */ }
     }());
   </script>
-  <link rel="stylesheet" href="/vod/vod.css?v=20">
+  <link rel="stylesheet" href="/vod/vod.css?v=21">
 </head>
 <body>
   <svg class="svg-defs" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
@@ -164,22 +164,26 @@
           </div>
           <div id="detailMeta" class="detail-meta"></div>
           <p id="detailDesc" class="detail-desc"></p>
-          <div class="detail-group">
-            <div class="detail-group-head">
-              <h3>选择播放源 <span id="detailSourceHint">换个片源试试，可先测速再决定</span></h3>
-              <button id="detailTestAll" class="test-all-btn" type="button">全部测速</button>
+          <div class="detail-body">
+            <div class="detail-side">
+              <div class="detail-group">
+                <div class="detail-group-head">
+                  <h3>选择播放源 <span id="detailSourceHint">换个片源试试，可先测速再决定</span></h3>
+                  <button id="detailTestAll" class="test-all-btn" type="button">全部测速</button>
+                </div>
+                <div id="detailSources" class="source-grid"></div>
+              </div>
+              <div class="detail-group" id="detailLinesGroup">
+                <div class="detail-group-head">
+                  <h3>播放线路 <span>按序号选择线路</span></h3>
+                </div>
+                <div id="detailLines" class="chip-row line-row"></div>
+              </div>
             </div>
-            <div id="detailSources" class="source-grid"></div>
-          </div>
-          <div class="detail-group" id="detailLinesGroup">
-            <div class="detail-group-head">
-              <h3>播放线路 <span>按序号选择线路</span></h3>
+            <div class="detail-group detail-episodes-group">
+              <div class="group-title-row"><h3>选集</h3><span id="detailEpisodeHint"></span></div>
+              <div id="detailEpisodes" class="episode-grid"></div>
             </div>
-            <div id="detailLines" class="chip-row line-row"></div>
-          </div>
-          <div class="detail-group">
-            <div class="group-title-row"><h3>选集</h3><span id="detailEpisodeHint"></span></div>
-            <div id="detailEpisodes" class="episode-grid"></div>
           </div>
         </div>
       </div>
@@ -204,6 +208,6 @@
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="/vod/vod.js?v=20"></script>
+  <script src="/vod/vod.js?v=21"></script>
 </body>
 </html>

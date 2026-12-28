@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:LibmpvIptvClient"
         Title="{DynamicResource Vod_Detail_Title}"
-        Width="1000" Height="740" MinWidth="920" MinHeight="640"
+        Width="1060" Height="760" MinWidth="940" MinHeight="640"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Background="{DynamicResource AppBackgroundBrush}">
   <Window.Resources>
@@ -44,7 +44,7 @@
         <Setter.Value>
           <ControlTemplate TargetType="ListBoxItem">
             <Border x:Name="RowBorder" CornerRadius="9" Background="{DynamicResource CardBackgroundBrush}"
-                    BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" Padding="12,9">
+                    BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" Padding="10,7">
               <ContentPresenter/>
             </Border>
             <ControlTemplate.Triggers>
@@ -69,7 +69,7 @@
         <Setter.Value>
           <ControlTemplate TargetType="ListBoxItem">
             <Border x:Name="ChipBorder" CornerRadius="7" Background="{DynamicResource CardBackgroundBrush}"
-                    BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" MinWidth="72" Padding="12,6">
+                    BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" MinWidth="62" Padding="10,5">
               <ContentPresenter HorizontalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
@@ -120,8 +120,8 @@
       <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
     <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="250"/>
-      <ColumnDefinition Width="18"/>
+      <ColumnDefinition Width="210"/>
+      <ColumnDefinition Width="16"/>
       <ColumnDefinition Width="*"/>
     </Grid.ColumnDefinitions>
 
@@ -133,10 +133,10 @@
         <RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
 
-      <Border Width="250" Height="352" CornerRadius="12" Background="#22222A" ClipToBounds="True"
+      <Border Width="210" Height="296" CornerRadius="12" Background="#22222A" ClipToBounds="True"
               BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1">
         <Grid>
-          <TextBlock Text="{Binding PosterInitial}" FontSize="78" FontWeight="SemiBold" Foreground="#44FFFFFF"
+          <TextBlock Text="{Binding PosterInitial}" FontSize="64" FontWeight="SemiBold" Foreground="#44FFFFFF"
                      HorizontalAlignment="Center" VerticalAlignment="Center"/>
           <Image Source="{Binding PosterImage}" Stretch="UniformToFill"/>
           <Border VerticalAlignment="Bottom" Height="120">
@@ -193,11 +193,9 @@
 
     <!-- Info card -->
     <Border Grid.Row="0" Grid.Column="2" Background="{DynamicResource CardBackgroundBrush}"
-            BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="12" Padding="20,18">
+            BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="12" Padding="18,16">
       <Grid>
         <Grid.RowDefinitions>
-          <RowDefinition Height="Auto"/>
-          <RowDefinition Height="Auto"/>
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="Auto"/>
@@ -221,181 +219,199 @@
         </StackPanel>
 
         <!-- Description -->
-        <ScrollViewer Grid.Row="1" MaxHeight="76" VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
+        <ScrollViewer Grid.Row="1" MaxHeight="62" VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
           <TextBlock Text="{Binding Description}" FontSize="12.5" LineHeight="20" TextWrapping="Wrap"
                      Foreground="{DynamicResource TextSecondaryBrush}"/>
         </ScrollViewer>
 
         <Border Grid.Row="2" Height="1" Background="{DynamicResource DividerBrush}" Margin="0,14,0,0"/>
 
-        <!-- Sources: selectable rows with latency / speed results -->
+        <!-- Content: compact sources + lines column beside a wider episodes column -->
         <Grid Grid.Row="3" Margin="0,14,0,0">
-          <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-          </Grid.RowDefinitions>
-          <Grid Grid.Row="0" Margin="0,0,0,8">
-            <StackPanel Orientation="Horizontal">
-              <Border Style="{StaticResource SectionBar}"/>
-              <TextBlock Style="{StaticResource SectionLabel}" Text="{DynamicResource Vod_Detail_Source}"/>
-              <TextBlock Text="{Binding SourceHintText}" Style="{StaticResource SectionHint}" Margin="10,0,0,0"/>
-            </StackPanel>
-            <Button HorizontalAlignment="Right" Content="{Binding TestAllText}" Command="{Binding TestAllCommand}"
-                    Height="26" MinWidth="82" Padding="10,0" FontSize="11.5"/>
-          </Grid>
-          <ScrollViewer Grid.Row="1" MaxHeight="164" VerticalScrollBarVisibility="Auto">
-            <ListBox ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}"
-                     ItemContainerStyle="{StaticResource SourceRowStyle}"
-                     Background="Transparent" BorderThickness="0" Padding="0"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-              <ListBox.ItemTemplate>
-                <DataTemplate>
-                  <Grid>
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="*"/>
-                      <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                      <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="★" FontSize="10" VerticalAlignment="Center" Margin="0,0,4,0"
-                                   Foreground="{DynamicResource AccentBrush}"
-                                   Visibility="{Binding IsPrimary, Converter={StaticResource BoolToVisibility}}"/>
-                        <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
-                      </StackPanel>
-                      <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
-                        <TextBlock Text="{Binding IdleText}" FontSize="11"
-                                   Foreground="{DynamicResource MutedBrush}"
-                                   Visibility="{Binding IsIdle, Converter={StaticResource BoolToVisibility}}"/>
-                        <TextBlock Text="{Binding TestingText}" FontSize="11"
-                                   Foreground="{DynamicResource AccentBrush}"
-                                   Visibility="{Binding IsTesting, Converter={StaticResource BoolToVisibility}}"/>
-                        <TextBlock Text="{Binding ErrorText}" FontSize="11"
-                                   Foreground="{DynamicResource StatusLiveBrush}"
-                                   Visibility="{Binding TestFailed, Converter={StaticResource BoolToVisibility}}"/>
-                        <StackPanel Orientation="Horizontal"
-                                    Visibility="{Binding HasTestResult, Converter={StaticResource BoolToVisibility}}">
-                          <Border CornerRadius="4" Padding="7,2" Margin="0,0,6,0">
-                            <Border.Style>
-                              <Style TargetType="Border">
-                                <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
-                                <Style.Triggers>
-                                  <DataTrigger Binding="{Binding LatencyQuality}" Value="fair">
-                                    <Setter Property="Background" Value="#22F1C986"/>
-                                  </DataTrigger>
-                                  <DataTrigger Binding="{Binding LatencyQuality}" Value="slow">
-                                    <Setter Property="Background" Value="#22E07A5F"/>
-                                  </DataTrigger>
-                                </Style.Triggers>
-                              </Style>
-                            </Border.Style>
-                            <StackPanel Orientation="Horizontal">
-                              <TextBlock Text="{DynamicResource Vod_Detail_TestLatency}" FontSize="10.5"
-                                         Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,4,0"/>
-                              <TextBlock Text="{Binding LatencyText}" FontSize="11" FontWeight="SemiBold"
-                                         Foreground="{DynamicResource TextPrimaryBrush}"/>
-                            </StackPanel>
-                          </Border>
-                          <Border CornerRadius="4" Padding="7,2">
-                            <Border.Style>
-                              <Style TargetType="Border">
-                                <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
-                                <Style.Triggers>
-                                  <DataTrigger Binding="{Binding SpeedQuality}" Value="fair">
-                                    <Setter Property="Background" Value="#22F1C986"/>
-                                  </DataTrigger>
-                                  <DataTrigger Binding="{Binding SpeedQuality}" Value="slow">
-                                    <Setter Property="Background" Value="#22E07A5F"/>
-                                  </DataTrigger>
-                                </Style.Triggers>
-                              </Style>
-                            </Border.Style>
-                            <StackPanel Orientation="Horizontal">
-                              <TextBlock Text="{DynamicResource Vod_Detail_TestSpeed}" FontSize="10.5"
-                                         Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,4,0"/>
-                              <TextBlock Text="{Binding SpeedText}" FontSize="11" FontWeight="SemiBold"
-                                         Foreground="{DynamicResource TextPrimaryBrush}"/>
-                            </StackPanel>
-                          </Border>
-                        </StackPanel>
-                      </StackPanel>
-                    </StackPanel>
-                    <Button Grid.Column="1" Content="{Binding TestButtonText}" IsEnabled="{Binding CanTest}"
-                            Command="{Binding DataContext.TestSourceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                            CommandParameter="{Binding}"
-                            Height="26" MinWidth="62" Padding="10,0" FontSize="11.5"
-                            VerticalAlignment="Center" Margin="10,0,0,0"/>
-                  </Grid>
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
-          </ScrollViewer>
-        </Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="252"/>
+            <ColumnDefinition Width="14"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
 
-        <!-- Lines: numbered chips instead of a plain combo box -->
-        <StackPanel Grid.Row="4" Margin="0,12,0,0"
-                    Visibility="{Binding HasLines, Converter={StaticResource BoolToVisibility}}">
-          <Grid Margin="0,0,0,8">
-            <StackPanel Orientation="Horizontal">
-              <Border Style="{StaticResource SectionBar}"/>
-              <TextBlock Style="{StaticResource SectionLabel}" Text="{DynamicResource Vod_Detail_Line}"/>
-              <TextBlock Text="{Binding LineHintText}" Style="{StaticResource SectionHint}" Margin="10,0,0,0"/>
-            </StackPanel>
-          </Grid>
-          <ListBox ItemsSource="{Binding Lines}" SelectedIndex="{Binding SelectedLineIndex}"
-                   ItemContainerStyle="{StaticResource LineChipStyle}"
-                   Background="Transparent" BorderThickness="0" Padding="0"
-                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-            <ListBox.ItemsPanel>
-              <ItemsPanelTemplate>
-                <WrapPanel/>
-              </ItemsPanelTemplate>
-            </ListBox.ItemsPanel>
-            <ListBox.ItemTemplate>
-              <DataTemplate>
-                <TextBlock Text="{Binding}" FontSize="12"
-                           Foreground="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=Foreground}"/>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
-        </StackPanel>
+          <!-- Left: sources and numbered lines -->
+          <Grid Grid.Column="0">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
 
-        <!-- Episodes -->
-        <Grid Grid.Row="5" Margin="0,14,0,0">
-          <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-          </Grid.RowDefinitions>
-          <Grid Grid.Row="0" Margin="0,0,0,8">
-            <StackPanel Orientation="Horizontal">
-              <Border Style="{StaticResource SectionBar}"/>
-              <TextBlock Style="{StaticResource SectionLabel}" Text="{DynamicResource Vod_Detail_Episodes}"/>
+            <!-- Sources: selectable rows with latency / speed results -->
+            <Grid Grid.Row="0">
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+              </Grid.RowDefinitions>
+              <Grid Grid.Row="0" Margin="0,0,0,8">
+                <StackPanel Orientation="Horizontal" ToolTip="{Binding SourceHintText}">
+                  <Border Style="{StaticResource SectionBar}"/>
+                  <TextBlock Style="{StaticResource SectionLabel}" Text="{DynamicResource Vod_Detail_Source}"/>
+                </StackPanel>
+                <Button HorizontalAlignment="Right" Content="{Binding TestAllText}" Command="{Binding TestAllCommand}"
+                        Height="24" MinWidth="72" Padding="8,0" FontSize="11"/>
+              </Grid>
+              <ScrollViewer Grid.Row="1" MaxHeight="176" VerticalScrollBarVisibility="Auto">
+                <ListBox ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}"
+                         ItemContainerStyle="{StaticResource SourceRowStyle}"
+                         Background="Transparent" BorderThickness="0" Padding="0"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate>
+                      <Grid>
+                        <Grid.RowDefinitions>
+                          <RowDefinition Height="Auto"/>
+                          <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Grid Grid.Row="0">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                          </Grid.ColumnDefinitions>
+                          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="★" FontSize="10" VerticalAlignment="Center" Margin="0,0,4,0"
+                                       Foreground="{DynamicResource AccentBrush}"
+                                       Visibility="{Binding IsPrimary, Converter={StaticResource BoolToVisibility}}"/>
+                            <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"
+                                       MaxWidth="124"/>
+                          </StackPanel>
+                          <Button Grid.Column="1" Content="{Binding TestButtonText}" IsEnabled="{Binding CanTest}"
+                                  Command="{Binding DataContext.TestSourceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                  CommandParameter="{Binding}"
+                                  Height="24" MinWidth="52" Padding="8,0" FontSize="11"/>
+                        </Grid>
+                        <Grid Grid.Row="1" Margin="0,5,0,0">
+                          <TextBlock Text="{Binding IdleText}" FontSize="11"
+                                     Foreground="{DynamicResource MutedBrush}"
+                                     Visibility="{Binding IsIdle, Converter={StaticResource BoolToVisibility}}"/>
+                          <TextBlock Text="{Binding TestingText}" FontSize="11"
+                                     Foreground="{DynamicResource AccentBrush}"
+                                     Visibility="{Binding IsTesting, Converter={StaticResource BoolToVisibility}}"/>
+                          <TextBlock Text="{Binding ErrorText}" FontSize="11" TextWrapping="Wrap"
+                                     Foreground="{DynamicResource StatusLiveBrush}"
+                                     Visibility="{Binding TestFailed, Converter={StaticResource BoolToVisibility}}"/>
+                          <WrapPanel Orientation="Horizontal"
+                                     Visibility="{Binding HasTestResult, Converter={StaticResource BoolToVisibility}}">
+                            <Border CornerRadius="4" Padding="6,2" Margin="0,0,5,4">
+                              <Border.Style>
+                                <Style TargetType="Border">
+                                  <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+                                  <Style.Triggers>
+                                    <DataTrigger Binding="{Binding LatencyQuality}" Value="fair">
+                                      <Setter Property="Background" Value="#22F1C986"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding LatencyQuality}" Value="slow">
+                                      <Setter Property="Background" Value="#22E07A5F"/>
+                                    </DataTrigger>
+                                  </Style.Triggers>
+                                </Style>
+                              </Border.Style>
+                              <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{DynamicResource Vod_Detail_TestLatency}" FontSize="10"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,4,0"/>
+                                <TextBlock Text="{Binding LatencyText}" FontSize="10.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+                              </StackPanel>
+                            </Border>
+                            <Border CornerRadius="4" Padding="6,2" Margin="0,0,0,4">
+                              <Border.Style>
+                                <Style TargetType="Border">
+                                  <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+                                  <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SpeedQuality}" Value="fair">
+                                      <Setter Property="Background" Value="#22F1C986"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding SpeedQuality}" Value="slow">
+                                      <Setter Property="Background" Value="#22E07A5F"/>
+                                    </DataTrigger>
+                                  </Style.Triggers>
+                                </Style>
+                              </Border.Style>
+                              <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{DynamicResource Vod_Detail_TestSpeed}" FontSize="10"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,4,0"/>
+                                <TextBlock Text="{Binding SpeedText}" FontSize="10.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+                              </StackPanel>
+                            </Border>
+                          </WrapPanel>
+                        </Grid>
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </ScrollViewer>
+            </Grid>
+
+            <!-- Lines: numbered chips -->
+            <StackPanel Grid.Row="1" Margin="0,12,0,0"
+                        Visibility="{Binding HasLines, Converter={StaticResource BoolToVisibility}}">
+              <StackPanel Orientation="Horizontal" Margin="0,0,0,8" ToolTip="{Binding LineHintText}">
+                <Border Style="{StaticResource SectionBar}"/>
+                <TextBlock Style="{StaticResource SectionLabel}" Text="{DynamicResource Vod_Detail_Line}"/>
+              </StackPanel>
+              <ListBox ItemsSource="{Binding Lines}" SelectedIndex="{Binding SelectedLineIndex}"
+                       ItemContainerStyle="{StaticResource LineChipStyle}"
+                       Background="Transparent" BorderThickness="0" Padding="0"
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel/>
+                  </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding}" FontSize="11.5"
+                               Foreground="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=Foreground}"/>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
             </StackPanel>
-            <TextBlock Text="{Binding EpisodeCountText}" HorizontalAlignment="Right" VerticalAlignment="Center"
-                       FontSize="11" Foreground="{DynamicResource MutedBrush}"
-                       Visibility="{Binding HasEpisodes, Converter={StaticResource BoolToVisibility}}"/>
           </Grid>
-          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <ListBox ItemsSource="{Binding Episodes}" SelectedItem="{Binding SelectedEpisode}"
-                     ItemContainerStyle="{StaticResource EpisodeStyle}"
-                     Background="Transparent" BorderThickness="0" Padding="0"
-                     PreviewMouseLeftButtonUp="OnEpisodeClick">
-              <ListBox.ItemsPanel>
-                <ItemsPanelTemplate>
-                  <WrapPanel/>
-                </ItemsPanelTemplate>
-              </ListBox.ItemsPanel>
-              <ListBox.ItemTemplate>
-                <DataTemplate>
-                  <TextBlock Text="{Binding Name}" HorizontalAlignment="Center"/>
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
-          </ScrollViewer>
+
+          <!-- Right: episodes take the wider column -->
+          <Grid Grid.Column="2">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Grid Grid.Row="0" Margin="0,0,0,8">
+              <StackPanel Orientation="Horizontal">
+                <Border Style="{StaticResource SectionBar}"/>
+                <TextBlock Style="{StaticResource SectionLabel}" Text="{DynamicResource Vod_Detail_Episodes}"/>
+              </StackPanel>
+              <TextBlock Text="{Binding EpisodeCountText}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                         FontSize="11" Foreground="{DynamicResource MutedBrush}"
+                         Visibility="{Binding HasEpisodes, Converter={StaticResource BoolToVisibility}}"/>
+            </Grid>
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <ListBox ItemsSource="{Binding Episodes}" SelectedItem="{Binding SelectedEpisode}"
+                       ItemContainerStyle="{StaticResource EpisodeStyle}"
+                       Background="Transparent" BorderThickness="0" Padding="0"
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                       PreviewMouseLeftButtonUp="OnEpisodeClick">
+                <ListBox.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel/>
+                  </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding Name}" HorizontalAlignment="Center"/>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </ScrollViewer>
+          </Grid>
         </Grid>
 
         <!-- Actions -->
-        <Grid Grid.Row="6" Margin="0,14,0,0">
+        <Grid Grid.Row="4" Margin="0,14,0,0">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto"/>
             <ColumnDefinition Width="Auto"/>
