@@ -1,0 +1,314 @@
+export type DownloadLocale = 'zh' | 'zh-TW' | 'en' | 'ru'
+
+export interface DownloadCopy {
+  pageTitle: string
+  pageLead: string
+  latestBadge: string
+  historyBadge: string
+  prereleaseBadge: string
+  versionLabel: string
+  publishedLabel: string
+  notesLabel: string
+  showNotes: string
+  hideNotes: string
+  installerTitle: string
+  installerDesc: string
+  portableTitle: string
+  portableDesc: string
+  portableMissing: string
+  download: string
+  downloadInstaller: string
+  downloadPortable: string
+  sourceLabel: string
+  changeSource: string
+  sourceModalTitle: string
+  sourceModalSubtitle: string
+  sourceGhName: string
+  sourceGhDesc: string
+  sourceGhTag: string
+  sourceJsName: string
+  sourceJsDesc: string
+  sourceJsTag: string
+  sourceJsWarn: string
+  sourceConfirm: string
+  sourceSave: string
+  sourceSaved: (label: string) => string
+  cancel: string
+  downloadingVia: string
+  openRelease: string
+  historyLink: string
+  historyTitle: string
+  historyLead: string
+  historyCount: (count: number) => string
+  backToDownload: string
+  selectVersion: string
+  selectVersionHint: string
+  syncLive: string
+  syncCache: string
+  syncFallback: string
+  syncFailed: string
+  syncRefreshing: string
+  refresh: string
+  retry: string
+  lastSynced: string
+  fallbackTitle: string
+  cacheTitle: string
+  versionsListTitle: string
+  latestSectionTitle: string
+  viewAllHistory: string
+  noteNoPortableForOld: string
+  close: string
+  dataNote: string
+}
+
+const zh: DownloadCopy = {
+  pageTitle: '下载 SrcBox',
+  pageLead: '选择安装包或便携包，默认提供最新正式版本，也可切换到任意历史版本。',
+  latestBadge: '最新版本',
+  historyBadge: '历史版本',
+  prereleaseBadge: '预发布',
+  versionLabel: '版本号',
+  publishedLabel: '发布时间',
+  notesLabel: '更新说明',
+  showNotes: '展开更新说明',
+  hideNotes: '收起更新说明',
+  installerTitle: 'Windows 安装包',
+  installerDesc: '推荐使用，内置 .NET 8 桌面运行时，安装后即可运行。',
+  portableTitle: '便携包（ZIP）',
+  portableDesc: '解压即用，需要系统已安装 .NET 8 Desktop Runtime。',
+  portableMissing: '该版本未提供便携包。',
+  download: '下载',
+  downloadInstaller: '下载安装包',
+  downloadPortable: '下载便携包',
+  sourceLabel: '下载源',
+  changeSource: '更换下载源',
+  sourceModalTitle: '选择下载源',
+  sourceModalSubtitle: '请选择本次下载使用的下载源，选择结果会被记住，可在下载页随时更换。',
+  sourceGhName: 'gh-proxy.com',
+  sourceGhDesc: 'GitHub 下载加速，支持安装包与便携包，推荐使用。',
+  sourceGhTag: '推荐',
+  sourceJsName: 'gcore.jsdelivr.net',
+  sourceJsDesc: 'jsDelivr 静态资源加速，不支持 GitHub Release 安装包附件。',
+  sourceJsTag: '仅静态资源',
+  sourceJsWarn: 'jsDelivr 仅加速仓库内的静态文件，无法代理 GitHub Release 安装包/便携包；选择后实际下载会自动回退到 gh-proxy.com，并在下方明确提示。',
+  sourceConfirm: '确认并下载',
+  sourceSave: '保存选择',
+  sourceSaved: (label) => `已选择下载源：${label}`,
+  cancel: '取消',
+  downloadingVia: '正在通过',
+  openRelease: '查看 GitHub Release',
+  historyLink: '历史版本下载',
+  historyTitle: '历史版本下载',
+  historyLead: '按版本号从新到旧完整列出所有已发布的 SrcBox 版本，可下载任意历史版本。',
+  historyCount: (count) => `共 ${count} 个已发布版本`,
+  backToDownload: '返回最新版本下载',
+  selectVersion: '选择版本',
+  selectVersionHint: '默认选中最新版本，可切换到历史版本后下载。',
+  syncLive: '版本数据已从 GitHub Releases 实时同步',
+  syncCache: '当前显示的是本地缓存的版本数据，正在后台刷新',
+  syncFallback: '当前显示的是构建时内置的版本数据，未能连接 GitHub Releases',
+  syncFailed: '版本数据同步失败，已使用兜底数据展示',
+  syncRefreshing: '正在同步版本数据…',
+  refresh: '刷新',
+  retry: '重试',
+  lastSynced: '最近同步',
+  fallbackTitle: '已切换到兜底版本数据',
+  cacheTitle: '正在使用本地缓存',
+  versionsListTitle: '全部已发布版本',
+  latestSectionTitle: '最新正式版本',
+  viewAllHistory: '查看全部历史版本',
+  noteNoPortableForOld: '早期版本仅提供安装包',
+  close: '关闭',
+  dataNote: '自动同步字段：版本号、发布时间、下载链接与文件大小、更新说明、预发布标记。触发时机：页面加载、切回前台、每 10 分钟及手动刷新；加载失败时依次回退到本地缓存与构建时内置快照。',
+}
+
+const zhTW: DownloadCopy = {
+  pageTitle: '下載 SrcBox',
+  pageLead: '選擇安裝包或可攜包，預設提供最新正式版本，也可切換到任意歷史版本。',
+  latestBadge: '最新版本',
+  historyBadge: '歷史版本',
+  prereleaseBadge: '預發布',
+  versionLabel: '版本號',
+  publishedLabel: '發布時間',
+  notesLabel: '更新說明',
+  showNotes: '展開更新說明',
+  hideNotes: '收起更新說明',
+  installerTitle: 'Windows 安裝包',
+  installerDesc: '推薦使用，內建 .NET 8 桌面執行階段，安裝後即可執行。',
+  portableTitle: '可攜包（ZIP）',
+  portableDesc: '解壓即用，需要系統已安裝 .NET 8 Desktop Runtime。',
+  portableMissing: '該版本未提供可攜包。',
+  download: '下載',
+  downloadInstaller: '下載安裝包',
+  downloadPortable: '下載可攜包',
+  sourceLabel: '下載源',
+  changeSource: '更換下載源',
+  sourceModalTitle: '選擇下載源',
+  sourceModalSubtitle: '請選擇本次下載使用的下載源，選擇結果會被記住，可在下載頁隨時更換。',
+  sourceGhName: 'gh-proxy.com',
+  sourceGhDesc: 'GitHub 下載加速，支援安裝包與可攜包，推薦使用。',
+  sourceGhTag: '推薦',
+  sourceJsName: 'gcore.jsdelivr.net',
+  sourceJsDesc: 'jsDelivr 靜態資源加速，不支援 GitHub Release 安裝包附件。',
+  sourceJsTag: '僅靜態資源',
+  sourceJsWarn: 'jsDelivr 僅加速倉庫內的靜態檔案，無法代理 GitHub Release 安裝包/可攜包；選擇後實際下載會自動回退到 gh-proxy.com，並在下方明確提示。',
+  sourceConfirm: '確認並下載',
+  sourceSave: '儲存選擇',
+  sourceSaved: (label) => `已選擇下載源：${label}`,
+  cancel: '取消',
+  downloadingVia: '正在透過',
+  openRelease: '查看 GitHub Release',
+  historyLink: '歷史版本下載',
+  historyTitle: '歷史版本下載',
+  historyLead: '按版本號從新到舊完整列出所有已發布的 SrcBox 版本，可下載任意歷史版本。',
+  historyCount: (count) => `共 ${count} 個已發布版本`,
+  backToDownload: '返回最新版本下載',
+  selectVersion: '選擇版本',
+  selectVersionHint: '預設選中最新版本，可切換到歷史版本後下載。',
+  syncLive: '版本資料已從 GitHub Releases 即時同步',
+  syncCache: '目前顯示的是本地快取的版本資料，正在背景重新整理',
+  syncFallback: '目前顯示的是建置時內建的版本資料，未能連線 GitHub Releases',
+  syncFailed: '版本資料同步失敗，已使用備援資料顯示',
+  syncRefreshing: '正在同步版本資料…',
+  refresh: '重新整理',
+  retry: '重試',
+  lastSynced: '最近同步',
+  fallbackTitle: '已切換到備援版本資料',
+  cacheTitle: '正在使用本地快取',
+  versionsListTitle: '全部已發布版本',
+  latestSectionTitle: '最新正式版本',
+  viewAllHistory: '查看全部歷史版本',
+  noteNoPortableForOld: '早期版本僅提供安裝包',
+  close: '關閉',
+  dataNote: '自動同步欄位：版本號、發布時間、下載連結與檔案大小、更新說明、預發布標記。觸發時機：頁面載入、切回前景、每 10 分鐘及手動重新整理；載入失敗時依次回退到本地快取與建置時內建快照。',
+}
+
+const en: DownloadCopy = {
+  pageTitle: 'Download SrcBox',
+  pageLead: 'Choose the installer or portable ZIP. The latest stable release is selected by default, and any historical version can be selected as well.',
+  latestBadge: 'Latest',
+  historyBadge: 'Older version',
+  prereleaseBadge: 'Pre-release',
+  versionLabel: 'Version',
+  publishedLabel: 'Published',
+  notesLabel: 'Release notes',
+  showNotes: 'Show release notes',
+  hideNotes: 'Hide release notes',
+  installerTitle: 'Windows installer',
+  installerDesc: 'Recommended. Bundles the .NET 8 Desktop Runtime, ready to run after installation.',
+  portableTitle: 'Portable ZIP',
+  portableDesc: 'Extract and run. Requires the .NET 8 Desktop Runtime on the system.',
+  portableMissing: 'This version does not provide a portable ZIP.',
+  download: 'Download',
+  downloadInstaller: 'Download installer',
+  downloadPortable: 'Download portable ZIP',
+  sourceLabel: 'Download source',
+  changeSource: 'Change source',
+  sourceModalTitle: 'Choose a download source',
+  sourceModalSubtitle: 'Pick the mirror for this download. Your choice is remembered and can be changed at any time.',
+  sourceGhName: 'gh-proxy.com',
+  sourceGhDesc: 'GitHub download acceleration for the installer and portable ZIP. Recommended.',
+  sourceGhTag: 'Recommended',
+  sourceJsName: 'gcore.jsdelivr.net',
+  sourceJsDesc: 'jsDelivr static asset CDN; it cannot serve GitHub Release attachments.',
+  sourceJsTag: 'Static files only',
+  sourceJsWarn: 'jsDelivr only mirrors files committed to the repository and cannot proxy GitHub Release attachments. Selecting it falls back to gh-proxy.com for the binary and shows this note.',
+  sourceConfirm: 'Confirm and download',
+  sourceSave: 'Save choice',
+  sourceSaved: (label) => `Download source selected: ${label}`,
+  cancel: 'Cancel',
+  downloadingVia: 'Downloading via',
+  openRelease: 'View GitHub Release',
+  historyLink: 'Version history',
+  historyTitle: 'Version history',
+  historyLead: 'All published SrcBox releases, ordered from newest to oldest, with download links for every version.',
+  historyCount: (count) => `${count} published releases`,
+  backToDownload: 'Back to latest download',
+  selectVersion: 'Select version',
+  selectVersionHint: 'The latest version is selected by default; switch to any older version to download it.',
+  syncLive: 'Release data synced live from GitHub Releases',
+  syncCache: 'Showing locally cached release data; refreshing in the background',
+  syncFallback: 'Showing the built-in release snapshot; GitHub Releases is unreachable',
+  syncFailed: 'Release sync failed; showing fallback data',
+  syncRefreshing: 'Syncing release data…',
+  refresh: 'Refresh',
+  retry: 'Retry',
+  lastSynced: 'Last synced',
+  fallbackTitle: 'Fallback release data in use',
+  cacheTitle: 'Using local cache',
+  versionsListTitle: 'All published versions',
+  latestSectionTitle: 'Latest stable release',
+  viewAllHistory: 'View all historical versions',
+  noteNoPortableForOld: 'Early releases only provide the installer',
+  close: 'Close',
+  dataNote: 'Auto-synced fields: version, publish time, download links and file sizes, release notes, pre-release flag. Triggers: page load, tab refocus, every 10 minutes and manual refresh; on failure it falls back to the local cache and then the built-in build-time snapshot.',
+}
+
+const ru: DownloadCopy = {
+  pageTitle: 'Скачать SrcBox',
+  pageLead: 'Выберите установщик или портативный ZIP. Последняя стабильная версия выбрана по умолчанию, также доступны любые предыдущие версии.',
+  latestBadge: 'Последняя версия',
+  historyBadge: 'Предыдущая версия',
+  prereleaseBadge: 'Предрелиз',
+  versionLabel: 'Версия',
+  publishedLabel: 'Опубликовано',
+  notesLabel: 'Примечания к выпуску',
+  showNotes: 'Показать примечания',
+  hideNotes: 'Скрыть примечания',
+  installerTitle: 'Установщик Windows',
+  installerDesc: 'Рекомендуется. Включает .NET 8 Desktop Runtime, готов к запуску после установки.',
+  portableTitle: 'Портативный ZIP',
+  portableDesc: 'Распакуйте и запускайте. Требуется установленный .NET 8 Desktop Runtime.',
+  portableMissing: 'Для этой версии портативный ZIP не предусмотрен.',
+  download: 'Скачать',
+  downloadInstaller: 'Скачать установщик',
+  downloadPortable: 'Скачать портативный ZIP',
+  sourceLabel: 'Источник загрузки',
+  changeSource: 'Сменить источник',
+  sourceModalTitle: 'Выберите источник загрузки',
+  sourceModalSubtitle: 'Выберите зеркало для этой загрузки. Выбор запоминается и может быть изменён в любой момент.',
+  sourceGhName: 'gh-proxy.com',
+  sourceGhDesc: 'Ускорение загрузки GitHub для установщика и портативного ZIP. Рекомендуется.',
+  sourceGhTag: 'Рекомендуется',
+  sourceJsName: 'gcore.jsdelivr.net',
+  sourceJsDesc: 'CDN jsDelivr для статических файлов; не поддерживает вложения GitHub Releases.',
+  sourceJsTag: 'Только статика',
+  sourceJsWarn: 'jsDelivr зеркалирует только файлы репозитория и не проксирует вложения GitHub Releases. При выборе этого источника двоичный файл загружается через gh-proxy.com, о чём будет показано уведомление.',
+  sourceConfirm: 'Подтвердить и скачать',
+  sourceSave: 'Сохранить выбор',
+  sourceSaved: (label) => `Выбран источник загрузки: ${label}`,
+  cancel: 'Отмена',
+  downloadingVia: 'Загрузка через',
+  openRelease: 'Открыть GitHub Release',
+  historyLink: 'История версий',
+  historyTitle: 'История версий',
+  historyLead: 'Все опубликованные версии SrcBox в порядке от новых к старым с ссылками для загрузки.',
+  historyCount: (count) => `Опубликовано версий: ${count}`,
+  backToDownload: 'К загрузке последней версии',
+  selectVersion: 'Выберите версию',
+  selectVersionHint: 'По умолчанию выбрана последняя версия; переключитесь на любую старую версию для загрузки.',
+  syncLive: 'Данные о версиях синхронизированы с GitHub Releases',
+  syncCache: 'Показаны локально кэшированные данные; обновление в фоне',
+  syncFallback: 'Показаны встроенные данные; GitHub Releases недоступен',
+  syncFailed: 'Не удалось синхронизировать данные; показаны резервные данные',
+  syncRefreshing: 'Синхронизация данных…',
+  refresh: 'Обновить',
+  retry: 'Повторить',
+  lastSynced: 'Последняя синхронизация',
+  fallbackTitle: 'Используются резервные данные',
+  cacheTitle: 'Используется локальный кэш',
+  versionsListTitle: 'Все опубликованные версии',
+  latestSectionTitle: 'Последняя стабильная версия',
+  viewAllHistory: 'Все предыдущие версии',
+  noteNoPortableForOld: 'Ранние версии содержат только установщик',
+  close: 'Закрыть',
+  dataNote: 'Автосинхронизируемые поля: версия, дата публикации, ссылки для загрузки и размеры файлов, примечания к выпуску, флаг предрелиза. Триггеры: загрузка страницы, возврат вкладки в фокус, каждые 10 минут и ручное обновление; при ошибке используются локальный кэш и встроенный снимок сборки.',
+}
+
+export function getDownloadCopy(locale: string): DownloadCopy {
+  const code = (locale || 'zh').toLowerCase()
+  if (code === 'zh-tw' || code.startsWith('zh-tw-')) return zhTW
+  if (code === 'zh' || code.startsWith('zh-')) return zh
+  if (code === 'ru' || code.startsWith('ru-')) return ru
+  return en
+}

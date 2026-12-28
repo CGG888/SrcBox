@@ -2,7 +2,6 @@
 import { computed } from 'vue'
 import { useData } from 'vitepress'
 import UiIcon from './UiIcon.vue'
-import { LINKS } from './homeCopy'
 
 const { lang } = useData()
 
@@ -12,6 +11,14 @@ const labels: Record<string, string> = {
   en: 'Download',
   ru: 'Скачать'
 }
+
+const href = computed(() => {
+  const code = (lang.value || 'en').toLowerCase()
+  if (code === 'zh-tw' || code.startsWith('zh-tw-')) return '/zh-TW/download/'
+  if (code === 'zh' || code.startsWith('zh-')) return '/download/'
+  if (code === 'ru' || code.startsWith('ru-')) return '/ru/download/'
+  return '/en/download/'
+})
 
 const label = computed(() => {
   const code = (lang.value || 'en').toLowerCase()
@@ -25,9 +32,7 @@ const label = computed(() => {
 <template>
   <a
     class="sb-nav-download"
-    :href="LINKS.latestRelease"
-    target="_blank"
-    rel="noopener noreferrer"
+    :href="href"
   >
     <UiIcon name="download" :size="17" :stroke-width="2" />
     <span>{{ label }}</span>

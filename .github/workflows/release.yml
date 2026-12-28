@@ -16,6 +16,7 @@ permissions:
   contents: write
   pull-requests: read
   issues: read
+  actions: write
 
 concurrency:
   group: release
@@ -402,3 +403,22 @@ jobs:
             Output/SrcBox-v${{ steps.version.outputs.csproj_version }}.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Trigger docs download data refresh
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          # The download and history pages already refresh from the GitHub API at runtime;
+          # this dispatch rebuilds the docs site so the static fallback snapshot also picks
+          # up the release that was just published.
+          try {
+            $headers = @{
+              Authorization = "Bearer ${{ secrets.GITHUB_TOKEN }}"
+              Accept = "application/vnd.github+json"
+              "X-GitHub-Api-Version" = "2022-11-28"
+            }
+            Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/${{ github.repository }}/actions/workflows/deploy-docs.yml/dispatches" -Headers $headers -ContentType "application/json" -Body '{"ref":"main"}'
+            Write-Host "Docs rebuild dispatched to refresh the download fallback snapshot"
+          } catch {
+            Write-Host "##[warning]Could not dispatch docs rebuild: $_"
+          }

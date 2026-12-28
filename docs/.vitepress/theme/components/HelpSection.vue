@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import UiIcon from './UiIcon.vue'
-import { getHomeCopy, LINKS, type HomeLocale } from './homeCopy'
+import { getHomeCopy, LINKS, downloadHref, type HomeLocale } from './homeCopy'
 import { useLatestVersion } from './latestVersion'
 
 const props = withDefaults(defineProps<{ locale?: HomeLocale }>(), { locale: 'zh' })
 const version = useLatestVersion()
 const copy = computed(() => getHomeCopy(props.locale, version.value))
+const downloadLink = computed(() => downloadHref(props.locale))
 
 function isExternal(href: string) {
   return /^https?:\/\//.test(href)
@@ -82,9 +83,7 @@ function isExternal(href: string) {
           <div class="cta-actions">
             <a
               class="sb-button sb-button--primary"
-              :href="LINKS.latestRelease"
-              target="_blank"
-              rel="noopener noreferrer"
+              :href="downloadLink"
             >
               <UiIcon name="download" :size="20" />
               <span>{{ copy.start.cta.primary }}</span>

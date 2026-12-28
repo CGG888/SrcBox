@@ -38,6 +38,10 @@ jobs:
         uses: actions/configure-pages@v5
       - name: Install dependencies
         run: npm ci
+      - name: Sync download release data
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/sync-downloads.mjs
       - name: Build with VitePress
         run: |
           # Move release notes outside docs to exclude from build

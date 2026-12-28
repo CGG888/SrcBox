@@ -1,0 +1,486 @@
+import { computed, readonly, ref, onMounted } from 'vue'
+import fallbackSnapshot from './releasesFallback.json'
+
+/**
+ * Release data automatically synced from the GitHub Releases API.
+ *
+ * Synced fields per release:
+ *  - version / tagName / title
+ *  - publishedAt (ISO timestamp)
+ *  - prerelease / htmlUrl
+ *  - notes (release body, rendered with a small HTML-escaping markdown renderer)
+ *  - assets[{ name, size, downloadUrl, kind: installer | portable | other }]
+ *
+ * Trigger timing:
+ *  - page mount: render the build-time snapshot immediately, then revalidate in the background
+ *  - every 10 minutes while the page stays open
+ *  - when the tab becomes visible / window regains focus and data is older than 60 seconds
+ *  - manual refresh button on the download / history pages
+ *
+ * Fallback:
+ *  - last successful API response cached in localStorage (shown instantly on the next visit)
+ *  - build-time snapshot (`releasesFallback.json`, refreshed by `scripts/sync-downloads.mjs`)
+ */
+
+export type AssetKind = 'installer' | 'portable' | 'other'
+
+export interface ReleaseAsset {
+  name: string
+  size: number
+  downloadUrl: string
+  kind: AssetKind
+}
+
+export interface ReleaseInfo {
+  version: string
+  tagName: string
+  title: string
+  publishedAt: string
+  prerelease: boolean
+  htmlUrl: string
+  notes: string
+  assets: ReleaseAsset[]
+}
+
+export type ReleaseDataSource = 'live' | 'cache' | 'fallback'
+
+const REPO = 'CGG888/SrcBox'
+const API_BASE = `https://api.github.com/repos/${REPO}/releases`
+const CACHE_KEY = 'srcbox_releases_cache_v2'
+const CACHE_MAX_AGE_MS = 30 * 60 * 1000
+const REVALIDATE_AFTER_MS = 60 * 1000
+const REFRESH_INTERVAL_MS = 10 * 60 * 1000
+const FETCH_TIMEOUT_MS = 12000
+
+function normalizeVersion(tag: unknown): string | null {
+  if (typeof tag !== 'string') return null
+  const version = tag.trim().replace(/^v/i, '')
+  return /^\d+(?:\.\d+){1,3}(?:[-+][0-9A-Za-z.-]+)?$/.test(version) ? version : null
+}
+
+function compareVersions(a: string, b: string): number {
+  const parse = (value: string) =>
+    value.split(/[-+]/)[0].split('.').slice(0, 4).map((part) => Number(part) || 0)
+  const pa = parse(a)
+  const pb = parse(b)
+  const len = Math.max(pa.length, pb.length)
+  for (let i = 0; i < len; i++) {
+    const diff = (pa[i] || 0) - (pb[i] || 0)
+    if (diff !== 0) return diff
+  }
+  const aPre = /[-+]/.test(a) ? 1 : 0
+  const bPre = /[-+]/.test(b) ? 1 : 0
+  return aPre - bPre
+}
+
+function classifyAsset(name: string): AssetKind {
+  const lower = name.toLowerCase()
+  if (lower.endsWith('.exe') && (lower.includes('setup') || lower.includes('srcbox'))) return 'installer'
+  if (lower.endsWith('.zip') && !lower.includes('libmpv')) return 'portable'
+  return 'other'
+}
+
+interface RawAsset {
+  name?: unknown
+  size?: unknown
+  downloadUrl?: unknown
+  browser_download_url?: unknown
+}
+
+interface RawRelease {
+  version?: unknown
+  tagName?: unknown
+  tag_name?: unknown
+  title?: unknown
+  name?: unknown
+  publishedAt?: unknown
+  published_at?: unknown
+  created_at?: unknown
+  prerelease?: unknown
+  htmlUrl?: unknown
+  html_url?: unknown
+  notes?: unknown
+  body?: unknown
+  assets?: unknown
+}
+
+function normalizeRelease(raw: RawRelease): ReleaseInfo | null {
+  if (!raw || typeof raw !== 'object') return null
+  const tagName = String(raw.tagName ?? raw.tag_name ?? '').trim()
+  const version = normalizeVersion(raw.version ?? tagName)
+  if (!version) return null
+  const rawAssets = Array.isArray(raw.assets) ? (raw.assets as RawAsset[]) : []
+  const assets: ReleaseAsset[] = rawAssets
+    .filter((asset) => asset && typeof asset.name === 'string' && asset.name.length > 0)
+    .map((asset) => ({
+      name: String(asset.name),
+      size: Number(asset.size) || 0,
+      downloadUrl: String(asset.downloadUrl ?? asset.browser_download_url ?? ''),
+      kind: classifyAsset(String(asset.name)),
+    }))
+  if (!assets.some((asset) => asset.kind === 'installer' || asset.kind === 'portable')) return null
+  const publishedAt = String(raw.publishedAt ?? raw.published_at ?? raw.created_at ?? '')
+  return {
+    version,
+    tagName: tagName || `v${version}`,
+    title: String(raw.title ?? raw.name ?? `SrcBox v${version}`),
+    publishedAt,
+    prerelease: Boolean(raw.prerelease),
+    htmlUrl: String(raw.htmlUrl ?? raw.html_url ?? `https://github.com/${REPO}/releases/tag/${tagName || `v${version}`}`),
+    notes: String(raw.notes ?? raw.body ?? ''),
+    assets,
+  }
+}
+
+function normalizeList(rawList: unknown): ReleaseInfo[] {
+  if (!Array.isArray(rawList)) return []
+  const list = rawList.map((item) => normalizeRelease(item as RawRelease)).filter(Boolean) as ReleaseInfo[]
+  return list.sort((a, b) => {
+    const byVersion = compareVersions(b.version, a.version)
+    if (byVersion !== 0) return byVersion
+    return String(b.publishedAt).localeCompare(String(a.publishedAt))
+  })
+}
+
+const fallbackRaw = fallbackSnapshot as { syncedAt?: string; releases?: unknown }
+const fallbackReleases = normalizeList(fallbackRaw.releases)
+
+const releases = ref<ReleaseInfo[]>(fallbackReleases)
+const source = ref<ReleaseDataSource>('fallback')
+const syncing = ref(false)
+const error = ref('')
+const lastSyncedAt = ref<string>(typeof fallbackRaw.syncedAt === 'string' ? fallbackRaw.syncedAt : '')
+
+let initialized = false
+let inFlight: Promise<void> | null = null
+let lastFetchAt = 0
+let listenersBound = false
+
+function readCache(): { fetchedAt: number; releases: ReleaseInfo[] } | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.localStorage.getItem(CACHE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { fetchedAt?: unknown; releases?: unknown }
+    if (typeof parsed.fetchedAt !== 'number' || Date.now() - parsed.fetchedAt > CACHE_MAX_AGE_MS) return null
+    const list = normalizeList(parsed.releases)
+    return list.length > 0 ? { fetchedAt: parsed.fetchedAt, releases: list } : null
+  } catch {
+    return null
+  }
+}
+
+function writeCache(list: ReleaseInfo[]): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(CACHE_KEY, JSON.stringify({ fetchedAt: Date.now(), releases: list }))
+  } catch {
+    // Storage may be full or blocked; the in-memory state still works.
+  }
+}
+
+async function fetchPage(page: number, signal: AbortSignal): Promise<RawRelease[]> {
+  const response = await fetch(`${API_BASE}?per_page=100&page=${page}`, {
+    signal,
+    headers: { Accept: 'application/vnd.github+json' },
+  })
+  if (!response.ok) throw new Error(`GitHub API ${response.status}`)
+  const data = await response.json()
+  if (!Array.isArray(data)) throw new Error('Unexpected releases payload')
+  return data as RawRelease[]
+}
+
+async function fetchAllReleases(): Promise<ReleaseInfo[]> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
+  try {
+    const raw: RawRelease[] = []
+    for (let page = 1; page <= 10; page++) {
+      const batch = await fetchPage(page, controller.signal)
+      raw.push(...batch)
+      if (batch.length < 100) break
+    }
+    const list = normalizeList(raw)
+    if (list.length === 0) throw new Error('No releases returned')
+    return list
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+export async function refreshReleases(force = false): Promise<void> {
+  if (inFlight) return inFlight
+  if (!force && lastFetchAt > 0 && Date.now() - lastFetchAt < REVALIDATE_AFTER_MS) return
+  syncing.value = true
+  inFlight = (async () => {
+    try {
+      const list = await fetchAllReleases()
+      releases.value = list
+      source.value = 'live'
+      error.value = ''
+      lastFetchAt = Date.now()
+      lastSyncedAt.value = new Date(lastFetchAt).toISOString()
+      writeCache(list)
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err)
+      error.value = reason
+      lastFetchAt = Date.now()
+    } finally {
+      syncing.value = false
+      inFlight = null
+    }
+  })()
+  return inFlight
+}
+
+function bindGlobalRefresh(): void {
+  if (listenersBound || typeof window === 'undefined') return
+  listenersBound = true
+  const maybeRefresh = () => {
+    if (document.visibilityState === 'hidden') return
+    if (Date.now() - lastFetchAt >= REVALIDATE_AFTER_MS) void refreshReleases()
+  }
+  document.addEventListener('visibilitychange', maybeRefresh)
+  window.addEventListener('focus', maybeRefresh)
+  window.setInterval(() => {
+    if (document.visibilityState !== 'hidden') void refreshReleases()
+  }, REFRESH_INTERVAL_MS)
+}
+
+function ensureLoaded(): void {
+  if (!initialized) {
+    initialized = true
+    if (typeof window !== 'undefined') {
+      const cached = readCache()
+      if (cached) {
+        releases.value = cached.releases
+        source.value = 'cache'
+        lastSyncedAt.value = new Date(cached.fetchedAt).toISOString()
+      }
+      bindGlobalRefresh()
+    }
+  }
+  void refreshReleases()
+}
+
+export function useReleases() {
+  onMounted(() => ensureLoaded())
+  const latest = computed<ReleaseInfo | null>(() => {
+    const list = releases.value
+    return list.find((item) => !item.prerelease) || list[0] || null
+  })
+  return {
+    releases: readonly(releases),
+    source: readonly(source),
+    syncing: readonly(syncing),
+    error: readonly(error),
+    lastSyncedAt: readonly(lastSyncedAt),
+    latest,
+    refresh: () => refreshReleases(true),
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Download source selection
+// ---------------------------------------------------------------------------
+
+export type DownloadSourceId = 'gh-proxy' | 'jsdelivr'
+
+export interface DownloadSourceDef {
+  id: DownloadSourceId
+  label: string
+  shortLabel: string
+  baseUrl: string
+  supportsReleaseAssets: boolean
+}
+
+export const DOWNLOAD_SOURCES: DownloadSourceDef[] = [
+  {
+    id: 'gh-proxy',
+    label: 'https://gh-proxy.com/',
+    shortLabel: 'gh-proxy.com',
+    baseUrl: 'https://gh-proxy.com/',
+    supportsReleaseAssets: true,
+  },
+  {
+    id: 'jsdelivr',
+    label: 'https://gcore.jsdelivr.net/',
+    shortLabel: 'gcore.jsdelivr.net',
+    baseUrl: 'https://gcore.jsdelivr.net/',
+    supportsReleaseAssets: false,
+  },
+]
+
+const SOURCE_KEY = 'srcbox_download_source_v1'
+
+function readSource(): DownloadSourceId {
+  if (typeof window === 'undefined') return 'gh-proxy'
+  try {
+    const saved = window.localStorage.getItem(SOURCE_KEY)
+    if (saved === 'gh-proxy' || saved === 'jsdelivr') return saved
+  } catch { /* ignore */ }
+  return 'gh-proxy'
+}
+
+const downloadSource = ref<DownloadSourceId>('gh-proxy')
+
+export function useDownloadSource() {
+  onMounted(() => {
+    const saved = readSource()
+    if (saved !== downloadSource.value) downloadSource.value = saved
+  })
+  const selected = computed(() => DOWNLOAD_SOURCES.find((item) => item.id === downloadSource.value) || DOWNLOAD_SOURCES[0])
+  const selectSource = (id: DownloadSourceId) => {
+    downloadSource.value = id
+    if (typeof window !== 'undefined') {
+      try { window.localStorage.setItem(SOURCE_KEY, id) } catch { /* ignore */ }
+    }
+  }
+  return { sourceId: readonly(downloadSource), selected, selectSource }
+}
+
+export interface ResolvedDownload {
+  /** URL that actually starts the download. */
+  url: string
+  /** Source requested by the user. */
+  requested: DownloadSourceId
+  /** Source that actually serves the bytes. */
+  effective: DownloadSourceId
+  /** Set when the requested source cannot serve Release binaries. */
+  note?: string
+}
+
+export function directAssetUrl(release: ReleaseInfo, asset: ReleaseAsset): string {
+  if (asset.downloadUrl) return asset.downloadUrl
+  return `https://github.com/${REPO}/releases/download/${release.tagName}/${asset.name}`
+}
+
+export function resolveDownloadUrl(
+  release: ReleaseInfo,
+  asset: ReleaseAsset,
+  sourceId: DownloadSourceId
+): ResolvedDownload {
+  const direct = directAssetUrl(release, asset)
+  if (sourceId === 'jsdelivr') {
+    // jsDelivr's GitHub endpoint only mirrors files committed to the repository (and rejects
+    // large files); GitHub Release attachments such as the installer and portable ZIP are not
+    // available through it, so the binary falls back to gh-proxy while keeping the user's choice.
+    return {
+      url: `https://gh-proxy.com/${direct}`,
+      requested: 'jsdelivr',
+      effective: 'gh-proxy',
+      note: 'gcore.jsdelivr.net 仅加速仓库静态文件，无法代理 GitHub Release 安装包，已自动改用 gh-proxy.com 下载。',
+    }
+  }
+  return {
+    url: `https://gh-proxy.com/${direct}`,
+    requested: 'gh-proxy',
+    effective: 'gh-proxy',
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Formatting / tiny safe markdown renderer
+// ---------------------------------------------------------------------------
+
+export function formatDate(iso: string): string {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+export function formatDateTime(iso: string): string {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  const hh = String(date.getHours()).padStart(2, '0')
+  const mm = String(date.getMinutes()).padStart(2, '0')
+  return `${formatDate(iso)} ${hh}:${mm}`
+}
+
+export function formatBytes(bytes: number): string {
+  if (!bytes || bytes <= 0) return ''
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+function renderInline(text: string): string {
+  let out = escapeHtml(text)
+  out = out.replace(/`([^`]+)`/g, '<code>$1</code>')
+  out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+  out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+  return out
+}
+
+/** Escapes all HTML first, then converts a small safe subset of markdown to HTML. */
+export function renderNotesHtml(markdown: string): string {
+  const lines = String(markdown || '').replace(/\r\n?/g, '\n').split('\n')
+  const html: string[] = []
+  let inList = false
+  const closeList = () => {
+    if (inList) {
+      html.push('</ul>')
+      inList = false
+    }
+  }
+  for (const rawLine of lines) {
+    const line = rawLine.trimEnd()
+    if (!line.trim()) {
+      closeList()
+      continue
+    }
+    if (/^\s*---+\s*$/.test(line)) {
+      closeList()
+      html.push('<hr />')
+      continue
+    }
+    const heading = line.match(/^(#{1,4})\s+(.*)$/)
+    if (heading) {
+      closeList()
+      const level = Math.min(6, heading[1].length + 1)
+      html.push(`<h${level}>${renderInline(heading[2])}</h${level}>`)
+      continue
+    }
+    const bullet = line.match(/^\s*[-*+]\s+(.*)$/)
+    if (bullet) {
+      if (!inList) {
+        html.push('<ul>')
+        inList = true
+      }
+      html.push(`<li>${renderInline(bullet[1])}</li>`)
+      continue
+    }
+    const numbered = line.match(/^\s*\d+[.)]\s+(.*)$/)
+    if (numbered) {
+      if (!inList) {
+        html.push('<ul class="dl-notes-numbered">')
+        inList = true
+      }
+      html.push(`<li>${renderInline(numbered[1])}</li>`)
+      continue
+    }
+    const quote = line.match(/^\s*>\s?(.*)$/)
+    if (quote) {
+      closeList()
+      html.push(`<blockquote>${renderInline(quote[1])}</blockquote>`)
+      continue
+    }
+    closeList()
+    html.push(`<p>${renderInline(line)}</p>`)
+  }
+  closeList()
+  return html.join('\n')
+}

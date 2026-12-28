@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import UiIcon from './UiIcon.vue'
-import { getHomeCopy, LINKS, type HomeLocale } from './homeCopy'
+import { getHomeCopy, downloadHref, type HomeLocale } from './homeCopy'
 import { releaseNotesUrl, useLatestVersion } from './latestVersion'
 
 const props = withDefaults(defineProps<{ locale?: HomeLocale }>(), { locale: 'zh' })
@@ -9,6 +9,7 @@ const version = useLatestVersion()
 const copy = computed(() => getHomeCopy(props.locale, version.value))
 const releaseNotesLink = computed(() => releaseNotesUrl(version.value))
 const guideLink = computed(() => (props.locale === 'zh' ? '/guide/' : `/${props.locale}/guide/`))
+const downloadLink = computed(() => downloadHref(props.locale))
 </script>
 
 <template>
@@ -40,9 +41,7 @@ const guideLink = computed(() => (props.locale === 'zh' ? '/guide/' : `/${props.
           <div class="hero-actions">
             <a
               class="sb-button sb-button--primary"
-              :href="LINKS.latestRelease"
-              target="_blank"
-              rel="noopener noreferrer"
+              :href="downloadLink"
             >
               <UiIcon name="download" :size="20" />
               <span>{{ copy.hero.primary }}</span>

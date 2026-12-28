@@ -57,7 +57,7 @@ export default defineConfig({
         nav: [
           { text: '首页', link: '/' },
           { text: '指南', link: '/guide/' },
-          { text: '下载', link: 'https://github.com/CGG888/SrcBox/releases' },
+          { text: '下载', link: '/download/' },
           { text: '问题反馈', link: 'https://github.com/CGG888/SrcBox/issues' }
         ],
         sidebar: [
@@ -131,7 +131,7 @@ export default defineConfig({
         nav: [
           { text: '首頁', link: '/zh-TW/' },
           { text: '指南', link: '/zh-TW/guide/' },
-          { text: '下載', link: 'https://github.com/CGG888/SrcBox/releases' },
+          { text: '下載', link: '/zh-TW/download/' },
           { text: '問題反饋', link: 'https://github.com/CGG888/SrcBox/issues' }
         ],
         sidebar: [
@@ -218,7 +218,7 @@ export default defineConfig({
         nav: [
           { text: 'Home', link: '/en/' },
           { text: 'Guide', link: '/en/guide/' },
-          { text: 'Download', link: 'https://github.com/CGG888/SrcBox/releases' },
+          { text: 'Download', link: '/en/download/' },
           { text: 'Issues', link: 'https://github.com/CGG888/SrcBox/issues' }
         ],
         sidebar: [
@@ -280,7 +280,7 @@ export default defineConfig({
         nav: [
           { text: 'Главная', link: '/ru/' },
           { text: 'Руководство', link: '/ru/guide/' },
-          { text: 'Скачать', link: 'https://github.com/CGG888/SrcBox/releases' },
+          { text: 'Скачать', link: '/ru/download/' },
           { text: 'Проблемы', link: 'https://github.com/CGG888/SrcBox/issues' }
         ],
         sidebar: [

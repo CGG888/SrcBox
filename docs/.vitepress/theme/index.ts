@@ -12,6 +12,8 @@ import TechStack from './components/TechStack.vue'
 import HelpSection from './components/HelpSection.vue'
 import NavDownload from './components/NavDownload.vue'
 import Disclaimer from './components/Disclaimer.vue'
+import DownloadPage from './components/DownloadPage.vue'
+import DownloadHistoryPage from './components/DownloadHistoryPage.vue'
 
 export default {
   extends: DefaultTheme,
@@ -23,6 +25,8 @@ export default {
     app.component('ScreenshotGallery', ScreenshotGallery)
     app.component('TechStack', TechStack)
     app.component('HelpSection', HelpSection)
+    app.component('DownloadPage', DownloadPage)
+    app.component('DownloadHistoryPage', DownloadHistoryPage)
   },
   Layout() {
     return h(DefaultTheme.Layout, null, {

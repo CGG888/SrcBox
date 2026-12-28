@@ -112,6 +112,10 @@ export const LINKS = {
   issues: 'https://github.com/CGG888/SrcBox/issues',
 }
 
+export function downloadHref(locale: HomeLocale): string {
+  return locale === 'zh' ? '/download/' : `/${locale}/download/`
+}
+
 export function guideHref(locale: HomeLocale, page = ''): string {
   const prefix = locale === 'zh' ? '' : `/${locale}`
   return `${prefix}/guide/${page}`
@@ -346,7 +350,7 @@ const zh: HomeCopy = {
         title: '安装源匣',
         description: '下载 Windows 安装包，支持 Windows 10 / 11 (x64)，安装包已内置 .NET 8 桌面运行时。',
         linkText: '前往下载',
-        href: LINKS.latestRelease,
+        href: downloadHref('zh'),
       },
       {
         icon: 'channels',
@@ -605,7 +609,7 @@ const zhTW: HomeCopy = {
         title: '安裝源匣',
         description: '下載 Windows 安裝包，支援 Windows 10 / 11 (x64)，安裝包已內建 .NET 8 桌面執行階段。',
         linkText: '前往下載',
-        href: LINKS.latestRelease,
+        href: downloadHref('zh-TW'),
       },
       {
         icon: 'channels',
@@ -864,7 +868,7 @@ const en: HomeCopy = {
         title: 'Install SrcBox',
         description: 'Download the Windows installer for Windows 10 / 11 (x64). The .NET 8 Desktop Runtime is already bundled.',
         linkText: 'Get the download',
-        href: LINKS.latestRelease,
+        href: downloadHref('en'),
       },
       {
         icon: 'channels',
@@ -1123,7 +1127,7 @@ const ru: HomeCopy = {
         title: 'Установите SrcBox',
         description: 'Скачайте установщик для Windows 10 / 11 (x64). Среда выполнения .NET 8 Desktop Runtime уже включена в установщик.',
         linkText: 'Перейти к загрузке',
-        href: LINKS.latestRelease,
+        href: downloadHref('ru'),
       },
       {
         icon: 'channels',
