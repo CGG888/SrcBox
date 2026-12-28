@@ -56,7 +56,7 @@
 | System Requirements | |
 |:---:|------|
 | **OS** | Windows 10 / 11 (x64) |
-| **Runtime** | .NET 8 Desktop Runtime (bundled with the installer; .NET 8.0 SDK is required to build from source) |
+| **Runtime** | .NET 8 Desktop Runtime (bundled with the installer; building from source recommends the .NET 10.0 SDK, global.json accepts 8.0.423 and later, and the output still targets net8.0) |
 | **Dependency** | libmpv-2.dll (included in repo) |
 
 | Common Shortcuts | |

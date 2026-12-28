@@ -56,7 +56,7 @@
 | 系统需求 | |
 |:---:|------|
 | **操作系统** | Windows 10 / 11 (x64) |
-| **运行环境** | .NET 8 Desktop Runtime（安装包已内置；源码构建需要 .NET 8.0 SDK） |
+| **运行环境** | .NET 8 Desktop Runtime（安装包已内置；源码构建推荐 .NET 10.0 SDK，`global.json` 兼容 8.0.423 及以上，产物仍为 net8.0） |
 | **依赖库** | libmpv-2.dll（仓库根目录提供） |
 
 | 常用快捷键 | |

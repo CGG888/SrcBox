@@ -6,7 +6,7 @@
 
 - **OS**: Windows 10 / 11 (x64)
 - **IDE**: Visual Studio 2022 or JetBrains Rider
-- **SDK**: .NET 8.0 SDK
+- **SDK**: .NET 10.0 SDK (recommended; global.json accepts 8.0.423 and later; the project still targets net8.0-windows)
 - **Dependency**: `libmpv-2.dll` (Must be manually placed in the output directory)
 
 ## Build & Run
