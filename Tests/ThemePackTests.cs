@@ -267,6 +267,10 @@ namespace LibmpvIptvClient.Tests
                 StringAssert.Contains(xaml, "x:Name=\"ScreenboxPageHistory\"");
                 StringAssert.Contains(xaml, "x:Name=\"ScreenboxPageRecordings\"");
                 StringAssert.Contains(xaml, "x:Name=\"ScreenboxPageSettings\"");
+                StringAssert.Contains(xaml, "x:Name=\"ScreenboxPageAbout\"");
+                StringAssert.Contains(xaml, "x:Name=\"ScreenboxGlobalSearch\"");
+                StringAssert.Contains(xaml, "x:Name=\"ScreenboxPlayerTopBar\"");
+                StringAssert.Contains(xaml, "x:Name=\"NavBtnAbout\"");
                 StringAssert.Contains(xaml, "x:Name=\"ScreenboxChannelWall\"");
                 StringAssert.Contains(xaml, "x:Name=\"ScreenboxChannelWallList\"");
                 StringAssert.Contains(xaml, "ItemsSource=\"{Binding FilteredChannels}\"", "card wall must share the filtered channel source");

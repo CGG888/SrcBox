@@ -1380,4 +1380,8 @@
   <sys:String x:Key="Screenbox_HistoryHint">Recently played channels</sys:String>
   <sys:String x:Key="Screenbox_RecordingsHint">Local recordings</sys:String>
   <sys:String x:Key="Screenbox_SettingsHint">All settings, playlists and EPG cache stay on this device</sys:String>
+  <sys:String x:Key="Screenbox_SearchPlaceholder">Search channels, programmes</sys:String>
+  <sys:String x:Key="Screenbox_SwitchPlaylist">Switch playlist</sys:String>
+  <sys:String x:Key="Screenbox_PickChannel">Choose channel</sys:String>
+  <sys:String x:Key="Screenbox_AboutDesc">Windows IPTV player powered by libmpv</sys:String>
 </ResourceDictionary>

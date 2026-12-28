@@ -1382,4 +1382,8 @@
   <sys:String x:Key="Screenbox_HistoryHint">Недавно просмотренные каналы</sys:String>
   <sys:String x:Key="Screenbox_RecordingsHint">Локальные записи</sys:String>
   <sys:String x:Key="Screenbox_SettingsHint">Все настройки, плейлисты и кэш EPG хранятся на этом устройстве</sys:String>
+  <sys:String x:Key="Screenbox_SearchPlaceholder">Поиск каналов и передач</sys:String>
+  <sys:String x:Key="Screenbox_SwitchPlaylist">Сменить плейлист</sys:String>
+  <sys:String x:Key="Screenbox_PickChannel">Выбрать канал</sys:String>
+  <sys:String x:Key="Screenbox_AboutDesc">IPTV-плеер для Windows на базе libmpv</sys:String>
 </ResourceDictionary>

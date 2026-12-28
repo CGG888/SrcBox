@@ -69,9 +69,11 @@ namespace LibmpvIptvClient
                 }
                 else
                 {
-                    System.Windows.Controls.Grid.SetRow(BottomBar, 2);
-                    BottomBar.VerticalAlignment = VerticalAlignment.Stretch;
-                    System.Windows.Controls.Panel.SetZIndex(BottomBar, 0);
+                    // Screenbox player page: control bar floats over the bottom of the video stage.
+                    System.Windows.Controls.Grid.SetRow(BottomBar, 1);
+                    System.Windows.Controls.Grid.SetRowSpan(BottomBar, 1);
+                    BottomBar.VerticalAlignment = VerticalAlignment.Bottom;
+                    System.Windows.Controls.Panel.SetZIndex(BottomBar, 30);
                 }
 
                 // Page / sheet treatment for EPG, channel/recordings drawer and VOD dock (B/C only).
@@ -101,6 +103,14 @@ namespace LibmpvIptvClient
                 ScreenboxNavRail.Visibility = mode == LayoutModeCatalog.Screenbox ? Visibility.Visible : Visibility.Collapsed;
                 BtnScreenboxNavToggle.Visibility = mode == LayoutModeCatalog.Screenbox ? Visibility.Visible : Visibility.Collapsed;
                 CinemaRibbonPills.Visibility = mode == LayoutModeCatalog.Cinema ? Visibility.Visible : Visibility.Collapsed;
+                if (mode == LayoutModeCatalog.Screenbox)
+                {
+                    // Demo B title bar: hamburger + app name + centred search + window controls only.
+                    foreach (var classicButton in new System.Windows.UIElement[] { BtnGatewayDiscovery, BtnBrowse, BtnVodResourcesTop, BtnPin, BtnWinFullscreen, BtnMinimalTop })
+                        if (classicButton != null) classicButton.Visibility = Visibility.Collapsed;
+                    if (ScreenboxGlobalSearch != null) ScreenboxGlobalSearch.Visibility = Visibility.Visible;
+                    if (BtnAppTitle != null) BtnAppTitle.FontSize = 12;
+                }
                 if (mode == LayoutModeCatalog.Screenbox) SetScreenboxNavActive(NavBtnBrowse);
                 if (mode == LayoutModeCatalog.Cinema) WireCinemaDock();
                 ApplyResponsiveChrome(ActualWidth > 0 ? ActualWidth : Width);
@@ -267,7 +277,8 @@ namespace LibmpvIptvClient
             }
             if (ScreenboxShellBody != null)
             {
-                var bodyMargin = new Thickness(railWidth + 28, 20, 28, 24);
+                // Demo B: nav is a flush column; pages own their 28px page padding.
+                var bodyMargin = new Thickness(railWidth, 0, 0, 0);
                 if (ScreenboxShellBody.Margin != bodyMargin) ScreenboxShellBody.Margin = bodyMargin;
             }
         }
@@ -276,7 +287,7 @@ namespace LibmpvIptvClient
         {
             var visibility = visible ? Visibility.Visible : Visibility.Collapsed;
             var alignment = visible ? System.Windows.HorizontalAlignment.Left : System.Windows.HorizontalAlignment.Center;
-            foreach (var label in new[] { NavLblBrowse, NavLblEpg, NavLblChannels, NavLblVod, NavLblRecordings, NavLblFavorites, NavLblHistory, NavLblSettings })
+            foreach (var label in new[] { NavLblBrowse, NavLblEpg, NavLblChannels, NavLblVod, NavLblRecordings, NavLblFavorites, NavLblHistory, NavLblSettings, NavLblAbout, NavCntChannels, NavCntRecordings })
             {
                 if (label != null && label.Visibility != visibility) label.Visibility = visibility;
             }
@@ -289,7 +300,7 @@ namespace LibmpvIptvClient
 
         System.Windows.Controls.Button[] GetScreenboxNavButtons() => new[]
         {
-            NavBtnBrowse, NavBtnEpg, NavBtnChannels, NavBtnVod, NavBtnRecordings, NavBtnSettings
+            NavBtnBrowse, NavBtnEpg, NavBtnChannels, NavBtnVod, NavBtnRecordings, NavBtnFavorites, NavBtnHistory, NavBtnSettings, NavBtnAbout
         };
 
         /// <summary>Mirrors the demo's aria-current="page" highlight for the last selected entry.</summary>
@@ -298,8 +309,16 @@ namespace LibmpvIptvClient
             foreach (var button in GetScreenboxNavButtons())
             {
                 if (button == null) continue;
-                var tag = ReferenceEquals(button, active) ? "active" : null;
+                var isActive = ReferenceEquals(button, active);
+                var tag = isActive ? "active" : null;
                 if (!Equals(button.Tag, tag)) button.Tag = tag;
+                // Demo B: only the icon turns accent; the label keeps the primary text colour.
+                if (button.Content is System.Windows.Controls.StackPanel sp && sp.Children.Count > 0
+                    && sp.Children[0] is System.Windows.Controls.TextBlock icon)
+                {
+                    if (isActive) icon.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "AccentBrush");
+                    else icon.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "TextPrimaryBrush");
+                }
             }
         }
 
@@ -421,6 +440,7 @@ namespace LibmpvIptvClient
                 if (CbDrawer.IsChecked == true) { CbDrawer.IsChecked = false; CbDrawer_Click(CbDrawer, new RoutedEventArgs()); }
 
                 ScreenboxShell.Visibility = Visibility.Visible;
+                if (ScreenboxPlayerTopBar != null) ScreenboxPlayerTopBar.Visibility = Visibility.Collapsed;
                 ScreenboxPageHome.Visibility = page == "home" ? Visibility.Visible : Visibility.Collapsed;
                 ScreenboxPageChannels.Visibility = page == "channels" ? Visibility.Visible : Visibility.Collapsed;
                 ScreenboxPageGuide.Visibility = page == "guide" ? Visibility.Visible : Visibility.Collapsed;
@@ -428,6 +448,7 @@ namespace LibmpvIptvClient
                 ScreenboxPageHistory.Visibility = page == "history" ? Visibility.Visible : Visibility.Collapsed;
                 ScreenboxPageRecordings.Visibility = page == "recordings" ? Visibility.Visible : Visibility.Collapsed;
                 ScreenboxPageSettings.Visibility = page == "settings" ? Visibility.Visible : Visibility.Collapsed;
+                if (ScreenboxPageAbout != null) ScreenboxPageAbout.Visibility = page == "about" ? Visibility.Visible : Visibility.Collapsed;
 
                 var nav = page switch
                 {
@@ -438,6 +459,7 @@ namespace LibmpvIptvClient
                     "favorites" => NavBtnFavorites,
                     "history" => NavBtnHistory,
                     "settings" => NavBtnSettings,
+                    "about" => NavBtnAbout,
                     _ => NavBtnBrowse
                 };
                 SetScreenboxNavActive(nav);
@@ -454,6 +476,9 @@ namespace LibmpvIptvClient
             if (ScreenboxShell == null) return;
             if (ScreenboxShell.Visibility != Visibility.Collapsed)
                 ScreenboxShell.Visibility = Visibility.Collapsed;
+            if (ResolveLayoutMode() == LayoutModeCatalog.Screenbox && ScreenboxPlayerTopBar != null
+                && !_shell.IsMinimalMode && !_shell.WindowStateActions.IsFullscreen)
+                ScreenboxPlayerTopBar.Visibility = Visibility.Visible;
         }
 
         void RefreshScreenboxHomePage()
@@ -537,6 +562,45 @@ namespace LibmpvIptvClient
         }
 
         private void ScreenboxSettingsPageOpen_Click(object sender, RoutedEventArgs e) => OpenSettings();
+
+        private void ScreenboxSettingsTab_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                if (sender is System.Windows.Controls.Button btn && int.TryParse(btn.Tag as string, out var tab))
+                    OpenSettings(tab);
+            }
+            catch { }
+        }
+
+        private void ScreenboxNavAbout_Click(object sender, RoutedEventArgs e)
+        {
+            if (ResolveLayoutMode() == LayoutModeCatalog.Screenbox)
+                ShowScreenboxShellPage("about");
+        }
+
+        private void ScreenboxGuidePickChannel_Click(object sender, RoutedEventArgs e)
+            => ShowScreenboxShellPage("channels");
+
+        private void ScreenboxGuideToday_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                _shell.CurrentEpgDate = DateTime.Today;
+                FilterEpgList();
+                if (ScreenboxShellEpgList != null) ScreenboxShellEpgList.ItemsSource = ListEpg?.ItemsSource;
+            }
+            catch { }
+        }
+
+        private void ScreenboxSwitchPlaylist_Click(object sender, RoutedEventArgs e)
+        {
+            try { OpenSettings(4); } catch { }
+        }
+
+        private void ScreenboxPlayerBack_Click(object sender, RoutedEventArgs e) => ShowScreenboxShellPage("home");
+        private void ScreenboxPlayerGuide_Click(object sender, RoutedEventArgs e) => ShowScreenboxShellPage("guide");
+        private void ScreenboxPlayerChannels_Click(object sender, RoutedEventArgs e) => ShowScreenboxShellPage("channels");
 
         private void ScreenboxShellGroupChip_Click(object sender, RoutedEventArgs e)
         {
