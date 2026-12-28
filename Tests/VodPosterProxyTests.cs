@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -50,7 +50,7 @@ namespace LibmpvIptvClient.Tests
                 response.Content.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
                 return response;
             });
-            using var proxy = new VodPosterProxy(handler);
+            using var proxy = new VodPosterProxy(handler, useDiskCache: false);
             var ticket = proxy.Issue("https://img.example/poster.jpg?signature=secret");
 
             using var output = new MemoryStream();
@@ -63,7 +63,7 @@ namespace LibmpvIptvClient.Tests
             StringAssert.Contains(header, "HTTP/1.1 200 OK");
             StringAssert.Contains(header, "Content-Type: image/jpeg");
             StringAssert.Contains(header, "Content-Length: 4");
-            StringAssert.Contains(header, "Cache-Control: private, max-age=1800");
+            StringAssert.Contains(header, "Cache-Control: private, max-age=21600");
             StringAssert.Contains(header, "X-Content-Type-Options: nosniff");
             CollectionAssert.AreEqual(new byte[] { 1, 2, 3, 4 }, raw.Skip(split + 4).ToArray());
             Assert.AreEqual("https://img.example/poster.jpg?signature=secret", requestedUri);
@@ -83,11 +83,47 @@ namespace LibmpvIptvClient.Tests
             {
                 Content = new StringContent("<script>alert(1)</script>", Encoding.UTF8, "text/html")
             });
-            using var proxy = new VodPosterProxy(handler);
+            using var proxy = new VodPosterProxy(handler, useDiskCache: false);
             var ticket = proxy.Issue("https://img.example/not-image");
             using var output = new MemoryStream();
             await proxy.ServeAsync(output, ticket.Substring("/vod/poster/".Length), false, default);
             StringAssert.Contains(Encoding.UTF8.GetString(output.ToArray()), "HTTP/1.1 404 Not Found");
+        }
+
+        [TestMethod]
+        public async Task ServeAsync_CachesPosterAndCoalescesConcurrentFetches()
+        {
+            var handler = new StubHttpMessageHandler(_ =>
+            {
+                var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[] { 1, 2, 3, 4 }) };
+                response.Content.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+                return response;
+            });
+            using var proxy = new VodPosterProxy(handler, useDiskCache: false);
+            var ticket = proxy.Issue("https://img.example/cached.jpg").Substring("/vod/poster/".Length);
+
+            using (var first = new MemoryStream())
+                await proxy.ServeAsync(first, ticket, false, default);
+            using (var second = new MemoryStream())
+                await proxy.ServeAsync(second, ticket, false, default);
+            Assert.AreEqual(1, handler.RequestedUris.Count, "a cached poster must be served without another upstream request");
+
+            var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var slowHandler = new StubHttpMessageHandler(async (_, ct) =>
+            {
+                await release.Task.WaitAsync(ct);
+                var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[] { 5, 6, 7, 8 }) };
+                response.Content.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+                return response;
+            });
+            using var shared = new VodPosterProxy(slowHandler, useDiskCache: false);
+            var sharedTicket = shared.Issue("https://img.example/shared.jpg").Substring("/vod/poster/".Length);
+            var streams = Enumerable.Range(0, 4).Select(_ => new MemoryStream()).ToArray();
+            var requests = streams.Select(stream => shared.ServeAsync(stream, sharedTicket, false, default)).ToArray();
+            release.SetResult(true);
+            await Task.WhenAll(requests);
+            foreach (var stream in streams) stream.Dispose();
+            Assert.AreEqual(1, slowHandler.RequestedUris.Count, "concurrent requests for one poster must share one upstream fetch");
         }
     }
 }

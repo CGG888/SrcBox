@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
 using System.Threading;
@@ -20,10 +21,25 @@ namespace LibmpvIptvClient.Services.Vod
         const int MaxBytes = 8 * 1024 * 1024;
         /// <summary>Refuse decompression bombs before decoding a remote image into memory.</summary>
         const long MaxPixels = 40L * 1000 * 1000;
+        const int DownloadAttempts = 2;
+        const int MaxConcurrentDownloads = 8;
+        static readonly int MaxConcurrentDecodes = Math.Max(2, Environment.ProcessorCount / 2);
+        /// <summary>Per-attempt cap so one dead CDN cannot hold a download slot for the 30s client timeout.</summary>
+        static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(8);
+        /// <summary>Short negative cache: a failed poster must not be re-requested by every re-render.</summary>
+        static readonly TimeSpan FailureTtl = TimeSpan.FromSeconds(45);
         const string UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
+        // Never advertise image/avif: WIC cannot decode it on stock Windows and ImageSharp 2.x has no
+        // AVIF codec, so a CDN honouring it would turn every poster into a placeholder.
+        const string AcceptHeader = "image/jpeg,image/png,image/webp,image/*;q=0.8,*/*;q=0.5";
 
+        /// <summary>Decoded bitmaps keyed by resolved URL + decode width.</summary>
         static readonly ConcurrentDictionary<string, Task<BitmapImage?>> Cache = new(StringComparer.Ordinal);
-        static readonly SemaphoreSlim Gate = new(4, 4);
+        /// <summary>In-flight raw downloads keyed by resolved URL, so 240px and 400px share one request.</summary>
+        static readonly ConcurrentDictionary<string, Task<byte[]?>> Downloads = new(StringComparer.Ordinal);
+        static readonly ConcurrentDictionary<string, DateTime> Failures = new(StringComparer.Ordinal);
+        static readonly SemaphoreSlim DownloadGate = new(MaxConcurrentDownloads, MaxConcurrentDownloads);
+        static readonly SemaphoreSlim DecodeGate = new(MaxConcurrentDecodes, MaxConcurrentDecodes);
 
         /// <summary>
         /// Returns a frozen poster bitmap or null. Never throws: a broken poster only falls back to
@@ -36,103 +52,234 @@ namespace LibmpvIptvClient.Services.Vod
             if (absolute == null) return Task.FromResult<BitmapImage?>(null);
 
             var resolved = DoubanProxyResolver.ResolveImageUrl(absolute, AppSettings.Current?.Vod);
-            var key = resolved + "|" + Math.Clamp(decodePixelWidth, 64, 960);
+            var width = Math.Clamp(decodePixelWidth, 64, 960);
+            if (IsRecentFailure(resolved)) return Task.FromResult<BitmapImage?>(null);
+            if (Cache.Count > MaxEntries) TrimCache();
+
+            var key = resolved + "|" + width;
             return LoadOnceAsync(
-                Cache.GetOrAdd(key, _ => LoadAsync(resolved, absolute, decodePixelWidth)),
+                Cache.GetOrAdd(key, _ => LoadAsync(resolved, absolute, width)),
                 key, resolved);
         }
 
-        /// <summary>A failed poster is not cached: a later search may succeed after a transient CDN error.</summary>
+        static void TrimCache()
+        {
+            var target = MaxEntries - 32;
+            foreach (var pair in Cache)
+            {
+                if (Cache.Count <= target) break;
+                if (pair.Value.IsCompleted) Cache.TryRemove(pair.Key, out _);
+            }
+        }
+
+        /// <summary>A failed poster is kept as a short negative entry so repeated card renders do not retry.</summary>
         static async Task<BitmapImage?> LoadOnceAsync(Task<BitmapImage?> load, string key, string url)
         {
             var bitmap = await load.ConfigureAwait(false);
             if (bitmap == null)
             {
                 Cache.TryRemove(key, out _);
+                Failures[url] = DateTime.UtcNow + FailureTtl;
                 Diagnostics.Logger.Debug($"[Vod] poster unavailable ({url})");
             }
             return bitmap;
         }
 
+        static bool IsRecentFailure(string resolvedUrl)
+        {
+            if (!Failures.TryGetValue(resolvedUrl, out var expires)) return false;
+            if (expires > DateTime.UtcNow) return true;
+            Failures.TryRemove(resolvedUrl, out _);
+            return false;
+        }
+
         static async Task<BitmapImage?> LoadAsync(string resolvedUrl, string originalUrl, int decodePixelWidth)
         {
-            var candidates = string.Equals(resolvedUrl, originalUrl, StringComparison.Ordinal)
-                ? new[] { resolvedUrl }
-                : new[] { resolvedUrl, originalUrl };
-            for (var i = 0; i < candidates.Length; i++)
-            {
-                var candidate = candidates[i];
             try
             {
-                await Gate.WaitAsync().ConfigureAwait(false);
+                var bytes = await GetBytesAsync(resolvedUrl, originalUrl).ConfigureAwait(false);
+                if (bytes == null) return null;
+
+                // Decode outside the network gate: WPF decoding is CPU work and must not keep a
+                // download slot busy while other cards wait for their turn.
+                await DecodeGate.WaitAsync().ConfigureAwait(false);
                 try
                 {
-                        var bytes = await DownloadAsync(candidate).ConfigureAwait(false);
-                        if (bytes != null) return Decode(bytes, decodePixelWidth);
+                    return Decode(bytes, decodePixelWidth);
                 }
                 finally
                 {
-                    Gate.Release();
+                    DecodeGate.Release();
                 }
             }
             catch (Exception ex)
             {
-                    Diagnostics.Logger.Debug($"[Vod] poster load failed ({candidate}): {ex.Message}");
+                Diagnostics.Logger.Debug($"[Vod] poster load failed ({resolvedUrl}): {ex.Message}");
+                return null;
             }
+        }
+
+        static Task<byte[]?> GetBytesAsync(string resolvedUrl, string originalUrl)
+        {
+            if (VodPosterDiskCache.TryRead(resolvedUrl, out var cached))
+                return Task.FromResult<byte[]?>(cached);
+            return Downloads.GetOrAdd(resolvedUrl, _ => DownloadAndStoreAsync(resolvedUrl, originalUrl));
+        }
+
+        static async Task<byte[]?> DownloadAndStoreAsync(string resolvedUrl, string originalUrl)
+        {
+            try
+            {
+                var bytes = await DownloadAsync(resolvedUrl, originalUrl).ConfigureAwait(false);
+                if (bytes != null)
+                {
+                    var payload = bytes;
+                    _ = Task.Run(() => VodPosterDiskCache.Write(resolvedUrl, payload));
+                }
+                return bytes;
+            }
+            finally
+            {
+                Downloads.TryRemove(resolvedUrl, out _);
+            }
+        }
+
+        static async Task<byte[]?> DownloadAsync(string resolvedUrl, string originalUrl)
+        {
+            foreach (var candidate in BuildCandidates(resolvedUrl, originalUrl))
+            {
+                var bytes = await DownloadCandidateAsync(candidate).ConfigureAwait(false);
+                if (bytes != null) return bytes;
             }
             return null;
         }
 
-        const int DownloadAttempts = 2;
-
-        static async Task<byte[]?> DownloadAsync(string url)
+        static List<string> BuildCandidates(string resolvedUrl, string originalUrl)
         {
-            Exception? lastError = null;
+            var list = new List<string>(4);
+            void Add(string? value)
+            {
+                if (string.IsNullOrWhiteSpace(value)) return;
+                if (!list.Contains(value, StringComparer.Ordinal)) list.Add(value);
+            }
+            Add(resolvedUrl);
+            Add(originalUrl);
+            Add(UpgradeToHttps(resolvedUrl));
+            Add(UpgradeToHttps(originalUrl));
+            return list;
+        }
+
+        static string? UpgradeToHttps(string url) =>
+            url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ? "https://" + url.Substring(7) : null;
+
+        static async Task<byte[]?> DownloadCandidateAsync(string url)
+        {
             for (var attempt = 1; attempt <= DownloadAttempts; attempt++)
             {
                 try
                 {
-                    using var request = new HttpRequestMessage(HttpMethod.Get, url);
-                    request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
-                    request.Headers.TryAddWithoutValidation("Accept", "image/avif,image/webp,image/*,*/*;q=0.8");
+                    await DownloadGate.WaitAsync().ConfigureAwait(false);
                     try
                     {
-                        if (Uri.TryCreate(url, UriKind.Absolute, out var uri))
-                            request.Headers.TryAddWithoutValidation("Referer", uri.GetLeftPart(UriPartial.Authority) + "/");
-                    }
-                    catch { }
-
-                    using var response = await HttpClientService.Instance.Client
-                        .SendAsync(request, HttpCompletionOption.ResponseContentRead)
-                        .ConfigureAwait(false);
-                    if (!response.IsSuccessStatusCode)
-                    {
-                        Diagnostics.Logger.Debug($"[Vod] poster http {(int)response.StatusCode} ({url})");
-                        if (attempt < DownloadAttempts && IsTransient(response.StatusCode))
+                        using var timeout = new CancellationTokenSource(AttemptTimeout);
+                        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+                        request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
+                        request.Headers.TryAddWithoutValidation("Accept", AcceptHeader);
+                        // First attempt sends the image host as Referer (Douban and most CDNs need it);
+                        // the retry drops it for hotlink rules that reject a mismatched Referer.
+                        if (attempt == 1)
                         {
-                            await Task.Delay(250).ConfigureAwait(false);
-                            continue;
+                            try
+                            {
+                                if (Uri.TryCreate(url, UriKind.Absolute, out var uri))
+                                    request.Headers.TryAddWithoutValidation("Referer", uri.GetLeftPart(UriPartial.Authority) + "/");
+                            }
+                            catch { }
                         }
-                        return null;
+
+                        using var response = await HttpClientService.Instance.Client
+                            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token)
+                            .ConfigureAwait(false);
+                        if (!response.IsSuccessStatusCode)
+                        {
+                            Diagnostics.Logger.Debug($"[Vod] poster http {(int)response.StatusCode} ({url})");
+                            if (attempt < DownloadAttempts && IsTransient(response.StatusCode))
+                            {
+                                await Task.Delay(150).ConfigureAwait(false);
+                                continue;
+                            }
+                            return null;
+                        }
+
+                        var mediaType = response.Content.Headers.ContentType?.MediaType ?? string.Empty;
+                        if (IsRejectedMediaType(mediaType))
+                        {
+                            Diagnostics.Logger.Debug($"[Vod] poster non-image content ({mediaType}) ({url})");
+                            return null;
+                        }
+
+                        var length = response.Content.Headers.ContentLength ?? 0;
+                        if (length > MaxBytes) return null;
+
+                        var bytes = await ReadBodyAsync(response.Content, timeout.Token).ConfigureAwait(false);
+                        if (bytes == null || bytes.Length == 0 || bytes.Length > MaxBytes) return null;
+                        // Generic or missing content types are common on cheap CDNs: trust the magic
+                        // bytes there, otherwise an HTML error page served with HTTP 200 would only
+                        // fail later inside the decoder.
+                        if (mediaType.Length == 0 && VodPosterDiskCache.SniffContentType(bytes) == null)
+                        {
+                            Diagnostics.Logger.Debug($"[Vod] poster payload is not an image ({url})");
+                            return null;
+                        }
+                        if (!mediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
+                            && VodPosterDiskCache.SniffContentType(bytes) == null)
+                        {
+                            Diagnostics.Logger.Debug($"[Vod] poster payload is not an image ({url})");
+                            return null;
+                        }
+                        return bytes;
                     }
-
-                    var length = response.Content.Headers.ContentLength ?? 0;
-                    if (length > MaxBytes) return null;
-
-                    var bytes = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
-                    return bytes.Length == 0 || bytes.Length > MaxBytes ? null : bytes;
+                    finally
+                    {
+                        DownloadGate.Release();
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    Diagnostics.Logger.Debug($"[Vod] poster timeout ({url})");
+                    if (attempt < DownloadAttempts) await Task.Delay(150).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
-                    lastError = ex;
-                    if (attempt < DownloadAttempts)
-                        await Task.Delay(250).ConfigureAwait(false);
+                    Diagnostics.Logger.Debug($"[Vod] poster load failed ({url}): {ex.Message}");
+                    if (attempt < DownloadAttempts) await Task.Delay(150).ConfigureAwait(false);
                 }
             }
-
-            if (lastError != null)
-                Diagnostics.Logger.Debug($"[Vod] poster load failed ({url}): {lastError.Message}");
             return null;
+        }
+
+        static async Task<byte[]?> ReadBodyAsync(HttpContent content, CancellationToken ct)
+        {
+            using var stream = await content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[32 * 1024];
+            int read;
+            while ((read = await stream.ReadAsync(chunk.AsMemory(0, chunk.Length), ct).ConfigureAwait(false)) > 0)
+            {
+                if (buffer.Length + read > MaxBytes) return null;
+                buffer.Write(chunk, 0, read);
+            }
+            return buffer.ToArray();
+        }
+
+        static bool IsRejectedMediaType(string mediaType)
+        {
+            if (string.IsNullOrWhiteSpace(mediaType)) return false;
+            if (mediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)) return false;
+            return mediaType.StartsWith("text/", StringComparison.OrdinalIgnoreCase)
+                   || mediaType.Contains("json", StringComparison.OrdinalIgnoreCase)
+                   || mediaType.Contains("xml", StringComparison.OrdinalIgnoreCase)
+                   || mediaType.Contains("html", StringComparison.OrdinalIgnoreCase);
         }
 
         static bool IsTransient(System.Net.HttpStatusCode status) =>
@@ -258,11 +405,19 @@ namespace LibmpvIptvClient.Services.Vod
         /// <summary>AppleCMS often reports protocol-relative or root-relative posters.</summary>
         static string? Normalize(string url)
         {
-            var trimmed = url.Trim();
-            if (trimmed.StartsWith("//", StringComparison.Ordinal)) return "https:" + trimmed;
-            if (trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
-                trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return trimmed;
-            return null;
+            var trimmed = (url ?? string.Empty).Trim();
+            if (trimmed.StartsWith("//", StringComparison.Ordinal)) trimmed = "https:" + trimmed;
+            if (!trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+                !trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return null;
+            // Some sites store file names with raw spaces, which System.Uri rejects before any
+            // request is sent; escape them so those posters still resolve.
+            if (!Uri.TryCreate(trimmed, UriKind.Absolute, out _))
+            {
+                var escaped = trimmed.Replace(" ", "%20");
+                if (Uri.TryCreate(escaped, UriKind.Absolute, out _)) return escaped;
+                return null;
+            }
+            return trimmed;
         }
 
         /// <summary>Drops the whole poster cache (settings change, forced refresh).</summary>
@@ -270,6 +425,8 @@ namespace LibmpvIptvClient.Services.Vod
         {
             foreach (var pair in Cache)
                 if (pair.Value.IsCompleted) Cache.TryRemove(pair.Key, out _);
+            Failures.Clear();
+            _ = Task.Run(() => VodPosterDiskCache.Clear());
         }
     }
 }

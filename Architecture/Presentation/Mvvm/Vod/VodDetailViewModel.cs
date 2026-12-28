@@ -137,52 +137,76 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
         ImageSource? _posterImage;
         bool _posterRequested;
+        int _posterGeneration;
 
         /// <summary>Starts the poster download (UI thread); falls back to the letter placeholder.</summary>
         public async Task LoadPosterAsync()
         {
             if (_posterRequested) return;
             _posterRequested = true;
+            var generation = ++_posterGeneration;
 
             var url = PosterUrl;
-            if (string.IsNullOrWhiteSpace(url))
+            var bitmap = await LoadPosterBitmapAsync(url, generation).ConfigureAwait(true);
+            if (bitmap == null)
             {
-                // Some sites leave vod_pic empty in both list and detail payloads while another site of
-                // the same title has one; pay for one or two extra detail calls instead of a blank card.
-                url = await FindPosterFromOtherSourcesAsync().ConfigureAwait(true) ?? string.Empty;
+                // Some sites leave vod_pic empty in both list and detail payloads, and others point at
+                // a dead CDN while another site of the same title still has the poster. Pay for a
+                // couple of parallel detail calls instead of leaving the dialog on the letter tile.
+                var fallback = await FindPosterFromOtherSourcesAsync(url).ConfigureAwait(true);
+                if (!string.IsNullOrWhiteSpace(fallback) && !string.Equals(fallback, url, StringComparison.Ordinal))
+                    bitmap = await LoadPosterBitmapAsync(fallback, generation).ConfigureAwait(true);
             }
-            if (string.IsNullOrWhiteSpace(url)) return;
-
-            var context = SynchronizationContext.Current;
-            var bitmap = await VodPosterLoader.GetAsync(url, 400).ConfigureAwait(false);
-            if (bitmap == null) return;
-
-            void Apply() => PosterImage = bitmap;
-            if (context != null) context.Post(_ => Apply(), null);
-            else Apply();
+            if (bitmap == null || generation != _posterGeneration) return;
+            PosterImage = bitmap;
         }
 
-        async Task<string?> FindPosterFromOtherSourcesAsync()
+        async Task<ImageSource?> LoadPosterBitmapAsync(string? url, int generation)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return null;
+            var bitmap = await VodPosterLoader.GetAsync(url, 400).ConfigureAwait(true);
+            return generation == _posterGeneration ? bitmap : null;
+        }
+
+        async Task<string?> FindPosterFromOtherSourcesAsync(string? excludeUrl)
         {
             if (Item.Sources.Count < 2) return null;
             var settings = _settingsProvider();
             if (settings == null) return null;
 
             var currentSiteId = SelectedSource?.Ref.SiteId ?? Item.SiteId;
-            foreach (var source in Sources)
+            var others = Sources
+                .Where(source => !string.Equals(source.Ref.SiteId, currentSiteId, StringComparison.Ordinal))
+                .ToList();
+            if (others.Count == 0) return null;
+
+            // Query every other source at once and take the first poster that arrives, so a dead site
+            // costs its own timeout only instead of delaying the poster by the whole chain.
+            var pending = others.Select(async source =>
             {
-                if (string.Equals(source.Ref.SiteId, currentSiteId, StringComparison.Ordinal)) continue;
                 try
                 {
                     var detail = await _aggregator
                         .LoadDetailAsync(settings, source.Ref, CancellationToken.None)
-                        .ConfigureAwait(true);
-                    if (!string.IsNullOrWhiteSpace(detail?.Pic)) return detail!.Pic;
+                        .ConfigureAwait(false);
+                    var pic = detail?.Pic;
+                    if (string.IsNullOrWhiteSpace(pic)) return null;
+                    if (!string.IsNullOrWhiteSpace(excludeUrl) && string.Equals(pic, excludeUrl, StringComparison.Ordinal)) return null;
+                    return pic;
                 }
                 catch
                 {
                     // A source that cannot be reached simply does not offer a poster.
+                    return null;
                 }
+            }).ToList();
+
+            while (pending.Count > 0)
+            {
+                var done = await Task.WhenAny(pending).ConfigureAwait(false);
+                pending.Remove(done);
+                var pic = await done.ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(pic)) return pic;
             }
             return null;
         }
@@ -277,7 +301,6 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         {
             // The item already carries the play url of its own site, so it doubles as the first detail.
             _detail = Item;
-            _ = LoadPosterAsync();
             var sources = Item.Sources.Count > 0
                 ? Item.Sources
                 : new List<VodSourceRef>
@@ -306,6 +329,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             }
             for (var i = 0; i < sources.Count; i++)
                 Sources.Add(new VodDetailSource(sources[i], i == preferredIndex));
+            // Started only after Sources is populated: the poster fallback walks those chips.
+            _ = LoadPosterAsync();
 
             _groups.Clear();
             _groups.AddRange(VodPlayUrlParser.Parse(Item.PlayUrl));

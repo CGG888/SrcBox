@@ -18,7 +18,7 @@
       } catch (_) { /* Use the light default when storage is unavailable. */ }
     }());
   </script>
-  <link rel="stylesheet" href="/vod/vod.css?v=17">
+  <link rel="stylesheet" href="/vod/vod.css?v=19">
 </head>
 <body>
   <svg class="svg-defs" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
@@ -95,9 +95,17 @@
         <div id="featured"></div>
         <div id="grid" class="poster-grid" aria-label="影片列表"></div>
         <div id="emptyState" class="empty-state" hidden></div>
-        <div id="loadMoreWrap" class="load-more-wrap" hidden>
-          <button id="loadMore" type="button" class="button ghost">加载更多</button>
-        </div>
+        <nav id="pager" class="pager" aria-label="分页" hidden>
+          <button id="pagerPrev" type="button" class="button ghost pager-btn">上一页</button>
+          <span id="pagerInfo" class="pager-info"></span>
+          <form id="pagerJumpForm" class="pager-jump">
+            <label for="pagerJumpInput">跳至</label>
+            <input id="pagerJumpInput" type="number" min="1" max="200" inputmode="numeric" autocomplete="off" aria-label="跳转页码">
+            <span>页</span>
+            <button id="pagerJump" type="submit" class="button ghost pager-btn">跳转</button>
+          </form>
+          <button id="pagerNext" type="button" class="button ghost pager-btn">下一页</button>
+        </nav>
       </section>
     </main>
   </div>
@@ -146,6 +154,7 @@
         <div class="detail-poster poster-wrap">
           <span id="detailFallback" class="poster-fallback"></span>
           <img id="detailPoster" alt="">
+          <button id="detailPosterRetry" class="poster-retry" type="button" hidden>重新加载封面</button>
         </div>
         <div class="detail-info">
           <p id="detailEyebrow" class="eyebrow"></p>
@@ -190,6 +199,6 @@
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="/vod/vod.js?v=17"></script>
+  <script src="/vod/vod.js?v=19"></script>
 </body>
 </html>

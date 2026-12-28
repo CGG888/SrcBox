@@ -47,7 +47,6 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         string _categoryStatus = string.Empty;
         string _selectedCategoryKey = VodCategoryCatalog.All[0].Key;
         string _selectedSecondaryKey = string.Empty;
-        const int RankingPageSize = 20;
         int _categoryPage;
         bool _categoryHasMore;
         int _searchPage;
@@ -1420,11 +1419,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                         return;
                     }
 
+                    var rankingPageSize = settings.EffectivePageSize;
                     var subjects = await _douban.LoadRankingAsync(
                         settings,
                         ranking.Key,
-                        page * RankingPageSize,
-                        RankingPageSize,
+                        page * rankingPageSize,
+                        rankingPageSize,
                         Math.Min(settings.TimeoutSeconds, 8),
                         token).ConfigureAwait(true);
                     if (generation != _searchGeneration || !IsCategoryView
@@ -1447,8 +1447,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                         _ = card.LoadPosterAsync();
                     }
                     _categoryPage = page;
-                    _categoryHasMore = subjects.Count >= RankingPageSize
-                        && (ranking.MaxItems == null || (page + 1) * RankingPageSize < ranking.MaxItems);
+                    _categoryHasMore = subjects.Count >= rankingPageSize
+                        && (ranking.MaxItems == null || (page + 1) * rankingPageSize < ranking.MaxItems);
                     HasSearched = true;
                     if (replacePage) RequestScrollReset();
                     SetCategoryStatus(string.Format(

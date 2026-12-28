@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
@@ -48,7 +48,7 @@ namespace LibmpvIptvClient.Tests
                 response.Content.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
                 return response;
             });
-            using var poster = new VodPosterProxy(handler);
+            using var poster = new VodPosterProxy(handler, useDiskCache: false);
             var (controller, _) = CreateController(poster, "https://imgproxy.example/fetch?u={url}");
             var ranked = await Call(controller, new { action = "vodRank", page = 1 });
             Assert.IsTrue(ranked.Ok);

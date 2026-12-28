@@ -8,14 +8,14 @@
     themeSwitch: $('themeSwitch'), primaryNav: $('primaryNav'), categoryBar: $('categoryBar'), sourceBar: $('sourceBar'), subCategoryBar: $('subCategoryBar'), filterBar: $('filterBar'),
     resultEyebrow: $('resultEyebrow'), resultTitle: $('resultTitle'), resultActions: $('resultActions'),
     statusLine: $('statusLine'), featured: $('featured'), grid: $('grid'), emptyState: $('emptyState'),
-    loadMoreWrap: $('loadMoreWrap'), loadMore: $('loadMore'),
+    pager: $('pager'), pagerPrev: $('pagerPrev'), pagerNext: $('pagerNext'), pagerInfo: $('pagerInfo'), pagerJumpForm: $('pagerJumpForm'), pagerJumpInput: $('pagerJumpInput'),
     connectionBadge: $('connectionBadge'), connectionText: $('connectionText'),
     desktopDock: $('desktopDock'), dockDetails: $('dockDetails'), dockCollapse: $('dockCollapse'), dockTitle: $('dockTitle'), dockSub: $('dockSub'),
     dockCur: $('dockCur'), dockSeek: $('dockSeek'), dockDur: $('dockDur'), dockPrev: $('dockPrev'), dockNext: $('dockNext'),
     dockBack: $('dockBack'), dockToggle: $('dockToggle'), dockForward: $('dockForward'), dockFs: $('dockFs'), dockStop: $('dockStop'),
     dockMute: $('dockMute'), dockVolume: $('dockVolume'), dockVolumeValue: $('dockVolumeValue'),
     detailOverlay: $('detailOverlay'), detailClose: $('detailClose'), detailLoading: $('detailLoading'),
-    detailContent: $('detailContent'), detailPoster: $('detailPoster'), detailFallback: $('detailFallback'),
+    detailContent: $('detailContent'), detailPoster: $('detailPoster'), detailFallback: $('detailFallback'), detailPosterRetry: $('detailPosterRetry'),
     detailEyebrow: $('detailEyebrow'), detailTitle: $('detailTitle'), detailFavorite: $('detailFavorite'), detailMeta: $('detailMeta'),
     detailDesc: $('detailDesc'), detailSources: $('detailSources'), detailLinesGroup: $('detailLinesGroup'),
     detailLines: $('detailLines'), detailEpisodeHint: $('detailEpisodeHint'), detailEpisodes: $('detailEpisodes'),
@@ -29,7 +29,7 @@
     config: null, catalog: { categories: [], sources: [], rankings: [], filters: { years: [], regions: [], genres: [] } }, ready: false, initialized: false, authenticated: false,
     tab: 'home', q: '', categoryKey: '', secondaryKey: '', rankingId: 'douban_top250', homeSiteId: '', searchSiteId: 'all',
     filters: { year: '', region: '', genre: '' },
-    subCategories: [], items: [], statuses: [], page: 0, hasMore: false, fromCache: false, loading: false,
+    subCategories: [], items: [], statuses: [], page: 0, pageSize: 20, hasMore: false, fromCache: false, loading: false,
     loadError: null, querySeq: 0, unavailable: null,
     libraryView: 'history', library: { history: [], favorites: [], loaded: false }, libraryDirty: false,
     detail: null, detailOrigin: 'library', detailPlaying: null, detailSeq: 0, detailBusy: false, playBusy: null, favoriteBusy: false,
@@ -60,6 +60,19 @@
     return { text: text, full: names.join('、') };
   }
   function safePoster(url) { return typeof url === 'string' && url.indexOf('/vod/poster/') === 0 ? url : ''; }
+  var POSTER_RETRY_LIMIT = 2;
+  var POSTER_FAILURE_TTL = 45000;
+  var posterFailures = {};
+  function posterRecentlyFailed(url) {
+    var until = posterFailures[url];
+    if (!until) return false;
+    if (until > Date.now()) return true;
+    delete posterFailures[url];
+    return false;
+  }
+  function markPosterFailed(url) { if (url) posterFailures[url] = Date.now() + POSTER_FAILURE_TTL; }
+  function clearPosterFailed(url) { if (url) delete posterFailures[url]; }
+  function retryDelay(attempt) { return attempt <= 1 ? 500 : 1500; }
   function isConnected() { return socket && socket.readyState === WebSocket.OPEN; }
   function formatTime(seconds) {
     var total = Number(seconds);
@@ -470,9 +483,9 @@
   }
   async function loadView(options) {
     options = options || {};
-    var reset = options.reset !== false;
+    var page = Math.max(1, asInt(options.page, 1));
+    var reset = options.reset === true || options.page == null;
     var seq = ++state.querySeq;
-    var page = reset ? 1 : state.page + 1;
     if (!state.ready || state.tab === 'library') return;
     state.loading = true; state.loadError = null;
     if (reset) { state.items = []; state.statuses = []; state.page = 0; state.hasMore = false; state.fromCache = false; if (state.tab !== 'category') state.subCategories = []; }
@@ -482,16 +495,21 @@
       var data = await vod(request.action, request.payload, 60000);
       if (seq !== state.querySeq) return;
       var incoming = Array.isArray(data.items) ? data.items : [];
-      if (reset) state.items = incoming;
-      else {
-        var seen = Object.create(null); state.items.forEach(function (item) { seen[item.id] = true; });
-        incoming.forEach(function (item) { if (!seen[item.id]) { seen[item.id] = true; state.items.push(item); } });
-      }
+      var seen = Object.create(null);
+      state.items = incoming.filter(function (item) {
+        if (!item || seen[item.id]) return false;
+        seen[item.id] = true;
+        return true;
+      });
       state.statuses = Array.isArray(data.statuses) ? data.statuses : [];
-      state.hasMore = !!data.hasMore; state.page = asInt(data.page, page); state.fromCache = !!data.fromCache;
+      state.hasMore = !!data.hasMore;
+      state.page = asInt(data.page, page);
+      state.pageSize = asInt(data.pageSize, 20);
+      state.fromCache = !!data.fromCache;
       if (state.tab === 'category') state.subCategories = Array.isArray(data.subCategories) ? data.subCategories : [];
       state.loading = false; state.loadError = null;
       if (state.tab === 'category') { renderSubcategoryBar(); renderFilterBar(); }
+      if (page > 1) scrollResultsToTop();
     } catch (error) {
       if (seq !== state.querySeq) return;
       state.loading = false;
@@ -501,9 +519,24 @@
         showUnavailable('disabled'); renderNav(); renderSubcategoryBar(); renderCatalog(); return;
       }
       state.loadError = apiMessage(error);
-      if (!reset && state.items.length) toast(state.loadError, 'error');
+      if (state.items.length) toast(state.loadError, 'error');
     }
     renderCatalog();
+  }
+  function scrollResultsToTop() {
+    try {
+      if (refs.resultTitle && refs.resultTitle.scrollIntoView) refs.resultTitle.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (e) { }
+  }
+  function renderPager() {
+    if (!refs.pager) return;
+    var show = state.ready && !state.unavailable && state.tab !== 'library' && (state.page > 0 || state.hasMore);
+    refs.pager.hidden = !show;
+    if (!show) return;
+    refs.pagerPrev.disabled = state.loading || state.page <= 1;
+    refs.pagerNext.disabled = state.loading || !state.hasMore;
+    refs.pagerInfo.textContent = '第 ' + state.page + ' 页 · 每页 ' + state.pageSize + ' 部';
+    if (document.activeElement !== refs.pagerJumpInput) refs.pagerJumpInput.value = '';
   }
   async function loadLibrary() {
     if (!state.ready) return;
@@ -534,7 +567,7 @@
   }
 
   function renderCatalogLoading() {
-    refs.featured.innerHTML = ''; refs.grid.innerHTML = skeletonHtmlRefs(6); refs.emptyState.hidden = true; refs.loadMoreWrap.hidden = true;
+    refs.featured.innerHTML = ''; refs.grid.innerHTML = skeletonHtmlRefs(6); refs.emptyState.hidden = true; if (refs.pager) refs.pager.hidden = true;
   }
   function renderLibrary() {
     var isHistory = state.libraryView === 'history';
@@ -543,9 +576,9 @@
     refs.resultTitle.textContent = isHistory ? '观看历史' : '我的收藏';
     refs.resultActions.textContent = state.library.loaded ? items.length + ' 部影片' : '';
     refs.statusLine.hidden = true; refs.featured.innerHTML = '';
-    if (state.loading && !state.library.loaded) { refs.grid.innerHTML = skeletonHtmlRefs(6); refs.emptyState.hidden = true; refs.loadMoreWrap.hidden = true; return; }
+    if (state.loading && !state.library.loaded) { refs.grid.innerHTML = skeletonHtmlRefs(6); refs.emptyState.hidden = true; if (refs.pager) refs.pager.hidden = true; return; }
     if (state.loadError && !items.length) {
-      refs.grid.innerHTML = ''; refs.emptyState.hidden = false; refs.loadMoreWrap.hidden = true;
+      refs.grid.innerHTML = ''; refs.emptyState.hidden = false; if (refs.pager) refs.pager.hidden = true;
       refs.emptyState.innerHTML = emptyHtml('暂时无法读取我的片库', state.loadError, '<button type="button" class="button ghost" data-action="retry">重新加载</button>');
       return;
     }
@@ -553,7 +586,7 @@
     refs.grid.innerHTML = items.map(function (item) { return isHistory ? historyCardHtml(item) : favoriteCardHtml(item); }).join('');
     hydratePosters(refs.grid);
     refs.emptyState.hidden = items.length > 0;
-    refs.loadMoreWrap.hidden = true;
+    if (refs.pager) refs.pager.hidden = true;
     if (!items.length) {
       if (isHistory) refs.emptyState.innerHTML = emptyHtml('还没有观看记录', '在 SrcBox 或浏览器里点播过的节目，会留下上次看到的位置，方便接着看。', '<button type="button" class="button ghost" data-action="home">去片库发现好片</button>');
       else refs.emptyState.innerHTML = emptyHtml('还没有收藏的影片', '在影片详情里点亮爱心，喜欢的片子就会收在这里，随时回来找。', '<button type="button" class="button ghost" data-action="home">去片库发现好片</button>');
@@ -571,23 +604,49 @@
   function skeletonHtmlRefs(count) { return skeletonHtml(count); }
   function hydratePosters(root) {
     root.querySelectorAll('img[data-poster]').forEach(function (img) {
+      if (img.dataset.posterBound === '1') return;
+      img.dataset.posterBound = '1';
       var wrap = img.closest('.poster-wrap');
+      var base = img.getAttribute('data-poster-src') || img.getAttribute('src') || '';
+      var retries = 0;
+      var disposed = false;
       function loaded() {
+        if (disposed) return;
+        img.classList.remove('is-loading');
         img.classList.add('is-loaded');
-        if (wrap) { wrap.classList.remove('is-failed'); wrap.classList.add('is-loaded'); }
+        if (wrap) { wrap.classList.remove('is-failed', 'is-loading'); wrap.classList.add('is-loaded'); }
+        clearPosterFailed(base);
       }
       function failed() {
+        if (disposed) return;
+        img.classList.remove('is-loading');
         img.classList.remove('is-loaded');
-        if (wrap) { wrap.classList.remove('is-loaded'); wrap.classList.add('is-failed'); }
+        if (wrap) { wrap.classList.remove('is-loading'); wrap.classList.remove('is-loaded'); wrap.classList.add('is-failed'); }
+        if (retries < POSTER_RETRY_LIMIT && img.isConnected) {
+          retries++;
+          setTimeout(function () {
+            if (disposed || !img.isConnected) return;
+            img.classList.remove('is-loaded');
+            img.classList.add('is-loading');
+            if (wrap) { wrap.classList.remove('is-failed', 'is-loaded'); wrap.classList.add('is-loading'); }
+            var sep = base.indexOf('?') < 0 ? '?' : '&';
+            img.src = base + sep + 'r=' + retries + '&t=' + Date.now();
+          }, retryDelay(retries));
+          return;
+        }
+        markPosterFailed(base);
       }
       img.addEventListener('load', loaded);
       img.addEventListener('error', failed);
-      if (img.complete) { if (img.naturalWidth > 0) loaded(); else failed(); }
+      img._posterDispose = function () { disposed = true; };
+      if (wrap && !wrap.classList.contains('is-loaded') && !wrap.classList.contains('is-failed')) wrap.classList.add('is-loading');
+      if (img.complete) { if (img.naturalWidth > 0) loaded(); else if (base) failed(); }
     });
   }
   function posterImage(url, eager) {
     url = safePoster(url); if (!url) return '';
-    return '<img data-poster src="' + esc(url) + '" alt="" ' + (eager ? 'fetchpriority="high"' : 'loading="lazy"') + ' decoding="async">';
+    if (posterRecentlyFailed(url)) return '';
+    return '<img data-poster data-poster-src="' + esc(url) + '" src="' + esc(url) + '" alt="" draggable="false" ' + (eager ? 'fetchpriority="high"' : 'loading="lazy"') + ' decoding="async">';
   }
   function cardHtml(item) {
     var sub = [item.year, item.typeName, item.area].filter(function (v) { return clean(v); }).join(' · ');
@@ -662,12 +721,12 @@
     refs.resultEyebrow.textContent = state.unavailable ? '点播' : isSearch ? '搜索' : isCategory ? '分类' : isRank ? '榜单 · 豆瓣' : '片库 · 随心发现';
     if (state.unavailable) {
       refs.resultTitle.textContent = state.unavailable.title; refs.resultActions.textContent = '';
-      refs.statusLine.hidden = true; refs.featured.innerHTML = ''; refs.grid.innerHTML = ''; refs.loadMoreWrap.hidden = true; refs.emptyState.hidden = false;
+      refs.statusLine.hidden = true; refs.featured.innerHTML = ''; refs.grid.innerHTML = ''; if (refs.pager) refs.pager.hidden = true; refs.emptyState.hidden = false;
       refs.emptyState.innerHTML = emptyHtml(state.unavailable.title, state.unavailable.text, '<button type="button" class="button ghost" data-action="reload">重新检查</button>'); return;
     }
     if (!state.ready) {
       refs.resultEyebrow.textContent = '连接 SrcBox'; refs.resultTitle.textContent = '正在连接 SrcBox…'; refs.resultActions.textContent = ''; refs.statusLine.hidden = true;
-      refs.featured.innerHTML = ''; refs.grid.innerHTML = skeletonHtmlRefs(8); refs.emptyState.hidden = true; refs.loadMoreWrap.hidden = true; return;
+      refs.featured.innerHTML = ''; refs.grid.innerHTML = skeletonHtmlRefs(8); refs.emptyState.hidden = true; if (refs.pager) refs.pager.hidden = true; return;
     }
     var title;
     if (isSearch) title = '「' + state.q + '」的搜索结果';
@@ -676,12 +735,12 @@
     else title = '发现好片';
     refs.resultTitle.textContent = title;
     var initialLoading = state.loading && state.items.length === 0;
-    refs.resultActions.textContent = initialLoading ? '' : state.items.length ? state.items.length + (state.hasMore ? '+' : '') + ' 部影片' : '';
+    refs.resultActions.textContent = initialLoading ? '' : state.items.length ? '第 ' + Math.max(1, state.page) + ' 页 · 本页 ' + state.items.length + ' 部' : '';
     refs.statusLine.innerHTML = initialLoading || isRank ? '' : statusHtml();
     refs.statusLine.hidden = initialLoading || isRank || !refs.statusLine.innerHTML;
-    if (initialLoading) { refs.featured.innerHTML = ''; refs.grid.innerHTML = skeletonHtmlRefs(isRank ? 6 : 8); refs.emptyState.hidden = true; refs.loadMoreWrap.hidden = true; return; }
+    if (initialLoading) { refs.featured.innerHTML = ''; refs.grid.innerHTML = skeletonHtmlRefs(isRank ? 6 : 8); refs.emptyState.hidden = true; if (refs.pager) refs.pager.hidden = true; return; }
     if (state.loadError && state.items.length === 0) {
-      refs.featured.innerHTML = ''; refs.grid.innerHTML = ''; refs.loadMoreWrap.hidden = true; refs.emptyState.hidden = false;
+      refs.featured.innerHTML = ''; refs.grid.innerHTML = ''; if (refs.pager) refs.pager.hidden = true; refs.emptyState.hidden = false;
       refs.emptyState.innerHTML = emptyHtml(isRank ? '榜单暂时没有加载出来' : '内容加载失败', state.loadError, '<button type="button" class="button ghost" data-action="retry">重新加载</button>'); return;
     }
     if (isRank) {
@@ -689,22 +748,24 @@
       refs.grid.innerHTML = state.items.map(function (item, index) { return rankCardHtml(item, index); }).join('');
       hydratePosters(refs.grid);
       refs.emptyState.hidden = state.items.length > 0;
-      if (!state.items.length) refs.emptyState.innerHTML = emptyHtml('榜单暂时没有内容', '可以稍后再来看看，或者先回片库发现好片。', '<button type="button" class="button ghost" data-action="home">返回片库</button>');
+      if (!state.items.length) refs.emptyState.innerHTML = state.page > 1
+        ? emptyHtml('这一页没有更多内容', '已经到达榜单最后一页，可以返回上一页继续浏览。', '<button type="button" class="button ghost" data-action="prev-page">返回上一页</button>')
+        : emptyHtml('榜单暂时没有内容', '可以稍后再来看看，或者先回片库发现好片。', '<button type="button" class="button ghost" data-action="home">返回片库</button>');
     } else {
-      var featuredItem = isHome && state.items.length > 0 ? state.items[0] : null;
+      var featuredItem = isHome && state.page <= 1 && state.items.length > 0 ? state.items[0] : null;
       refs.featured.innerHTML = featuredItem ? featuredHtml(featuredItem) : '';
       var cards = featuredItem ? state.items.slice(1) : state.items;
       refs.grid.innerHTML = cards.map(cardHtml).join('');
       hydratePosters(refs.featured); hydratePosters(refs.grid);
       if (!state.items.length) {
         refs.emptyState.hidden = false;
-        if (isSearch) refs.emptyState.innerHTML = emptyHtml('没有找到「' + state.q + '」', state.searchSiteId === 'all' ? '换个片名、演员或导演试试，也可以调整关键词后重新搜索。' : '这个片源里没有找到匹配内容，可以切换其他片源或选择「全部片源」。', '<button type="button" class="button ghost" data-action="home">返回发现</button>');
+        if (state.page > 1) refs.emptyState.innerHTML = emptyHtml('这一页没有更多内容', '已经到达最后一页，可以返回上一页继续浏览。', '<button type="button" class="button ghost" data-action="prev-page">返回上一页</button>');
+        else if (isSearch) refs.emptyState.innerHTML = emptyHtml('没有找到「' + state.q + '」', state.searchSiteId === 'all' ? '换个片名、演员或导演试试，也可以调整关键词后重新搜索。' : '这个片源里没有找到匹配内容，可以切换其他片源或选择「全部片源」。', '<button type="button" class="button ghost" data-action="home">返回发现</button>');
         else if (isCategory) refs.emptyState.innerHTML = emptyHtml('这个分类暂时没有内容', '可以换一个分类或细分类型，或者等片源更新后再来看看。', '<button type="button" class="button ghost" data-action="retry">重新加载</button>');
         else refs.emptyState.innerHTML = emptyHtml('这个片源暂时没有内容', '可以换一个片源，或者稍后再来看看。', '<button type="button" class="button ghost" data-action="retry">重新加载</button>');
       } else refs.emptyState.hidden = true;
     }
-    refs.loadMoreWrap.hidden = !(state.hasMore || state.loading);
-    refs.loadMore.disabled = state.loading; refs.loadMore.textContent = state.loading ? '正在加载…' : '加载更多';
+    renderPager();
   }
   async function handleSearch(event) {
     if (event) event.preventDefault();
@@ -756,7 +817,7 @@
   function closeDetail() {
     state.detailSeq++; state.detail = null; state.detailBusy = false; state.playBusy = null; state.favoriteBusy = false;
     state.detailOrigin = 'library'; state.detailPlaying = null;
-    refs.detailOverlay.hidden = true; refs.detailPoster.onload = null; refs.detailPoster.onerror = null; syncBodyLock();
+    refs.detailOverlay.hidden = true; refs.detailPoster.onload = null; refs.detailPoster.onerror = null; setDetailPosterRetryVisible(false); syncBodyLock();
     if (state.libraryDirty && state.tab === 'library' && state.ready) { state.libraryDirty = false; loadLibrary(); }
   }
   async function openDetail(id, options) {
@@ -826,18 +887,46 @@
     refs.playDesktop.querySelector('span').textContent = state.playBusy === 'desktop' ? '正在发送到 SrcBox…' : '在 SrcBox 播放';
     refs.playBrowser.querySelector('span').textContent = state.playBusy === 'browser' ? '正在解析播放地址…' : '在浏览器打开';
   }
+  function setDetailPosterRetryVisible(visible) {
+    if (!refs.detailPosterRetry) return;
+    refs.detailPosterRetry.hidden = !visible;
+  }
   function renderDetail() {
     var d = state.detail; if (!d) return;
     refs.detailEyebrow.textContent = state.detailOrigin === 'dock' ? '正在 SrcBox 播放' : '影片详情';
     refs.detailTitle.textContent = d.title || '未命名影片'; refs.detailFallback.textContent = d.title || '暂无封面';
     var img = refs.detailPoster, wrap = img.closest('.poster-wrap');
-    img.onload = null; img.onerror = null; wrap.classList.remove('is-failed', 'is-loaded'); img.classList.remove('is-loaded'); img.alt = '';
+    img.onload = null; img.onerror = null;
+    wrap.classList.remove('is-failed', 'is-loaded', 'is-loading'); img.classList.remove('is-loaded', 'is-loading'); img.alt = '';
+    setDetailPosterRetryVisible(false);
     var poster = safePoster(d.poster);
     if (poster) {
-      img.onload = function () { img.classList.add('is-loaded'); wrap.classList.remove('is-failed'); wrap.classList.add('is-loaded'); };
-      img.onerror = function () { img.classList.remove('is-loaded'); wrap.classList.remove('is-loaded'); wrap.classList.add('is-failed'); };
-      img.src = poster;
-      if (img.complete && img.naturalWidth > 0) { img.classList.add('is-loaded'); wrap.classList.add('is-loaded'); }
+      var detailRetries = 0, detailSeq = state.detailSeq;
+      img.onload = function () {
+        if (detailSeq !== state.detailSeq) return;
+        img.classList.remove('is-loading'); img.classList.add('is-loaded');
+        wrap.classList.remove('is-failed', 'is-loading'); wrap.classList.add('is-loaded');
+        clearPosterFailed(poster); setDetailPosterRetryVisible(false);
+      };
+      img.onerror = function () { img.classList.remove('is-loaded'); wrap.classList.remove('is-loaded'); wrap.classList.add('is-failed'); wrap.classList.remove('is-loading');
+        if (detailSeq !== state.detailSeq) return;
+        if (detailRetries < POSTER_RETRY_LIMIT) {
+          detailRetries++;
+          setTimeout(function () {
+            if (detailSeq !== state.detailSeq) return;
+            wrap.classList.remove('is-failed'); wrap.classList.add('is-loading');
+            var sep = poster.indexOf('?') < 0 ? '?' : '&';
+            img.src = poster + sep + 'r=' + detailRetries + '&t=' + Date.now();
+          }, retryDelay(detailRetries));
+          return;
+        }
+        markPosterFailed(poster); setDetailPosterRetryVisible(true);
+      };
+      if (img.getAttribute('src') !== poster || img.naturalWidth === 0) {
+        wrap.classList.add('is-loading');
+        img.src = poster;
+      }
+      if (img.complete && img.naturalWidth > 0) { img.classList.remove('is-loading'); img.classList.add('is-loaded'); wrap.classList.remove('is-loading', 'is-failed'); wrap.classList.add('is-loaded'); }
     } else { img.removeAttribute('src'); wrap.classList.add('is-failed'); }
     var tags = [];
     if (clean(d.year)) tags.push(['', d.year]); if (clean(d.typeName)) tags.push(['accent', d.typeName]);
@@ -1207,11 +1296,36 @@
     refs.emptyState.addEventListener('click', function (event) {
       var action = event.target.closest('[data-action]'); if (!action) return;
       var kind = action.getAttribute('data-action');
-      if (kind === 'retry') { if (state.tab === 'library') loadLibrary(); else loadView({ reset: true }); }
+      if (kind === 'prev-page') { if (state.tab !== 'library') loadView({ page: Math.max(1, state.page - 1) }); }
+      else if (kind === 'retry') { if (state.tab === 'library') loadLibrary(); else loadView({ reset: true }); }
       else if (kind === 'home') returnHome();
       else if (kind === 'reload') location.reload();
     });
-    refs.loadMore.addEventListener('click', function () { if (!state.loading && state.ready && state.hasMore && state.tab !== 'library') loadView({ reset: false }); });
+    if (refs.pagerPrev) refs.pagerPrev.addEventListener('click', function () {
+      if (!state.loading && state.ready && state.tab !== 'library' && state.page > 1) loadView({ page: state.page - 1 });
+    });
+    if (refs.pagerNext) refs.pagerNext.addEventListener('click', function () {
+      if (!state.loading && state.ready && state.tab !== 'library' && state.hasMore) loadView({ page: state.page + 1 });
+    });
+    if (refs.pagerJumpForm) refs.pagerJumpForm.addEventListener('submit', function (event) {
+      event.preventDefault();
+      if (state.loading || !state.ready || state.tab === 'library') return;
+      var raw = parseInt(refs.pagerJumpInput.value, 10);
+      if (!Number.isFinite(raw) || raw < 1) { refs.pagerJumpInput.value = ''; return; }
+      var target = Math.min(200, Math.max(1, raw));
+      refs.pagerJumpInput.value = ''; refs.pagerJumpInput.blur();
+      if (target === state.page) return;
+      loadView({ page: target });
+    });
+    if (refs.detailPosterRetry) refs.detailPosterRetry.addEventListener('click', function (event) {
+      event.preventDefault(); event.stopPropagation();
+      var d = state.detail; if (!d) return;
+      var poster = safePoster(d.poster); if (!poster) return;
+      var img = refs.detailPoster, wrap = img.closest('.poster-wrap');
+      clearPosterFailed(poster); setDetailPosterRetryVisible(false);
+      wrap.classList.remove('is-failed'); wrap.classList.add('is-loading');
+      img.src = poster + (poster.indexOf('?') < 0 ? '?' : '&') + 'r=' + Date.now();
+    });
     refs.detailClose.addEventListener('click', closeDetail);
     refs.detailOverlay.addEventListener('click', function (event) { if (event.target.closest('[data-close-detail]')) closeDetail(); });
     refs.detailFavorite.addEventListener('click', toggleDetailFavorite);

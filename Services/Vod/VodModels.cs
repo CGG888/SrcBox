@@ -158,6 +158,14 @@ public sealed class VodSettings
     [JsonIgnore]
     public bool HasEnabledSites => Sites.Any(s => s.Enabled);
 
+    /// <summary>
+    /// Effective per-page result count shared by the desktop dock and the web remote: the
+    /// "每页结果条数" setting clamped to its supported range. Every list surface must read this
+    /// instead of hardcoding a page size so a settings change applies everywhere consistently.
+    /// </summary>
+    [JsonIgnore]
+    public int EffectivePageSize => Math.Clamp(PageSize, MinPageSize, MaxPageSize);
+
     [JsonIgnore]
     public bool HasLegalConsent => LegalConsentVersion >= CurrentLegalConsentVersion;
 

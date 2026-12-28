@@ -58,6 +58,35 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
 
         sealed record KnownItem(VodItem Item, DateTime ExpiresUtc);
 
+        sealed record PagedFetchResult(
+            IReadOnlyList<VodItem> Items,
+            bool HasMore,
+            IReadOnlyList<VodSearchStatus>? Statuses,
+            IReadOnlyList<VodCategorySubOption>? SubCategories,
+            bool FromCache);
+
+        /// <summary>
+        /// Aggregated page buffer for one web list query. Aggregator pages are merged per-site pages
+        /// (up to PageSize x sites), while the web shows exactly the configured "每页结果条数" per
+        /// page, so pages are sliced from a continuous stream of aggregator pages instead of dropping
+        /// items or capping the total. Kept in memory only and bounded by count.
+        /// </summary>
+        sealed class ListBuffer
+        {
+            public string Signature = "";
+            public readonly List<VodItem> Items = new();
+            public readonly HashSet<string> SeenKeys = new(StringComparer.Ordinal);
+            public int NextAggregatorPage = 1;
+            public bool Exhausted;
+            public DateTime LastUsedUtc = DateTime.UtcNow;
+            public IReadOnlyList<VodSearchStatus> Statuses = Array.Empty<VodSearchStatus>();
+            public IReadOnlyList<VodCategorySubOption> SubCategories = Array.Empty<VodCategorySubOption>();
+            public bool FromCache;
+        }
+
+        const int MaxListBuffers = 6;
+        readonly ConcurrentDictionary<string, ListBuffer> _buffers = new(StringComparer.Ordinal);
+
         public VodWebController(
             Func<VodSettings?> settingsProvider,
             VodAggregator? aggregator = null,
@@ -81,7 +110,11 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
         public VodPosterProxy Poster => _poster;
 
         /// <summary>Called after settings are saved; removes protected data and stops a protected desktop stream immediately.</summary>
-        public void RefreshProtection() => SyncAdultProtection();
+        public void RefreshProtection()
+        {
+            _buffers.Clear();
+            SyncAdultProtection();
+        }
 
         void SyncAdultProtection()
         {
@@ -92,6 +125,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 if (active == _appliedAdultProtection) return;
                 _appliedAdultProtection = active;
                 _filterRevision++;
+                _buffers.Clear();
                 _aggregator.ClearCache();
                 if (!active) return;
                 foreach (var pair in _known)
@@ -212,20 +246,24 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 var year = ReadYearToken(json);
                 var region = ReadRegionToken(json);
                 var genre = ReadGenreToken(json);
-                var result = await _aggregator.LoadLatestAsync(
-                    settings!,
-                    siteId.Length == 0 ? null : siteId,
-                    ct,
-                    page,
-                    year,
-                    region,
-                    genre).ConfigureAwait(false);
+                var pageSize = settings!.EffectivePageSize;
+                var key = string.Join("|", "home", siteId, year, region, genre);
+                async Task<PagedFetchResult> Fetch(VodSettings paged, int p, CancellationToken token)
+                {
+                    var result = await _aggregator
+                        .LoadLatestAsync(paged, siteId.Length == 0 ? null : siteId, token, p, year, region, genre)
+                        .ConfigureAwait(false);
+                    return new PagedFetchResult(result.Items, result.HasMore, result.Statuses, null, false);
+                }
+                var (items, statuses, _, hasMore) = await GetPagedItemsAsync(
+                    key, BufferSignature(settings), page, pageSize, PagedSettings(settings, pageSize), Fetch, ct).ConfigureAwait(false);
                 return Ok(new
                 {
-                    items = result.Items.Select(MapCard).ToList(),
-                    statuses = MapStatuses(result.Statuses),
-                    hasMore = result.HasMore,
-                    page
+                    items = items.Select(MapCard).ToList(),
+                    statuses = MapStatuses(statuses),
+                    hasMore,
+                    page,
+                    pageSize
                 });
             }
             finally { _queryGate.Release(); }
@@ -252,15 +290,28 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             await _queryGate.WaitAsync(ct).ConfigureAwait(false);
             try
             {
-                var result = await _aggregator.SearchAsync(settings!, q, settings!.OnlyPrimary, ct, siteIds, year, page, region, genre).ConfigureAwait(false);
+                var pageSize = settings!.EffectivePageSize;
+                var onlyPrimary = settings.OnlyPrimary;
+                var key = string.Join("|", "search", q, siteIds == null ? "" : string.Join(",", siteIds), year, region, genre);
+                async Task<PagedFetchResult> Fetch(VodSettings paged, int p, CancellationToken token)
+                {
+                    var result = await _aggregator
+                        .SearchAsync(paged, q, onlyPrimary, token, siteIds, year, p, region, genre)
+                        .ConfigureAwait(false);
+                    return new PagedFetchResult(result.Items, result.HasMore, result.Statuses, null, result.FromCache);
+                }
+                var (items, statuses, _, hasMore) = await GetPagedItemsAsync(
+                    key, BufferSignature(settings), page, pageSize, PagedSettings(settings, pageSize), Fetch, ct).ConfigureAwait(false);
+                var fromCache = _buffers.TryGetValue(key, out var buffer) && buffer.FromCache;
                 return Ok(new
                 {
-                    keyword = result.Keyword,
-                    items = result.Items.Select(MapCard).ToList(),
-                    statuses = MapStatuses(result.Statuses),
-                    hasMore = result.HasMore,
-                    fromCache = result.FromCache,
-                    page
+                    keyword = q,
+                    items = items.Select(MapCard).ToList(),
+                    statuses = MapStatuses(statuses),
+                    hasMore,
+                    fromCache,
+                    page,
+                    pageSize
                 });
             }
             finally { _queryGate.Release(); }
@@ -281,23 +332,27 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             await _queryGate.WaitAsync(ct).ConfigureAwait(false);
             try
             {
-                var result = await _aggregator.LoadCategoryAsync(
-                    settings!,
-                    canonical.Key,
-                    page,
-                    ct,
-                    secondary.Length == 0 ? null : secondary,
-                    year,
-                    region,
-                    genre).ConfigureAwait(false);
+                var pageSize = settings!.EffectivePageSize;
+                var secondaryKey = secondary.Length == 0 ? null : secondary;
+                var bufferKey = string.Join("|", "category", canonical.Key, secondaryKey ?? "", year, region, genre);
+                async Task<PagedFetchResult> Fetch(VodSettings paged, int p, CancellationToken token)
+                {
+                    var result = await _aggregator
+                        .LoadCategoryAsync(paged, canonical.Key, p, token, secondaryKey, year, region, genre)
+                        .ConfigureAwait(false);
+                    return new PagedFetchResult(result.Items, result.HasMore, result.Statuses, result.SubCategories, false);
+                }
+                var (items, statuses, subCategories, hasMore) = await GetPagedItemsAsync(
+                    bufferKey, BufferSignature(settings), page, pageSize, PagedSettings(settings, pageSize), Fetch, ct).ConfigureAwait(false);
                 return Ok(new
                 {
                     key = canonical.Key,
-                    items = result.Items.Select(MapCard).ToList(),
-                    statuses = MapStatuses(result.Statuses),
-                    subCategories = result.SubCategories.Select(s => new { key = s.Key, name = s.Name }).ToList(),
-                    hasMore = result.HasMore,
-                    page
+                    items = items.Select(MapCard).ToList(),
+                    statuses = MapStatuses(statuses),
+                    subCategories = subCategories.Select(s => new { key = s.Key, name = s.Name }).ToList(),
+                    hasMore,
+                    page,
+                    pageSize
                 });
             }
             finally { _queryGate.Release(); }
@@ -311,8 +366,8 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             if (rankingId.Length == 0) rankingId = DoubanRankingCatalog.Default.Key;
             var ranking = DoubanRankingCatalog.Find(rankingId);
             if (ranking == null) return Fail("unknown_ranking");
-            const int pageSize = 20;
-            var page = Math.Clamp(ReadInt(json, "page", 1), 1, 13);
+            var pageSize = settings!.EffectivePageSize;
+            var page = Math.Clamp(ReadInt(json, "page", 1), 1, VodAggregator.MaxPage);
             await _queryGate.WaitAsync(ct).ConfigureAwait(false);
             try
             {
@@ -364,6 +419,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                     badge = ranking.Badge,
                     items,
                     page,
+                    pageSize,
                     hasMore
                 });
             }
@@ -804,6 +860,85 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             var node = JsonSerializer.SerializeToNode(data, JsonOptions)!.AsObject();
             node["poster"] = poster;
             return node;
+        }
+
+        static VodSettings PagedSettings(VodSettings source, int pageSize)
+        {
+            var clone = source.Clone();
+            clone.PageSize = pageSize;
+            return clone;
+        }
+
+        string BufferSignature(VodSettings settings)
+        {
+            var sites = settings.GetAvailableSites();
+            return string.Join(",", sites.Select(s => s.Id + ":" + s.Order + ":" + (s.Primary ? "1" : "0")))
+                   + "|" + (int)settings.Sort + "|" + (settings.OnlyPrimary ? "1" : "0")
+                   + "|" + settings.EffectivePageSize + "|" + _filterRevision;
+        }
+
+        async Task<(List<VodItem> Items, IReadOnlyList<VodSearchStatus> Statuses, IReadOnlyList<VodCategorySubOption> SubCategories, bool HasMore)> GetPagedItemsAsync(
+            string key,
+            string signature,
+            int page,
+            int pageSize,
+            VodSettings pagedSettings,
+            Func<VodSettings, int, CancellationToken, Task<PagedFetchResult>> fetch,
+            CancellationToken ct)
+        {
+            var want = page * pageSize;
+            if (!_buffers.TryGetValue(key, out var buffer) || !string.Equals(buffer.Signature, signature, StringComparison.Ordinal))
+            {
+                buffer = new ListBuffer { Signature = signature };
+                _buffers[key] = buffer;
+                TrimBuffers();
+            }
+            buffer.LastUsedUtc = DateTime.UtcNow;
+
+            // Fetch aggregator pages until this web page is full, plus one extra item to know
+            // whether a next page exists, or until the source is exhausted.
+            while (!buffer.Exhausted && buffer.Items.Count <= want)
+            {
+                if (buffer.NextAggregatorPage > VodAggregator.MaxPage)
+                {
+                    buffer.Exhausted = true;
+                    break;
+                }
+                var result = await fetch(pagedSettings, buffer.NextAggregatorPage, ct).ConfigureAwait(false);
+                buffer.NextAggregatorPage++;
+                var incoming = result.Items ?? Array.Empty<VodItem>();
+                var added = 0;
+                foreach (var item in incoming)
+                {
+                    if (item == null || string.IsNullOrWhiteSpace(item.Title)) continue;
+                    if (!buffer.SeenKeys.Add(item.MergeKey)) continue;
+                    buffer.Items.Add(item);
+                    added++;
+                }
+                buffer.Statuses = result.Statuses ?? Array.Empty<VodSearchStatus>();
+                buffer.SubCategories = result.SubCategories ?? Array.Empty<VodCategorySubOption>();
+                buffer.FromCache = result.FromCache;
+                // Stop when the source is done or when a page contributes no new title (some sites
+                // repeat their last page forever); otherwise filling one page could walk to MaxPage.
+                if (incoming.Count == 0 || added == 0 || !result.HasMore) buffer.Exhausted = true;
+            }
+
+            var start = (page - 1) * pageSize;
+            if (start >= buffer.Items.Count)
+                return (new List<VodItem>(), buffer.Statuses, buffer.SubCategories, false);
+            var count = Math.Min(pageSize, buffer.Items.Count - start);
+            var items = buffer.Items.GetRange(start, count);
+            var hasMore = buffer.Items.Count > start + count || !buffer.Exhausted;
+            return (items, buffer.Statuses, buffer.SubCategories, hasMore);
+        }
+
+        void TrimBuffers()
+        {
+            while (_buffers.Count > MaxListBuffers)
+            {
+                var oldest = _buffers.OrderBy(p => p.Value.LastUsedUtc).First();
+                _buffers.TryRemove(oldest.Key, out _);
+            }
         }
 
         string Remember(VodItem item)

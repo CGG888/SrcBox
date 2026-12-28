@@ -1,0 +1,101 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using LibmpvIptvClient.Services.Vod;
+using LibmpvIptvClient.Services.WebRemote.VodWeb;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace LibmpvIptvClient.Tests
+{
+    [TestClass]
+    public class VodWebPaginationTests
+    {
+        static readonly JsonSerializerOptions Camel = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+        sealed class PagedProvider : IVodProvider
+        {
+            public VodSiteFormat Format => VodSiteFormat.Json;
+
+            public Task<IReadOnlyList<VodItem>> SearchAsync(VodSite site, string keyword, int page, int timeoutSeconds, CancellationToken cancellationToken)
+            {
+                var items = Enumerable.Range(0, 20)
+                    .Select(i => new VodItem
+                    {
+                        SiteId = site.Id,
+                        SiteName = site.Name,
+                        VodId = "v" + page + "-" + i,
+                        Title = "影片-" + page + "-" + i,
+                        DetailApiUrl = site.Api
+                    })
+                    .ToArray();
+                return Task.FromResult<IReadOnlyList<VodItem>>(items);
+            }
+
+            public Task<IReadOnlyList<VodSiteCategory>> LoadCategoriesAsync(VodSite site, int timeoutSeconds, CancellationToken cancellationToken)
+                => Task.FromResult<IReadOnlyList<VodSiteCategory>>(Array.Empty<VodSiteCategory>());
+
+            public Task<IReadOnlyList<VodItem>> LoadCategoryAsync(VodSite site, string categoryId, int page, int timeoutSeconds, CancellationToken cancellationToken)
+                => SearchAsync(site, string.Empty, page, timeoutSeconds, cancellationToken);
+
+            public Task<VodItem?> LoadDetailAsync(VodSite site, string vodId, int timeoutSeconds, CancellationToken cancellationToken)
+                => Task.FromResult<VodItem?>(null);
+        }
+
+        sealed class NullDouban : IDoubanClient
+        {
+            public Task<DoubanSubject?> LookupAsync(VodSettings settings, string title, string year, int timeoutSeconds, CancellationToken cancellationToken)
+                => Task.FromResult<DoubanSubject?>(null);
+            public Task<IReadOnlyList<DoubanSubject>> LoadTop250Async(VodSettings settings, int start, int count, int timeoutSeconds, CancellationToken cancellationToken)
+                => Task.FromResult<IReadOnlyList<DoubanSubject>>(Array.Empty<DoubanSubject>());
+        }
+
+        static VodSettings Settings(int pageSize)
+        {
+            var site = new VodSite { Id = "a", Name = "片源 A", Api = "https://a.example/api", Primary = true, Order = 0 };
+            return new VodSettings
+            {
+                Enabled = true,
+                LegalConsentVersion = VodSettings.CurrentLegalConsentVersion,
+                PrimarySiteId = site.Id,
+                PageSize = pageSize,
+                FallbackEnabled = false,
+                Sites = new List<VodSite> { site }
+            };
+        }
+
+        static async Task<JsonElement> Search(VodWebController controller, int page)
+        {
+            using var doc = JsonDocument.Parse(JsonSerializer.Serialize(new { action = "vodSearch", q = "影片", page }));
+            var reply = await controller.HandleAsync(doc.RootElement, CancellationToken.None);
+            Assert.IsTrue(reply.Ok, reply.Code);
+            return JsonSerializer.SerializeToElement(reply.Data, Camel);
+        }
+
+        [TestMethod]
+        public async Task Search_PagesUseConfiguredPageSizeAndKeepDistinctItems()
+        {
+            var settings = Settings(10);
+            var controller = new VodWebController(() => settings, new VodAggregator(_ => new PagedProvider()), douban: new NullDouban());
+
+            var first = await Search(controller, 1);
+            Assert.AreEqual(10, first.GetProperty("pageSize").GetInt32());
+            Assert.AreEqual(10, first.GetProperty("items").GetArrayLength());
+            Assert.IsTrue(first.GetProperty("hasMore").GetBoolean());
+            var firstTitles = first.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("title").GetString()).ToArray();
+
+            var second = await Search(controller, 2);
+            Assert.AreEqual(2, second.GetProperty("page").GetInt32());
+            Assert.AreEqual(10, second.GetProperty("items").GetArrayLength());
+            var secondTitles = second.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("title").GetString()).ToArray();
+            Assert.IsFalse(firstTitles.Intersect(secondTitles).Any(), "pages must not repeat items from earlier pages");
+
+            settings.PageSize = 20;
+            var resized = await Search(controller, 1);
+            Assert.AreEqual(20, resized.GetProperty("pageSize").GetInt32(), "page size must follow the VOD setting");
+            Assert.AreEqual(20, resized.GetProperty("items").GetArrayLength());
+        }
+    }
+}

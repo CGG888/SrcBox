@@ -171,17 +171,29 @@ namespace LibmpvIptvClient.Services.Vod
             var ranking = DoubanRankingCatalog.Find(rankingId);
             if (ranking == null) return list;
             var timeout = Math.Clamp(timeoutSeconds <= 0 ? 8 : timeoutSeconds, 3, 15);
+            var total = Math.Clamp(count, 1, 200);
+            var startIndex = Math.Max(0, start);
             try
             {
-                var url = string.Format(
-                    CultureInfo.InvariantCulture,
-                    RankingUrl,
-                    ranking.Slug,
-                    Math.Max(0, start),
-                    Math.Clamp(count, 1, 50));
-                var json = await GetJsonAsync(settings, url, timeout, cancellationToken).ConfigureAwait(false);
-                if (!string.IsNullOrWhiteSpace(json))
-                    list.AddRange(ParseRankingJson(json!));
+                // The Douban collection endpoint caps one request at 50 items, so larger configured
+                // page sizes are filled with consecutive chunks instead of being silently truncated.
+                while (list.Count < total)
+                {
+                    var remaining = total - list.Count;
+                    var chunk = Math.Min(50, remaining);
+                    var url = string.Format(
+                        CultureInfo.InvariantCulture,
+                        RankingUrl,
+                        ranking.Slug,
+                        startIndex + list.Count,
+                        chunk);
+                    var json = await GetJsonAsync(settings, url, timeout, cancellationToken).ConfigureAwait(false);
+                    if (string.IsNullOrWhiteSpace(json)) break;
+                    var pageItems = ParseRankingJson(json!);
+                    if (pageItems.Count == 0) break;
+                    list.AddRange(pageItems);
+                    if (pageItems.Count < chunk) break;
+                }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
