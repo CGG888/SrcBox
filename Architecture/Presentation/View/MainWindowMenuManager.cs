@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -100,6 +100,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             {
                 _shell.MenuActions.SwitchSourceCycle(true);
             });
+
+            MenuBuilder.SetQualityCallbacks(
+                () => _window.GetVodQualityMenuItems(),
+                index => _window.SwitchVodQuality(index));
 
             MenuBuilder.SetCurrentAspectRatio(_shell.CurrentAspect);
             MenuBuilder.SetCurrentSpeed(_shell.PlaybackSpeed);

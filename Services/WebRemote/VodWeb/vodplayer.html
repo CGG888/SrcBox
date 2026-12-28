@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SrcBox 播放</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0b0d10; color: #eef2f6; font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  body { display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 10px; padding: 12px 16px; font-size: 14px; font-weight: 700; border-bottom: 1px solid rgba(255,255,255,.08); }
+  header a { margin-left: auto; color: #82ead6; font-weight: 600; text-decoration: none; font-size: 12.5px; }
+  header select { margin-left: auto; padding: 5px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,.18); background: #151a21; color: #eef2f6; font: inherit; font-size: 12.5px; }
+  header select + a { margin-left: 0; }
+  main { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 12px; }
+  video { width: 100%; height: 100%; max-height: 100%; background: #000; border-radius: 12px; outline: none; }
+  #status { padding: 10px 16px 14px; font-size: 13px; color: #9fb0c3; text-align: center; min-height: 42px; }
+  #status.error { color: #ff9d92; }
+  #status a { color: #82ead6; }
+</style>
+</head>
+<body>
+<header><span id="title">SrcBox 播放</span><select id="quality" aria-label="清晰度" hidden></select><a id="reload" href="#" hidden>重新加载</a></header>
+<main><video id="video" controls playsinline autoplay preload="auto"></video></main>
+<div id="status">正在准备播放…</div>
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  var src = params.get('src') || '';
+  var start = Number(params.get('start') || 0) || 0;
+  var title = params.get('title') || '';
+  var video = document.getElementById('video');
+  var statusEl = document.getElementById('status');
+  var reload = document.getElementById('reload');
+  if (title) { document.title = 'SrcBox · ' + title; document.getElementById('title').textContent = title; }
+  function setStatus(text, isError) { statusEl.textContent = text; statusEl.className = isError ? 'error' : ''; }
+  if (!src || !/^(\/vod\/hls\/|https?:\/\/)/i.test(src)) { setStatus('播放地址无效。', true); return; }
+  function applyStart() {
+    if (start > 0 && isFinite(video.duration) && video.duration > start + 1) {
+      try { video.currentTime = start; } catch (e) { }
+    }
+  }
+  function startNative() {
+    video.src = src;
+    video.addEventListener('loadedmetadata', applyStart, { once: true });
+    video.play().catch(function () { setStatus('请点击播放按钮开始播放。'); });
+  }
+  function startWithHls(Hls) {
+    var hls = new Hls({ startPosition: start > 0 ? start : -1, enableWorker: true, lowLatencyMode: false });
+    var retries = 0;
+    hls.on(Hls.Events.ERROR, function (_, data) {
+      if (!data || !data.fatal) return;
+      if (retries < 2) {
+        retries++;
+        setStatus('网络波动，正在重试…');
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
+        else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
+        else { hls.destroy(); startWithHls(Hls); }
+        return;
+      }
+      setStatus('视频加载失败，请返回重试或改用 SrcBox 桌面播放。', true);
+      reload.hidden = false;
+    });
+    hls.on(Hls.Events.MANIFEST_PARSED, function () {
+      var quality = document.getElementById('quality');
+      if (quality && hls.levels && hls.levels.length > 1) {
+        var options = [{ index: -1, label: '自动' }];
+        for (var i = 0; i < hls.levels.length; i++) {
+          var level = hls.levels[i];
+          var label = level.height ? level.height + 'P' : (level.bitrate ? (level.bitrate / 1000000).toFixed(1) + ' Mbps' : '清晰度 ' + (i + 1));
+          options.push({ index: i, label: label });
+        }
+        options.sort(function (a, b) { return b.index - a.index; });
+        quality.innerHTML = options.map(function (o) { return '<option value="' + o.index + '">' + o.label + '</option>'; }).join('');
+        quality.value = '-1';
+        quality.hidden = false;
+        quality.onchange = function () { hls.currentLevel = Number(quality.value); };
+      }
+      video.play().catch(function () { setStatus('请点击播放按钮开始播放。'); });
+    });
+    hls.loadSource(src);
+    hls.attachMedia(video);
+  }
+  function loadScript(urls, index) {
+    if (index >= urls.length) { startNative(); return; }
+    var script = document.createElement('script');
+    script.src = urls[index];
+    script.onload = function () {
+      if (window.Hls && window.Hls.isSupported()) startWithHls(window.Hls);
+      else startNative();
+    };
+    script.onerror = function () { script.remove(); loadScript(urls, index + 1); };
+    document.head.appendChild(script);
+  }
+  reload.addEventListener('click', function (event) { event.preventDefault(); location.reload(); });
+  setStatus('正在加载视频…');
+  if (video.canPlayType('application/vnd.apple.mpegurl')) { startNative(); }
+  else if (/\.m3u8(\?|$)/i.test(src) || src.indexOf('/vod/hls/') === 0) {
+    loadScript([
+      'https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js',
+      'https://unpkg.com/hls.js@1.5.20/dist/hls.min.js'
+    ], 0);
+  } else { startNative(); }
+})();
+</script>
+</body>
+</html>

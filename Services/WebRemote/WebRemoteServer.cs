@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -26,6 +26,7 @@ namespace LibmpvIptvClient.Services.WebRemote
         static readonly Lazy<byte[]> VodHtml = new(() => ReadVodAsset("SrcBox.VodWeb.vod.html"));
         static readonly Lazy<byte[]> VodCss = new(() => ReadVodAsset("SrcBox.VodWeb.vod.css"));
         static readonly Lazy<byte[]> VodJs = new(() => ReadVodAsset("SrcBox.VodWeb.vod.js"));
+        static readonly Lazy<byte[]> VodPlayerHtml = new(() => ReadVodAsset("SrcBox.VodWeb.vodplayer.html"));
 
         static byte[] ReadVodAsset(string name)
         {
@@ -946,6 +947,21 @@ namespace LibmpvIptvClient.Services.WebRemote
                     return;
                 }
 
+                const string streamPrefix = "/vod/hls/";
+                if (requestPath.StartsWith(streamPrefix, StringComparison.Ordinal))
+                {
+                    if (VodHandler == null) return;
+                    var ticket = requestPath.Substring(streamPrefix.Length).TrimEnd('/');
+                    var target = RequestQueryValue(firstLine, "u");
+                    if (!string.IsNullOrWhiteSpace(target))
+                    {
+                        try { target = Uri.UnescapeDataString(target!); } catch { target = null; }
+                    }
+                    var range = RequestHeaderValue(request, "Range");
+                    await VodHandler.Stream.ServeAsync(stream, ticket, target, range, isHead, ct).ConfigureAwait(false);
+                    return;
+                }
+
                 byte[] body;
                 string contentType;
                 string cacheControl;
@@ -958,6 +974,9 @@ namespace LibmpvIptvClient.Services.WebRemote
                         body = VodCss.Value; contentType = "text/css; charset=utf-8"; cacheControl = "no-cache"; break;
                     case "/vod/vod.js":
                         body = VodJs.Value; contentType = "text/javascript; charset=utf-8"; cacheControl = "no-cache"; break;
+                    case "/vod/player":
+                    case "/vod/player/":
+                        body = VodPlayerHtml.Value; contentType = "text/html; charset=utf-8"; cacheControl = "no-store"; break;
                     default:
                         body = Encoding.UTF8.GetBytes("Not found");
                         var notFound = $"HTTP/1.1 404 Not Found\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n";
@@ -1156,6 +1175,38 @@ self.addEventListener('fetch', function(event) {
             }
             catch (Exception ex) { Logger.Error($"[WebRemote] ServeCertificate error: {ex.Message}"); }
             finally { tcpClient.Close(); }
+        }
+
+        internal static string? RequestQueryValue(string requestLine, string key)
+        {
+            if (string.IsNullOrEmpty(requestLine)) return null;
+            var firstSpace = requestLine.IndexOf(' ');
+            if (firstSpace < 0) return null;
+            var rest = requestLine[(firstSpace + 1)..].Trim();
+            var secondSpace = rest.IndexOf(' ');
+            if (secondSpace >= 0) rest = rest[..secondSpace];
+            var query = rest.IndexOf('?');
+            if (query < 0 || query + 1 >= rest.Length) return null;
+            foreach (var pair in rest[(query + 1)..].Split('&'))
+            {
+                var eq = pair.IndexOf('=');
+                if (eq <= 0) continue;
+                if (string.Equals(pair[..eq], key, StringComparison.OrdinalIgnoreCase)) return pair[(eq + 1)..];
+            }
+            return null;
+        }
+
+        static string? RequestHeaderValue(string request, string name)
+        {
+            if (string.IsNullOrEmpty(request)) return null;
+            foreach (var line in request.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
+            {
+                var colon = line.IndexOf(':');
+                if (colon <= 0) continue;
+                if (string.Equals(line[..colon].Trim(), name, StringComparison.OrdinalIgnoreCase))
+                    return line[(colon + 1)..].Trim();
+            }
+            return null;
         }
 
         /// <summary>

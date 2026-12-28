@@ -188,13 +188,29 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         public string SourceHintText => ResxLocalizer.Get("Vod_Detail_SourceHint", "切换片源，可先测速再决定");
         public string LineHintText => ResxLocalizer.Get("Vod_Detail_LineHint", "选择播放线路");
 
+        string? CurrentEpisodeUrl()
+        {
+            if (_groups.Count == 0) return null;
+            var line = Math.Clamp(_selectedLineIndex, 0, _groups.Count - 1);
+            var episodes = _groups[line].Episodes;
+            var index = SelectedEpisode?.Index ?? 0;
+            if (index < 0 || index >= episodes.Count) return null;
+            return episodes[index].Url;
+        }
+
         async Task TestSourceAsync(VodDetailSource source)
         {
             if (source == null || source.IsTesting) return;
             source.MarkTesting();
-            var result = await VodSourceTester
-                .TestAsync(_settingsProvider(), source.Ref, CancellationToken.None)
-                .ConfigureAwait(true);
+            var settings = _settingsProvider();
+            var currentSiteId = SelectedSource?.Ref.SiteId ?? Item.SiteId;
+            var episodeUrl = CurrentEpisodeUrl();
+            // The selected source can be probed through its real playback path (m3u8 + first
+            // segment); other sources only expose their metadata API until their detail is loaded.
+            var result = string.Equals(source.Ref.SiteId, currentSiteId, StringComparison.Ordinal)
+                         && !string.IsNullOrWhiteSpace(episodeUrl)
+                ? await VodSourceTester.TestMediaAsync(settings, source.Ref, episodeUrl, CancellationToken.None).ConfigureAwait(true)
+                : await VodSourceTester.TestAsync(settings, source.Ref, CancellationToken.None).ConfigureAwait(true);
             source.ApplyResult(result);
         }
 

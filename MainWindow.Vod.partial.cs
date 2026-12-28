@@ -71,6 +71,11 @@ namespace LibmpvIptvClient
         bool _vodHeavyTierApplied;
         DateTime _vodLastAutoRecoveryUtc = DateTime.MinValue;
 
+        // ---- HLS quality variants (master playlist) ----
+        IReadOnlyList<VodHlsVariant> _vodHlsVariants = Array.Empty<VodHlsVariant>();
+        string? _vodMasterUrl;
+        int _vodSelectedQualityIndex = -1;
+
         // Resume bookkeeping: the store is keyed by title, so the episode/minute survives a switch to
         // another collection site. Saves are throttled to one write every few seconds.
         double _vodResumeSeekSeconds;
@@ -1152,6 +1157,9 @@ namespace LibmpvIptvClient
             _vodStallHintVisible = false;
             _vodHeavyTierApplied = false;
             _vodLastAutoRecoveryUtc = DateTime.MinValue;
+            _vodHlsVariants = Array.Empty<VodHlsVariant>();
+            _vodMasterUrl = null;
+            _vodSelectedQualityIndex = -1;
             _vodLastTickPos = -1;
             _vodPrevTickPos = -1;
             _vodLatestTickPos = -1;
@@ -1286,8 +1294,75 @@ namespace LibmpvIptvClient
 
             _lastVodMediaUrl = result.MediaUrl;
             _lastVodPageUrl = result.PageUrl;
+            _vodHlsVariants = Array.Empty<VodHlsVariant>();
+            _vodMasterUrl = null;
+            _vodSelectedQualityIndex = -1;
             BeginVodStartupWatchdog();
             _ = PrefetchNextVodEpisodeAsync();
+            _ = LoadVodQualitiesAsync(result.MediaUrl);
+        }
+
+        /// <summary>Loads quality variants from an HLS master playlist for the player menu.</summary>
+        async Task LoadVodQualitiesAsync(string? mediaUrl)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(mediaUrl) || mediaUrl!.IndexOf(".m3u8", StringComparison.OrdinalIgnoreCase) < 0) return;
+                var variants = await VodHlsVariants.LoadAsync(VodHttpClient.Instance, mediaUrl, CancellationToken.None).ConfigureAwait(true);
+                if (!string.Equals(_lastVodMediaUrl, mediaUrl, StringComparison.OrdinalIgnoreCase)) return;
+                if (variants.Count > 0)
+                {
+                    _vodHlsVariants = variants;
+                    _vodMasterUrl = mediaUrl;
+                }
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Debug($"[Vod] quality probe skipped: {ex.Message}");
+            }
+        }
+
+        internal IReadOnlyList<LibmpvIptvClient.Helpers.MenuBuilder.QualityMenuItem> GetVodQualityMenuItems()
+        {
+            if (_shell.PlaybackMode != PlaybackMode.Vod || _vodHlsVariants.Count == 0)
+                return Array.Empty<LibmpvIptvClient.Helpers.MenuBuilder.QualityMenuItem>();
+            var items = new List<LibmpvIptvClient.Helpers.MenuBuilder.QualityMenuItem>
+            {
+                new(Localize("Vod_Quality_Auto", "自动"), _vodSelectedQualityIndex < 0, -1)
+            };
+            for (var i = 0; i < _vodHlsVariants.Count; i++)
+                items.Add(new(_vodHlsVariants[i].Label, _vodSelectedQualityIndex == i, i));
+            return items;
+        }
+
+        /// <summary>Reloads the current episode with the chosen quality variant and keeps the position.</summary>
+        internal void SwitchVodQuality(int qualityIndex)
+        {
+            try
+            {
+                if (_currentVodItem == null) return;
+                string? url;
+                if (qualityIndex < 0) url = _vodMasterUrl;
+                else url = qualityIndex < _vodHlsVariants.Count ? _vodHlsVariants[qualityIndex].Url : null;
+                if (string.IsNullOrWhiteSpace(url)) return;
+
+                var position = _shell.PlayerEngine?.GetTimePos() ?? 0;
+                _vodSelectedQualityIndex = qualityIndex < 0 ? -1 : qualityIndex;
+                _vodResumeSeekSeconds = position >= 5 ? position : 0;
+                _vodResumeSeekApplied = false;
+                _vodMetrics.Begin();
+                _vodHeavyTierApplied = false;
+                _vodStarted = false;
+                _vodLoadStartedUtc = DateTime.UtcNow;
+                _lastVodMediaUrl = url;
+                _shell.ChannelPlaybackActions.PlayVodUrl(url!, _currentVodItem.Title, _currentVodEpisode);
+                BeginVodStartupWatchdog();
+                Diagnostics.Logger.Info($"[Vod] 切换清晰度 -> {(qualityIndex < 0 ? "自动" : _vodHlsVariants[qualityIndex].Label)}");
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Warn($"[Vod] quality switch failed: {ex.Message}");
+            }
         }
 
         /// <summary>

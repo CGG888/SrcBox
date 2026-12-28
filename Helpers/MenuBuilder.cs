@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Collections.Generic;
@@ -171,6 +171,29 @@ namespace LibmpvIptvClient.Helpers
             var miSwitchSource = new MenuItem { Header = Localizer.S("Menu_SwitchSource", "切换源"), InputGestureText = "←/→" };
             Wire(miSwitchSource, _switchSourceCallback);
             miControl.Items.Add(miSwitchSource);
+
+            // VOD quality levels parsed from the HLS master playlist; hidden for live/single-rate.
+            if (_qualityProvider != null)
+            {
+                var qualities = _qualityProvider();
+                if (qualities.Count > 0)
+                {
+                    var miQuality = new MenuItem { Header = Localizer.S("Menu_Quality", "清晰度") };
+                    for (var i = 0; i < qualities.Count; i++)
+                    {
+                        var index = i;
+                        var item = qualities[i];
+                        var miQ = new MenuItem { Header = item.Label, IsCheckable = true, IsChecked = item.Active, Tag = index };
+                        miQ.Click += (s, args) =>
+                        {
+                            var list = _qualityProvider();
+                            if (index >= 0 && index < list.Count) _qualityCallback?.Invoke(list[index].Index);
+                        };
+                        miQuality.Items.Add(miQ);
+                    }
+                    miPlay.Items.Add(miQuality);
+                }
+            }
 
             miPlay.Items.Add(miControl);
 
@@ -443,6 +466,18 @@ namespace LibmpvIptvClient.Helpers
         private static readonly List<System.Windows.Controls.MenuItem> _decoderMenuItems = new();
         private static readonly List<System.Windows.Controls.MenuItem> _speedMenuItems = new();
         private static readonly List<System.Windows.Controls.ContextMenu> _speedMenus = new();
+
+        public readonly record struct QualityMenuItem(string Label, bool Active, int Index);
+        static Func<IReadOnlyList<QualityMenuItem>>? _qualityProvider;
+        static Action<int>? _qualityCallback;
+
+        public static void SetQualityCallbacks(
+            Func<IReadOnlyList<QualityMenuItem>>? provider,
+            Action<int>? callback)
+        {
+            _qualityProvider = provider;
+            _qualityCallback = callback;
+        }
 
         public static void SetSpeedCallback(Action<double> callback) => _speedCallback = callback;
         public static void SetSpeedEnabled(bool enabled)

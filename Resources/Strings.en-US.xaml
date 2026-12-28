@@ -1362,4 +1362,6 @@
   <sys:String x:Key="UI_Replay_Error_OutOfRangeOrNoArchive">This time is outside the catch-up range or has no archive</sys:String>
   <sys:String x:Key="UI_Replay_AvailableUntil">Catch-up available back to {0:MM-dd HH:mm}</sys:String>
   <sys:String x:Key="UI_TabExperimental">Experimental</sys:String>
+  <sys:String x:Key="Menu_Quality">Quality</sys:String>
+  <sys:String x:Key="Vod_Quality_Auto">Auto</sys:String>
 </ResourceDictionary>

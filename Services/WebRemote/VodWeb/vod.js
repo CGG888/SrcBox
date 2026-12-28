@@ -1158,8 +1158,15 @@
     try {
       var result = await vod('vodPlay', { sessionId: d.sessionId, mode: 'browser', lineIndex: state.selectedLine, episodeIndex: state.selectedEpisode }, 180000);
       if (!state.detail || state.detail.sessionId !== d.sessionId) { try { tab.close(); } catch (_) { } return; }
-      if (!result || typeof result.url !== 'string' || !/^https?:\/\//i.test(result.url)) throw { code: 'resolve_failed', message: '未能解析出可直接播放的地址。' };
-      applyPlaySelection(result); state.libraryDirty = true; tab.location.replace(result.url); closeDetail();
+      if (!result || typeof result.url !== 'string' || !/^(\/vod\/hls\/|https?:\/\/)/i.test(result.url)) throw { code: 'resolve_failed', message: '未能解析出可直接播放的地址。' };
+      applyPlaySelection(result); state.libraryDirty = true;
+      // Open our own player page: it uses hls.js with the local HLS relay, so Chrome/Edge can play
+      // HLS, resume at the saved second, and retry transient segment failures.
+      var startAt = Math.max(0, asInt(result.resumeSeconds, 0));
+      var playerUrl = '/vod/player?src=' + encodeURIComponent(result.url) +
+        '&start=' + encodeURIComponent(String(startAt)) +
+        '&title=' + encodeURIComponent(d.title || '');
+      tab.location.replace(playerUrl); closeDetail();
     } catch (error) { try { tab.close(); } catch (_) { } handlePlayError(error); }
     finally { if (state.playBusy === 'browser') state.playBusy = null; if (!refs.detailOverlay.hidden) setDetailInteractionBusy(); }
   }

@@ -1,0 +1,230 @@
+using System;
+using System.Collections.Concurrent;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace LibmpvIptvClient.Services.WebRemote.VodWeb
+{
+    /// <summary>
+    /// Local HLS relay for the web remote's browser player. It issues opaque tickets for an episode
+    /// URL, rewrites playlist URIs to go back through this server, and forwards segments with the
+    /// original Referer/User-Agent and Range support. This removes CORS and hotlink blocks that
+    /// otherwise break direct browser playback, and lets the browser player resume and retry.
+    /// Only hosts seen in the issued URL or its playlists are allowed per ticket.
+    /// </summary>
+    public sealed class VodStreamProxy : IDisposable
+    {
+        static readonly TimeSpan TicketLifetime = TimeSpan.FromHours(6);
+        const int MaxPlaylistBytes = 2 * 1024 * 1024;
+        const string UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36 SrcBox";
+        static readonly Regex UriAttribute = new("URI=\"([^\"]+)\"", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        sealed class Ticket
+        {
+            public string MediaUrl { get; init; } = "";
+            public HashSet<string> Hosts { get; } = new(StringComparer.OrdinalIgnoreCase);
+            public DateTime ExpiresUtc { get; init; }
+            public object Sync { get; } = new();
+        }
+
+        readonly HttpClient _http;
+        readonly ConcurrentDictionary<string, Ticket> _tickets = new(StringComparer.Ordinal);
+
+        public VodStreamProxy(HttpMessageHandler? handler = null)
+        {
+            handler ??= new SocketsHttpHandler
+            {
+                AutomaticDecompression = System.Net.DecompressionMethods.None,
+                AllowAutoRedirect = true,
+                MaxAutomaticRedirections = 5,
+                ConnectTimeout = TimeSpan.FromSeconds(10),
+                PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+            };
+            _http = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(2) };
+        }
+
+        /// <summary>Registers an episode URL and returns the local playlist URL, or "" for invalid input.</summary>
+        public string Issue(string? mediaUrl)
+        {
+            if (!IsHttpUrl(mediaUrl)) return "";
+            Prune();
+            var id = NewId();
+            var uri = new Uri(mediaUrl!);
+            var ticket = new Ticket { MediaUrl = mediaUrl!, ExpiresUtc = DateTime.UtcNow + TicketLifetime };
+            ticket.Hosts.Add(uri.Host);
+            _tickets[id] = ticket;
+            return "/vod/hls/" + id;
+        }
+
+        void Prune()
+        {
+            foreach (var pair in _tickets)
+                if (pair.Value.ExpiresUtc <= DateTime.UtcNow) _tickets.TryRemove(pair.Key, out _);
+        }
+
+        /// <summary>Relays a playlist or segment for a valid ticket.</summary>
+        public async Task ServeAsync(Stream output, string ticketId, string? targetUrl, string? rangeHeader, bool headOnly, CancellationToken ct)
+        {
+            if (string.IsNullOrWhiteSpace(ticketId) || ticketId.Length > 64 || !_tickets.TryGetValue(ticketId, out var ticket)
+                || ticket.ExpiresUtc <= DateTime.UtcNow)
+            {
+                await WriteTextAsync(output, 404, "Not Found", "Not found", ct, headOnly).ConfigureAwait(false);
+                return;
+            }
+
+            var url = string.IsNullOrWhiteSpace(targetUrl) ? ticket.MediaUrl : targetUrl!;
+            if (!IsHttpUrl(url) || !IsAllowedHost(ticket, url))
+            {
+                await WriteTextAsync(output, 403, "Forbidden", "Forbidden", ct, headOnly).ConfigureAwait(false);
+                return;
+            }
+
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, url);
+                request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
+                request.Headers.TryAddWithoutValidation("Accept", "*/*");
+                var uri = new Uri(url);
+                request.Headers.TryAddWithoutValidation("Referer", uri.GetLeftPart(UriPartial.Authority) + "/");
+                if (!string.IsNullOrWhiteSpace(rangeHeader))
+                    request.Headers.TryAddWithoutValidation("Range", rangeHeader);
+                using var upstream = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+                var status = (int)upstream.StatusCode;
+                if (status != 200 && status != 206)
+                {
+                    await WriteTextAsync(output, 502, "Bad Gateway", "Upstream " + status, ct, headOnly).ConfigureAwait(false);
+                    return;
+                }
+
+                var contentType = upstream.Content.Headers.ContentType?.MediaType ?? "";
+                var isPlaylist = LooksLikePlaylist(url, contentType);
+                if (isPlaylist)
+                {
+                    var bytes = await ReadCappedAsync(upstream, MaxPlaylistBytes, ct).ConfigureAwait(false);
+                    var text = Encoding.UTF8.GetString(bytes);
+                    var rewritten = RewritePlaylist(text, uri, ticketId, ticket);
+                    await WriteTextAsync(output, 200, "OK", rewritten, ct, headOnly, "application/vnd.apple.mpegurl").ConfigureAwait(false);
+                    return;
+                }
+
+                var builder = new StringBuilder();
+                builder.Append(status == 206 ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n");
+                builder.Append($"Content-Type: {(string.IsNullOrWhiteSpace(contentType) ? "application/octet-stream" : contentType)}\r\n");
+                builder.Append("Connection: close\r\n");
+                builder.Append("Cache-Control: no-store\r\n");
+                builder.Append("X-Content-Type-Options: nosniff\r\n");
+                if (upstream.Content.Headers.ContentLength.HasValue)
+                    builder.Append($"Content-Length: {upstream.Content.Headers.ContentLength.Value}\r\n");
+                if (!string.IsNullOrEmpty(upstream.Content.Headers.ContentRange?.ToString()))
+                    builder.Append($"Content-Range: {upstream.Content.Headers.ContentRange}\r\n");
+                builder.Append("Accept-Ranges: bytes\r\n\r\n");
+                await output.WriteAsync(Encoding.ASCII.GetBytes(builder.ToString()), ct).ConfigureAwait(false);
+                if (headOnly)
+                {
+                    await output.FlushAsync(ct).ConfigureAwait(false);
+                    return;
+                }
+                using var body = await upstream.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                await body.CopyToAsync(output, 64 * 1024, ct).ConfigureAwait(false);
+                await output.FlushAsync(ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Debug($"[VodWeb] Stream proxy failed: {ex.GetType().Name}: {ex.Message}");
+                try { await WriteTextAsync(output, 502, "Bad Gateway", "Stream unavailable", ct, headOnly).ConfigureAwait(false); } catch { }
+            }
+        }
+
+        static bool LooksLikePlaylist(string url, string contentType)
+        {
+            if (url.Contains(".m3u8", StringComparison.OrdinalIgnoreCase)) return true;
+            if (contentType.Contains("mpegurl", StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        static async Task<byte[]> ReadCappedAsync(HttpResponseMessage response, int maxBytes, CancellationToken ct)
+        {
+            using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[16 * 1024];
+            int read;
+            while (buffer.Length < maxBytes && (read = await stream.ReadAsync(chunk.AsMemory(0, chunk.Length), ct).ConfigureAwait(false)) > 0)
+                buffer.Write(chunk, 0, read);
+            return buffer.ToArray();
+        }
+
+        string RewritePlaylist(string playlist, Uri playlistUri, string ticketId, Ticket ticket)
+        {
+            var lines = playlist.Replace("\r\n", "\n").Split('\n');
+            for (var i = 0; i < lines.Length; i++)
+            {
+                var line = lines[i];
+                if (line.Length == 0) continue;
+                if (line.StartsWith("#", StringComparison.Ordinal))
+                {
+                    // Rewrite URI="..." attributes used by EXT-X-MAP / EXT-X-KEY / EXT-X-MEDIA.
+                    lines[i] = UriAttribute.Replace(line, match =>
+                    {
+                        var local = TryRewriteUri(match.Groups[1].Value, playlistUri, ticketId, ticket);
+                        return local == null ? match.Value : "URI=\"" + local + "\"";
+                    });
+                    continue;
+                }
+                var rewritten = TryRewriteUri(line, playlistUri, ticketId, ticket);
+                if (rewritten != null) lines[i] = rewritten;
+            }
+            return string.Join("\n", lines);
+        }
+
+        string? TryRewriteUri(string raw, Uri playlistUri, string ticketId, Ticket ticket)
+        {
+            var trimmed = (raw ?? "").Trim();
+            if (trimmed.Length == 0) return null;
+            if (!Uri.TryCreate(playlistUri, trimmed, out var absolute)) return null;
+            if (absolute.Scheme != Uri.UriSchemeHttp && absolute.Scheme != Uri.UriSchemeHttps) return null;
+            AllowHost(ticket, absolute.Host);
+            return "/vod/hls/" + ticketId + "?u=" + Uri.EscapeDataString(absolute.ToString());
+        }
+
+        static void AllowHost(Ticket ticket, string host)
+        {
+            lock (ticket.Sync) ticket.Hosts.Add(host);
+        }
+
+        static bool IsAllowedHost(Ticket ticket, string url)
+        {
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
+            lock (ticket.Sync) return ticket.Hosts.Contains(uri.Host);
+        }
+
+        static bool IsHttpUrl(string? url)
+            => !string.IsNullOrWhiteSpace(url)
+               && Uri.TryCreate(url, UriKind.Absolute, out var uri)
+               && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+
+        static string NewId()
+        {
+            var bytes = new byte[12];
+            RandomNumberGenerator.Fill(bytes);
+            return Convert.ToHexString(bytes).ToLowerInvariant();
+        }
+
+        static async Task WriteTextAsync(Stream output, int status, string reason, string text, CancellationToken ct, bool headOnly, string contentType = "text/plain; charset=utf-8")
+        {
+            var body = Encoding.UTF8.GetBytes(text);
+            var headers = $"HTTP/1.1 {status} {reason}\r\nContent-Type: {contentType}\r\nContent-Length: {body.Length}\r\nCache-Control: no-store\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n\r\n";
+            await output.WriteAsync(Encoding.ASCII.GetBytes(headers), ct).ConfigureAwait(false);
+            if (!headOnly) await output.WriteAsync(body, ct).ConfigureAwait(false);
+            await output.FlushAsync(ct).ConfigureAwait(false);
+        }
+
+        public void Dispose() => _http.Dispose();
+    }
+}

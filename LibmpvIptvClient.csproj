@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
@@ -89,5 +89,6 @@
     <EmbeddedResource Include="Services\WebRemote\VodWeb\vod.html" LogicalName="SrcBox.VodWeb.vod.html" />
     <EmbeddedResource Include="Services\WebRemote\VodWeb\vod.css" LogicalName="SrcBox.VodWeb.vod.css" />
     <EmbeddedResource Include="Services\WebRemote\VodWeb\vod.js" LogicalName="SrcBox.VodWeb.vod.js" />
+    <EmbeddedResource Include="Services\WebRemote\VodWeb\vodplayer.html" LogicalName="SrcBox.VodWeb.vodplayer.html" />
   </ItemGroup>
 </Project>

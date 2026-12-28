@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -35,6 +35,137 @@ namespace LibmpvIptvClient.Services.Vod
                 ? VodApiUrl.DetailUrl(site.Api, source.VodId)
                 : VodApiUrl.CategoryListUrl(site.Api);
             return await MeasureAsync(VodHttpClient.Instance, url, cancellationToken).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Measures the real playback path instead of the metadata API: resolves the episode URL to
+        /// an m3u8, fetches the playlist, then downloads the first media segment to report the time
+        /// to first byte and the segment throughput. Falls back to the API probe when the page does
+        /// not expose a stream so the UI always shows a result.
+        /// </summary>
+        public static async Task<VodSourceTestResult> TestMediaAsync(
+            VodSettings? settings,
+            VodSourceRef source,
+            string? playUrl,
+            CancellationToken cancellationToken)
+        {
+            if (settings == null || source == null) return VodSourceTestResult.Failed("unavailable");
+            if (string.IsNullOrWhiteSpace(playUrl)) return await TestAsync(settings, source, cancellationToken).ConfigureAwait(false);
+            var timeout = TimeSpan.FromSeconds(8);
+            try
+            {
+                var mediaUrl = playUrl!;
+                if (VodUrlResolver.Resolve(mediaUrl).Kind != VodPlayKind.Direct)
+                {
+                    mediaUrl = await VodPlayUrlExtractor.ExtractAsync(mediaUrl, Math.Clamp(settings.TimeoutSeconds, 3, 30), cancellationToken).ConfigureAwait(false);
+                    if (string.IsNullOrWhiteSpace(mediaUrl))
+                        return await TestAsync(settings, source, cancellationToken).ConfigureAwait(false);
+                }
+                var result = await MeasureMediaAsync(VodHttpClient.Instance, mediaUrl, timeout, cancellationToken).ConfigureAwait(false);
+                return result.Ok ? result : await TestAsync(settings, source, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                return VodSourceTestResult.Failed("unavailable");
+            }
+        }
+
+        internal static async Task<VodSourceTestResult> MeasureMediaAsync(
+            HttpClient client,
+            string mediaUrl,
+            TimeSpan timeout,
+            CancellationToken cancellationToken)
+        {
+            if (client == null || string.IsNullOrWhiteSpace(mediaUrl)) return VodSourceTestResult.Failed("unavailable");
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutCts.CancelAfter(timeout);
+            var totalWatch = Stopwatch.StartNew();
+            try
+            {
+                var playlistUri = new Uri(mediaUrl);
+                var playlist = await FetchTextAsync(client, playlistUri, 2 * 1024 * 1024, timeoutCts.Token).ConfigureAwait(false);
+                if (playlist == null) return VodSourceTestResult.Failed("http", 0);
+                var firstUri = FirstPlaylistUri(playlist, playlistUri);
+                if (firstUri == null) return VodSourceTestResult.Failed("no_media", (int)totalWatch.ElapsedMilliseconds);
+                // A master playlist points at a variant playlist; follow one level to the media playlist.
+                if (firstUri.AbsolutePath.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase) && IsMasterPlaylist(playlist))
+                {
+                    var variant = await FetchTextAsync(client, firstUri, 2 * 1024 * 1024, timeoutCts.Token).ConfigureAwait(false);
+                    if (variant == null) return VodSourceTestResult.Failed("http", (int)totalWatch.ElapsedMilliseconds);
+                    playlistUri = firstUri;
+                    firstUri = FirstPlaylistUri(variant, playlistUri);
+                    if (firstUri == null) return VodSourceTestResult.Failed("no_media", (int)totalWatch.ElapsedMilliseconds);
+                }
+
+                using var request = new HttpRequestMessage(HttpMethod.Get, firstUri);
+                request.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36");
+                var segmentWatch = Stopwatch.StartNew();
+                using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token).ConfigureAwait(false);
+                var ttfbMs = (int)Math.Min(totalWatch.ElapsedMilliseconds, int.MaxValue);
+                if (!response.IsSuccessStatusCode) return VodSourceTestResult.Failed("http " + (int)response.StatusCode, ttfbMs);
+                var readWatch = Stopwatch.StartNew();
+                long total = 0;
+                using (var stream = await response.Content.ReadAsStreamAsync(timeoutCts.Token).ConfigureAwait(false))
+                {
+                    var buffer = new byte[32 * 1024];
+                    int read;
+                    // Measure the first ~256KB of video data, or stop after 2 seconds of transfer.
+                    while (total < 256 * 1024 && readWatch.Elapsed < TimeSpan.FromSeconds(2)
+                           && (read = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), timeoutCts.Token).ConfigureAwait(false)) > 0)
+                    {
+                        total += read;
+                    }
+                }
+                var seconds = Math.Max(readWatch.Elapsed.TotalSeconds, 0.05);
+                return new VodSourceTestResult(true, ttfbMs, total, total / seconds, string.Empty);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                return VodSourceTestResult.Failed("timeout", (int)Math.Min(totalWatch.ElapsedMilliseconds, int.MaxValue));
+            }
+            catch (HttpRequestException ex)
+            {
+                return VodSourceTestResult.Failed(ex.StatusCode.HasValue ? "http " + (int)ex.StatusCode.Value : "unavailable", 0);
+            }
+            catch (Exception)
+            {
+                return VodSourceTestResult.Failed("unavailable", 0);
+            }
+        }
+
+        static async Task<string?> FetchTextAsync(HttpClient client, Uri uri, int maxBytes, CancellationToken ct)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            request.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36");
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode) return null;
+            using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[16 * 1024];
+            int read;
+            while (buffer.Length < maxBytes && (read = await stream.ReadAsync(chunk.AsMemory(0, chunk.Length), ct).ConfigureAwait(false)) > 0)
+                buffer.Write(chunk, 0, read);
+            return System.Text.Encoding.UTF8.GetString(buffer.ToArray());
+        }
+
+        static bool IsMasterPlaylist(string text)
+            => text.IndexOf("#EXT-X-STREAM-INF", StringComparison.OrdinalIgnoreCase) >= 0;
+
+        static Uri? FirstPlaylistUri(string playlist, Uri baseUri)
+        {
+            using var reader = new StringReader(playlist);
+            string? line;
+            while ((line = reader.ReadLine()) != null)
+            {
+                var trimmed = line.Trim();
+                if (trimmed.Length == 0 || trimmed.StartsWith("#", StringComparison.Ordinal)) continue;
+                if (Uri.TryCreate(baseUri, trimmed, out var resolved)) return resolved;
+            }
+            return null;
         }
 
         internal static async Task<VodSourceTestResult> MeasureAsync(

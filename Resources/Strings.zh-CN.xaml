@@ -1361,4 +1361,6 @@
   <sys:String x:Key="UI_Replay_Error_OutOfRangeOrNoArchive">该时间点超出可回看范围或没有存档</sys:String>
   <sys:String x:Key="UI_Replay_AvailableUntil">可回看至 {0:MM-dd HH:mm}</sys:String>
   <sys:String x:Key="UI_TabExperimental">实验性</sys:String>
+  <sys:String x:Key="Menu_Quality">清晰度</sys:String>
+  <sys:String x:Key="Vod_Quality_Auto">自动</sys:String>
 </ResourceDictionary>

@@ -29,6 +29,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
         readonly VodPlaybackCoordinator _coordinator;
         readonly IVodDesktopHost _host;
         readonly VodPosterProxy _poster;
+        readonly VodStreamProxy _stream;
         readonly VodResumeStore _resume;
         readonly VodFavoriteStore _favorites;
         readonly IDoubanClient _douban;
@@ -105,7 +106,8 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             VodPosterProxy? poster = null,
             VodResumeStore? resumeStore = null,
             VodFavoriteStore? favoritesStore = null,
-            IDoubanClient? douban = null)
+            IDoubanClient? douban = null,
+            VodStreamProxy? stream = null)
         {
             _settingsProvider = settingsProvider ?? (() => AppSettings.Current?.Vod);
             _aggregator = aggregator ?? VodAggregator.Instance;
@@ -114,9 +116,13 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             _coordinator = coordinator ?? new VodPlaybackCoordinator(_aggregator, _resume, _settingsProvider);
             _host = host ?? new InactiveDesktopHost();
             _poster = poster ?? new VodPosterProxy();
+            _stream = stream ?? new VodStreamProxy();
             _douban = douban ?? DoubanClient.Instance;
             _aggregator.SearchPatched += OnAggregatorSearchPatched;
         }
+
+        /// <summary>Local HLS relay used by the browser player.</summary>
+        public VodStreamProxy Stream => _stream;
 
         /// <summary>Raised on a background thread with a payload to broadcast to connected web clients.</summary>
         public event Action<object>? PushEvent;
@@ -655,14 +661,27 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             if (!_sessions.TryGetValue(sid, out var session) || session.TouchedUtc < DateTime.UtcNow - SessionTtl) return Fail("session_expired");
             if (VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(session.Detail)) return Fail("content_blocked");
             VodSourceRef source;
+            string? episodeUrl = null;
             lock (session)
             {
                 var found = session.Sources.FirstOrDefault(s => string.Equals(s.SiteId, siteId, StringComparison.Ordinal));
                 if (found == null) return Fail("source_unavailable");
                 source = found;
                 session.TouchedUtc = DateTime.UtcNow;
+                if (string.Equals(found.SiteId, session.Source.SiteId, StringComparison.Ordinal))
+                {
+                    var groups = VodPlayUrlParser.Parse(session.Detail.PlayUrl);
+                    if (groups.Count > 0)
+                    {
+                        var group = groups[Math.Clamp(session.LineIndex, 0, groups.Count - 1)];
+                        if (group.Episodes.Count > 0)
+                            episodeUrl = group.Episodes[Math.Clamp(session.EpisodeIndex, 0, group.Episodes.Count - 1)].Url;
+                    }
+                }
             }
-            var result = await VodSourceTester.TestAsync(settings, source, ct).ConfigureAwait(false);
+            var result = !string.IsNullOrWhiteSpace(episodeUrl)
+                ? await VodSourceTester.TestMediaAsync(settings, source, episodeUrl, ct).ConfigureAwait(false)
+                : await VodSourceTester.TestAsync(settings, source, ct).ConfigureAwait(false);
             return Ok(new
             {
                 siteId,
@@ -748,10 +767,15 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                         ? (int)Math.Max(0, Math.Floor(previous.Seconds)) : 0;
                     SavePlayback(result.Detail, result.LineIndex, result.EpisodeIndex, resumeSeconds);
                 }
+                // Route browser playback through the local HLS relay so CORS, hotlink Referer
+                // checks and resume/retry work regardless of the collection-site CDN.
+                var proxyUrl = Stream.Issue(result.MediaUrl);
                 return Ok(new
                 {
                     mode = "browser", sessionId = sid, lineIndex = result.LineIndex, episodeIndex = result.EpisodeIndex,
-                    url = result.MediaUrl, resumeSeconds
+                    url = proxyUrl.Length > 0 ? proxyUrl : result.MediaUrl,
+                    directUrl = result.MediaUrl,
+                    resumeSeconds
                 });
             }
             finally { _playGate.Release(); }
