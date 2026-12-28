@@ -91,5 +91,8 @@
     <EmbeddedResource Include="Services\WebRemote\VodWeb\vod.js" LogicalName="SrcBox.VodWeb.vod.js" />
     <EmbeddedResource Include="Services\WebRemote\VodWeb\vodplayer.html" LogicalName="SrcBox.VodWeb.vodplayer.html" />
     <EmbeddedResource Include="Services\WebRemote\VodWeb\hls.min.js" LogicalName="SrcBox.VodWeb.hls.min.js" />
+    <EmbeddedResource Include="Services\WebRemote\VodWeb\mpegts.min.js" LogicalName="SrcBox.VodWeb.mpegts.min.js" />
+    <EmbeddedResource Include="Services\WebRemote\VodWeb\vodplayer.css" LogicalName="SrcBox.VodWeb.vodplayer.css" />
+    <EmbeddedResource Include="Services\WebRemote\VodWeb\vodplayer.js" LogicalName="SrcBox.VodWeb.vodplayer.js" />
   </ItemGroup>
 </Project>

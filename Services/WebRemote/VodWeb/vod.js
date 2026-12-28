@@ -29,7 +29,7 @@
     config: null, catalog: { categories: [], sources: [], rankings: [], filters: { years: [], regions: [], genres: [] } }, ready: false, initialized: false, authenticated: false,
     tab: 'home', q: '', categoryKey: '', secondaryKey: '', rankingId: 'douban_top250', homeSiteId: '', searchSiteId: 'all',
     filters: { year: '', region: '', genre: '' },
-    subCategories: [], items: [], statuses: [], page: 0, pageSize: 20, hasMore: false, fromCache: false, stale: false, revalidating: false, pendingSites: [], loading: false,
+    subCategories: [], items: [], statuses: [], page: 0, pageSize: 20, hasMore: false, fromCache: false, stale: false, revalidating: false, pendingSites: [], queryKey: '', loading: false,
     loadError: null, querySeq: 0, unavailable: null,
     libraryView: 'history', library: { history: [], favorites: [], loaded: false }, libraryDirty: false,
     detail: null, detailOrigin: 'library', detailPlaying: null, detailSeq: 0, detailBusy: false, playBusy: null, favoriteBusy: false,
@@ -251,6 +251,7 @@
   function applySearchPatch(data) {
     if (!data || state.tab !== 'search' || !state.ready) return;
     if (clean(data.keyword) !== clean(state.q)) return;
+    if (data.queryKey && state.queryKey && data.queryKey !== state.queryKey) return;
     var items = Array.isArray(data.items) ? data.items : [];
     var known = Object.create(null);
     state.items.forEach(function (item) { if (item && item.title) known[item.title] = true; });
@@ -511,7 +512,7 @@
     var seq = ++state.querySeq;
     if (!state.ready || state.tab === 'library') return;
     state.loading = true; state.loadError = null;
-    if (reset) { state.items = []; state.statuses = []; state.page = 0; state.hasMore = false; state.fromCache = false; state.stale = false; state.revalidating = false; state.pendingSites = []; if (state.tab !== 'category') state.subCategories = []; }
+    if (reset) { state.items = []; state.statuses = []; state.page = 0; state.hasMore = false; state.fromCache = false; state.stale = false; state.revalidating = false; state.pendingSites = []; state.queryKey = ''; if (state.tab !== 'category') state.subCategories = []; }
     renderCatalog();
     var request = buildViewRequest(page);
     try {
@@ -531,6 +532,7 @@
       state.fromCache = !!data.fromCache;
       state.stale = !!data.stale;
       state.pendingSites = Array.isArray(data.pendingSiteIds) ? data.pendingSiteIds : [];
+      state.queryKey = typeof data.queryKey === 'string' ? data.queryKey : '';
       if (state.tab === 'category') state.subCategories = Array.isArray(data.subCategories) ? data.subCategories : [];
       state.loading = false; state.loadError = null;
       if (state.tab === 'category') { renderSubcategoryBar(); renderFilterBar(); }

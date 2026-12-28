@@ -29,6 +29,8 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
         {
             public string MediaUrl { get; init; } = "";
             public HashSet<string> Hosts { get; } = new(StringComparer.OrdinalIgnoreCase);
+            /// <summary>Cookies set by the CDN during this ticket's playlist/segment requests (host -> name -> value).</summary>
+            public Dictionary<string, Dictionary<string, string>> Cookies { get; } = new(StringComparer.OrdinalIgnoreCase);
             public DateTime ExpiresUtc { get; init; }
             public object Sync { get; } = new();
         }
@@ -90,7 +92,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             try
             {
                 var uri = new Uri(url);
-                var upstream = await SendUpstreamAsync(url, uri, rangeHeader, withReferer: true, ct).ConfigureAwait(false);
+                var upstream = await SendUpstreamAsync(url, uri, rangeHeader, withReferer: true, ticket, ct).ConfigureAwait(false);
                 try
                 {
                 var status = (int)upstream.StatusCode;
@@ -98,7 +100,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 {
                     // Some CDNs reject a mismatched origin Referer; retry once without it.
                     upstream.Dispose();
-                    upstream = await SendUpstreamAsync(url, uri, rangeHeader, withReferer: false, ct).ConfigureAwait(false);
+                    upstream = await SendUpstreamAsync(url, uri, rangeHeader, withReferer: false, ticket, ct).ConfigureAwait(false);
                     status = (int)upstream.StatusCode;
                 }
                 if (status != 200 && status != 206)
@@ -166,7 +168,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             }
         }
 
-        async Task<HttpResponseMessage> SendUpstreamAsync(string url, Uri uri, string? rangeHeader, bool withReferer, CancellationToken ct)
+        async Task<HttpResponseMessage> SendUpstreamAsync(string url, Uri uri, string? rangeHeader, bool withReferer, Ticket ticket, CancellationToken ct)
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
             request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
@@ -176,7 +178,48 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             if (!string.IsNullOrWhiteSpace(rangeHeader))
                 request.Headers.TryAddWithoutValidation("Range", rangeHeader);
             ApplyConfiguredHeaders(request);
-            return await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            var cookie = BuildCookieHeader(ticket, uri.Host);
+            if (cookie.Length > 0) request.Headers.TryAddWithoutValidation("Cookie", cookie);
+            var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            CaptureCookies(ticket, uri.Host, response);
+            return response;
+        }
+
+        static string BuildCookieHeader(Ticket ticket, string host)
+        {
+            lock (ticket.Sync)
+            {
+                if (!ticket.Cookies.TryGetValue(host, out var cookies) || cookies.Count == 0) return "";
+                return string.Join("; ", cookies.Select(p => p.Key + "=" + p.Value));
+            }
+        }
+
+        static void CaptureCookies(Ticket ticket, string requestHost, HttpResponseMessage response)
+        {
+            if (!response.Headers.TryGetValues("Set-Cookie", out var values)) return;
+            var finalHost = response.RequestMessage?.RequestUri?.Host ?? requestHost;
+            lock (ticket.Sync)
+            {
+                foreach (var host in new[] { requestHost, finalHost }.Where(h => !string.IsNullOrWhiteSpace(h)).Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    if (!ticket.Cookies.TryGetValue(host, out var cookies))
+                    {
+                        cookies = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                        ticket.Cookies[host] = cookies;
+                    }
+                    foreach (var raw in values)
+                    {
+                        var pair = raw.Split(';', 2)[0];
+                        var eq = pair.IndexOf('=');
+                        if (eq <= 0) continue;
+                        var name = pair[..eq].Trim();
+                        var value = pair[(eq + 1)..].Trim();
+                        if (name.Length == 0) continue;
+                        if (value.Length == 0) cookies.Remove(name);
+                        else cookies[name] = value;
+                    }
+                }
+            }
         }
 
         /// <summary>

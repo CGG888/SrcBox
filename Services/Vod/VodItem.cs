@@ -156,6 +156,8 @@ namespace LibmpvIptvClient.Services.Vod
         public bool IsPartial { get; init; }
         /// <summary>Site ids whose results were not ready when a partial result was returned.</summary>
         public IReadOnlyList<string> PendingSiteIds { get; init; } = Array.Empty<string>();
+        /// <summary>Deterministic signature of the query (keyword, sites, filters, page) used to reject stale progressive patches.</summary>
+        public string QuerySignature { get; init; } = string.Empty;
         public bool HasMore { get; init; }
     }
 

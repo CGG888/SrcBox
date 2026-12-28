@@ -211,14 +211,22 @@ namespace LibmpvIptvClient.Tests
             Assert.IsNotNull(stream, "player page must be an embedded web asset");
             using var reader = new StreamReader(stream!);
             var html = reader.ReadToEnd();
-            StringAssert.Contains(html, "hls.js");
-            StringAssert.Contains(html, "quality");
-            StringAssert.Contains(html, "start");
-            StringAssert.Contains(html, "/vod/hls.js", "the player must load the bundled hls.js, not only a CDN copy");
-            StringAssert.Contains(html, "url.slice(0, 7)", "mixed-content check must avoid escaped regex literals that break the inline script");
-            Assert.IsFalse(html.Contains("http://///"), "a malformed regex literal makes the whole player script fail to parse");
+            StringAssert.Contains(html, "/vod/player.js");
+            StringAssert.Contains(html, "/vod/player.css");
+            using var playerJsStream = asm.GetManifestResourceStream("SrcBox.VodWeb.vodplayer.js");
+            Assert.IsNotNull(playerJsStream, "player script must be an embedded asset");
+            using var playerJsReader = new StreamReader(playerJsStream!);
+            var playerJs = playerJsReader.ReadToEnd();
+            StringAssert.Contains(playerJs, "/vod/hls.js", "the player must load the bundled hls.js, not only a CDN copy");
+            StringAssert.Contains(playerJs, "/vod/mpegts.js", "the player must load the bundled mpegts.js for FLV/TS");
+            StringAssert.Contains(playerJs, "url.slice(0, 7)", "mixed-content check must avoid escaped regex literals that break the script");
+            StringAssert.Contains(playerJs, "/vod/player/skip", "skip sync must use the lightweight endpoint");
+            Assert.IsFalse(playerJs.Contains("http://///"), "a malformed regex literal makes the whole player script fail to parse");
             using var hls = asm.GetManifestResourceStream("SrcBox.VodWeb.hls.min.js");
             Assert.IsNotNull(hls, "hls.js must be embedded so the player works offline");
+            using var mpegts = asm.GetManifestResourceStream("SrcBox.VodWeb.mpegts.min.js");
+            Assert.IsNotNull(mpegts, "mpegts.js must be embedded for FLV/TS playback");
+            Assert.IsNotNull(asm.GetManifestResourceStream("SrcBox.VodWeb.vodplayer.css"));
         }
     }
 }

@@ -1,0 +1,61 @@
+:root { color-scheme: dark; --line: rgba(255,255,255,.1); --line-strong: rgba(255,255,255,.22); --accent: #82ead6; --ink: #eef2f6; --muted: #9fb0c3; --surface: #151a21; --surface-2: #1c232c; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #0b0d10; color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  body { display: flex; flex-direction: column; min-height: 100dvh; }
+  button, select, input { font: inherit; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .title-wrap { display: flex; flex-direction: column; min-width: 0; flex: 1 1 180px; }
+  #title { font-size: 15px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #episodeBadge { font-size: 12px; color: var(--accent); font-weight: 700; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
+  .pill-btn { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  .pill-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  .pill-btn:disabled { opacity: .45; cursor: default; }
+  .pill-btn.primary { background: var(--accent); color: #04231f; border-color: transparent; }
+  select.pill-select { min-height: 36px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font-size: 12.5px; font-weight: 700; max-width: 130px; }
+  main { position: relative; flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 10px; }
+  video { width: 100%; height: 100%; max-height: 100%; background: #000; border-radius: 12px; outline: none; }
+  #statusBar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 14px 12px; font-size: 12.5px; color: var(--muted); min-height: 40px; }
+  #status { flex: 1 1 160px; }
+  #status.error { color: #ff9d92; }
+  #status a { color: var(--accent); }
+  #nowMeta { color: var(--muted); }
+  .overlay { position: fixed; inset: 0; z-index: 20; background: rgba(5,8,12,.62); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .overlay[hidden] { display: none; }
+  .sheet { width: min(760px, 100%); max-height: min(86dvh, 720px); overflow-y: auto; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 18px; padding: 16px; box-shadow: 0 24px 60px rgba(0,0,0,.45); }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+  .sheet-head h2 { margin: 0; font-size: 15px; font-weight: 850; }
+  .close-btn { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--ink); font-size: 16px; cursor: pointer; }
+  .section { margin-top: 14px; }
+  .section h3 { margin: 0 0 8px; font-size: 12.5px; font-weight: 800; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+  .section h3 span { font-weight: 500; color: var(--muted); }
+  .option-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+  .opt-btn { min-height: 40px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); font-size: 13px; font-weight: 650; cursor: pointer; text-align: left; }
+  .opt-btn:hover { border-color: var(--line-strong); }
+  .opt-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(130,234,214,.1); }
+  .opt-btn small { display: block; font-size: 10.5px; color: var(--muted); font-weight: 600; }
+  .episode-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; }
+  .episode-grid .opt-btn { text-align: center; justify-content: center; padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .skip-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .skip-row label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); font-weight: 700; }
+  .skip-row input[type=number] { height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--ink); font-size: 14px; }
+  .check-row { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
+  .check-row input { width: 18px; height: 18px; accent-color: var(--accent); }
+  .hint { margin: 8px 0 0; font-size: 12px; color: var(--muted); line-height: 1.55; }
+  .error-text { margin: 8px 0 0; font-size: 12.5px; color: #ff9d92; }
+  .sheet-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  .busy-mask { position: absolute; inset: 10px; z-index: 5; border-radius: 12px; background: rgba(5,8,12,.55); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; color: var(--ink); }
+  .busy-mask[hidden] { display: none; }
+  .spinner { width: 16px; height: 16px; margin-right: 8px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); border-top-color: var(--accent); animation: spin .7s linear infinite; display: inline-block; vertical-align: -3px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (max-width: 640px) {
+    header { padding: 8px 10px; }
+    .head-actions { margin-left: 0; width: 100%; }
+    .pill-btn, select.pill-select { min-height: 40px; }
+    main { padding: 6px; }
+    video { border-radius: 8px; }
+    .overlay { padding: 0; align-items: flex-end; }
+    .sheet { width: 100%; max-height: 88dvh; border-radius: 18px 18px 0 0; padding: 14px 14px calc(14px + env(safe-area-inset-bottom, 0px)); }
+    .episode-grid { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); }
+    .skip-row { grid-template-columns: 1fr; }
+  }

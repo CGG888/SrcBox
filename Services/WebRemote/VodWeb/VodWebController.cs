@@ -72,7 +72,8 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             bool FromCache,
             bool Stale = false,
             bool Partial = false,
-            IReadOnlyList<string>? PendingSiteIds = null);
+            IReadOnlyList<string>? PendingSiteIds = null,
+            string QuerySignature = "");
 
         /// <summary>
         /// Aggregated page buffer for one web list query. Aggregator pages are merged per-site pages
@@ -94,6 +95,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             public bool Stale;
             public bool Partial;
             public IReadOnlyList<string> PendingSiteIds = Array.Empty<string>();
+            public string QuerySignature = "";
         }
 
         const int MaxListBuffers = 6;
@@ -115,6 +117,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             public string ProxySrc = "";
             public string SessionId = "";
             public int ResumeSeconds;
+            public int Generation = 1;
             public DateTime ExpiresUtc;
             public object Sync = new();
             public double LastSeconds;
@@ -154,6 +157,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 ProxySrc = src.Length > 0 ? Stream.Issue(src) : "",
                 SessionId = sessionId ?? "",
                 ResumeSeconds = Math.Max(0, resumeSeconds),
+                Generation = 1,
                 ExpiresUtc = DateTime.UtcNow + ProgressTokenTtl
             };
             return token;
@@ -199,6 +203,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 src = entry.InitialSrc,
                 proxySrc = entry.ProxySrc,
                 startSeconds = entry.ResumeSeconds,
+                generation = entry.Generation,
                 sources = sources.Select(s => new { siteId = s.SiteId, name = s.SiteName, primary = s.IsPrimarySite }).ToList(),
                 lines = groups.Select((g, gi) => new
                 {
@@ -279,6 +284,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 entry.EpisodeIndex = result.EpisodeIndex;
                 entry.InitialSrc = result.MediaUrl!;
                 entry.ProxySrc = Stream.Issue(result.MediaUrl!);
+                entry.Generation++;
                 entry.ExpiresUtc = DateTime.UtcNow + ProgressTokenTtl;
                 stateToken = token!;
             }
@@ -347,7 +353,14 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
         /// Persists browser-player progress. Called from the HTTP /vod/progress endpoint with the
         /// token issued by <see cref="PlayAsync"/>; returns the standard reply shape for logging.
         /// </summary>
-        public VodWebReply SaveProgress(string? token, double seconds, double? duration, bool ended)
+        public VodWebReply SaveProgress(
+            string? token,
+            double seconds,
+            double? duration,
+            bool ended,
+            int? episodeIndex = null,
+            int? lineIndex = null,
+            int? generation = null)
         {
             if (string.IsNullOrWhiteSpace(token) || token!.Length > 96
                 || !_progressTokens.TryGetValue(token, out var entry) || entry.ExpiresUtc <= DateTime.UtcNow)
@@ -357,14 +370,57 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             if (settings != null && VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(entry.Detail))
                 return Fail("content_blocked");
 
-            var clamped = Math.Clamp(seconds, 0, 7 * 24 * 3600);
+            int savedEpisode;
+            int savedLine;
+            double clamped;
             lock (entry.Sync)
             {
+                if (generation.HasValue && generation.Value != entry.Generation) return Fail("stale_progress");
+                if (episodeIndex.HasValue && episodeIndex.Value != entry.EpisodeIndex) return Fail("stale_progress");
+                if (lineIndex.HasValue && lineIndex.Value != entry.LineIndex) return Fail("stale_progress");
+                if (ended && duration.HasValue && double.IsFinite(duration.Value) && duration.Value > seconds)
+                    seconds = duration.Value;
+                clamped = Math.Clamp(seconds, 0, 7 * 24 * 3600);
                 entry.LastSeconds = clamped;
                 entry.ExpiresUtc = DateTime.UtcNow + ProgressTokenTtl;
+                savedEpisode = entry.EpisodeIndex;
+                savedLine = entry.LineIndex;
             }
-            SavePlayback(entry.Detail, entry.LineIndex, entry.EpisodeIndex, clamped);
+            SavePlayback(entry.Detail, savedLine, savedEpisode, clamped);
             return Ok(new { saved = true, seconds = clamped, ended });
+        }
+
+        /// <summary>Lightweight skip-state query used by the web player's periodic sync.</summary>
+        public VodWebReply GetPlayerSkip(string? token)
+        {
+            if (string.IsNullOrWhiteSpace(token) || token!.Length > 96
+                || !_progressTokens.TryGetValue(token, out var entry) || entry.ExpiresUtc <= DateTime.UtcNow)
+                return Fail("progress_expired");
+            var settings = _settingsProvider();
+            if (settings != null && VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(entry.Detail))
+                return Fail("content_blocked");
+            var skip = _skipStore.Find(entry.Detail.Title);
+            return Ok(new
+            {
+                skip = new
+                {
+                    enabled = skip?.Enabled ?? false,
+                    introSeconds = skip?.IntroSeconds ?? 0,
+                    outroSeconds = skip?.OutroSeconds ?? 0
+                }
+            });
+        }
+
+        /// <summary>Carries live player tokens across a server/controller re-initialization.</summary>
+        internal void ImportTokensFrom(VodWebController? old)
+        {
+            if (old == null) return;
+            var now = DateTime.UtcNow;
+            foreach (var pair in old._progressTokens)
+            {
+                if (pair.Value.ExpiresUtc <= now) continue;
+                _progressTokens[pair.Key] = pair.Value;
+            }
         }
 
         public VodWebController(
@@ -621,13 +677,14 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                         .SearchAsync(paged, q, onlyPrimary, token, siteIds, year, p, region, genre, softDeadline: TimeSpan.FromSeconds(2))
                         .ConfigureAwait(false);
                     return new PagedFetchResult(result.Items, result.HasMore, result.Statuses, null, result.FromCache,
-                        result.Stale, result.IsPartial, result.PendingSiteIds);
+                        result.Stale, result.IsPartial, result.PendingSiteIds, result.QuerySignature);
                 }
                 var (items, statuses, _, hasMore) = await GetPagedItemsAsync(
                     key, BufferSignature(settings), page, pageSize, PagedSettings(settings, pageSize), Fetch, ct).ConfigureAwait(false);
                 var fromCache = _buffers.TryGetValue(key, out var buffer) && buffer.FromCache;
                 var stale = buffer?.Stale ?? false;
                 var pendingSiteIds = buffer?.PendingSiteIds ?? Array.Empty<string>();
+                var queryKey = buffer?.QuerySignature ?? string.Empty;
                 return Ok(new
                 {
                     keyword = q,
@@ -637,6 +694,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                     fromCache,
                     stale,
                     pendingSiteIds,
+                    queryKey,
                     page,
                     pageSize
                 });
@@ -1305,6 +1363,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                     if (result.Stale) buffer.Stale = true;
                     buffer.Partial = result.Partial;
                     buffer.PendingSiteIds = result.PendingSiteIds ?? Array.Empty<string>();
+                    if (!string.IsNullOrEmpty(result.QuerySignature)) buffer.QuerySignature = result.QuerySignature;
                     // Stop when the source is done or when a page contributes no new title (some sites
                     // repeat their last page forever); otherwise filling one page could walk to MaxPage.
                     if (incoming.Count == 0 || added == 0 || !result.HasMore)

@@ -28,6 +28,9 @@ namespace LibmpvIptvClient.Services.WebRemote
         static readonly Lazy<byte[]> VodJs = new(() => ReadVodAsset("SrcBox.VodWeb.vod.js"));
         static readonly Lazy<byte[]> VodPlayerHtml = new(() => ReadVodAsset("SrcBox.VodWeb.vodplayer.html"));
         static readonly Lazy<byte[]> VodHlsJs = new(() => ReadVodAsset("SrcBox.VodWeb.hls.min.js"));
+        static readonly Lazy<byte[]> VodMpegtsJs = new(() => ReadVodAsset("SrcBox.VodWeb.mpegts.min.js"));
+        static readonly Lazy<byte[]> VodPlayerCss = new(() => ReadVodAsset("SrcBox.VodWeb.vodplayer.css"));
+        static readonly Lazy<byte[]> VodPlayerJs = new(() => ReadVodAsset("SrcBox.VodWeb.vodplayer.js"));
 
         static byte[] ReadVodAsset(string name)
         {
@@ -947,6 +950,17 @@ namespace LibmpvIptvClient.Services.WebRemote
                     await WriteVodReplyAsync(stream, reply, ct).ConfigureAwait(false);
                     return;
                 }
+                if (isGet && requestPath == "/vod/player/skip")
+                {
+                    var skipToken = RequestQueryValue(firstLine, "token");
+                    if (!string.IsNullOrWhiteSpace(skipToken))
+                    {
+                        try { skipToken = Uri.UnescapeDataString(skipToken!); } catch { skipToken = null; }
+                    }
+                    var skipReply = VodHandler?.GetPlayerSkip(skipToken) ?? new VodWebReply(false, Code: "vod_disabled");
+                    await WriteVodReplyAsync(stream, skipReply, ct).ConfigureAwait(false);
+                    return;
+                }
                 if (method.Equals("POST", StringComparison.OrdinalIgnoreCase)
                     && (requestPath == "/vod/player/switch" || requestPath == "/vod/player/skip"))
                 {
@@ -1002,6 +1016,12 @@ namespace LibmpvIptvClient.Services.WebRemote
                         body = VodPlayerHtml.Value; contentType = "text/html; charset=utf-8"; cacheControl = "no-store"; break;
                     case "/vod/hls.js":
                         body = VodHlsJs.Value; contentType = "application/javascript; charset=utf-8"; cacheControl = "public, max-age=86400"; break;
+                    case "/vod/mpegts.js":
+                        body = VodMpegtsJs.Value; contentType = "application/javascript; charset=utf-8"; cacheControl = "public, max-age=86400"; break;
+                    case "/vod/player.css":
+                        body = VodPlayerCss.Value; contentType = "text/css; charset=utf-8"; cacheControl = "no-cache"; break;
+                    case "/vod/player.js":
+                        body = VodPlayerJs.Value; contentType = "application/javascript; charset=utf-8"; cacheControl = "no-cache"; break;
                     default:
                         body = Encoding.UTF8.GetBytes("Not found");
                         var notFound = $"HTTP/1.1 404 Not Found\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n";
@@ -1223,10 +1243,13 @@ self.addEventListener('fetch', function(event) {
                     var hasSeconds = root.TryGetProperty("seconds", out var sEl) && sEl.ValueKind == JsonValueKind.Number && sEl.TryGetDouble(out seconds);
                     double? duration = root.TryGetProperty("duration", out var dEl) && dEl.ValueKind == JsonValueKind.Number && dEl.TryGetDouble(out var dVal) && double.IsFinite(dVal) ? dVal : null;
                     var ended = root.TryGetProperty("ended", out var eEl) && eEl.ValueKind == JsonValueKind.True;
+                    int? episode = root.TryGetProperty("episodeIndex", out var epEl) && epEl.ValueKind == JsonValueKind.Number && epEl.TryGetInt32(out var epVal) ? epVal : null;
+                    int? line = root.TryGetProperty("lineIndex", out var lnEl) && lnEl.ValueKind == JsonValueKind.Number && lnEl.TryGetInt32(out var lnVal) ? lnVal : null;
+                    int? generation = root.TryGetProperty("generation", out var gnEl) && gnEl.ValueKind == JsonValueKind.Number && gnEl.TryGetInt32(out var gnVal) ? gnVal : null;
                     if (!hasSeconds) code = "bad_position";
                     else
                     {
-                        var reply = VodHandler.SaveProgress(token, seconds, duration, ended);
+                        var reply = VodHandler.SaveProgress(token, seconds, duration, ended, episode, line, generation);
                         ok = reply.Ok;
                         code = reply.Code;
                     }
@@ -1347,7 +1370,7 @@ self.addEventListener('fetch', function(event) {
             return null;
         }
 
-        static string? RequestHeaderValue(string request, string name)
+        internal static string? RequestHeaderValue(string request, string name)
         {
             if (string.IsNullOrEmpty(request)) return null;
             foreach (var line in request.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))

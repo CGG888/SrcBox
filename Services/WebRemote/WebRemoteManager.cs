@@ -22,6 +22,7 @@ namespace LibmpvIptvClient.Services.WebRemote
         private static VodResumeStore? _vodResumeStore;
         private static VodFavoriteStore? _vodFavorites;
         private static VodSkipStore? _vodSkipStore;
+        private static VodWebController? _lastVodController;
         private static VodResumeStore? _historyHookStore;
 
         public static bool IsRunning => _server?.IsRunning ?? false;
@@ -91,6 +92,9 @@ namespace LibmpvIptvClient.Services.WebRemote
                         resumeStore: _vodResumeStore,
                         favoritesStore: _vodFavorites,
                         skipStore: _vodSkipStore);
+                    // Keep already-open player pages working after a server restart/settings save.
+                    vodController.ImportTokensFrom(_lastVodController);
+                    _lastVodController = vodController;
                     vodController.PushEvent += data => _server.BroadcastEvent("vodSearchPatch", data);
                     _server.VodHandler = vodController;
                 }

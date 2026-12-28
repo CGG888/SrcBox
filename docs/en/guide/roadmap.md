@@ -1,6 +1,6 @@
-# Roadmap
+﻿# Roadmap
 
-SrcBox is committed to continuously improving the IPTV viewing experience. This page reflects the current release, **v1.1.26**, and is updated as the product evolves. In-progress and future items may change as development proceeds.
+SrcBox is committed to continuously improving the IPTV viewing experience. This page reflects the current release, **v1.1.31**, and is updated as the product evolves. In-progress and future items may change as development proceeds.
 
 ## <span style="font-size:1.2em">✨</span> Completed
 

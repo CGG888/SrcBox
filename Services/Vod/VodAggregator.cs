@@ -73,6 +73,33 @@ namespace LibmpvIptvClient.Services.Vod
         /// <paramref name="siteIds"/> restricts the fan-out to specific sites (the dock's site chips);
         /// null means every enabled site.
         /// </summary>
+        public static IReadOnlyList<VodSite> ResolveSites(VodSettings? settings, bool primaryOnly, IReadOnlyCollection<string>? siteIds)
+        {
+            var sites = settings?.GetAvailableSites() ?? (IReadOnlyList<VodSite>)Array.Empty<VodSite>();
+            if (siteIds != null && siteIds.Count > 0) sites = sites.Where(s => siteIds.Contains(s.Id)).ToList();
+            if (primaryOnly) sites = sites.Where(s => s.Primary).ToList();
+            return sites;
+        }
+
+        /// <summary>
+        /// Deterministic signature for a search query, shared by partial-result patches and their
+        /// callers so a slow site finishing after the user changed filters/page is discarded.
+        /// </summary>
+        public static string ComputeQuerySignature(
+            VodSettings? settings,
+            string? keyword,
+            IReadOnlyList<VodSite> sites,
+            string? yearToken,
+            string? regionToken,
+            string? genreToken,
+            int page)
+        {
+            var ids = sites == null ? "" : string.Join(",", sites.Select(s => s.Id).OrderBy(id => id, StringComparer.Ordinal));
+            return VodText.Normalize(keyword ?? string.Empty) + "|" + ids + "|" + Math.Max(1, page) + "|"
+                   + (yearToken ?? "") + "|" + (regionToken ?? "") + "|" + (genreToken ?? "") + "|"
+                   + (int)(settings?.Sort ?? VodSortMode.Latest) + "|" + (VodAdultProtection.IsActive(settings) ? "a" : "n");
+        }
+
         public async Task<VodSearchResult> SearchAsync(
             VodSettings settings,
             string keyword,
@@ -86,13 +113,12 @@ namespace LibmpvIptvClient.Services.Vod
             TimeSpan? softDeadline = null)
         {
             var needle = VodText.Normalize(keyword);
-            var sites = settings?.GetAvailableSites() ?? (IReadOnlyList<VodSite>)Array.Empty<VodSite>();
-            if (siteIds != null && siteIds.Count > 0) sites = sites.Where(s => siteIds.Contains(s.Id)).ToList();
-            if (primaryOnly) sites = sites.Where(s => s.Primary).ToList();
+            var sites = ResolveSites(settings, primaryOnly, siteIds);
             if (needle.Length == 0 || sites.Count == 0)
                 return new VodSearchResult { Keyword = keyword ?? string.Empty };
 
             var currentPage = Math.Max(1, page);
+            var signature = ComputeQuerySignature(settings, keyword, sites, yearToken, regionToken, genreToken, currentPage);
             var key = BuildCacheKey(settings, needle, sites, primaryOnly, yearToken, regionToken, genreToken, currentPage);
             if (_cache.TryGetValue(key, out var cached) && !cached.Expired)
                 return new VodSearchResult
@@ -101,8 +127,27 @@ namespace LibmpvIptvClient.Services.Vod
                     Items = VodAdultContentFilter.Filter(cached.Items, settings),
                     Statuses = cached.Statuses,
                     FromCache = true,
-                    HasMore = cached.HasMore
+                    HasMore = cached.HasMore,
+                    QuerySignature = signature
                 };
+
+            if (VodListDiskCache.TryRead(key, out var snapshot) && snapshot != null)
+            {
+                ScheduleListRefresh(key, async () =>
+                {
+                    await RunSearchAsync(settings!, keyword ?? string.Empty, needle, sites, yearToken, regionToken, genreToken, currentPage, key, null).ConfigureAwait(false);
+                });
+                return new VodSearchResult
+                {
+                    Keyword = keyword,
+                    Items = VodAdultContentFilter.Filter(snapshot.Items, settings),
+                    Statuses = snapshot.Statuses,
+                    HasMore = snapshot.HasMore,
+                    FromCache = true,
+                    Stale = true,
+                    QuerySignature = signature
+                };
+            }
 
             // Lazy defers starting the shared task until after the dictionary entry exists, so a
             // synchronously completed search can remove its own entry without racing the insert.
@@ -136,7 +181,8 @@ namespace LibmpvIptvClient.Services.Vod
                         Items = VodAdultContentFilter.Filter(cached.Items, settings),
                         Statuses = cached.Statuses,
                         FromCache = true,
-                        HasMore = cached.HasMore
+                        HasMore = cached.HasMore,
+                        QuerySignature = ComputeQuerySignature(settings, keyword, sites, yearToken, regionToken, genreToken, currentPage)
                     };
                 }
 
@@ -169,7 +215,8 @@ namespace LibmpvIptvClient.Services.Vod
                             Statuses = partial.Statuses,
                             HasMore = partial.HasMore,
                             IsPartial = true,
-                            PendingSiteIds = pending
+                            PendingSiteIds = pending,
+                            QuerySignature = ComputeQuerySignature(settings, keyword, sites, yearToken, regionToken, genreToken, currentPage)
                         };
                         // Keep the in-flight entry until the background completion stores the final
                         // result, then notify subscribers so slow-site cards can be merged in.
@@ -180,7 +227,7 @@ namespace LibmpvIptvClient.Services.Vod
 
                 var outcomes = await allTask.ConfigureAwait(false);
                 var result = BuildSearchResult(settings, keyword, needle, sites, yearToken, regionToken, genreToken, currentPage, outcomes);
-                Store(key, result);
+                StoreSearch(key, result);
                 _inflightSearch.TryRemove(key, out _);
                 return result;
             }
@@ -207,8 +254,9 @@ namespace LibmpvIptvClient.Services.Vod
             {
                 var outcomes = await allTask.ConfigureAwait(false);
                 var result = BuildSearchResult(settings, keyword, needle, sites, yearToken, regionToken, genreToken, currentPage, outcomes);
-                Store(key, result);
-                try { SearchPatched?.Invoke(new VodSearchPatch(key, keyword, result)); }
+                StoreSearch(key, result);
+                var signature = ComputeQuerySignature(settings, keyword, sites, yearToken, regionToken, genreToken, currentPage);
+                try { SearchPatched?.Invoke(new VodSearchPatch(signature, keyword, result)); }
                 catch { /* A subscriber failure must not break the fan-out completion. */ }
             }
             catch
@@ -255,7 +303,25 @@ namespace LibmpvIptvClient.Services.Vod
             var filtered = ApplyFilters(merged, yearToken, regionToken, genreToken);
             var sorted = Sort(filtered, settings.Sort, needle).Take(EffectivePageLimit(settings, sites.Count)).ToList();
             var hasMore = currentPage < MaxPage && outcomes.Any(o => o.Error == null && o.Items.Count > 0);
-            return new VodSearchResult { Keyword = keyword, Items = sorted, Statuses = statuses, HasMore = hasMore };
+            return new VodSearchResult
+            {
+                Keyword = keyword, Items = sorted, Statuses = statuses, HasMore = hasMore,
+                QuerySignature = ComputeQuerySignature(settings, keyword, sites, yearToken, regionToken, genreToken, currentPage)
+            };
+        }
+
+        void StoreSearch(string key, VodSearchResult result)
+        {
+            Store(key, result);
+            if (result.Statuses.Any(s => s.Ok))
+            {
+                VodListDiskCache.Write(key, new VodListSnapshot
+                {
+                    Items = result.Items.ToList(),
+                    Statuses = result.Statuses.ToList(),
+                    HasMore = result.HasMore
+                });
+            }
         }
 
         /// <summary>

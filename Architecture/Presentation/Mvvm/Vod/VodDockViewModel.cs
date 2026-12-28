@@ -34,6 +34,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         CancellationTokenSource? _debounceSearch;
         CancellationTokenSource? _runningSearch;
         int _searchGeneration;
+        string _searchSignature = "";
         bool _settingsInitialized;
         bool _lastAutoExpand;
 
@@ -1232,6 +1233,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             try
             {
                 Cards.Clear();
+                _searchSignature = "";
                 var page = 0;
                 var addedCards = new List<VodDockCard>();
                 VodSearchResult? result = null;
@@ -1260,6 +1262,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 }
                 _searchHasMore = hasMore && addedCards.Count > 0;
                 if (result == null) return;
+                _searchSignature = result.QuerySignature;
 
                 HasSearched = true;
                 StatusText = BuildResultStatus(result, Cards.Count);
@@ -1298,6 +1301,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 if (!IsSearchView) return;
                 var keyword = (SearchText ?? string.Empty).Trim();
                 if (keyword.Length == 0 || !string.Equals(keyword, patch.Keyword, StringComparison.OrdinalIgnoreCase)) return;
+                if (!string.IsNullOrEmpty(_searchSignature) && !string.IsNullOrEmpty(patch.QueryKey)
+                    && !string.Equals(_searchSignature, patch.QueryKey, StringComparison.Ordinal))
+                    return; // slow-site result from an older filter/page must not leak into the new search
                 var added = AppendUniqueItems(patch.Result.Items);
                 if (added.Count == 0) return;
                 foreach (var card in added) _ = card.LoadPosterAsync();
@@ -1347,7 +1353,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         async Task EnrichCardsAsync(IReadOnlyList<VodDockCard> cards, VodSettings settings, int generation, CancellationToken token)
         {
             if (_douban == null || cards.Count == 0) return;
-            using var gate = new SemaphoreSlim(4, 4);
+            // Let the first cards render before enrichment starts and keep only two lookups in
+            // flight, so Douban metadata does not compete with the collection-site search fan-out.
+            try { await Task.Delay(180, token).ConfigureAwait(true); } catch (OperationCanceledException) { return; }
+            if (generation != _searchGeneration || token.IsCancellationRequested) return;
+            using var gate = new SemaphoreSlim(2, 2);
             var tasks = cards.Select(async card =>
             {
                 try
