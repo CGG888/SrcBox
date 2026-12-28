@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using LibmpvIptvClient.Helpers;
 
 namespace LibmpvIptvClient
@@ -27,11 +27,47 @@ namespace LibmpvIptvClient
                 BottomBar.Margin = s.BottomBarMargin;
                 BottomBar.CornerRadius = new CornerRadius(s.BottomBarCornerRadius);
                 BottomBar.BorderThickness = s.BottomBarBorderThickness;
+
+                // Screenbox adds a compact left navigation rail; Cinema keeps the stage clean.
+                ScreenboxNavRail.Visibility = LayoutModeCatalog.Normalize(AppSettings.Current?.LayoutMode)
+                    == LayoutModeCatalog.Screenbox ? Visibility.Visible : Visibility.Collapsed;
             }
             catch
             {
                 // Chrome is purely cosmetic; a failure must never prevent the window from loading.
             }
         }
+
+        // Navigation rail handlers reuse the existing entry points; no new business logic.
+        private void ScreenboxNavBrowse_Click(object sender, RoutedEventArgs e)
+            => BtnBrowse_Click(sender, e);
+
+        private void ScreenboxNavEpg_Click(object sender, RoutedEventArgs e)
+        {
+            CbEpg.IsChecked = !(CbEpg.IsChecked == true);
+            CbEpg_Click(sender, e);
+        }
+
+        private void ScreenboxNavChannels_Click(object sender, RoutedEventArgs e)
+        {
+            CbDrawer.IsChecked = !(CbDrawer.IsChecked == true);
+            CbDrawer_Click(sender, e);
+        }
+
+        private void ScreenboxNavVod_Click(object sender, RoutedEventArgs e)
+            => BtnVodResourcesTop_Click(sender, e);
+
+        private void ScreenboxNavRecordings_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                SetDrawerCollapsed(false);
+                DrawerTabs.SelectedIndex = 3;
+            }
+            catch { }
+        }
+
+        private void ScreenboxNavSettings_Click(object sender, RoutedEventArgs e)
+            => OpenSettings();
     }
 }

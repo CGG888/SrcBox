@@ -158,6 +158,25 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void ScreenboxNavRail_IsPresentButCollapsedByDefault()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            for (var i = 0; i < 10 && dir != null; i++, dir = dir.Parent)
+            {
+                var candidate = Path.Combine(dir.FullName, "MainWindow.xaml");
+                if (!File.Exists(candidate)) continue;
+                var xaml = File.ReadAllText(candidate);
+                StringAssert.Contains(xaml, "x:Name=\"ScreenboxNavRail\"");
+                var at = xaml.IndexOf("x:Name=\"ScreenboxNavRail\"", StringComparison.Ordinal);
+                var end = xaml.IndexOf('>', at);
+                StringAssert.Contains(xaml.Substring(at, end - at), "Visibility=\"Collapsed\"",
+                    "the BC navigation rail must stay hidden for the default Classic layout");
+                return;
+            }
+            Assert.Fail("MainWindow.xaml not found");
+        }
+
+        [TestMethod]
         public void ThemePackDictionaries_AreEmbeddedAndLoadable()
         {
             WpfTestHost.Invoke(() =>

@@ -707,6 +707,34 @@
             </Grid>
         </Border>
 
+        <!-- Screenbox 左侧导航栏：仅 LayoutMode=Screenbox 时显示，Classic 保持折叠；按钮复用现有入口 -->
+        <Border x:Name="ScreenboxNavRail" Grid.Row="1" Grid.RowSpan="3" Grid.Column="1"
+                HorizontalAlignment="Left" VerticalAlignment="Stretch" Width="60" Margin="12,12,0,12"
+                Panel.ZIndex="40" Background="{DynamicResource CardBackgroundBrush}"
+                BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="14"
+                Visibility="Collapsed">
+            <StackPanel VerticalAlignment="Top" Margin="4,8">
+                <Button x:Name="NavBtnBrowse" Style="{StaticResource BarButton}" Height="44" Margin="0,0,0,4" ToolTip="{DynamicResource Browse_Entry}" Click="ScreenboxNavBrowse_Click">
+                    <TextBlock Text="{DynamicResource Browse_Entry}" FontSize="11" TextWrapping="Wrap" TextAlignment="Center"/>
+                </Button>
+                <Button x:Name="NavBtnEpg" Style="{StaticResource BarButton}" Height="44" Margin="0,0,0,4" ToolTip="{DynamicResource EPG_Title}" Click="ScreenboxNavEpg_Click">
+                    <TextBlock Text="{DynamicResource EPG_Title}" FontSize="11" TextWrapping="Wrap" TextAlignment="Center"/>
+                </Button>
+                <Button x:Name="NavBtnChannels" Style="{StaticResource BarButton}" Height="44" Margin="0,0,0,4" ToolTip="{DynamicResource Drawer_Title}" Click="ScreenboxNavChannels_Click">
+                    <TextBlock Text="{DynamicResource Drawer_Title}" FontSize="11" TextWrapping="Wrap" TextAlignment="Center"/>
+                </Button>
+                <Button x:Name="NavBtnVod" Style="{StaticResource BarButton}" Height="44" Margin="0,0,0,4" ToolTip="{DynamicResource Vod_Dock_Title}" Click="ScreenboxNavVod_Click">
+                    <TextBlock Text="{DynamicResource Vod_Entry}" FontSize="11" TextWrapping="Wrap" TextAlignment="Center"/>
+                </Button>
+                <Button x:Name="NavBtnRecordings" Style="{StaticResource BarButton}" Height="44" Margin="0,0,0,4" ToolTip="{DynamicResource Drawer_Recordings_Tab}" Click="ScreenboxNavRecordings_Click">
+                    <TextBlock Text="{DynamicResource Drawer_Recordings_Tab}" FontSize="11" TextWrapping="Wrap" TextAlignment="Center"/>
+                </Button>
+                <Button x:Name="NavBtnSettings" Style="{StaticResource BarButton}" Height="44" ToolTip="{DynamicResource Menu_Settings}" Click="ScreenboxNavSettings_Click">
+                    <TextBlock Text="{DynamicResource Menu_Settings}" FontSize="11" TextWrapping="Wrap" TextAlignment="Center"/>
+                </Button>
+            </StackPanel>
+        </Border>
+
         <!-- 左侧 EPG 抽屉 (Row 1，底部有边框) -->
         <Grid x:Name="EpgPanel" Grid.Row="1" Grid.RowSpan="3" Grid.Column="0" Background="{DynamicResource CardBackgroundBrush}" Visibility="Collapsed">
              <!-- ... EPG Content (Same as before) ... -->
