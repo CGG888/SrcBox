@@ -95,19 +95,17 @@ After enabling VOD and adding your own lawful AppleCMS APIs (JSON / XML) under S
 - **Speed & skipping**: VOD supports 0.5x–5.0x speed; intro/outro skipping can be toggled, markers set/cleared from the speed menu and saved per series
 - **Consent & safe defaults**: VOD is off by default and enabling it requires acknowledging the risk notice. After enabling, the default is "Open site page in browser"; built-in direct playback (mpv m3u8 extraction) is an explicit opt-in, and auto-next episode / showing primary-site latest on empty search are off by default. Collection sites are configured by users; this project does not bundle, provide or recommend any site. RSS collection sites are not supported yet
 
-## Recent Updates (v1.1.29)
+## Recent Updates (v1.1.30)
 
-- 🎬 **Scheduled recording & reminders** - Foreground recording and background recording through a dedicated headless mpv; unified registration and terminal outcomes for realtime and scheduled captures, metadata sidecars, media retention on stop/failure, and clear failure feedback for metadata, download, upload, queue and delete operations
-- 🪟 **Unified reminder & recording windows** - Redesigned reminder list, scheduled recording list, auto-play/record-mode dialogs and reminder popup with consistent light/dark theme styling, filters, refresh, failure feedback and localization; fixed window initialization and themed dropdown issues
-- 📂 **Recording folder opening fixed** - Removed direct second `explorer.exe` launch (which could crash with `0xc0000142` and report false success); uses Windows Shell selection with folder fallback and explicit error feedback
-- ⏸️ **Buffer progress, pause & resume** - Buffer notice now shows percentage, transfer rate and buffered seconds without false upstream-unresponsive warnings; transparent center play button while paused; long pauses rebuild the playback connection (immediate rebuild at ≥15s, 3s guard for 5–15s)
-- 📺 **VOD playback & loading** - HTTP-TS VOD probing tuned and `cache-pause` disabled for live-paced TS streams; unseekable/cache-only streams no longer auto-seek and stall; VOD loading page shows a cached poster collage, and stopping VOD keeps the resource panel open
-- 🗂️ **VOD pagination & multi-site fixes** - Added First / Previous / Page N / Next pagination, horizontal wheel scrolling for cards/history/favorites and high-contrast scroll arrows; merged multi-site results are no longer truncated to one site's page size
-- 🎯 **History & bitrate** - One-click `×` removal on history cards/rows with suppression so the active title is not re-added; status-bar bitrate for MPEG-TS correctly converts bits/s to MB/s
-- 🎨 **EPG, fonts & theme consistency** - Unified CJK font rendering and layout rounding, fixed timeline tick/label and badge overlaps, enlarged replay icon, unified playback status palette; LAN hosts bypass proxy and logo proxy/negative-cache fallback fixed
-- 🔄 **Channel refresh cache** - Forced channel refresh bypasses the M3U cache, overwrites cache on success and keeps the last good cache on failure
+- 🛠️ **.NET 10 SDK toolchain** - Build and CI now use the .NET 10 SDK (SDK 8 still accepted) and Microsoft.NET.Test.Sdk 18.13.0; the app still targets `net8.0-windows`, the installer still bundles the .NET 8 runtime and users do not need .NET 10
+- 🧪 **Experimental playback optimizations (off by default)** - New "Experimental" settings tab with silent-start auto recovery, tiered startup timeout/backoff, opening-phase small cache, catch-up/timeshift range pre-check, shared warm-up table, source health memory and audio limiter chain; one-click recommended preset with automatic backup and restore
+- 📺 **More reliable catch-up / timeshift** - Follows a sibling source's `catchup-source`, parses `catchup_supported` to skip unsupported sources, learns per-channel archive windows, classifies failures (source unsupported / out of range or no archive), shows an available-until hint and suppresses duplicate confirmed requests for five minutes
+- ⚡ **EPG & channel list interaction** - EPG programme list virtualization with row-state caching, smooth wheel panning on the timeline strip; single-click channel card frame now follows the active channel and all channel surfaces share one playing frame
+- 🛡️ **Playback stability & data safety** - Settings and user data keep unknown fields, use atomic writes with backup recovery; preheat requests are coalesced with cooldowns and suppressed during recovery loads; health evidence uses a channel-scoped key with redacted diagnostics
+- 🎬 **VOD loading & episode switching** - Loading page deferred by one second to avoid flashing on fast sources; hardened startup detection for duration-less HTTP-TS streams, timeline reset on episode switch and scoped probe tuning (PR #62)
+- 🔐 **Dependencies & release hardening** - ImageSharp 2.1.13 with hardened WebP poster decoding (pre-decode pixel cap, metadata skipped); the release workflow runs the full test suite before publishing, and SignPath test signing is isolated from official releases
 
-[v1.1.29 release notes →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.29) | [View All Updates →](https://github.com/CGG888/SrcBox/releases)
+[v1.1.30 release notes →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.30) | [View All Updates →](https://github.com/CGG888/SrcBox/releases)
 
 ## Architecture
 
