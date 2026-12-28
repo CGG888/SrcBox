@@ -255,11 +255,15 @@
                 <Button HorizontalAlignment="Right" Content="{Binding TestAllText}" Command="{Binding TestAllCommand}"
                         Height="24" MinWidth="72" Padding="8,0" FontSize="11"/>
               </Grid>
-              <ScrollViewer Grid.Row="1" MaxHeight="176" VerticalScrollBarVisibility="Auto">
-                <ListBox ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}"
-                         ItemContainerStyle="{StaticResource SourceRowStyle}"
-                         Background="Transparent" BorderThickness="0" Padding="0"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+              <!-- The ListBox owns the ScrollViewer: wrapping it in an outer ScrollViewer made the
+                   inner one measure with infinite height, so wheel scrolling inside the sources
+                   region did nothing. -->
+              <ListBox Grid.Row="1" ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}"
+                       ItemContainerStyle="{StaticResource SourceRowStyle}"
+                       Background="Transparent" BorderThickness="0" Padding="0"
+                       MaxHeight="176" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                       ScrollViewer.CanContentScroll="False"
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                   <ListBox.ItemTemplate>
                     <DataTemplate>
                       <Grid>
@@ -344,8 +348,7 @@
                       </Grid>
                     </DataTemplate>
                   </ListBox.ItemTemplate>
-                </ListBox>
-              </ScrollViewer>
+              </ListBox>
             </Grid>
 
             <!-- Lines: numbered chips -->

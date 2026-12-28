@@ -902,72 +902,6 @@
     if (!refs.detailPosterRetry) return;
     refs.detailPosterRetry.hidden = !visible;
   }
-  var sourceSliderDragged = false;
-  function bindSourceSlider() {
-    var el = refs.detailSources; if (!el || el.dataset.sliderBound === '1') return;
-    el.dataset.sliderBound = '1';
-    var drag = null, inertiaFrame = 0;
-    function stopInertia() { if (inertiaFrame) { cancelAnimationFrame(inertiaFrame); inertiaFrame = 0; } }
-    function maxScroll() { return Math.max(0, el.scrollWidth - el.clientWidth); }
-    function onDown(event) {
-      if (event.pointerType === 'mouse' && event.button !== 0) return;
-      if (maxScroll() <= 1) return;
-      stopInertia();
-      drag = { id: event.pointerId, startX: event.clientX, startY: event.clientY, startLeft: el.scrollLeft, lastX: event.clientX, lastT: performance.now(), velocity: 0, moved: false };
-    }
-    function onMove(event) {
-      if (!drag || event.pointerId !== drag.id) return;
-      var dx = event.clientX - drag.startX, dy = event.clientY - drag.startY;
-      if (!drag.moved) {
-        if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
-        if (Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
-        drag.moved = true;
-        el.classList.add('is-dragging');
-        try { el.setPointerCapture(drag.id); } catch (e) { }
-      }
-      if (event.cancelable) event.preventDefault();
-      el.scrollLeft = Math.max(0, Math.min(maxScroll(), drag.startLeft - dx));
-      var now = performance.now(), dt = Math.max(1, now - drag.lastT);
-      drag.velocity = (event.clientX - drag.lastX) / dt;
-      drag.lastX = event.clientX; drag.lastT = now;
-    }
-    function onUp(event) {
-      if (!drag || (event && event.pointerId !== undefined && event.pointerId !== drag.id)) return;
-      var moved = drag.moved, velocity = drag.velocity, id = drag.id;
-      drag = null;
-      el.classList.remove('is-dragging');
-      try { el.releasePointerCapture(id); } catch (e) { }
-      if (!moved) return;
-      sourceSliderDragged = true;
-      setTimeout(function () { sourceSliderDragged = false; }, 0);
-      var max = maxScroll();
-      if (Math.abs(velocity) > 0.2 && max > 0) {
-        var pos = el.scrollLeft, speed = velocity * 16;
-        function step() {
-          if (drag) { inertiaFrame = 0; return; }
-          pos = Math.max(0, Math.min(max, pos - speed));
-          el.scrollLeft = pos;
-          speed *= 0.92;
-          if (Math.abs(speed) > 0.4 && pos > 0 && pos < max) inertiaFrame = requestAnimationFrame(step);
-          else inertiaFrame = 0;
-        }
-        inertiaFrame = requestAnimationFrame(step);
-      }
-    }
-    el.addEventListener('pointerdown', onDown);
-    el.addEventListener('pointermove', onMove);
-    el.addEventListener('pointerup', onUp);
-    el.addEventListener('pointercancel', onUp);
-    el.addEventListener('lostpointercapture', onUp);
-    el.addEventListener('dragstart', function (event) { event.preventDefault(); });
-    el.addEventListener('wheel', function (event) {
-      var max = maxScroll(); if (max <= 0) return;
-      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
-      if ((event.deltaY < 0 && el.scrollLeft <= 0) || (event.deltaY > 0 && el.scrollLeft >= max)) return;
-      event.preventDefault();
-      el.scrollLeft = Math.max(0, Math.min(max, el.scrollLeft + event.deltaY));
-    }, { passive: false });
-  }
   function formatLatencyMs(ms) { return ms > 0 ? Math.round(ms) + ' ms' : '—'; }
   function formatSpeedBps(bps) {
     if (!(bps > 0)) return '—';
@@ -1498,9 +1432,7 @@
     refs.detailClose.addEventListener('click', closeDetail);
     refs.detailOverlay.addEventListener('click', function (event) { if (event.target.closest('[data-close-detail]')) closeDetail(); });
     refs.detailFavorite.addEventListener('click', toggleDetailFavorite);
-    bindSourceSlider();
     refs.detailSources.addEventListener('click', function (event) {
-      if (sourceSliderDragged) { sourceSliderDragged = false; return; }
       var testBtn = event.target.closest('[data-test-source]');
       if (testBtn) { event.preventDefault(); event.stopPropagation(); runSourceTest(testBtn.getAttribute('data-test-source')); return; }
       var button = event.target.closest('[data-detail-source]');
