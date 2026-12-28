@@ -45,7 +45,8 @@ namespace LibmpvIptvClient.Helpers
                     TitleBarBorderThickness: new System.Windows.Thickness(1),
                     BottomBarMargin: new System.Windows.Thickness(16, 0, 16, 12),
                     BottomBarCornerRadius: 20,
-                    BottomBarBorderThickness: new System.Windows.Thickness(1)),
+                    BottomBarBorderThickness: new System.Windows.Thickness(1),
+                    BottomBarOverlaysVideo: true),
                 _ => null
             };
         }
@@ -58,5 +59,6 @@ namespace LibmpvIptvClient.Helpers
         System.Windows.Thickness TitleBarBorderThickness,
         System.Windows.Thickness BottomBarMargin,
         double BottomBarCornerRadius,
-        System.Windows.Thickness BottomBarBorderThickness);
+        System.Windows.Thickness BottomBarBorderThickness,
+        bool BottomBarOverlaysVideo = false);
 }

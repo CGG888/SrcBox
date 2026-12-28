@@ -145,6 +145,8 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual(44, cinema!.Value.TitleBarHeight);
             Assert.AreEqual(18, cinema.Value.TitleBarCornerRadius);
             Assert.AreEqual(20, cinema.Value.BottomBarCornerRadius);
+            Assert.IsTrue(cinema.Value.BottomBarOverlaysVideo, "Cinema floats the dock over the video stage");
+            Assert.IsFalse(screenbox!.Value.BottomBarOverlaysVideo, "Screenbox keeps the docked bottom bar");
 
             var vm = new SettingsAppearanceViewModel();
             Assert.AreEqual(0, vm.ResolveLayoutIndex("Classic"));

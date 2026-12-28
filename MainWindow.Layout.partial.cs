@@ -28,6 +28,22 @@ namespace LibmpvIptvClient
                 BottomBar.CornerRadius = new CornerRadius(s.BottomBarCornerRadius);
                 BottomBar.BorderThickness = s.BottomBarBorderThickness;
 
+                // Cinema floats the control dock over the video stage instead of reserving a
+                // separate bottom row; Screenbox keeps the docked bottom bar.
+                if (s.BottomBarOverlaysVideo)
+                {
+                    System.Windows.Controls.Grid.SetRow(BottomBar, 1);
+                    System.Windows.Controls.Grid.SetRowSpan(BottomBar, 1);
+                    BottomBar.VerticalAlignment = VerticalAlignment.Bottom;
+                    System.Windows.Controls.Panel.SetZIndex(BottomBar, 30);
+                }
+                else
+                {
+                    System.Windows.Controls.Grid.SetRow(BottomBar, 2);
+                    BottomBar.VerticalAlignment = VerticalAlignment.Stretch;
+                    System.Windows.Controls.Panel.SetZIndex(BottomBar, 0);
+                }
+
                 // Screenbox adds a compact left navigation rail; Cinema keeps the stage clean.
                 ScreenboxNavRail.Visibility = LayoutModeCatalog.Normalize(AppSettings.Current?.LayoutMode)
                     == LayoutModeCatalog.Screenbox ? Visibility.Visible : Visibility.Collapsed;
