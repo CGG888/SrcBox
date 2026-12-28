@@ -57,6 +57,22 @@
                 </Style.Triggers>
             </Style>
 
+            <!-- 频道卡片的选中样式：全部频道/收藏/分组三处共用同一份，保证三处的播放选中框完全一致。
+                 两个触发器给出同样的外框：Playing 跟随正在播放的频道（分组是 ItemsControl，没有选中项），
+                 ListBoxItem.IsSelected 保留列表自身的点击选中反馈（分组里没有该祖先，触发器自然不生效）。 -->
+            <Style x:Key="ChannelCardSelectable" TargetType="Border" BasedOn="{StaticResource ChannelCard}">
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding Playing}" Value="True">
+                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                        <Setter Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=IsSelected}" Value="True">
+                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                        <Setter Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+
             <!-- Drawer list container: the card itself owns the hover/selected feedback, so the
                  ListBoxItem must never paint a background behind or around the card. -->
             <Style x:Key="DrawerListItem" TargetType="ListBoxItem">
@@ -724,11 +740,18 @@
                     <TextBlock Text="{DynamicResource EPG_NextDay}" FontSize="12"/>
                 </Button>
             </Grid>
-            <ListBox x:Name="ListEpg" Grid.Row="2" Background="Transparent" BorderThickness="0" Margin="0,0,0,0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <!-- 节目单可能有上百行：必须走虚拟化 + 回收，否则滚动时每帧都在创建/销毁整行视觉树。
+                 CanContentScroll 让滚动按行进行（配合回收，滚动不再重排整表）。 -->
+            <ListBox x:Name="ListEpg" Grid.Row="2" Background="Transparent" BorderThickness="0" Margin="0,0,0,0"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     ScrollViewer.CanContentScroll="True"
+                     VirtualizingPanel.IsVirtualizing="True"
+                     VirtualizingPanel.VirtualizationMode="Recycling">
                 <ListBox.ItemContainerStyle>
                     <Style TargetType="ListBoxItem">
                         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
                         <Setter Property="Background" Value="Transparent"/>
+                        <Setter Property="SnapsToDevicePixels" Value="True"/>
                         <EventSetter Event="PreviewMouseLeftButtonDown" Handler="ListEpg_PreviewMouseLeftButtonDown"/>
                         <Setter Property="Template">
                             <Setter.Value>
@@ -797,15 +820,13 @@
                                 <TextBlock Text="{Binding Description}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextTrimming="CharacterEllipsis" Visibility="{Binding Description, Converter={StaticResource StringToVis}}"/>
                             </StackPanel>
                             <Grid Grid.Column="2">
-                                <!-- 状态芯片做成可点击按钮（仅直播可点击），带阴影更立体 -->
+                                <!-- 状态芯片做成可点击按钮（仅直播可点击）；立体感只在悬停时加阴影：
+                                     每行常驻一个位图特效会让滚动时每一帧都对可见行重新做模糊运算。 -->
                                 <Button x:Name="BtnStatusChip" HorizontalAlignment="Right" VerticalAlignment="Center"
                                         Padding="10,2" MinWidth="60" Height="26" Click="EpgLiveChip_Click" Cursor="Arrow" Margin="0,0,20,0">
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
                                             <Border x:Name="Chip" CornerRadius="6" Background="{DynamicResource ChipButtonBackgroundBrush}" BorderBrush="{DynamicResource ChipButtonBorderBrush}" BorderThickness="1">
-                                                <Border.Effect>
-                                                    <DropShadowEffect BlurRadius="6" ShadowDepth="0" Opacity="0.25"/>
-                                                </Border.Effect>
                                                 <Grid>
                                                     <TextBlock x:Name="TxtStatusChip" Text="{Binding Status}" Foreground="{DynamicResource TextPrimaryBrush}" 
                                                                FontSize="11" VerticalAlignment="Center" HorizontalAlignment="Center" TextAlignment="Center"/>
@@ -1325,18 +1346,7 @@
                                          ItemContainerStyle="{StaticResource DrawerListItem}">
                                     <ListBox.ItemTemplate>
                                         <DataTemplate>
-                                            <Border x:Name="ItemBorder" PreviewMouseLeftButtonDown="OnPreviewMouseLeftButtonDown" PreviewMouseRightButtonUp="ListChannelItem_ContextMenu">
-                                                <Border.Style>
-                                                    <!-- 选中态只在 ListBox 里成立，分组/收藏是 ItemsControl，不能共用同一份绑定 -->
-                                                    <Style TargetType="Border" BasedOn="{StaticResource ChannelCard}">
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=IsSelected}" Value="True">
-                                                                <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                                                                <Setter Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Border.Style>
+                                            <Border x:Name="ItemBorder" Style="{StaticResource ChannelCardSelectable}" PreviewMouseLeftButtonDown="OnPreviewMouseLeftButtonDown" PreviewMouseRightButtonUp="ListChannelItem_ContextMenu">
                                                 <i:Interaction.Behaviors>
                                                     <behaviors:ChannelPreviewBehavior/>
                                                 </i:Interaction.Behaviors>
@@ -1434,7 +1444,7 @@
                                             <ItemsControl ItemsSource="{Binding Items}" AlternationCount="2">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate>
-                                                        <Border Style="{StaticResource ChannelCard}" PreviewMouseLeftButtonDown="OnPreviewMouseLeftButtonDown" PreviewMouseRightButtonUp="GroupChannelItem_ContextMenu">
+                                                        <Border Style="{StaticResource ChannelCardSelectable}" PreviewMouseLeftButtonDown="OnPreviewMouseLeftButtonDown" PreviewMouseRightButtonUp="GroupChannelItem_ContextMenu">
                                                             <i:Interaction.Behaviors>
                                                                 <behaviors:ChannelPreviewBehavior/>
                                                             </i:Interaction.Behaviors>
@@ -1744,17 +1754,7 @@
                                  ItemContainerStyle="{StaticResource DrawerListItem}">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
-                                    <Border PreviewMouseLeftButtonDown="OnPreviewMouseLeftButtonDown" PreviewMouseRightButtonUp="ListChannelItem_ContextMenu">
-                                        <Border.Style>
-                                            <Style TargetType="Border" BasedOn="{StaticResource ChannelCard}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=IsSelected}" Value="True">
-                                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                                                        <Setter Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Border.Style>
+                                    <Border Style="{StaticResource ChannelCardSelectable}" PreviewMouseLeftButtonDown="OnPreviewMouseLeftButtonDown" PreviewMouseRightButtonUp="ListChannelItem_ContextMenu">
                                         <i:Interaction.Behaviors>
                                             <behaviors:ChannelPreviewBehavior/>
                                         </i:Interaction.Behaviors>
