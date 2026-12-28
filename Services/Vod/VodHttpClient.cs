@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Net;
@@ -64,6 +64,21 @@ namespace LibmpvIptvClient.Services.Vod
                 tasks.Add(WarmHostAsync(uri));
             }
             return tasks.Count == 0 ? Task.CompletedTask : Task.WhenAll(tasks);
+        }
+
+        /// <summary>
+        /// Primes DNS/TCP/TLS for a playback CDN host so the first segment request of an episode
+        /// does not pay the handshake on the critical path. Throttled like the site warm-up.
+        /// </summary>
+        public static Task WarmMediaHostAsync(string? url)
+        {
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return Task.CompletedTask;
+            if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) return Task.CompletedTask;
+            var hostKey = "media:" + uri.GetLeftPart(UriPartial.Authority);
+            var now = DateTime.UtcNow;
+            if (LastWarmupUtc.TryGetValue(hostKey, out var last) && now - last < WarmupCooldown) return Task.CompletedTask;
+            LastWarmupUtc[hostKey] = now;
+            return WarmHostAsync(uri);
         }
 
         static async Task WarmHostAsync(Uri baseUri)

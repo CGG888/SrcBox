@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -40,6 +41,9 @@ namespace LibmpvIptvClient.Services.Vod
         readonly Func<VodSettings?> _settingsProvider;
         readonly Func<string, bool> _openInBrowser;
         readonly Func<string, int, CancellationToken, Task<string>> _extractUrl;
+        /// <summary>Resolved player-page -> media URLs, so a prefetched next episode skips the page fetch.</summary>
+        readonly ConcurrentDictionary<string, (string MediaUrl, DateTime ExpiresUtc)> _resolvedPages = new(StringComparer.Ordinal);
+        static readonly TimeSpan ResolvedTtl = TimeSpan.FromMinutes(10);
 
         public VodPlaybackCoordinator(
             VodAggregator aggregator,
@@ -98,61 +102,174 @@ namespace LibmpvIptvClient.Services.Vod
                     request.LineIndex, request.EpisodeIndex, null, pageUrl, 0);
             }
 
-            var candidates = BuildCandidates(settings, request);
-            var tried = 0;
-            foreach (var candidate in candidates)
+            var candidates = BuildCandidates(settings, request).ToList();
+            var tried = candidates.Count;
+            using var raceCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var pending = candidates
+                .Select((candidate, index) => ResolveCandidateAsync(settings, request, candidate.Source, candidate.Detail, index + 1, raceCts.Token))
+                .ToList();
+            VodPlaybackResult? browserFallback = null;
+            while (pending.Count > 0)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                tried++;
-
-                var detail = candidate.Detail;
-                if (detail == null)
+                var done = await Task.WhenAny(pending).ConfigureAwait(false);
+                pending.Remove(done);
+                VodPlaybackResult? resolved = null;
+                try { resolved = await done.ConfigureAwait(false); }
+                catch (OperationCanceledException) when (raceCts.IsCancellationRequested) { }
+                catch { /* one broken candidate must not fail the race */ }
+                if (resolved == null) continue;
+                if (resolved.Outcome == VodPlayOutcome.Direct || resolved.Outcome == VodPlayOutcome.Extracted)
                 {
-                    detail = await _aggregator.LoadDetailAsync(settings, candidate.Source, cancellationToken).ConfigureAwait(false);
-                    if (detail == null) continue;
+                    // First candidate that yields a playable URL wins; the others are cancelled so
+                    // slow sites never delay startup or keep downloading pages in the background.
+                    raceCts.Cancel();
+                    return Finish(resolved.Outcome, request, resolved.Source, resolved.Detail, resolved.LineIndex,
+                        resolved.EpisodeIndex, resolved.MediaUrl!, resolved.PageUrl!, resolved.TriedSites);
                 }
-                if (VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(detail)) continue;
+                if (resolved.Outcome == VodPlayOutcome.BrowserOpened && browserFallback == null)
+                    browserFallback = resolved;
+            }
 
-                var groups = VodPlayUrlParser.Parse(detail.PlayUrl);
-                if (groups.Count == 0) continue;
-
-                var lineIndex = Math.Clamp(request.LineIndex, 0, groups.Count - 1);
-                var group = groups[lineIndex];
-                if (group.Episodes.Count == 0) continue;
-                var episodeIndex = Math.Clamp(request.EpisodeIndex, 0, group.Episodes.Count - 1);
-                var playUrl = group.Episodes[episodeIndex].Url;
-                if (string.IsNullOrWhiteSpace(playUrl)) continue;
-
-                var resolution = VodUrlResolver.Resolve(playUrl);
-                if (resolution.Kind == VodPlayKind.Empty) continue;
-                var timeout = Math.Clamp(settings.TimeoutSeconds, 3, 30);
-                if (resolution.Kind == VodPlayKind.Direct)
+            if (browserFallback != null)
+            {
+                var page = browserFallback.PageUrl;
+                if (!string.IsNullOrWhiteSpace(page) && _openInBrowser(page!))
                 {
-                    return Finish(VodPlayOutcome.Direct, request, candidate.Source, detail, lineIndex, episodeIndex,
-                        playUrl, playUrl, tried);
+                    return new VodPlaybackResult(VodPlayOutcome.BrowserOpened, browserFallback.Detail,
+                        browserFallback.Source, browserFallback.LineIndex, browserFallback.EpisodeIndex,
+                        null, page, browserFallback.TriedSites);
                 }
-
-                var extracted = await _extractUrl(playUrl, timeout, cancellationToken)
-                    .ConfigureAwait(false);
-                if (!string.IsNullOrWhiteSpace(extracted))
-                {
-                    return Finish(VodPlayOutcome.Extracted, request, candidate.Source, detail, lineIndex, episodeIndex,
-                        extracted, playUrl, tried);
-                }
-
-                // Player page without an extractable stream: open it in the browser instead of failing hard.
-                if (_openInBrowser(playUrl))
-                {
-                    return new VodPlaybackResult(VodPlayOutcome.BrowserOpened, detail, candidate.Source,
-                        lineIndex, episodeIndex, null, playUrl, tried);
-                }
-
-                return new VodPlaybackResult(VodPlayOutcome.Failed, detail, candidate.Source,
-                    lineIndex, episodeIndex, null, playUrl, tried);
+                return new VodPlaybackResult(VodPlayOutcome.Failed, browserFallback.Detail,
+                    browserFallback.Source, browserFallback.LineIndex, browserFallback.EpisodeIndex,
+                    null, page, browserFallback.TriedSites);
             }
 
             return new VodPlaybackResult(VodPlayOutcome.Failed, request.Detail, request.Source,
                 request.LineIndex, request.EpisodeIndex, null, pageUrl, tried);
+        }
+
+        /// <summary>
+        /// Resolves one candidate source without side effects (no resume write, no browser launch).
+        /// Used by the parallel race in <see cref="PlayAsync"/>.
+        /// </summary>
+        async Task<VodPlaybackResult?> ResolveCandidateAsync(
+            VodSettings settings,
+            VodPlaybackRequest request,
+            VodSourceRef source,
+            VodItem? detail,
+            int tried,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            detail ??= await _aggregator.LoadDetailAsync(settings, source, cancellationToken).ConfigureAwait(false);
+            if (detail == null) return null;
+            if (VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(detail)) return null;
+
+            var groups = VodPlayUrlParser.Parse(detail.PlayUrl);
+            if (groups.Count == 0) return null;
+            var lineIndex = Math.Clamp(request.LineIndex, 0, groups.Count - 1);
+            var group = groups[lineIndex];
+            if (group.Episodes.Count == 0) return null;
+            var episodeIndex = Math.Clamp(request.EpisodeIndex, 0, group.Episodes.Count - 1);
+            var playUrl = group.Episodes[episodeIndex].Url;
+            if (string.IsNullOrWhiteSpace(playUrl)) return null;
+
+            var resolution = VodUrlResolver.Resolve(playUrl);
+            if (resolution.Kind == VodPlayKind.Empty) return null;
+            var timeout = Math.Clamp(settings.TimeoutSeconds, 3, 30);
+            if (resolution.Kind == VodPlayKind.Direct)
+            {
+                _ = VodHttpClient.WarmMediaHostAsync(playUrl);
+                return Finish(VodPlayOutcome.Direct, request, source, detail, lineIndex, episodeIndex,
+                    playUrl, playUrl, tried, persist: false);
+            }
+
+            var extracted = await ResolveExtractedAsync(playUrl, timeout, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(extracted))
+            {
+                return Finish(VodPlayOutcome.Extracted, request, source, detail, lineIndex, episodeIndex,
+                    extracted, playUrl, tried, persist: false);
+            }
+
+            // Keep the player page as a fallback; PlayAsync only opens it if no candidate succeeds.
+            return new VodPlaybackResult(VodPlayOutcome.BrowserOpened, detail, source, lineIndex, episodeIndex,
+                null, playUrl, tried);
+        }
+
+        async Task<string> ResolveExtractedAsync(string playUrl, int timeout, CancellationToken cancellationToken)
+        {
+            if (_resolvedPages.TryGetValue(playUrl, out var cached) && cached.ExpiresUtc > DateTime.UtcNow)
+                return cached.MediaUrl;
+            var extracted = await _extractUrl(playUrl, timeout, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(extracted))
+            {
+                StoreResolved(playUrl, extracted);
+                _ = VodHttpClient.WarmMediaHostAsync(extracted);
+            }
+            return extracted ?? string.Empty;
+        }
+
+        void StoreResolved(string pageUrl, string mediaUrl)
+        {
+            if (string.IsNullOrWhiteSpace(pageUrl) || string.IsNullOrWhiteSpace(mediaUrl)) return;
+            if (_resolvedPages.Count >= 64)
+            {
+                foreach (var pair in _resolvedPages.Where(p => p.Value.ExpiresUtc <= DateTime.UtcNow).Take(16).ToList())
+                    _resolvedPages.TryRemove(pair.Key, out _);
+                if (_resolvedPages.Count >= 64)
+                    foreach (var pair in _resolvedPages.OrderBy(p => p.Value.ExpiresUtc).Take(16).ToList())
+                        _resolvedPages.TryRemove(pair.Key, out _);
+            }
+            _resolvedPages[pageUrl] = (mediaUrl, DateTime.UtcNow + ResolvedTtl);
+        }
+
+        /// <summary>
+        /// Resolves and caches the media URL for a request without starting playback or touching the
+        /// browser. Used to prefetch the next episode while the current one plays.
+        /// </summary>
+        public async Task<bool> PrefetchAsync(VodPlaybackRequest request, CancellationToken cancellationToken = default)
+        {
+            if (request == null) return false;
+            var settings = _settingsProvider();
+            if (settings == null || !settings.Enabled || !settings.HasEnabledSites || !settings.HasLegalConsent) return false;
+            if (VodAdultProtection.IsActive(settings) && request.Detail != null && VodAdultContentFilter.IsAdult(request.Detail)) return false;
+            try
+            {
+                var detail = request.Detail ?? await _aggregator.LoadDetailAsync(settings, request.Source, cancellationToken).ConfigureAwait(false);
+                if (detail == null) return false;
+                if (VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(detail)) return false;
+                var groups = VodPlayUrlParser.Parse(detail.PlayUrl);
+                if (groups.Count == 0) return false;
+                var lineIndex = Math.Clamp(request.LineIndex, 0, groups.Count - 1);
+                var group = groups[lineIndex];
+                if (group.Episodes.Count == 0) return false;
+                var episodeIndex = Math.Clamp(request.EpisodeIndex, 0, group.Episodes.Count - 1);
+                var playUrl = group.Episodes[episodeIndex].Url;
+                if (string.IsNullOrWhiteSpace(playUrl)) return false;
+                var resolution = VodUrlResolver.Resolve(playUrl);
+                if (resolution.Kind == VodPlayKind.Direct)
+                {
+                    StoreResolved(playUrl, playUrl);
+                    _ = VodHttpClient.WarmMediaHostAsync(playUrl);
+                    return true;
+                }
+                if (resolution.Kind == VodPlayKind.PlayerPage)
+                {
+                    var timeout = Math.Clamp(settings.TimeoutSeconds, 3, 30);
+                    var extracted = await ResolveExtractedAsync(playUrl, timeout, cancellationToken).ConfigureAwait(false);
+                    return !string.IsNullOrWhiteSpace(extracted);
+                }
+                return false;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                // Prefetch is best effort; the real playback request retries normally.
+                return false;
+            }
         }
 
         /// <summary>
@@ -198,12 +315,13 @@ namespace LibmpvIptvClient.Services.Vod
             var timeout = Math.Clamp(settings.TimeoutSeconds, 3, 30);
             if (resolution.Kind == VodPlayKind.Direct)
             {
+                _ = VodHttpClient.WarmMediaHostAsync(playUrl);
                 return Finish(VodPlayOutcome.Direct, request, request.Source, detail, lineIndex, episodeIndex,
                     playUrl, playUrl, 1, persist: false);
             }
             if (resolution.Kind == VodPlayKind.PlayerPage)
             {
-                var extracted = await _extractUrl(playUrl, timeout, cancellationToken).ConfigureAwait(false);
+                var extracted = await ResolveExtractedAsync(playUrl, timeout, cancellationToken).ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(extracted) && VodUrlResolver.Resolve(extracted).Kind == VodPlayKind.Direct)
                 {
                     return Finish(VodPlayOutcome.Extracted, request, request.Source, detail, lineIndex, episodeIndex,

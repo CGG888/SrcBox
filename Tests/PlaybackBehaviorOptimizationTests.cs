@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using LibmpvIptvClient.Architecture.Application.Player;
@@ -67,6 +67,7 @@ namespace LibmpvIptvClient.Tests
                     Assert.AreEqual("2", props["cache-secs"]);
                     Assert.AreEqual("1", props["demuxer-readahead-secs"]);
                     Assert.AreEqual("no", props["cache-pause"]);
+                    Assert.AreEqual("no", props["cache-pause-initial"], "startup overlay must not wait for cache");
                     Assert.AreEqual(baseline.DemuxerMaxBytes, overlay.DemuxerMaxBytes);
                     Assert.AreEqual(baseline.DemuxerMaxBackBytes, overlay.DemuxerMaxBackBytes);
                     Assert.AreEqual(baseline.NetworkTimeoutSec, overlay.NetworkTimeoutSec);

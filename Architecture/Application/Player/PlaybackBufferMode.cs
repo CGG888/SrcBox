@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 
@@ -39,6 +39,8 @@ namespace LibmpvIptvClient.Architecture.Application.Player
         public double? DemuxerReadaheadSecs { get; init; }
         public int? NetworkTimeoutSec { get; init; }
         public bool CachePause { get; init; }
+        /// <summary>Hold the first frame until the cache reaches CachePauseWaitSecs (VOD only).</summary>
+        public bool CachePauseInitial { get; init; }
         public double CachePauseWaitSecs { get; init; } = 1.0;
 
         public string ModeName => Mode switch
@@ -60,8 +62,9 @@ namespace LibmpvIptvClient.Architecture.Application.Player
                 new("demuxer-max-bytes", DemuxerMaxBytes),
                 new("demuxer-max-back-bytes", DemuxerMaxBackBytes),
                 new("cache-pause", CachePause ? "yes" : "no"),
-                // Never hold the first frame on a slow start; cache-pause handles mid-playback refill.
-                new("cache-pause-initial", "no"),
+                // VOD holds the first frame for a short warm-up so a weak start does not immediately
+                // underrun; live/replay keep the historical "never wait" behaviour.
+                new("cache-pause-initial", CachePauseInitial ? "yes" : "no"),
                 new("cache-pause-wait", CachePauseWaitSecs.ToString("0.###", inv))
             };
             if (Enabled && CacheSecs > 0)
@@ -86,7 +89,7 @@ namespace LibmpvIptvClient.Architecture.Application.Player
         {
             var inv = CultureInfo.InvariantCulture;
             return string.Format(inv,
-                "mode={0} cache={1} cache-secs={2} max-bytes={3} max-back-bytes={4} readahead={5} network-timeout={6} cache-pause={7} cache-pause-wait={8}",
+                "mode={0} cache={1} cache-secs={2} max-bytes={3} max-back-bytes={4} readahead={5} network-timeout={6} cache-pause={7} cache-pause-initial={8} cache-pause-wait={9}",
                 ModeName,
                 Enabled ? "yes" : "no",
                 Enabled ? CacheSecs.ToString(inv) : "n/a",
@@ -95,6 +98,7 @@ namespace LibmpvIptvClient.Architecture.Application.Player
                 DemuxerReadaheadSecs.HasValue ? DemuxerReadaheadSecs.Value.ToString("0.###", inv) : "proto",
                 NetworkTimeoutSec.HasValue ? NetworkTimeoutSec.Value.ToString(inv) : "proto",
                 CachePause ? "yes" : "no",
+                CachePauseInitial ? "yes" : "no",
                 CachePauseWaitSecs.ToString("0.###", inv));
         }
     }
@@ -103,6 +107,15 @@ namespace LibmpvIptvClient.Architecture.Application.Player
     /// Central factory for per-mode cache budgets. Live stays close to the user's low-latency
     /// settings, while archive and VOD modes buffer enough to ride out a slow upstream.
     /// </summary>
+    /// <summary>VOD buffer size tier chosen from the stream once mpv reports its video height/bitrate.</summary>
+    public enum VodBufferTier
+    {
+        /// <summary>Default tier: 1080P and below, keeps memory low while still buffering ~20s.</summary>
+        Standard = 0,
+        /// <summary>4K / high-bitrate tier: deeper forward buffer and read-ahead.</summary>
+        High = 1
+    }
+
     public static class PlaybackCacheProfiles
     {
         public const int ReplayMinCacheSecs = 30;
@@ -110,7 +123,20 @@ namespace LibmpvIptvClient.Architecture.Application.Player
         public const int VodMinCacheSecs = 120;
         public const int RecordingMinCacheSecs = 60;
 
-        public static PlaybackCacheProfile For(PlaybackBufferMode mode, PlaybackSettings settings, bool isRecordingPlayer = false, PlaybackPhase phase = PlaybackPhase.Playing)
+        public const string VodStandardMaxBytes = "160MiB";
+        public const string VodStandardBackBytes = "32MiB";
+        public const double VodStandardReadaheadSecs = 20;
+        public const string VodHighMaxBytes = "256MiB";
+        public const string VodHighBackBytes = "64MiB";
+        public const double VodHighReadaheadSecs = 30;
+        public const double VodCachePauseWaitSecs = 1.5;
+
+        public static PlaybackCacheProfile For(
+            PlaybackBufferMode mode,
+            PlaybackSettings settings,
+            bool isRecordingPlayer = false,
+            PlaybackPhase phase = PlaybackPhase.Playing,
+            VodBufferTier vodTier = VodBufferTier.Standard)
         {
             settings ??= new PlaybackSettings();
             var userSecs = SafeCeil(settings.CacheSecs);
@@ -141,7 +167,24 @@ namespace LibmpvIptvClient.Architecture.Application.Player
                     profile = ArchiveProfile(PlaybackBufferMode.Timeshift, TimeshiftMinCacheSecs, "256MiB", "128MiB", 30, 30, userSecs, userTimeout);
                     break;
                 case PlaybackBufferMode.Vod:
-                    profile = ArchiveProfile(PlaybackBufferMode.Vod, VodMinCacheSecs, "256MiB", "128MiB", 30, 30, userSecs, userTimeout);
+                    profile = vodTier == VodBufferTier.High
+                        ? ArchiveProfile(PlaybackBufferMode.Vod, VodMinCacheSecs, VodHighMaxBytes, VodHighBackBytes, VodHighReadaheadSecs, 30, userSecs, userTimeout)
+                        : ArchiveProfile(PlaybackBufferMode.Vod, VodMinCacheSecs, VodStandardMaxBytes, VodStandardBackBytes, VodStandardReadaheadSecs, 30, userSecs, userTimeout);
+                    // VOD is the only family that waits briefly for a small initial cache: it trades a
+                    // fraction of a second of first-frame latency for far fewer startup stalls on weak links.
+                    profile = new PlaybackCacheProfile
+                    {
+                        Mode = profile.Mode,
+                        Enabled = profile.Enabled,
+                        CacheSecs = profile.CacheSecs,
+                        DemuxerMaxBytes = profile.DemuxerMaxBytes,
+                        DemuxerMaxBackBytes = profile.DemuxerMaxBackBytes,
+                        DemuxerReadaheadSecs = profile.DemuxerReadaheadSecs,
+                        NetworkTimeoutSec = profile.NetworkTimeoutSec,
+                        CachePause = true,
+                        CachePauseInitial = true,
+                        CachePauseWaitSecs = VodCachePauseWaitSecs
+                    };
                     break;
                 default:
                     profile = BuildLiveProfile(settings, userSecs, userTimeout);
@@ -178,6 +221,7 @@ namespace LibmpvIptvClient.Architecture.Application.Player
                 DemuxerReadaheadSecs = 1,
                 NetworkTimeoutSec = profile.NetworkTimeoutSec,
                 CachePause = false,
+                CachePauseInitial = false,
                 CachePauseWaitSecs = profile.CachePauseWaitSecs
             };
         }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -937,12 +937,22 @@ namespace LibmpvIptvClient.Tests
 
             var vod = PlaybackCacheProfiles.For(PlaybackBufferMode.Vod, Defaults());
             Assert.AreEqual(120, vod.CacheSecs);
-            Assert.AreEqual("256MiB", vod.DemuxerMaxBytes);
-            Assert.AreEqual("128MiB", vod.DemuxerMaxBackBytes);
-            Assert.AreEqual(30d, vod.DemuxerReadaheadSecs);
+            Assert.AreEqual("160MiB", vod.DemuxerMaxBytes);
+            Assert.AreEqual("32MiB", vod.DemuxerMaxBackBytes);
+            Assert.AreEqual(20d, vod.DemuxerReadaheadSecs);
             Assert.AreEqual(30, vod.NetworkTimeoutSec);
             Assert.IsTrue(vod.CachePause);
+            Assert.IsTrue(vod.CachePauseInitial, "VOD waits briefly for a small initial cache");
+            Assert.AreEqual(1.5, vod.CachePauseWaitSecs);
             Assert.AreEqual("120", ValueOf(vod, "cache-secs"));
+            Assert.AreEqual("yes", ValueOf(vod, "cache-pause-initial"));
+            Assert.AreEqual("1.5", ValueOf(vod, "cache-pause-wait"));
+
+            var high = PlaybackCacheProfiles.For(PlaybackBufferMode.Vod, Defaults(), false, PlaybackPhase.Playing, VodBufferTier.High);
+            Assert.AreEqual("256MiB", high.DemuxerMaxBytes);
+            Assert.AreEqual("64MiB", high.DemuxerMaxBackBytes);
+            Assert.AreEqual(30d, high.DemuxerReadaheadSecs);
+            Assert.IsTrue(high.CachePauseInitial);
         }
 
         [TestMethod]
@@ -956,7 +966,7 @@ namespace LibmpvIptvClient.Tests
             var vod = PlaybackCacheProfiles.For(PlaybackBufferMode.Vod, settings);
             Assert.AreEqual(300, vod.CacheSecs);
             Assert.AreEqual(45, vod.NetworkTimeoutSec);
-            Assert.AreEqual("256MiB", vod.DemuxerMaxBytes, "archive budget stays at its own minimum");
+            Assert.AreEqual("160MiB", vod.DemuxerMaxBytes, "archive budget stays at its own minimum");
 
             var live = PlaybackCacheProfiles.For(PlaybackBufferMode.Live, settings);
             Assert.AreEqual(300, live.CacheSecs);

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -190,7 +190,9 @@ namespace LibmpvIptvClient
             SetString("ytdl", "no");
             SetString("hwdec", _settings.Decoder ?? "auto");
             SetString("gpu-api", "d3d11");
-            var threads = Math.Max(2, Environment.ProcessorCount / 2);
+            // Leave two cores for the UI/compositor and other player instances (background
+            // recording, probe) instead of letting decoding starve the rest of the app.
+            var threads = Math.Clamp(Environment.ProcessorCount - 2, 2, 8);
             SetString("vd-lavc-threads", threads.ToString(System.Globalization.CultureInfo.InvariantCulture));
             // 确保音频输出正常
             SetString("mute", "no");
@@ -696,6 +698,23 @@ namespace LibmpvIptvClient
                 Logger.Debug($"[Cache] 恢复当前播放缓存策略 - {profile.Describe()}");
             return profile;
         }
+        /// <summary>
+        /// Raises the VOD demuxer budget once mpv reports a 4K/high-bitrate stream. Safe to call on
+        /// a non-VOD load: it only touches VOD cache properties while a VOD session is active.
+        /// </summary>
+        public void ApplyVodHeavyBufferTier()
+        {
+            if (_bufferMode != PlaybackBufferMode.Vod || _handle == IntPtr.Zero) return;
+            try
+            {
+                SetString("demuxer-max-bytes", PlaybackCacheProfiles.VodHighMaxBytes);
+                SetString("demuxer-max-back-bytes", PlaybackCacheProfiles.VodHighBackBytes);
+                SetString("demuxer-readahead-secs", PlaybackCacheProfiles.VodHighReadaheadSecs.ToString("0.###", CultureInfo.InvariantCulture));
+                Logger.Debug("[Cache] VOD 高码率档位已启用 (4K/high bitrate)");
+            }
+            catch { }
+        }
+
         public string? GetString(string name)
         {
             if (_handle == IntPtr.Zero) return null;

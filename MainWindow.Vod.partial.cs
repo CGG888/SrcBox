@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
+using LibmpvIptvClient.Architecture.Application.Player;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod;
 using LibmpvIptvClient.Models;
@@ -64,6 +65,11 @@ namespace LibmpvIptvClient
         DateTime _vodLastProgressUtc;
         bool _vodStallHintVisible;
         bool _vodExitHookInstalled;
+
+        // ---- playback quality metrics / auto recovery ----
+        readonly VodPlaybackMetrics _vodMetrics = new();
+        bool _vodHeavyTierApplied;
+        DateTime _vodLastAutoRecoveryUtc = DateTime.MinValue;
 
         // Resume bookkeeping: the store is keyed by title, so the episode/minute survives a switch to
         // another collection site. Saves are throttled to one write every few seconds.
@@ -407,6 +413,11 @@ namespace LibmpvIptvClient
                     _vodStarted = true;
                     EndVodStartupWatchdog();
                 }
+                if (_vodStarted)
+                {
+                    SampleVodPlaybackMetrics();
+                    MaybeAutoRecoverVodOnStutter();
+                }
 
                 // A proxied load that fails immediately makes mpv go idle while time-pos stays 0.
                 // Retry the same episode direct once so a working direct source is not blocked.
@@ -486,6 +497,83 @@ namespace LibmpvIptvClient
             catch (Exception ex)
             {
                 Diagnostics.Logger.Warn($"[Vod] playback tick failed: {ex.Message}");
+            }
+        }
+
+        /// <summary>Collects per-tick quality samples and upgrades the buffer tier for 4K streams.</summary>
+        void SampleVodPlaybackMetrics()
+        {
+            try
+            {
+                var engine = _shell.PlayerEngine;
+                if (engine == null) return;
+                var now = DateTime.UtcNow;
+                if (!_vodMetrics.HasFirstFrame)
+                    _vodMetrics.MarkFirstFrame((now - _vodLoadStartedUtc).TotalMilliseconds);
+                _vodMetrics.Sample(
+                    engine.GetPropertyDouble("demuxer-cache-duration"),
+                    engine.GetPropertyDouble("cache-speed"),
+                    engine.GetPropertyBool("paused-for-cache") == true,
+                    engine.GetPropertyLong("vo-drop-frame-count"),
+                    now);
+                if (!_vodHeavyTierApplied)
+                {
+                    var height = engine.GetPropertyDouble("height") ?? engine.GetPropertyDouble("video-params/h");
+                    var bitrate = engine.GetPropertyDouble("video-bitrate");
+                    if (VodPlaybackHealthRules.IsHighBitrate(height, bitrate))
+                    {
+                        _vodHeavyTierApplied = true;
+                        // Setting the properties directly keeps IPlayerEngine unchanged for other implementations.
+                        engine.SetPropertyString("demuxer-max-bytes", PlaybackCacheProfiles.VodHighMaxBytes);
+                        engine.SetPropertyString("demuxer-max-back-bytes", PlaybackCacheProfiles.VodHighBackBytes);
+                        engine.SetPropertyString("demuxer-readahead-secs", PlaybackCacheProfiles.VodHighReadaheadSecs.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+                        Diagnostics.Logger.Info("[Vod] 检测到 4K/高码率，已切换到更大的 VOD 缓冲档位");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Debug($"[Vod] metrics sample failed: {ex.Message}");
+            }
+        }
+
+        bool HasAlternativeVodLine()
+        {
+            try
+            {
+                var item = _currentVodItem;
+                if (item == null) return false;
+                var groups = VodPlayUrlParser.Parse(item.PlayUrl);
+                return groups.Count > 1 && _currentVodLine + 1 < groups.Count;
+            }
+            catch { return false; }
+        }
+
+        /// <summary>
+        /// Sustained stutter (several cache underruns inside the window) on a title with another
+        /// line triggers one conservative automatic line switch; a cooldown prevents switch loops.
+        /// </summary>
+        void MaybeAutoRecoverVodOnStutter()
+        {
+            try
+            {
+                if (_vodRecovering) return;
+                var item = _currentVodItem;
+                var source = _currentVodSource;
+                if (item == null || source == null || _vodCoordinator == null) return;
+                var now = DateTime.UtcNow;
+                var underruns = _vodMetrics.UnderrunsWithin(now);
+                var sinceLast = _vodLastAutoRecoveryUtc == DateTime.MinValue
+                    ? -1
+                    : (now - _vodLastAutoRecoveryUtc).TotalSeconds;
+                if (!VodPlaybackHealthRules.ShouldEscalate(underruns, sinceLast, HasAlternativeVodLine(), _vodRecovering)) return;
+                _vodLastAutoRecoveryUtc = now;
+                Diagnostics.Logger.Info($"[Vod] 持续卡顿（{underruns} 次缓冲不足），尝试自动切换到下一条线路");
+                _ = PlayVodForRecoveryAsync(NextLineRequest(item, source));
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Debug($"[Vod] auto recover failed: {ex.Message}");
             }
         }
 
@@ -1046,6 +1134,14 @@ namespace LibmpvIptvClient
             }
 
             try { EndVodStartupWatchdog(); } catch { }
+            if (_vodMetrics.HasFirstFrame || _vodMetrics.Samples > 0)
+            {
+                try
+                {
+                    Diagnostics.Logger.Info($"[Vod] 播放质量 - {_currentVodItem?.Title ?? ""} | {_vodMetrics.Describe()}");
+                }
+                catch { }
+            }
             _vodStarted = false;
             _vodStartWatchdogFired = false;
             _vodRecovering = false;
@@ -1054,6 +1150,8 @@ namespace LibmpvIptvClient
             _lastVodPageUrl = null;
             _vodPreviousEpisodePos = null;
             _vodStallHintVisible = false;
+            _vodHeavyTierApplied = false;
+            _vodLastAutoRecoveryUtc = DateTime.MinValue;
             _vodLastTickPos = -1;
             _vodPrevTickPos = -1;
             _vodLatestTickPos = -1;
@@ -1177,6 +1275,9 @@ namespace LibmpvIptvClient
 
             _vodDirectFallbackDone = false;
             _vodProxyAttempted = false;
+            _vodMetrics.Begin();
+            _vodHeavyTierApplied = false;
+            _vodLastAutoRecoveryUtc = DateTime.MinValue;
             _shell.ChannelPlaybackActions.PlayVodUrl(result.MediaUrl!, result.Detail.Title, _currentVodEpisode);
             _vodProxyAttempted = _shell.ChannelPlaybackActions.LastVodProxyUsed;
             _vodLoadStartedUtc = DateTime.UtcNow;
@@ -1186,6 +1287,33 @@ namespace LibmpvIptvClient
             _lastVodMediaUrl = result.MediaUrl;
             _lastVodPageUrl = result.PageUrl;
             BeginVodStartupWatchdog();
+            _ = PrefetchNextVodEpisodeAsync();
+        }
+
+        /// <summary>
+        /// Resolves the next episode's media URL in the background while the current one plays, so
+        /// "next episode" and auto-next skip the detail/extraction round trips on the critical path.
+        /// </summary>
+        async Task PrefetchNextVodEpisodeAsync()
+        {
+            try
+            {
+                var item = _currentVodItem;
+                var source = _currentVodSource;
+                var coordinator = _vodCoordinator;
+                if (item == null || source == null || coordinator == null) return;
+                var groups = VodPlayUrlParser.Parse(item.PlayUrl);
+                if (groups.Count == 0) return;
+                var line = Math.Clamp(_currentVodLine, 0, groups.Count - 1);
+                var nextIndex = _currentVodEpisode; // current episode is 1-based; next is 0-based index
+                if (nextIndex < 0 || nextIndex >= groups[line].Episodes.Count) return;
+                var request = new VodPlaybackRequest(item, source, line, nextIndex, OpenInBrowser: false);
+                await coordinator.PrefetchAsync(request).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Debug($"[Vod] next-episode prefetch skipped: {ex.Message}");
+            }
         }
 
         async Task PlayNextVodEpisodeAsync()
