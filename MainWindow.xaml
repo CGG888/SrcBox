@@ -537,6 +537,172 @@
                 </Setter>
             </Style>
 
+            <!-- Screenbox tab: chip-like 32px item, 6px radius, accent-dim selected (demo .chip[aria-pressed]). -->
+            <Style x:Key="BcTabItemScreenbox" TargetType="{x:Type TabItem}">
+                <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Padding" Value="12,6"/>
+                <Setter Property="Margin" Value="0,0,4,0"/>
+                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="{x:Type TabItem}">
+                            <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="{DynamicResource BorderBrushCommon}" Margin="0,2,4,2">
+                                <ContentPresenter x:Name="HeaderPresenter" ContentSource="Header" HorizontalAlignment="Stretch" VerticalAlignment="Center" TextElement.Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+                                    <Setter TargetName="Bd" Property="BorderBrush" Value="Transparent"/>
+                                    <Setter TargetName="HeaderPresenter" Property="TextElement.Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                                    <Setter TargetName="HeaderPresenter" Property="TextElement.FontWeight" Value="SemiBold"/>
+                                </Trigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ButtonHoverBackgroundBrush}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Cinema tab: segmented pill, surface selected (demo .seg button[aria-pressed]). -->
+            <Style x:Key="BcTabItemCinema" TargetType="{x:Type TabItem}">
+                <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Padding" Value="12,6"/>
+                <Setter Property="Margin" Value="0,0,2,0"/>
+                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="{x:Type TabItem}">
+                            <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="16" Padding="{TemplateBinding Padding}" BorderThickness="0" Margin="0,2,2,2">
+                                <ContentPresenter x:Name="HeaderPresenter" ContentSource="Header" HorizontalAlignment="Stretch" VerticalAlignment="Center" TextElement.Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+                                    <Setter TargetName="HeaderPresenter" Property="TextElement.Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                                    <Setter TargetName="HeaderPresenter" Property="TextElement.FontWeight" Value="SemiBold"/>
+                                </Trigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ButtonHoverBackgroundBrush}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Screenbox date chip: 32px, radius 6, transparent with hairline border. -->
+            <Style x:Key="BcChipButtonScreenbox" TargetType="Button">
+                <Setter Property="Height" Value="32"/>
+                <Setter Property="MinWidth" Value="64"/>
+                <Setter Property="Padding" Value="12,0"/>
+                <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushCommon}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ButtonHoverBackgroundBrush}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Cinema date chip: pill, surface fill (demo .btn / .seg). -->
+            <Style x:Key="BcChipButtonCinema" TargetType="Button">
+                <Setter Property="Height" Value="32"/>
+                <Setter Property="MinWidth" Value="64"/>
+                <Setter Property="Padding" Value="13,0"/>
+                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushCommon}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="16" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Screenbox search/input: 32px, radius 6 (demo .input). -->
+            <Style x:Key="BcInputScreenbox" TargetType="TextBox">
+                <Setter Property="Height" Value="32"/>
+                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="VerticalContentAlignment" Value="Center"/>
+                <Setter Property="Padding" Value="10,0"/>
+                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}"/>
+                <Setter Property="Background" Value="{DynamicResource ChipButtonBackgroundBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushCommon}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="TextBox">
+                            <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6">
+                                <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource TextPrimaryBrush}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Cinema search/input: 32px pill, surface fill (demo .field-search). -->
+            <Style x:Key="BcInputCinema" TargetType="TextBox">
+                <Setter Property="Height" Value="32"/>
+                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="VerticalContentAlignment" Value="Center"/>
+                <Setter Property="Padding" Value="12,0"/>
+                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}"/>
+                <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushCommon}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="TextBox">
+                            <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="16">
+                                <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
             <Style TargetType="{x:Type Separator}">
                 <Setter Property="Background" Value="{DynamicResource DividerBrush}"/>
                 <Setter Property="Height" Value="1"/>
@@ -898,15 +1064,15 @@
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
-            <DockPanel Grid.Row="0" Margin="12,16,12,8">
-                <TextBlock Text="{DynamicResource EPG_Title}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="Bold" DockPanel.Dock="Left"/>
+            <DockPanel x:Name="EpgHeaderPanel" Grid.Row="0" Margin="12,16,12,8">
+                <TextBlock x:Name="TxtEpgTitle" Text="{DynamicResource EPG_Title}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="Bold" DockPanel.Dock="Left"/>
                 <Button x:Name="BtnEpgCollapse" DockPanel.Dock="Right" Style="{StaticResource BarButton}" ToolTip="{DynamicResource EPG_Collapse}" Click="BtnEpgCollapse_Click">
                     <Path Data="M6,0 L0,4 L6,8" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="2" Stretch="None" VerticalAlignment="Center" HorizontalAlignment="Center"/>
                 </Button>
                 <TextBlock x:Name="LblEpgChannel" Text="" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" FontWeight="Bold" Margin="12,2,0,0" TextTrimming="CharacterEllipsis" 
                            HorizontalAlignment="Center" TextAlignment="Center"/>
             </DockPanel>
-            <Grid Grid.Row="1" Margin="12,0,12,8">
+            <Grid x:Name="EpgDateRow" Grid.Row="1" Margin="12,0,12,8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
@@ -915,7 +1081,7 @@
                 <Button x:Name="BtnPrevDay" Grid.Column="0" Click="BtnPrevDay_Click" Style="{StaticResource BarButton}" Width="60" Background="{DynamicResource ChipButtonBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" ToolTip="{DynamicResource EPG_PrevDay}">
                     <TextBlock Text="{DynamicResource EPG_PrevDay}" FontSize="12"/>
                 </Button>
-                <Border Grid.Column="1" Background="{StaticResource AccentBrush}" CornerRadius="4" Margin="12,0" HorizontalAlignment="Stretch">
+                <Border x:Name="EpgDateChip" Grid.Column="1" Background="{StaticResource AccentBrush}" CornerRadius="4" Margin="12,0" HorizontalAlignment="Stretch">
                     <TextBlock x:Name="TxtCurrentDate" Text="{DynamicResource EPG_Today}" Foreground="Black" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12"/>
                 </Border>
                 <Button x:Name="BtnNextDay" Grid.Column="2" Click="BtnNextDay_Click" Style="{StaticResource BarButton}" Width="60" Background="{DynamicResource ChipButtonBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" ToolTip="{DynamicResource EPG_NextDay}">
@@ -1446,8 +1612,8 @@
                      <RowDefinition Height="*"/>
                  </Grid.RowDefinitions>
 
-                <DockPanel Grid.Row="0" Margin="12,16,12,8">
-                    <TextBlock Text="{DynamicResource Drawer_Title}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="Bold" DockPanel.Dock="Left"/>
+                <DockPanel x:Name="DrawerHeaderPanel" Grid.Row="0" Margin="12,16,12,8">
+                    <TextBlock x:Name="TxtDrawerTitle" Text="{DynamicResource Drawer_Title}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="Bold" DockPanel.Dock="Left"/>
                     <Button x:Name="BtnDrawerCollapse" DockPanel.Dock="Right" Style="{StaticResource BarButton}" ToolTip="{DynamicResource Drawer_Collapse}" Click="BtnDrawerCollapse_Click" HorizontalAlignment="Right">
                         <Path Data="M0,0 L6,4 L0,8" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="2" Stretch="None" VerticalAlignment="Center" HorizontalAlignment="Center"/>
                     </Button>

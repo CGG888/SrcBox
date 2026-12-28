@@ -221,6 +221,36 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void BcModuleSkin_DefinesDemoModuleStylesAndAppliesThemOnlyToBc()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            for (var i = 0; i < 10 && dir != null; i++, dir = dir.Parent)
+            {
+                var xamlPath = Path.Combine(dir.FullName, "MainWindow.xaml");
+                if (!File.Exists(xamlPath)) continue;
+                var xaml = File.ReadAllText(xamlPath);
+                foreach (var key in new[]
+                         {
+                             "BcTabItemScreenbox", "BcTabItemCinema",
+                             "BcChipButtonScreenbox", "BcChipButtonCinema",
+                             "BcInputScreenbox", "BcInputCinema"
+                         })
+                    StringAssert.Contains(xaml, $"x:Key=\"{key}\"", $"missing B/C module style {key}");
+                foreach (var name in new[] { "TxtDrawerTitle", "TxtEpgTitle", "EpgDateChip", "DrawerHeaderPanel", "EpgHeaderPanel" })
+                    StringAssert.Contains(xaml, $"x:Name=\"{name}\"", $"module header must be addressable: {name}");
+                var layout = File.ReadAllText(Path.Combine(dir.FullName, "MainWindow.Layout.partial.cs"));
+                StringAssert.Contains(layout, "void ApplyModuleSkin(string mode)");
+                StringAssert.Contains(layout, "ApplyModuleSkin(mode);");
+                StringAssert.Contains(layout, "BcTabItemScreenbox");
+                StringAssert.Contains(layout, "BcInputCinema");
+                StringAssert.Contains(layout, "if (!isScreenbox && !isCinema) return;",
+                    "module skin must be a no-op for the default Classic layout");
+                return;
+            }
+            Assert.Fail("MainWindow.xaml not found");
+        }
+
+        [TestMethod]
         public void ScreenboxNavRail_IsPresentButCollapsedByDefault()
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);

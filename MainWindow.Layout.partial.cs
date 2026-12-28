@@ -86,8 +86,13 @@ namespace LibmpvIptvClient
                     DrawerPanel.BorderThickness = new Thickness(1);
                     DrawerPanel.Margin = p.DrawerMargin;
                     DrawerPanel.CornerRadius = new CornerRadius(p.DrawerCornerRadius);
+                    VodDrawer.Margin = p.DrawerMargin;
                     VodDockHost.Margin = p.VodDockMargin;
                 }
+
+                // Module-level skin: channel list / EPG / VOD panels follow the selected demo's
+                // typography, control heights and shapes. Classic returns above, so untouched.
+                ApplyModuleSkin(mode);
 
                 // Screenbox adds a compact left navigation rail; Cinema keeps the stage clean.
                 ScreenboxNavRail.Visibility = mode == LayoutModeCatalog.Screenbox ? Visibility.Visible : Visibility.Collapsed;
@@ -136,6 +141,91 @@ namespace LibmpvIptvClient
                     if (BottomBar.Margin != r.BottomBarMargin)
                         BottomBar.Margin = r.BottomBarMargin;
                 }
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// Applies the demo module grammar (headers, tabs, chips, inputs, panel insets) to the
+        /// existing channel list / EPG / VOD surfaces without changing their behaviour or bindings.
+        /// Only runs for Screenbox / Cinema; Classic keeps every original value.
+        /// </summary>
+        void ApplyModuleSkin(string mode)
+        {
+            var isScreenbox = mode == LayoutModeCatalog.Screenbox;
+            var isCinema = mode == LayoutModeCatalog.Cinema;
+            if (!isScreenbox && !isCinema) return;
+            try
+            {
+                // Page / sheet headers: Screenbox h2 20-24px, Cinema sheet-head 24px.
+                var titleSize = isScreenbox ? 20 : 24;
+                foreach (var title in new[] { TxtDrawerTitle, TxtEpgTitle })
+                {
+                    if (title == null) continue;
+                    title.FontSize = titleSize;
+                    title.FontWeight = FontWeights.SemiBold;
+                }
+                DrawerHeaderPanel.Margin = isScreenbox ? new Thickness(16, 16, 16, 8) : new Thickness(18, 16, 18, 10);
+                EpgHeaderPanel.Margin = isScreenbox ? new Thickness(16, 16, 16, 8) : new Thickness(18, 16, 18, 10);
+                if (LblEpgChannel != null) LblEpgChannel.FontSize = 12;
+
+                // Tabs: Screenbox chip tabs / Cinema segmented pills.
+                var tabStyle = TryFindResource(isScreenbox ? "BcTabItemScreenbox" : "BcTabItemCinema") as Style;
+                if (tabStyle != null && DrawerTabs != null)
+                {
+                    DrawerTabs.ItemContainerStyle = tabStyle;
+                    DrawerTabs.Padding = isScreenbox ? new Thickness(12, 8, 12, 0) : new Thickness(16, 8, 16, 0);
+                    DrawerTabs.Background = System.Windows.Media.Brushes.Transparent;
+                }
+
+                // EPG day chips: 32px chips (Screenbox) / pills (Cinema), selected chip tinted instead
+                // of the Classic solid accent block.
+                var chipStyle = TryFindResource(isScreenbox ? "BcChipButtonScreenbox" : "BcChipButtonCinema") as Style;
+                foreach (var chip in new[] { BtnPrevDay, BtnNextDay })
+                {
+                    if (chip == null) continue;
+                    if (chipStyle != null) chip.Style = chipStyle;
+                    chip.Width = double.NaN;
+                    chip.MinWidth = 64;
+                    chip.Height = 32;
+                }
+                if (EpgDateChip != null)
+                {
+                    EpgDateChip.CornerRadius = new CornerRadius(isScreenbox ? 6 : 16);
+                    EpgDateChip.BorderThickness = isScreenbox ? new Thickness(0) : new Thickness(1);
+                    EpgDateChip.Margin = new Thickness(8, 0, 8, 0);
+                    if (isScreenbox) EpgDateChip.SetResourceReference(Border.BackgroundProperty, "AccentSubtleBrush");
+                    else EpgDateChip.SetResourceReference(Border.BackgroundProperty, "CardBackgroundBrush");
+                    if (isScreenbox) EpgDateChip.SetResourceReference(Border.BorderBrushProperty, "Transparent");
+                    else EpgDateChip.SetResourceReference(Border.BorderBrushProperty, "DividerBrush");
+                }
+                if (TxtCurrentDate != null)
+                {
+                    TxtCurrentDate.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
+                    TxtCurrentDate.FontWeight = FontWeights.SemiBold;
+                    TxtCurrentDate.FontSize = 12;
+                }
+
+                // Search inputs: 32px height, demo radii (6px Screenbox / 16px Cinema).
+                var inputStyle = TryFindResource(isScreenbox ? "BcInputScreenbox" : "BcInputCinema") as Style;
+                if (inputStyle != null)
+                {
+                    foreach (var box in new[] { TxtSearch, TxtSearchGroups, TxtRecordingsSearch })
+                    {
+                        if (box != null) box.Style = inputStyle;
+                    }
+                }
+                if (CbM3uList != null)
+                {
+                    CbM3uList.Height = 32;
+                    CbM3uList.MinHeight = 32;
+                    CbM3uList.FontSize = 12;
+                }
+
+                // List insets match the demo page-body horizontal padding.
+                if (ListEpg != null) ListEpg.Margin = isScreenbox ? new Thickness(8, 0, 8, 0) : new Thickness(10, 0, 10, 0);
+                if (ListChannels != null) ListChannels.Margin = isScreenbox ? new Thickness(4, 0, 4, 0) : new Thickness(6, 0, 6, 0);
+                if (DrawerTabs != null) DrawerTabs.Background = System.Windows.Media.Brushes.Transparent;
             }
             catch { }
         }
