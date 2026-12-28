@@ -100,7 +100,16 @@ namespace LibmpvIptvClient.Tests
             shell.CurrentSourceUrl = "http://playlist.test/list.m3u8";
             shell.PlaybackMode = PlaybackMode.Replay;
             shell.CurrentUrl = "http://old.test/archive?start=1&end=2";
-            shell.ArchiveRequestedStart = DateTime.Now.AddMinutes(-10);
+            var now = DateTime.Now;
+            shell.ArchiveRequestedStart = now.AddMinutes(-10);
+            // A stable programme window keeps the archive URL's end time independent of the wall
+            // clock; without it a retry built in a later second always looks like a changed URL.
+            shell.CurrentPlayingProgram = new EpgProgram
+            {
+                Title = "Sig Program",
+                Start = now.AddMinutes(-40),
+                End = now.AddMinutes(30)
+            };
             return (shell, engine, store, channel);
         }
 
