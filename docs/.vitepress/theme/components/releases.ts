@@ -47,7 +47,8 @@ export type ReleaseDataSource = 'live' | 'cache' | 'fallback'
 
 const REPO = 'CGG888/SrcBox'
 const API_BASE = `https://api.github.com/repos/${REPO}/releases`
-const CACHE_KEY = 'srcbox_releases_cache_v2'
+const CACHE_KEY = 'srcbox_releases_cache_v3'
+const CACHE_SCHEMA = 3
 const CACHE_MAX_AGE_MS = 30 * 60 * 1000
 const REVALIDATE_AFTER_MS = 60 * 1000
 const REFRESH_INTERVAL_MS = 10 * 60 * 1000
@@ -156,7 +157,38 @@ function normalizeList(rawList: unknown): ReleaseInfo[] {
 const fallbackRaw = fallbackSnapshot as { syncedAt?: string; releases?: unknown }
 const fallbackReleases = normalizeList(fallbackRaw.releases)
 
-const releases = ref<ReleaseInfo[]>(fallbackReleases)
+// Asset SHA-256 digests from the bundled snapshot. They are used to backfill records
+// written by older caches or returned by the API without a `digest` field.
+const fallbackChecksums = new Map<string, Map<string, string>>()
+for (const release of fallbackReleases) {
+  const byName = new Map<string, string>()
+  for (const asset of release.assets) {
+    if (asset.sha256) byName.set(asset.name, asset.sha256)
+  }
+  if (byName.size > 0) fallbackChecksums.set(release.version, byName)
+}
+
+function mergeFallbackChecksums(list: ReleaseInfo[]): ReleaseInfo[] {
+  return list.map((release) => {
+    const known = fallbackChecksums.get(release.version)
+    if (!known) return release
+    let changed = false
+    const assets = release.assets.map((asset) => {
+      if (asset.sha256) return asset
+      const sha256 = known.get(asset.name)
+      if (!sha256) return asset
+      changed = true
+      return { ...asset, sha256 }
+    })
+    return changed ? { ...release, assets } : release
+  })
+}
+
+function hasChecksumCoverage(list: ReleaseInfo[]): boolean {
+  return list.some((release) => release.assets.some((asset) => !!asset.sha256))
+}
+
+const releases = ref<ReleaseInfo[]>(mergeFallbackChecksums(fallbackReleases))
 const source = ref<ReleaseDataSource>('fallback')
 const syncing = ref(false)
 const error = ref('')
@@ -172,10 +204,14 @@ function readCache(): { fetchedAt: number; releases: ReleaseInfo[] } | null {
   try {
     const raw = window.localStorage.getItem(CACHE_KEY)
     if (!raw) return null
-    const parsed = JSON.parse(raw) as { fetchedAt?: unknown; releases?: unknown }
+    const parsed = JSON.parse(raw) as { schema?: unknown; fetchedAt?: unknown; releases?: unknown }
+    // Cached data written before the checksum fields existed (schema < 3) must never shadow
+    // the bundled snapshot, otherwise the download page shows "no SHA-256" for every version.
+    if (parsed.schema !== CACHE_SCHEMA) return null
     if (typeof parsed.fetchedAt !== 'number' || Date.now() - parsed.fetchedAt > CACHE_MAX_AGE_MS) return null
-    const list = normalizeList(parsed.releases)
-    return list.length > 0 ? { fetchedAt: parsed.fetchedAt, releases: list } : null
+    const list = mergeFallbackChecksums(normalizeList(parsed.releases))
+    if (list.length === 0 || !hasChecksumCoverage(list)) return null
+    return { fetchedAt: parsed.fetchedAt, releases: list }
   } catch {
     return null
   }
@@ -184,7 +220,10 @@ function readCache(): { fetchedAt: number; releases: ReleaseInfo[] } | null {
 function writeCache(list: ReleaseInfo[]): void {
   if (typeof window === 'undefined') return
   try {
-    window.localStorage.setItem(CACHE_KEY, JSON.stringify({ fetchedAt: Date.now(), releases: list }))
+    window.localStorage.setItem(
+      CACHE_KEY,
+      JSON.stringify({ schema: CACHE_SCHEMA, fetchedAt: Date.now(), releases: list })
+    )
   } catch {
     // Storage may be full or blocked; the in-memory state still works.
   }
@@ -225,7 +264,10 @@ export async function refreshReleases(force = false): Promise<void> {
   syncing.value = true
   inFlight = (async () => {
     try {
-      const list = await fetchAllReleases()
+      const list = mergeFallbackChecksums(await fetchAllReleases())
+      if (!hasChecksumCoverage(list)) {
+        console.warn('[downloads] GitHub release assets returned no SHA-256 digest')
+      }
       releases.value = list
       source.value = 'live'
       error.value = ''
@@ -236,6 +278,8 @@ export async function refreshReleases(force = false): Promise<void> {
       const reason = err instanceof Error ? err.message : String(err)
       error.value = reason
       lastFetchAt = Date.now()
+      // Keep the already loaded cache or bundled snapshot; never replace releases with an
+      // empty list when GitHub is rate limited (403) or offline.
     } finally {
       syncing.value = false
       inFlight = null
