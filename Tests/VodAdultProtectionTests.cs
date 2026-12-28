@@ -336,6 +336,36 @@ namespace LibmpvIptvClient.Tests
             CollectionAssert.AreEqual(new[] { "safe" }, latest.Data!.Value.GetProperty("statuses").EnumerateArray().Select(s => s.GetProperty("siteId").GetString()).ToArray());
         }
 
+        [TestMethod]
+        public async Task WebController_RefreshProtection_DoesNotDeadlockWhileWorkerMarshalsToUiThread()
+        {
+            var settings = ActiveSettings(out _);
+            VodAdultProtection.SetPassword(settings, Password);
+            using var entered = new ManualResetEventSlim(false);
+            using var release = new ManualResetEventSlim(false);
+            var host = new BlockingHost(entered, release);
+            var controller = new VodWebController(() => settings, new VodAggregator(_ => new ProtectionProvider()), host: host, douban: new ProtectionDouban());
+
+            // A WebSocket worker runs the first vod action: SyncAdultProtection marshals to the UI
+            // thread (GetContext) and waits there.
+            var request = Task.Run(() => Call(controller, new { action = "vodConfig" }));
+            Assert.IsTrue(entered.Wait(TimeSpan.FromSeconds(5)), "host GetContext should be invoked");
+            try
+            {
+                // The UI thread saves settings at the same moment and pushes the protection state.
+                // Holding _protectionGate across the dispatcher call used to deadlock this forever.
+                var refresh = Task.Run(() => controller.RefreshProtection());
+                Assert.IsTrue(refresh.Wait(TimeSpan.FromSeconds(5)), "RefreshProtection must not wait for the worker's UI marshaling");
+            }
+            finally
+            {
+                release.Set();
+            }
+
+            var config = await request;
+            Assert.IsTrue(config.Ok, config.Code);
+        }
+
         static VodSettings ActiveSettings(out VodSite site)
         {
             site = new VodSite { Id = "a", Name = "片源 A", Api = "https://a.example/api", Primary = true, Enabled = true, Order = 0, Format = VodSiteFormat.Json };
@@ -442,6 +472,37 @@ namespace LibmpvIptvClient.Tests
                     new DoubanSubject { Id = "1", Rank = 1, Title = "标记影片", Year = "2026", Rating = "9.5", Type = "伦理片", Genres = "伦理片" },
                     new DoubanSubject { Id = "2", Rank = 2, Title = "正常榜单影片", Year = "2026", Rating = "9.4", Type = "movie" }
                 });
+        }
+
+        sealed class BlockingHost : IVodDesktopHost
+        {
+            readonly ManualResetEventSlim _entered;
+            readonly ManualResetEventSlim _release;
+
+            public BlockingHost(ManualResetEventSlim entered, ManualResetEventSlim release)
+            {
+                _entered = entered;
+                _release = release;
+            }
+
+            public VodDesktopSnapshot GetSnapshot() => new(false, false, 0, 0, "", 0, "", "", false);
+            public bool Start(VodPlaybackResult result) => false;
+            public bool Pause() => false;
+            public bool Resume() => false;
+            public bool Seek(double seconds) => false;
+            public bool Stop() => false;
+            public bool ToggleFullscreen() => false;
+            public bool SetVolume(double volume) => false;
+            public bool ToggleMute() => false;
+
+            public VodDesktopContext? GetContext()
+            {
+                _entered.Set();
+                _release.Wait(TimeSpan.FromSeconds(10));
+                return null;
+            }
+
+            public Task<bool> StepEpisodeAsync(int delta, CancellationToken cancellationToken) => Task.FromResult(false);
         }
     }
 }

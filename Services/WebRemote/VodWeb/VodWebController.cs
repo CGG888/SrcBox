@@ -86,6 +86,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
         void SyncAdultProtection()
         {
             var active = VodAdultProtection.IsActive(_settingsProvider());
+            bool checkHost = false;
             lock (_protectionGate)
             {
                 if (active == _appliedAdultProtection) return;
@@ -97,22 +98,28 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                     if (VodAdultContentFilter.IsAdult(pair.Value.Item)) _known.TryRemove(pair.Key, out _);
                 foreach (var pair in _sessions)
                     if (VodAdultContentFilter.IsAdult(pair.Value.Detail)) _sessions.TryRemove(pair.Key, out _);
-                try
-                {
-                    var context = _host.GetContext();
-                    if (context != null && VodAdultContentFilter.IsAdult(context.Detail)) _host.Stop();
-                }
-                catch { }
+                checkHost = true;
             }
+
+            // Marshal to the UI thread only after releasing _protectionGate. The UI thread itself calls
+            // RefreshProtection() while saving settings, so holding the lock across Dispatcher.Invoke
+            // deadlocks the app (and every remote command that needs the dispatcher) permanently.
+            if (!checkHost) return;
+            try
+            {
+                var context = _host.GetContext();
+                if (context != null && VodAdultContentFilter.IsAdult(context.Detail)) _host.Stop();
+            }
+            catch { }
         }
 
         public async Task<VodWebReply> HandleAsync(JsonElement json, CancellationToken ct)
         {
             var action = ReadString(json, "action", 64);
             if (!action.StartsWith("vod", StringComparison.Ordinal)) return Fail("unknown_action");
-            SyncAdultProtection();
             try
             {
+                SyncAdultProtection();
                 switch (action)
                 {
                     case "vodConfig": return Config();
