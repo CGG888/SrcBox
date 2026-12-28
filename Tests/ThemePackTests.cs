@@ -185,6 +185,9 @@ namespace LibmpvIptvClient.Tests
                 var end = xaml.IndexOf('>', at);
                 StringAssert.Contains(xaml.Substring(at, end - at), "Visibility=\"Collapsed\"",
                     "the BC navigation rail must stay hidden for the default Classic layout");
+                Assert.IsTrue(xaml.Contains("x:Name=\"EpgPanelShell\""), "EPG page shell must exist");
+                StringAssert.Contains(xaml, "Visibility=\"{Binding Visibility, ElementName=EpgPanel}\"",
+                    "EPG shell must mirror the existing panel visibility without changing its logic");
                 var pillAt = xaml.IndexOf("x:Name=\"CinemaRibbonPills\"", StringComparison.Ordinal);
                 Assert.IsTrue(pillAt >= 0, "Cinema ribbon pills must exist");
                 var pillEnd = xaml.IndexOf('>', pillAt);

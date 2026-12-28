@@ -761,7 +761,10 @@
         </Border>
 
         <!-- 左侧 EPG 抽屉 (Row 1，底部有边框) -->
-        <Grid x:Name="EpgPanel" Grid.Row="1" Grid.RowSpan="3" Grid.Column="0" Background="{DynamicResource CardBackgroundBrush}" Visibility="Collapsed">
+        <Border x:Name="EpgPanelShell" Grid.Row="1" Grid.RowSpan="3" Grid.Column="0"
+                Background="Transparent" BorderThickness="0" CornerRadius="0"
+                Visibility="{Binding Visibility, ElementName=EpgPanel}">
+        <Grid x:Name="EpgPanel" Background="{DynamicResource CardBackgroundBrush}" Visibility="Collapsed">
              <!-- ... EPG Content (Same as before) ... -->
              <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
@@ -979,6 +982,7 @@
             </ListBox>
             <Border Grid.Row="3" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="0,0,0,1"/>
         </Grid>
+        </Border>
 
         <!-- 视频列：视频区（点播资源面板移到根布局底部，见下方 VodDockHost） -->
         <Grid Grid.Row="1" Grid.Column="1">

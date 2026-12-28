@@ -47,6 +47,27 @@ namespace LibmpvIptvClient
                     System.Windows.Controls.Panel.SetZIndex(BottomBar, 0);
                 }
 
+                // Page / sheet treatment for EPG and channel/recordings panels (B/C only).
+                EpgPanelShell.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "CardBackgroundBrush");
+                EpgPanelShell.SetResourceReference(System.Windows.Controls.Border.BorderBrushProperty, "DividerBrush");
+                EpgPanelShell.BorderThickness = new Thickness(1);
+                EpgPanel.Background = System.Windows.Media.Brushes.Transparent;
+                DrawerPanel.BorderThickness = new Thickness(1);
+                if (mode == LayoutModeCatalog.Screenbox)
+                {
+                    EpgPanelShell.Margin = new Thickness(12, 12, 0, 12);
+                    EpgPanelShell.CornerRadius = new CornerRadius(16);
+                    DrawerPanel.Margin = new Thickness(0, 12, 12, 12);
+                    DrawerPanel.CornerRadius = new CornerRadius(16);
+                }
+                else
+                {
+                    EpgPanelShell.Margin = new Thickness(16, 16, 16, 16);
+                    EpgPanelShell.CornerRadius = new CornerRadius(20);
+                    DrawerPanel.Margin = new Thickness(16, 16, 16, 16);
+                    DrawerPanel.CornerRadius = new CornerRadius(20);
+                }
+
                 // Screenbox adds a compact left navigation rail; Cinema keeps the stage clean.
                 ScreenboxNavRail.Visibility = mode == LayoutModeCatalog.Screenbox ? Visibility.Visible : Visibility.Collapsed;
                 CinemaRibbonPills.Visibility = mode == LayoutModeCatalog.Cinema ? Visibility.Visible : Visibility.Collapsed;
