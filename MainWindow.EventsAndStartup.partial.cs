@@ -295,6 +295,12 @@ namespace LibmpvIptvClient
             {
                 OnBrowseChannelListChanged();
             }
+            else if (e.PropertyName == nameof(MainShellViewModel.CurrentChannel))
+            {
+                // The card frame is driven by ListBoxItem.IsSelected; keep it on the channel that just
+                // started playing, including the single-click path that consumes the mouse-down itself.
+                SyncChannelListSelection(_shell.CurrentChannel);
+            }
         }
 
         System.Windows.Threading.DispatcherTimer? _audioSettingsSaveTimer;

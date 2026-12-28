@@ -9,6 +9,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
+using LibmpvIptvClient.Architecture.Presentation.View;
 using LibmpvIptvClient.Models;
 using LibmpvIptvClient.Helpers;
 using LibmpvIptvClient.Services;
@@ -775,6 +776,10 @@ namespace LibmpvIptvClient
                 {
                     // Single-click mode: clicking the channel that is already playing must not reload it.
                     if (mode == ChannelSwitchClickMode.SingleClick && ReferenceEquals(ch, _shell.CurrentChannel)) return;
+                    // Move the card frame right away: this handler marks the preview mouse-down handled, so the
+                    // ListBox never gets to select the clicked row by itself (that is why single click used to
+                    // leave the frame behind). The CurrentChannel sync covers the remaining play paths.
+                    SyncChannelListSelection(ch);
                     PlayChannel(ch);
                     e.Handled = true;
                 }
@@ -820,6 +825,27 @@ namespace LibmpvIptvClient
             if (_mpv == null || ch == null) return;
             Behaviors.ChannelPreviewBehavior.CloseActivePopupIfAny();
             _shell.ChannelPlaybackActions.PlayChannel(ch, ListEpg.ItemsSource as IEnumerable<EpgProgram>);
+        }
+
+        /// <summary>
+        /// Mirrors the playing channel into the drawer's channel lists so the selected card frame follows it.
+        /// Single-click mode marks the preview mouse-down handled before the ListBox can select the clicked
+        /// row, so the frame used to stay on the previously selected channel; double-click selected on its
+        /// first click. Syncing on the CurrentChannel change covers both gestures and every other play path.
+        /// </summary>
+        void SyncChannelListSelection(Channel? channel)
+        {
+            try
+            {
+                if (!Dispatcher.CheckAccess())
+                {
+                    Dispatcher.BeginInvoke(new Action(() => SyncChannelListSelection(channel)));
+                    return;
+                }
+                ChannelListSelection.Sync(ListChannels, channel);
+                ChannelListSelection.Sync(ListFavorites, channel);
+            }
+            catch { }
         }
         void UpdateEpgDisplay()
         {
