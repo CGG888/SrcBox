@@ -135,6 +135,17 @@ namespace LibmpvIptvClient.Tests
             Assert.IsFalse(LayoutModeCatalog.IsBcLayout("Classic"));
             Assert.IsTrue(LayoutModeCatalog.IsBcLayout("Screenbox"));
 
+            Assert.IsNull(LayoutModeCatalog.GetChromeSpec("Classic"), "Classic must not write local chrome values");
+            var screenbox = LayoutModeCatalog.GetChromeSpec("Screenbox");
+            Assert.IsNotNull(screenbox);
+            Assert.AreEqual(48, screenbox!.Value.TitleBarHeight);
+            Assert.AreEqual(10, screenbox.Value.BottomBarCornerRadius);
+            var cinema = LayoutModeCatalog.GetChromeSpec("Cinema");
+            Assert.IsNotNull(cinema);
+            Assert.AreEqual(44, cinema!.Value.TitleBarHeight);
+            Assert.AreEqual(18, cinema.Value.TitleBarCornerRadius);
+            Assert.AreEqual(20, cinema.Value.BottomBarCornerRadius);
+
             var vm = new SettingsAppearanceViewModel();
             Assert.AreEqual(0, vm.ResolveLayoutIndex("Classic"));
             Assert.AreEqual(1, vm.ResolveLayoutIndex("Screenbox"));

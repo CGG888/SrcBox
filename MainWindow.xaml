@@ -1,4 +1,4 @@
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+﻿<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="http://schemas.modernwpf.com/2019"
         xmlns:wf="clr-namespace:System.Windows.Forms;assembly=System.Windows.Forms"
@@ -24,7 +24,7 @@
         <WindowChrome CaptionHeight="40" GlassFrameThickness="0" CornerRadius="0" ResizeBorderThickness="4" UseAeroCaptionButtons="False"/>
     </WindowChrome.WindowChrome>
 
-    <Grid Background="{DynamicResource AppBackgroundBrush}">
+    <Grid x:Name="RootLayoutGrid" Background="{DynamicResource AppBackgroundBrush}">
         <Grid.Style>
             <Style TargetType="Grid">
                 <Style.Triggers>
@@ -498,7 +498,7 @@
         </Grid.RowDefinitions>
 
         <!-- Custom Title Bar -->
-        <Border Grid.Row="0" Grid.ColumnSpan="3" Background="{DynamicResource TitleBarBrush}" Height="40" BorderBrush="{DynamicResource BorderBrushCommon}">
+        <Border x:Name="TitleBarBorder" Grid.Row="0" Grid.ColumnSpan="3" Background="{DynamicResource TitleBarBrush}" Height="40" BorderBrush="{DynamicResource BorderBrushCommon}">
             <Border.Style>
                 <Style TargetType="Border">
                     <Setter Property="Visibility" Value="Visible"/>

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using System.Net.Http;
 using System.Windows;
@@ -56,6 +56,7 @@ namespace LibmpvIptvClient
         public MainWindow()
         {
             InitializeComponent();
+            ApplyLayoutChrome();
             InitializeSourceRatioIcons();
             RestoreWindowGeometry();
             SizeChanged += OnWindowSizeChanged;
