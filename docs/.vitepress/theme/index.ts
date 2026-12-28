@@ -14,6 +14,7 @@ import NavDownload from './components/NavDownload.vue'
 import Disclaimer from './components/Disclaimer.vue'
 import DownloadPage from './components/DownloadPage.vue'
 import DownloadHistoryPage from './components/DownloadHistoryPage.vue'
+import GuideOverview from './components/GuideOverview.vue'
 
 export default {
   extends: DefaultTheme,
@@ -27,6 +28,7 @@ export default {
     app.component('HelpSection', HelpSection)
     app.component('DownloadPage', DownloadPage)
     app.component('DownloadHistoryPage', DownloadHistoryPage)
+    app.component('GuideOverview', GuideOverview)
   },
   Layout() {
     return h(DefaultTheme.Layout, null, {
