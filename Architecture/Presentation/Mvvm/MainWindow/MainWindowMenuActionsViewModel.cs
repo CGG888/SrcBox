@@ -1,4 +1,4 @@
-using LibmpvIptvClient.Architecture.Presentation.Mvvm;
+﻿using LibmpvIptvClient.Architecture.Presentation.Mvvm;
 using LibmpvIptvClient.Models;
 using LibmpvIptvClient.Services;
 using System;
@@ -404,7 +404,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             _shell.RememberChannelSource(_shell.CurrentChannel, newSrc);
             LibmpvIptvClient.Diagnostics.Logger.Info("切换到 " + u);
             _shell.CurrentUrl = u;
-            _shell.PlayerEngine?.Play(resolved.Url);
+            // Route through the normal live-play path instead of calling the engine directly:
+            // this resets PlaybackMode to Live, clears the timeshift flag and archive window, and
+            // refreshes the EPG progress bar/status exactly like a regular channel switch.
+            _shell.ChannelPlaybackActions.PlayChannel(_shell.CurrentChannel);
         }
 
         public void SwitchSourceViaRemote()
