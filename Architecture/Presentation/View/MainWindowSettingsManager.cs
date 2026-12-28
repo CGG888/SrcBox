@@ -191,8 +191,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             catch { }
             AppSettings.Current.Language = settings.Language;
             AppSettings.Current.ThemeMode = settings.ThemeMode;
-            AppSettings.Current.ThemePack = settings.ThemePack;
-            AppSettings.Current.LayoutMode = LibmpvIptvClient.Helpers.LayoutModeCatalog.Normalize(settings.LayoutMode);
+            // Keep palette and layout paired for B/C (one combined appearance like the demos).
+            var effectiveAppearance = LibmpvIptvClient.Helpers.AppearanceProfile.Resolve(settings.ThemePack, settings.LayoutMode);
+            AppSettings.Current.ThemePack = effectiveAppearance;
+            AppSettings.Current.LayoutMode = effectiveAppearance;
             try
             {
                 if (settings.WebDav != null)

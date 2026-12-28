@@ -253,7 +253,11 @@ namespace LibmpvIptvClient
                 }
                 foreach (var r in remove) app.Resources.MergedDictionaries.Remove(r);
                 var actual = ThemeManager.Current.ActualApplicationTheme;
-                var pack = LibmpvIptvClient.Helpers.ThemePackCatalog.Normalize(themePack ?? AppSettings.Current?.ThemePack);
+                // Screenbox / Cinema are one combined appearance: the layout choice drives the palette
+                // as well, so B/C always match their demo and never end up half-themed.
+                var pack = LibmpvIptvClient.Helpers.AppearanceProfile.Resolve(
+                    themePack ?? AppSettings.Current?.ThemePack,
+                    AppSettings.Current?.LayoutMode);
                 var src = LibmpvIptvClient.Helpers.ThemePackCatalog.GetDictionaryPath(pack, actual == ApplicationTheme.Light);
                 app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri(src, UriKind.Relative) });
                 if (pack != LibmpvIptvClient.Helpers.ThemePackCatalog.Classic)

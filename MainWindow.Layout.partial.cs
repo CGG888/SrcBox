@@ -18,6 +18,14 @@ namespace LibmpvIptvClient
         private DispatcherTimer? _cinemaDockTimer;
 
         /// <summary>
+        /// Screenbox / Cinema are a single combined appearance in the demos (palette + layout).
+        /// Resolving through AppearanceProfile keeps legacy half-set settings consistent; Classic
+        /// still resolves to Classic, so the default layout is untouched.
+        /// </summary>
+        static string ResolveLayoutMode()
+            => AppearanceProfile.Resolve(AppSettings.Current?.ThemePack, AppSettings.Current?.LayoutMode);
+
+        /// <summary>
         /// Applies the opt-in Screenbox / Cinema chrome geometry at startup. Classic returns before
         /// touching any property, so the default window keeps its original XAML/style values.
         /// Only presentation properties (height/margin/corner radius/border) are changed here; no
@@ -25,7 +33,7 @@ namespace LibmpvIptvClient
         /// </summary>
         void ApplyLayoutChrome()
         {
-            var mode = LayoutModeCatalog.Normalize(AppSettings.Current?.LayoutMode);
+            var mode = ResolveLayoutMode();
             var spec = LayoutModeCatalog.GetChromeSpec(mode);
             if (!spec.HasValue) return;
 
@@ -51,6 +59,9 @@ namespace LibmpvIptvClient
                     System.Windows.Controls.Grid.SetRow(BottomBar, 1);
                     System.Windows.Controls.Grid.SetRowSpan(BottomBar, 1);
                     BottomBar.VerticalAlignment = VerticalAlignment.Bottom;
+                    // Demo Cinema centers the dock and caps its width instead of stretching edge to edge.
+                    BottomBar.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
+                    BottomBar.MaxWidth = 1080;
                     System.Windows.Controls.Panel.SetZIndex(BottomBar, 30);
                 }
                 else
@@ -80,6 +91,7 @@ namespace LibmpvIptvClient
 
                 // Screenbox adds a compact left navigation rail; Cinema keeps the stage clean.
                 ScreenboxNavRail.Visibility = mode == LayoutModeCatalog.Screenbox ? Visibility.Visible : Visibility.Collapsed;
+                BtnScreenboxNavToggle.Visibility = mode == LayoutModeCatalog.Screenbox ? Visibility.Visible : Visibility.Collapsed;
                 CinemaRibbonPills.Visibility = mode == LayoutModeCatalog.Cinema ? Visibility.Visible : Visibility.Collapsed;
                 if (mode == LayoutModeCatalog.Screenbox) SetScreenboxNavActive(NavBtnBrowse);
                 if (mode == LayoutModeCatalog.Cinema) WireCinemaDock();
@@ -97,7 +109,7 @@ namespace LibmpvIptvClient
         /// </summary>
         void ApplyResponsiveChrome(double width)
         {
-            var mode = LayoutModeCatalog.Normalize(AppSettings.Current?.LayoutMode);
+            var mode = ResolveLayoutMode();
             var responsive = LayoutResponsiveRules.For(mode, width);
             if (!responsive.HasValue) return;
             try
@@ -154,7 +166,7 @@ namespace LibmpvIptvClient
         {
             var visibility = visible ? Visibility.Visible : Visibility.Collapsed;
             var alignment = visible ? System.Windows.HorizontalAlignment.Left : System.Windows.HorizontalAlignment.Center;
-            foreach (var label in new[] { NavLblToggle, NavLblBrowse, NavLblEpg, NavLblChannels, NavLblVod, NavLblRecordings, NavLblSettings })
+            foreach (var label in new[] { NavLblBrowse, NavLblEpg, NavLblChannels, NavLblVod, NavLblRecordings, NavLblSettings })
             {
                 if (label != null && label.Visibility != visibility) label.Visibility = visibility;
             }
@@ -267,7 +279,7 @@ namespace LibmpvIptvClient
         {
             try
             {
-                return LayoutModeCatalog.Normalize(AppSettings.Current?.LayoutMode) == LayoutModeCatalog.Cinema
+                return ResolveLayoutMode() == LayoutModeCatalog.Cinema
                     && !_shell.WindowStateActions.IsFullscreen
                     && !_shell.IsMinimalMode
                     && _shell.PlaybackMode != Architecture.Presentation.Mvvm.MainWindow.PlaybackMode.Stopped
@@ -278,7 +290,7 @@ namespace LibmpvIptvClient
 
         void NotifyCinemaDockActivity()
         {
-            if (LayoutModeCatalog.Normalize(AppSettings.Current?.LayoutMode) != LayoutModeCatalog.Cinema) return;
+            if (ResolveLayoutMode() != LayoutModeCatalog.Cinema) return;
             if (_cinemaDockCollapsed) ExpandCinemaDock();
             else UpdateCinemaDockTimer();
         }
@@ -292,7 +304,7 @@ namespace LibmpvIptvClient
 
         void ExpandCinemaDock()
         {
-            if (LayoutModeCatalog.Normalize(AppSettings.Current?.LayoutMode) != LayoutModeCatalog.Cinema) return;
+            if (ResolveLayoutMode() != LayoutModeCatalog.Cinema) return;
             if (_cinemaDockCollapsed)
             {
                 _cinemaDockCollapsed = false;

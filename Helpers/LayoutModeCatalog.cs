@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 namespace LibmpvIptvClient.Helpers
 {
@@ -40,11 +40,11 @@ namespace LibmpvIptvClient.Helpers
                     BottomBarBorderThickness: new System.Windows.Thickness(1)),
                 Cinema => new LayoutChromeSpec(
                     TitleBarHeight: 44,
-                    TitleBarMargin: new System.Windows.Thickness(14, 10, 14, 0),
+                    TitleBarMargin: new System.Windows.Thickness(18, 10, 18, 0),
                     TitleBarCornerRadius: 18,
                     TitleBarBorderThickness: new System.Windows.Thickness(1),
-                    BottomBarMargin: new System.Windows.Thickness(16, 0, 16, 12),
-                    BottomBarCornerRadius: 20,
+                    BottomBarMargin: new System.Windows.Thickness(18, 0, 18, 18),
+                    BottomBarCornerRadius: 18,
                     BottomBarBorderThickness: new System.Windows.Thickness(1),
                     BottomBarOverlaysVideo: true),
                 _ => null
@@ -92,11 +92,11 @@ namespace LibmpvIptvClient.Helpers
                     DrawerCornerRadius: 16,
                     VodDockMargin: new System.Windows.Thickness(12, 0, 12, 12)),
                 LayoutModeCatalog.Cinema => new LayoutPanelSpec(
-                    EpgMargin: new System.Windows.Thickness(16),
-                    EpgCornerRadius: 20,
-                    DrawerMargin: new System.Windows.Thickness(16),
-                    DrawerCornerRadius: 20,
-                    VodDockMargin: new System.Windows.Thickness(16, 0, 16, 12)),
+                    EpgMargin: new System.Windows.Thickness(18),
+                    EpgCornerRadius: 24,
+                    DrawerMargin: new System.Windows.Thickness(18),
+                    DrawerCornerRadius: 24,
+                    VodDockMargin: new System.Windows.Thickness(18, 0, 18, 12)),
                 _ => null
             };
         }
@@ -116,11 +116,12 @@ namespace LibmpvIptvClient.Helpers
             return LayoutModeCatalog.Normalize(mode) switch
             {
                 LayoutModeCatalog.Screenbox => narrow
-                    ? new LayoutResponsiveSpec(48, new System.Windows.Thickness(0), new System.Windows.Thickness(8, 0, 8, 8), 200)
-                    : new LayoutResponsiveSpec(48, new System.Windows.Thickness(0), new System.Windows.Thickness(12, 0, 12, 10), 220),
+                    ? new LayoutResponsiveSpec(48, new System.Windows.Thickness(0), new System.Windows.Thickness(8, 0, 8, 8), 220)
+                    : new LayoutResponsiveSpec(48, new System.Windows.Thickness(0), new System.Windows.Thickness(12, 0, 12, 10),
+                        width > 0 && width < 1100 ? 220 : 288),
                 LayoutModeCatalog.Cinema => narrow
                     ? new LayoutResponsiveSpec(0, new System.Windows.Thickness(8, 6, 8, 0), new System.Windows.Thickness(8, 0, 8, 8))
-                    : new LayoutResponsiveSpec(0, new System.Windows.Thickness(14, 10, 14, 0), new System.Windows.Thickness(16, 0, 16, 12)),
+                    : new LayoutResponsiveSpec(0, new System.Windows.Thickness(18, 10, 18, 0), new System.Windows.Thickness(18, 0, 18, 18)),
                 _ => null
             };
         }

@@ -228,13 +228,13 @@
                       <ComboBoxItem Content="{DynamicResource UI_Dark}" Tag="Dark"/>
                     </ComboBox>
                     <TextBlock Text="{DynamicResource UI_ThemeStyle}" FontWeight="SemiBold" Margin="0,16,0,8"/>
-                    <ComboBox x:Name="CbThemePack" Width="220" HorizontalAlignment="Left">
+                    <ComboBox x:Name="CbThemePack" Width="220" HorizontalAlignment="Left" SelectionChanged="CbThemePack_SelectionChanged">
                       <ComboBoxItem Content="{DynamicResource UI_ThemePack_Classic}" Tag="Classic"/>
                       <ComboBoxItem Content="{DynamicResource UI_ThemePack_Screenbox}" Tag="Screenbox"/>
                       <ComboBoxItem Content="{DynamicResource UI_ThemePack_Cinema}" Tag="Cinema"/>
                     </ComboBox>
                     <TextBlock Text="{DynamicResource UI_LayoutMode}" FontWeight="SemiBold" Margin="0,16,0,8"/>
-                    <ComboBox x:Name="CbLayoutMode" Width="220" HorizontalAlignment="Left">
+                    <ComboBox x:Name="CbLayoutMode" Width="220" HorizontalAlignment="Left" SelectionChanged="CbLayoutMode_SelectionChanged">
                       <ComboBoxItem Content="{DynamicResource UI_Layout_Classic}" Tag="Classic"/>
                       <ComboBoxItem Content="{DynamicResource UI_Layout_Screenbox}" Tag="Screenbox"/>
                       <ComboBoxItem Content="{DynamicResource UI_Layout_Cinema}" Tag="Cinema"/>

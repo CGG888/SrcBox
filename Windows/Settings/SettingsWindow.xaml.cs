@@ -59,6 +59,7 @@ namespace LibmpvIptvClient
         private RecordingConfig _tempRecording;
         private HttpHeaderConfig _tempHttpHeader;
         private string _initialLayoutMode = LibmpvIptvClient.Helpers.LayoutModeCatalog.Classic;
+        private bool _syncingAppearanceSelection;
         
         // private FrameworkElement? _currentDrawer;
 
@@ -315,14 +316,22 @@ namespace LibmpvIptvClient
                 {
                     CbTheme.SelectedIndex = _appearanceViewModel.ResolveThemeIndex(current.ThemeMode);
                 }
-                if (CbThemePack != null)
+                // Screenbox / Cinema are a single combined appearance: normalize legacy half-set
+                // values so the two dropdowns always show the same profile (Classic stays 0/0).
+                var effectiveAppearance = LibmpvIptvClient.Helpers.AppearanceProfile.Resolve(current.ThemePack, current.LayoutMode);
+                _syncingAppearanceSelection = true;
+                try
                 {
-                    CbThemePack.SelectedIndex = _appearanceViewModel.ResolveThemePackIndex(current.ThemePack);
+                    if (CbThemePack != null)
+                    {
+                        CbThemePack.SelectedIndex = _appearanceViewModel.ResolveThemePackIndex(effectiveAppearance);
+                    }
+                    if (CbLayoutMode != null)
+                    {
+                        CbLayoutMode.SelectedIndex = _appearanceViewModel.ResolveLayoutIndex(effectiveAppearance);
+                    }
                 }
-                if (CbLayoutMode != null)
-                {
-                    CbLayoutMode.SelectedIndex = _appearanceViewModel.ResolveLayoutIndex(current.LayoutMode);
-                }
+                finally { _syncingAppearanceSelection = false; }
             }
             catch { }
             // CDN
@@ -687,14 +696,20 @@ namespace LibmpvIptvClient
                 {
                     CbTheme.SelectedIndex = _appearanceViewModel.ResolveThemeIndex(s.ThemeMode);
                 }
-                if (CbThemePack != null)
+                var effectiveAppearance = LibmpvIptvClient.Helpers.AppearanceProfile.Resolve(s.ThemePack, s.LayoutMode);
+                _syncingAppearanceSelection = true;
+                try
                 {
-                    CbThemePack.SelectedIndex = _appearanceViewModel.ResolveThemePackIndex(s.ThemePack);
+                    if (CbThemePack != null)
+                    {
+                        CbThemePack.SelectedIndex = _appearanceViewModel.ResolveThemePackIndex(effectiveAppearance);
+                    }
+                    if (CbLayoutMode != null)
+                    {
+                        CbLayoutMode.SelectedIndex = _appearanceViewModel.ResolveLayoutIndex(effectiveAppearance);
+                    }
                 }
-                if (CbLayoutMode != null)
-                {
-                    CbLayoutMode.SelectedIndex = _appearanceViewModel.ResolveLayoutIndex(s.LayoutMode);
-                }
+                finally { _syncingAppearanceSelection = false; }
                 // CDN 列表
                 _cdnViewModel.Load(s.UpdateCdnMirrors);
                 ListCdn.ItemsSource = _cdnViewModel.CdnList;
@@ -2009,6 +2024,32 @@ namespace LibmpvIptvClient
                 }
             }
             catch { }
+        }
+
+        private void CbThemePack_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_syncingAppearanceSelection) return;
+            SyncAppearanceSelection(CbThemePack, CbLayoutMode);
+        }
+
+        private void CbLayoutMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_syncingAppearanceSelection) return;
+            SyncAppearanceSelection(CbLayoutMode, CbThemePack);
+        }
+
+        /// <summary>
+        /// Keeps the "theme style" and "layout" dropdowns paired: Screenbox / Cinema are one
+        /// combined appearance in the demos, so picking either selects the matching one in the
+        /// other dropdown. Classic stays the untouched default.
+        /// </summary>
+        private void SyncAppearanceSelection(System.Windows.Controls.ComboBox source, System.Windows.Controls.ComboBox target)
+        {
+            if (source == null || target == null) return;
+            if (target.SelectedIndex == source.SelectedIndex) return;
+            _syncingAppearanceSelection = true;
+            try { target.SelectedIndex = source.SelectedIndex; }
+            finally { _syncingAppearanceSelection = false; }
         }
 
         private void CbDeinterlaceMode_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)

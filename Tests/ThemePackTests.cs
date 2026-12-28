@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -144,7 +144,7 @@ namespace LibmpvIptvClient.Tests
             Assert.IsNotNull(cinema);
             Assert.AreEqual(44, cinema!.Value.TitleBarHeight);
             Assert.AreEqual(18, cinema.Value.TitleBarCornerRadius);
-            Assert.AreEqual(20, cinema.Value.BottomBarCornerRadius);
+            Assert.AreEqual(18, cinema.Value.BottomBarCornerRadius);
             Assert.IsTrue(cinema.Value.BottomBarOverlaysVideo, "Cinema floats the dock over the video stage");
             Assert.IsFalse(screenbox!.Value.BottomBarOverlaysVideo, "Screenbox keeps the docked bottom bar");
 
@@ -154,22 +154,22 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual(16, sbPanels.EpgCornerRadius);
             Assert.AreEqual(12, sbPanels.VodDockMargin.Left);
             var cnPanels = LayoutPanelRules.For("Cinema")!.Value;
-            Assert.AreEqual(16, cnPanels.EpgMargin.Left);
-            Assert.AreEqual(20, cnPanels.DrawerCornerRadius);
+            Assert.AreEqual(18, cnPanels.EpgMargin.Left);
+            Assert.AreEqual(24, cnPanels.DrawerCornerRadius);
 
             Assert.IsNull(LayoutResponsiveRules.For("Classic", 800), "Classic never applies responsive chrome overrides");
             var sbNarrow = LayoutResponsiveRules.For("Screenbox", 900)!.Value;
             var sbWide = LayoutResponsiveRules.For("Screenbox", 1400)!.Value;
             Assert.AreEqual(48, sbNarrow.NavRailWidth, "collapsed Screenbox rail matches the demo's 48px strip");
             Assert.AreEqual(48, sbWide.NavRailWidth);
-            Assert.AreEqual(200, sbNarrow.NavRailExpandedWidth, "narrow windows use a slightly narrower expanded rail");
-            Assert.AreEqual(220, sbWide.NavRailExpandedWidth, "expanded Screenbox rail matches the demo's open navigation");
+            Assert.AreEqual(220, sbNarrow.NavRailExpandedWidth, "narrow windows use the demo's <=1100px expanded rail");
+            Assert.AreEqual(288, sbWide.NavRailExpandedWidth, "wide windows use the demo's 288px open navigation");
             var cnNarrow = LayoutResponsiveRules.For("Cinema", 900)!.Value;
             var cnWide = LayoutResponsiveRules.For("Cinema", 1400)!.Value;
             Assert.AreEqual(8, cnNarrow.TitleBarMargin.Left);
-            Assert.AreEqual(14, cnWide.TitleBarMargin.Left);
+            Assert.AreEqual(18, cnWide.TitleBarMargin.Left);
             Assert.AreEqual(8, cnNarrow.BottomBarMargin.Left);
-            Assert.AreEqual(16, cnWide.BottomBarMargin.Left);
+            Assert.AreEqual(18, cnWide.BottomBarMargin.Left);
 
             var vm = new SettingsAppearanceViewModel();
             Assert.AreEqual(0, vm.ResolveLayoutIndex("Classic"));
@@ -180,6 +180,44 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual("Screenbox", vm.ResolveLayoutByIndex(1));
             Assert.AreEqual("Cinema", vm.ResolveLayoutByIndex(2));
             Assert.AreEqual("Classic", vm.ResolveLayoutByIndex(99));
+        }
+
+        [TestMethod]
+        public void AppearanceProfile_PairsThemePackAndLayoutForBc()
+        {
+            Assert.AreEqual("Classic", AppearanceProfile.Resolve(null, null));
+            Assert.AreEqual("Classic", AppearanceProfile.Resolve("Classic", "Classic"));
+            Assert.AreEqual("Screenbox", AppearanceProfile.Resolve("Screenbox", "Screenbox"));
+            Assert.AreEqual("Cinema", AppearanceProfile.Resolve("Cinema", "Cinema"));
+            // Legacy half-set values are folded into the matching combined appearance.
+            Assert.AreEqual("Screenbox", AppearanceProfile.Resolve("Screenbox", "Classic"));
+            Assert.AreEqual("Cinema", AppearanceProfile.Resolve("Classic", "Cinema"));
+            // Layout wins when both are non-Classic and conflict.
+            Assert.AreEqual("Screenbox", AppearanceProfile.Resolve("Cinema", "Screenbox"));
+            Assert.IsTrue(AppearanceProfile.IsBc("Screenbox", "Classic"));
+            Assert.IsFalse(AppearanceProfile.IsBc("Classic", "Classic"));
+        }
+
+        [TestMethod]
+        public void SettingsWindow_CouplesThemePackAndLayoutSelection()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            for (var i = 0; i < 10 && dir != null; i++, dir = dir.Parent)
+            {
+                var xamlPath = Path.Combine(dir.FullName, "Windows", "Settings", "SettingsWindow.xaml");
+                if (!File.Exists(xamlPath)) continue;
+                var xaml = File.ReadAllText(xamlPath);
+                StringAssert.Contains(xaml, "SelectionChanged=\"CbThemePack_SelectionChanged\"");
+                StringAssert.Contains(xaml, "SelectionChanged=\"CbLayoutMode_SelectionChanged\"");
+                var code = File.ReadAllText(Path.Combine(dir.FullName, "Windows", "Settings", "SettingsWindow.xaml.cs"));
+                StringAssert.Contains(code, "SyncAppearanceSelection(CbThemePack, CbLayoutMode)");
+                StringAssert.Contains(code, "SyncAppearanceSelection(CbLayoutMode, CbThemePack)");
+                StringAssert.Contains(code, "AppearanceProfile.Resolve(current.ThemePack, current.LayoutMode)");
+                var app = File.ReadAllText(Path.Combine(dir.FullName, "App.xaml.cs"));
+                StringAssert.Contains(app, "AppearanceProfile.Resolve(", "ApplyTheme must resolve the combined B/C appearance");
+                return;
+            }
+            Assert.Fail("SettingsWindow.xaml not found");
         }
 
         [TestMethod]
@@ -211,6 +249,11 @@ namespace LibmpvIptvClient.Tests
                 StringAssert.Contains(xaml, "x:Name=\"NavLblBrowse\"", "rail labels must be addressable for collapse");
                 StringAssert.Contains(xaml, "x:Key=\"ScreenboxNavItem\"", "rail items need the icon+label template");
                 StringAssert.Contains(xaml, "x:Key=\"CinemaPill\"", "Cinema pills must be content-sized, not 24px wide");
+                StringAssert.Contains(xaml, "x:Name=\"Indicator\"", "Screenbox active item needs the demo's accent indicator bar");
+                var toggleAt = xaml.IndexOf("x:Name=\"BtnScreenboxNavToggle\"", StringComparison.Ordinal);
+                var toggleEnd = xaml.IndexOf('>', toggleAt);
+                StringAssert.Contains(xaml.Substring(toggleAt, toggleEnd - toggleAt), "Visibility=\"Collapsed\"",
+                    "the hamburger must stay hidden for the default Classic layout");
                 StringAssert.Contains(xaml, "x:Name=\"VideoStageHost\"", "rail width must offset the video stage");
                 StringAssert.Contains(xaml, "x:Name=\"PillBtnEpg\"", "Cinema pill must expose its active state");
                 StringAssert.Contains(xaml, "Binding=\"{Binding IsChecked, ElementName=CbEpg}\"",

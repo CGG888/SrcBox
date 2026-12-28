@@ -483,8 +483,13 @@
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="Button">
-                            <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="8" Padding="8,0">
-                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+                            <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="8,0">
+                                <Grid>
+                                    <Border x:Name="Indicator" Width="3" Height="16" CornerRadius="2"
+                                            Background="{DynamicResource AccentBrush}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                            Visibility="Collapsed"/>
+                                    <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+                                </Grid>
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
@@ -494,7 +499,8 @@
                                     <Setter TargetName="bd" Property="Background" Value="{DynamicResource ButtonPressedBackgroundBrush}"/>
                                 </Trigger>
                                 <Trigger Property="Tag" Value="active">
-                                    <Setter TargetName="bd" Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+                                    <Setter TargetName="bd" Property="Background" Value="{DynamicResource ButtonHoverBackgroundBrush}"/>
+                                    <Setter TargetName="Indicator" Property="Visibility" Value="Visible"/>
                                     <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>
@@ -503,14 +509,32 @@
                 </Setter>
             </Style>
 
-            <!-- Cinema pill: content-sized (the base BarButton fixed Width=24 would clip the label). -->
-            <Style x:Key="CinemaPill" TargetType="Button" BasedOn="{StaticResource BarButton}">
-                <Setter Property="Width" Value="Auto"/>
-                <Setter Property="MinWidth" Value="0"/>
+            <!-- Cinema pill: fully rounded, transparent until hover/active, content-sized like demo .pill. -->
+            <Style x:Key="CinemaPill" TargetType="Button">
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+                <Setter Property="BorderThickness" Value="0"/>
                 <Setter Property="Height" Value="32"/>
-                <Setter Property="Margin" Value="3,0"/>
-                <Setter Property="Padding" Value="12,0"/>
+                <Setter Property="Margin" Value="2,0"/>
                 <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="bd" CornerRadius="16" Background="{TemplateBinding Background}" Padding="13,0">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="bd" Property="Background" Value="{DynamicResource ButtonHoverBackgroundBrush}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="bd" Property="Background" Value="{DynamicResource ButtonPressedBackgroundBrush}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
             </Style>
 
             <Style TargetType="{x:Type Separator}">
@@ -566,6 +590,12 @@
 
                 <!-- Left: App Icon & Dropdown Title -->
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="10,0">
+                    <!-- Screenbox hamburger: only shown in the Screenbox layout (Classic keeps its title bar untouched). -->
+                    <Button x:Name="BtnScreenboxNavToggle" Click="ScreenboxNavToggle_Click" Style="{StaticResource BarButton}"
+                            WindowChrome.IsHitTestVisibleInChrome="True" Width="36" Height="36" Margin="0,0,4,0"
+                            Visibility="Collapsed" ToolTip="{DynamicResource UI_Layout_Screenbox}">
+                        <TextBlock Text="&#xE700;" FontFamily="Segoe MDL2 Assets" FontSize="15" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                    </Button>
                     <Button x:Name="BtnAppTitle" Click="BtnAppTitle_Click" Style="{StaticResource TitleBtnStyle}">
                         <StackPanel Orientation="Horizontal">
                             <Image Source="/srcbox.png" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
@@ -758,19 +788,7 @@
                 Panel.ZIndex="40" Background="{DynamicResource CardBackgroundBrush}"
                 BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="14"
                 Visibility="Collapsed">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
-                <Button x:Name="BtnScreenboxNavToggle" Grid.Row="0" Style="{StaticResource ScreenboxNavItem}" Height="38" Margin="4,6,4,2"
-                        ToolTip="{DynamicResource UI_Layout_Screenbox}" Click="ScreenboxNavToggle_Click">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE700;" FontFamily="Segoe MDL2 Assets" FontSize="15" Width="20" TextAlignment="Center" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="NavLblToggle" Text="{DynamicResource UI_Layout_Screenbox}" FontSize="12.5" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                    </StackPanel>
-                </Button>
-                <StackPanel Grid.Row="1" Margin="4,0,4,8">
+            <StackPanel VerticalAlignment="Top" Margin="4,8,4,8">
                     <Button x:Name="NavBtnBrowse" Style="{StaticResource ScreenboxNavItem}" Margin="0,0,0,2" ToolTip="{DynamicResource Browse_Entry}" Click="ScreenboxNavBrowse_Click">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="20" TextAlignment="Center" VerticalAlignment="Center"/>
@@ -807,8 +825,7 @@
                             <TextBlock x:Name="NavLblSettings" Text="{DynamicResource Menu_Settings}" FontSize="13" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </Button>
-                </StackPanel>
-            </Grid>
+            </StackPanel>
         </Border>
 
         <!-- Cinema First 悬浮快捷胶囊：仅 LayoutMode=Cinema 时显示，复用现有入口；激活态由对应面板状态驱动 -->
@@ -826,8 +843,9 @@
                         <Style TargetType="Button" BasedOn="{StaticResource CinemaPill}">
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsChecked, ElementName=CbEpg}" Value="True">
-                                    <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
-                                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                    <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource PrimaryButtonForegroundBrush}"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -839,8 +857,9 @@
                         <Style TargetType="Button" BasedOn="{StaticResource CinemaPill}">
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsChecked, ElementName=CbDrawer}" Value="True">
-                                    <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
-                                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                    <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource PrimaryButtonForegroundBrush}"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -852,8 +871,9 @@
                         <Style TargetType="Button" BasedOn="{StaticResource CinemaPill}">
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding VodDock.DrawerVisible}" Value="True">
-                                    <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
-                                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                    <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource PrimaryButtonForegroundBrush}"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
