@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
@@ -42,9 +43,15 @@ namespace LibmpvIptvClient.Services.Vod
     {
         const int MaxEntries = 300;
 
-        readonly object _gate = new object();
+        static readonly ConcurrentDictionary<string, object> PathGates = new(StringComparer.OrdinalIgnoreCase);
+        readonly object _gate;
         readonly string _path;
         List<VodResumeEntry>? _entries;
+        DateTime _loadedWriteUtc;
+        long _loadedLength = -1;
+
+        /// <summary>Raised after a successful save (title key). Web remotes use it to refresh history.</summary>
+        public event Action<string>? Saved;
 
         public VodResumeStore()
             : this(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "vod_resume.json"))
@@ -54,6 +61,9 @@ namespace LibmpvIptvClient.Services.Vod
         public VodResumeStore(string path)
         {
             _path = string.IsNullOrWhiteSpace(path) ? "vod_resume.json" : path;
+            string full;
+            try { full = Path.GetFullPath(_path); } catch { full = _path; }
+            _gate = PathGates.GetOrAdd(full, _ => new object());
         }
 
         /// <summary>Cross-site key: titles are the only field every site agrees on.</summary>
@@ -101,31 +111,52 @@ namespace LibmpvIptvClient.Services.Vod
             var key = KeyFor(title);
             if (key.Length == 0) return;
 
+            string? savedKey = null;
             lock (_gate)
             {
-                var entries = Entries();
-                entries.RemoveAll(e => string.Equals(e.Key, key, StringComparison.Ordinal));
-                entries.Insert(0, new VodResumeEntry
+                FileStream? lockStream = null;
+                try
                 {
-                    Key = key,
-                    Title = (title ?? string.Empty).Trim(),
-                    SiteId = siteId ?? string.Empty,
-                    SiteName = siteName ?? string.Empty,
-                    VodId = vodId ?? string.Empty,
-                    DetailApiUrl = detailApiUrl ?? string.Empty,
-                    PosterUrl = posterUrl ?? string.Empty,
-                    Year = year ?? string.Empty,
-                    TypeName = typeName ?? string.Empty,
-                    CategoryName = categoryName ?? string.Empty,
-                    Remarks = remarks ?? string.Empty,
-                    Description = description ?? string.Empty,
-                    LineIndex = Math.Max(0, lineIndex),
-                    EpisodeIndex = Math.Max(0, episodeIndex),
-                    Seconds = Math.Max(0, seconds),
-                    UpdatedAt = DateTime.UtcNow.ToString("O")
-                });
-                if (entries.Count > MaxEntries) entries.RemoveRange(MaxEntries, entries.Count - MaxEntries);
-                Persist(entries);
+                    // Cross-process writer lock: a second SrcBox instance (or a short-lived helper)
+                    // must not clobber this write with a stale whole-file snapshot.
+                    lockStream = TryAcquireFileLock();
+                    var entries = ReloadFromDiskLocked() ?? _entries ?? new List<VodResumeEntry>();
+                    entries.RemoveAll(e => string.Equals(e.Key, key, StringComparison.Ordinal));
+                    entries.Insert(0, new VodResumeEntry
+                    {
+                        Key = key,
+                        Title = (title ?? string.Empty).Trim(),
+                        SiteId = siteId ?? string.Empty,
+                        SiteName = siteName ?? string.Empty,
+                        VodId = vodId ?? string.Empty,
+                        DetailApiUrl = detailApiUrl ?? string.Empty,
+                        PosterUrl = posterUrl ?? string.Empty,
+                        Year = year ?? string.Empty,
+                        TypeName = typeName ?? string.Empty,
+                        CategoryName = categoryName ?? string.Empty,
+                        Remarks = remarks ?? string.Empty,
+                        Description = description ?? string.Empty,
+                        LineIndex = Math.Max(0, lineIndex),
+                        EpisodeIndex = Math.Max(0, episodeIndex),
+                        Seconds = Math.Max(0, seconds),
+                        UpdatedAt = DateTime.UtcNow.ToString("O")
+                    });
+                    if (entries.Count > MaxEntries) entries.RemoveRange(MaxEntries, entries.Count - MaxEntries);
+                    _entries = entries;
+                    if (Persist(entries))
+                    {
+                        RememberFileStampLocked();
+                        savedKey = key;
+                    }
+                }
+                finally
+                {
+                    lockStream?.Dispose();
+                }
+            }
+            if (savedKey != null)
+            {
+                try { Saved?.Invoke(savedKey); } catch { }
             }
         }
 
@@ -142,22 +173,108 @@ namespace LibmpvIptvClient.Services.Vod
 
         List<VodResumeEntry> Entries()
         {
-            if (_entries != null) return _entries;
+            lock (_gate)
+            {
+                RefreshIfChangedLocked();
+                return _entries ??= new List<VodResumeEntry>();
+            }
+        }
+
+        /// <summary>
+        /// Re-reads the sidecar when another process or another store instance changed it, so reads
+        /// and subsequent writes never operate on a stale in-memory snapshot.
+        /// </summary>
+        void RefreshIfChangedLocked()
+        {
             try
             {
-                if (File.Exists(_path))
+                if (!File.Exists(_path))
                 {
-                    var json = File.ReadAllText(_path);
-                    _entries = JsonSerializer.Deserialize<List<VodResumeEntry>>(json) ?? new List<VodResumeEntry>();
-                    Normalize(_entries);
+                    if (_entries == null) _entries = new List<VodResumeEntry>();
+                    return;
                 }
+                var info = new FileInfo(_path);
+                if (_entries != null && info.LastWriteTimeUtc == _loadedWriteUtc && info.Length == _loadedLength) return;
+                var loaded = ReadEntriesFromDiskLocked();
+                if (loaded != null)
+                {
+                    _entries = loaded;
+                    _loadedWriteUtc = info.LastWriteTimeUtc;
+                    _loadedLength = info.Length;
+                }
+            }
+            catch
+            {
+                _entries ??= new List<VodResumeEntry>();
+            }
+        }
+
+        List<VodResumeEntry>? ReloadFromDiskLocked()
+        {
+            if (!File.Exists(_path))
+            {
+                // File vanished: keep the in-memory list only if we had one, else start empty.
+                return _entries;
+            }
+            var loaded = ReadEntriesFromDiskLocked();
+            if (loaded != null) return loaded;
+            return _entries;
+        }
+
+        List<VodResumeEntry>? ReadEntriesFromDiskLocked()
+        {
+            try
+            {
+                var json = File.ReadAllText(_path);
+                var loaded = JsonSerializer.Deserialize<List<VodResumeEntry>>(json) ?? new List<VodResumeEntry>();
+                Normalize(loaded);
+                return loaded;
             }
             catch (Exception ex)
             {
                 LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] resume store unreadable: {ex.Message}");
+                return null;
             }
-            _entries ??= new List<VodResumeEntry>();
-            return _entries;
+        }
+
+        void RememberFileStampLocked()
+        {
+            try
+            {
+                if (!File.Exists(_path)) return;
+                var info = new FileInfo(_path);
+                _loadedWriteUtc = info.LastWriteTimeUtc;
+                _loadedLength = info.Length;
+            }
+            catch { }
+        }
+
+        FileStream? TryAcquireFileLock()
+        {
+            var lockPath = _path + ".lock";
+            try
+            {
+                var dir = Path.GetDirectoryName(lockPath);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+            }
+            catch { }
+            for (var attempt = 0; attempt < 8; attempt++)
+            {
+                try
+                {
+                    return new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                }
+                catch (IOException)
+                {
+                    System.Threading.Thread.Sleep(25);
+                }
+                catch
+                {
+                    return null;
+                }
+            }
+            // Best effort: continue without the cross-process lock rather than lose the save.
+            return null;
         }
 
         /// <summary>
@@ -188,17 +305,31 @@ namespace LibmpvIptvClient.Services.Vod
             }
         }
 
-        void Persist(List<VodResumeEntry> entries)
+        bool Persist(List<VodResumeEntry> entries)
         {
+            string? temp = null;
             try
             {
                 var dir = Path.GetDirectoryName(_path);
                 if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
-                File.WriteAllText(_path, JsonSerializer.Serialize(entries, new JsonSerializerOptions { WriteIndented = false }));
+                temp = _path + ".tmp-" + Guid.NewGuid().ToString("N");
+                File.WriteAllText(temp, JsonSerializer.Serialize(entries, new JsonSerializerOptions { WriteIndented = false }));
+                // Atomic replace keeps a crash mid-write from truncating the only history file.
+                File.Move(temp, _path, overwrite: true);
+                temp = null;
+                return true;
             }
             catch (Exception ex)
             {
                 LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] resume store not writable: {ex.Message}");
+                return false;
+            }
+            finally
+            {
+                if (temp != null)
+                {
+                    try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+                }
             }
         }
     }

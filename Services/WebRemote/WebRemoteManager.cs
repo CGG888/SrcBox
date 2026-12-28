@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -21,6 +21,7 @@ namespace LibmpvIptvClient.Services.WebRemote
         private static VodPlaybackCoordinator? _vodCoordinator;
         private static VodResumeStore? _vodResumeStore;
         private static VodFavoriteStore? _vodFavorites;
+        private static VodResumeStore? _historyHookStore;
 
         public static bool IsRunning => _server?.IsRunning ?? false;
 
@@ -60,6 +61,13 @@ namespace LibmpvIptvClient.Services.WebRemote
             if (vodCoordinator != null) _vodCoordinator = vodCoordinator;
             if (vodResumeStore != null) _vodResumeStore = vodResumeStore;
             if (vodFavorites != null) _vodFavorites = vodFavorites;
+            // Any history write (desktop tick, web browser progress, etc.) wakes open web pages so
+            // the history list does not stay on a stale timestamp.
+            if (_vodResumeStore != null && !ReferenceEquals(_historyHookStore, _vodResumeStore))
+            {
+                _historyHookStore = _vodResumeStore;
+                _vodResumeStore.Saved += _ => _server?.BroadcastEvent("vodHistoryChanged", new { });
+            }
             var config = AppSettings.Current.WebRemote;
 
             if (!config.Enabled)

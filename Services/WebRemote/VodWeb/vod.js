@@ -233,6 +233,11 @@
       state.authenticated = false; showPassword(messages.unauthorized, false); rejectPending('unauthorized'); return;
     }
     if (msg.type === 'vodSearchPatch' && msg.data) { applySearchPatch(msg.data); return; }
+    if (msg.type === 'vodHistoryChanged') {
+      state.libraryDirty = true;
+      if (state.tab === 'library' && state.ready && !document.hidden) { state.libraryDirty = false; loadLibrary(); }
+      return;
+    }
     if (msg._rid == null) return;
     var entry = pending.get(msg._rid);
     if (!entry) return;
@@ -1137,6 +1142,7 @@
       var result = await vod('vodPlay', { sessionId: d.sessionId, mode: 'desktop', lineIndex: state.selectedLine, episodeIndex: state.selectedEpisode }, 120000);
       if (!state.detail || state.detail.sessionId !== d.sessionId) return;
       applyPlaySelection(result); state.dockScrubbing = false; state.dockCollapsed = false; state.nowId = '';
+      state.libraryDirty = true;
       applyDesktopSnapshot(result.desktop); closeDetail(); toast('已开始在 SrcBox 播放'); pollDesktop();
     } catch (error) { handlePlayError(error); }
     finally { if (state.playBusy === 'desktop') state.playBusy = null; if (!refs.detailOverlay.hidden) setDetailInteractionBusy(); }
@@ -1158,15 +1164,11 @@
     try {
       var result = await vod('vodPlay', { sessionId: d.sessionId, mode: 'browser', lineIndex: state.selectedLine, episodeIndex: state.selectedEpisode }, 180000);
       if (!state.detail || state.detail.sessionId !== d.sessionId) { try { tab.close(); } catch (_) { } return; }
-      if (!result || typeof result.url !== 'string' || !/^(\/vod\/hls\/|https?:\/\/)/i.test(result.url)) throw { code: 'resolve_failed', message: '未能解析出可直接播放的地址。' };
+      if (!result || typeof result.url !== 'string' || !/^https?:\/\//i.test(result.url)) throw { code: 'resolve_failed', message: '未能解析出可直接播放的地址。' };
       applyPlaySelection(result); state.libraryDirty = true;
-      // Open our own player page: it uses hls.js with the local HLS relay, so Chrome/Edge can play
-      // HLS, resume at the saved second, and retry transient segment failures.
-      var startAt = Math.max(0, asInt(result.resumeSeconds, 0));
-      var playerUrl = '/vod/player?src=' + encodeURIComponent(result.url) +
-        '&start=' + encodeURIComponent(String(startAt)) +
-        '&title=' + encodeURIComponent(d.title || '');
-      tab.location.replace(playerUrl); closeDetail();
+      // Browser playback opens the resolved source address directly instead of the web remote's
+      // player page. The desktop-play path and the rest of the remote UI are unchanged.
+      tab.location.replace(result.url); closeDetail();
     } catch (error) { try { tab.close(); } catch (_) { } handlePlayError(error); }
     finally { if (state.playBusy === 'browser') state.playBusy = null; if (!refs.detailOverlay.hidden) setDetailInteractionBusy(); }
   }
@@ -1520,7 +1522,11 @@
       if (!refs.passwordOverlay.hidden) return;
       if (!refs.detailOverlay.hidden) { closeDetail(); event.preventDefault(); }
     });
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) pollDesktop(); });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) return;
+      pollDesktop();
+      if (state.tab === 'library' && state.libraryDirty && state.ready) { state.libraryDirty = false; loadLibrary(); }
+    });
     window.addEventListener('online', function () { if (!isConnected()) { if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = 0; } connectSocket(); } });
     window.addEventListener('beforeunload', function () { try { if (socket) socket.close(); } catch (_) { } });
   }

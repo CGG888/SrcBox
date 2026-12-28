@@ -930,6 +930,11 @@ namespace LibmpvIptvClient.Services.WebRemote
                 var method = parts.Length > 0 ? parts[0] : "";
                 var isGet = method.Equals("GET", StringComparison.OrdinalIgnoreCase);
                 var isHead = method.Equals("HEAD", StringComparison.OrdinalIgnoreCase);
+                if (method.Equals("POST", StringComparison.OrdinalIgnoreCase) && requestPath == "/vod/progress")
+                {
+                    await ServeVodProgressAsync(stream, request, ct).ConfigureAwait(false);
+                    return;
+                }
                 if (!isGet && !isHead)
                 {
                     var bad = Encoding.ASCII.GetBytes("HTTP/1.1 405 Method Not Allowed\r\nAllow: GET, HEAD\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
@@ -1175,6 +1180,78 @@ self.addEventListener('fetch', function(event) {
             }
             catch (Exception ex) { Logger.Error($"[WebRemote] ServeCertificate error: {ex.Message}"); }
             finally { tcpClient.Close(); }
+        }
+
+        /// <summary>
+        /// Accepts one browser-player progress report. Authentication is the scoped progress token
+        /// issued by vodPlay, so the standalone player page does not need the WebSocket password.
+        /// </summary>
+        private async Task ServeVodProgressAsync(Stream stream, string request, CancellationToken ct)
+        {
+            var ok = false;
+            string? code = null;
+            try
+            {
+                if (VodHandler == null) code = "vod_disabled";
+                else
+                {
+                    var body = await ReadRequestBodyAsync(stream, request, 8192, ct).ConfigureAwait(false);
+                    using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body);
+                    var root = doc.RootElement;
+                    var token = root.TryGetProperty("token", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null;
+                    double seconds = 0;
+                    var hasSeconds = root.TryGetProperty("seconds", out var sEl) && sEl.ValueKind == JsonValueKind.Number && sEl.TryGetDouble(out seconds);
+                    double? duration = root.TryGetProperty("duration", out var dEl) && dEl.ValueKind == JsonValueKind.Number && dEl.TryGetDouble(out var dVal) && double.IsFinite(dVal) ? dVal : null;
+                    var ended = root.TryGetProperty("ended", out var eEl) && eEl.ValueKind == JsonValueKind.True;
+                    if (!hasSeconds) code = "bad_position";
+                    else
+                    {
+                        var reply = VodHandler.SaveProgress(token, seconds, duration, ended);
+                        ok = reply.Ok;
+                        code = reply.Code;
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+            catch (Exception ex)
+            {
+                Logger.Debug($"[WebRemote] vod progress failed: {ex.GetType().Name}: {ex.Message}");
+                code = "bad_request";
+            }
+            var json = JsonSerializer.Serialize(new { ok, code }, new JsonSerializerOptions
+            {
+                DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+            });
+            var header = $"HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {Encoding.UTF8.GetByteCount(json)}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
+            try
+            {
+                await stream.WriteAsync(Encoding.ASCII.GetBytes(header), ct).ConfigureAwait(false);
+                await stream.WriteAsync(Encoding.UTF8.GetBytes(json), ct).ConfigureAwait(false);
+                await stream.FlushAsync(ct).ConfigureAwait(false);
+            }
+            catch { }
+        }
+
+        private static async Task<string> ReadRequestBodyAsync(Stream stream, string request, int maxBytes, CancellationToken ct)
+        {
+            var headerEnd = request.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+            var body = headerEnd >= 0 ? request[(headerEnd + 4)..] : "";
+            if (!int.TryParse(RequestHeaderValue(request, "Content-Length"), out var contentLength) || contentLength <= 0)
+                return body;
+            contentLength = Math.Min(contentLength, maxBytes);
+            var have = Encoding.UTF8.GetByteCount(body);
+            if (have >= contentLength) return body;
+            var remaining = contentLength - have;
+            var buffer = new byte[remaining];
+            var offset = 0;
+            while (offset < remaining)
+            {
+                var read = await stream.ReadAsync(buffer.AsMemory(offset, remaining - offset), ct).ConfigureAwait(false);
+                if (read <= 0) break;
+                offset += read;
+            }
+            return body + Encoding.UTF8.GetString(buffer, 0, offset);
         }
 
         internal static string? RequestQueryValue(string requestLine, string key)

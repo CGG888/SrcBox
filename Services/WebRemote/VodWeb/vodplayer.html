@@ -30,12 +30,44 @@
   var src = params.get('src') || '';
   var start = Number(params.get('start') || 0) || 0;
   var title = params.get('title') || '';
+  var progressToken = params.get('token') || '';
+  var lastSentAt = 0, lastSentSeconds = -1;
   var video = document.getElementById('video');
   var statusEl = document.getElementById('status');
   var reload = document.getElementById('reload');
   if (title) { document.title = 'SrcBox · ' + title; document.getElementById('title').textContent = title; }
   function setStatus(text, isError) { statusEl.textContent = text; statusEl.className = isError ? 'error' : ''; }
   if (!src || !/^(\/vod\/hls\/|https?:\/\/)/i.test(src)) { setStatus('播放地址无效。', true); return; }
+  function reportProgress(force, useBeacon) {
+    if (!progressToken) return;
+    var seconds = Number(video.currentTime) || 0;
+    var now = Date.now();
+    if (!force) {
+      if (seconds < 1) return;
+      if (Math.abs(seconds - lastSentSeconds) < 3 && now - lastSentAt < 8000) return;
+    }
+    lastSentAt = now; lastSentSeconds = seconds;
+    var payload = JSON.stringify({
+      token: progressToken,
+      seconds: seconds,
+      duration: Number.isFinite(video.duration) ? video.duration : 0,
+      ended: video.ended === true
+    });
+    if (useBeacon && navigator.sendBeacon) {
+      try { navigator.sendBeacon('/vod/progress', new Blob([payload], { type: 'application/json' })); return; } catch (e) { }
+    }
+    try {
+      fetch('/vod/progress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, keepalive: true }).catch(function () { });
+    } catch (e) { }
+  }
+  video.addEventListener('timeupdate', function () { if (video.currentTime > 0) reportProgress(false); });
+  video.addEventListener('pause', function () { reportProgress(true); });
+  video.addEventListener('seeked', function () { reportProgress(true); });
+  video.addEventListener('ended', function () { reportProgress(true); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) reportProgress(true, true); });
+  window.addEventListener('pagehide', function () { reportProgress(true, true); });
+  window.addEventListener('beforeunload', function () { reportProgress(true, true); });
+
   function applyStart() {
     if (start > 0 && isFinite(video.duration) && video.duration > start + 1) {
       try { video.currentTime = start; } catch (e) { }

@@ -98,6 +98,75 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
         const int MaxListBuffers = 6;
         readonly ConcurrentDictionary<string, ListBuffer> _buffers = new(StringComparer.Ordinal);
 
+        /// <summary>
+        /// Scoped capability for browser-player progress reports. It carries the episode identity
+        /// itself, so a report keeps working after the WebSocket session expires or another tab
+        /// starts playing, and cannot be used to write progress for an unrelated title.
+        /// </summary>
+        sealed class ProgressToken
+        {
+            public VodItem Detail = new();
+            public int LineIndex;
+            public int EpisodeIndex;
+            public DateTime ExpiresUtc;
+            public object Sync = new();
+            public double LastSeconds;
+        }
+
+        const int MaxProgressTokens = 128;
+        static readonly TimeSpan ProgressTokenTtl = TimeSpan.FromHours(6);
+        readonly ConcurrentDictionary<string, ProgressToken> _progressTokens = new(StringComparer.Ordinal);
+
+        string IssueProgressToken(VodItem detail, int lineIndex, int episodeIndex)
+        {
+            if (detail == null) return "";
+            PruneProgressTokens();
+            var bytes = RandomNumberGenerator.GetBytes(18);
+            var token = Convert.ToHexString(bytes).ToLowerInvariant();
+            _progressTokens[token] = new ProgressToken
+            {
+                Detail = detail,
+                LineIndex = Math.Max(0, lineIndex),
+                EpisodeIndex = Math.Max(0, episodeIndex),
+                ExpiresUtc = DateTime.UtcNow + ProgressTokenTtl
+            };
+            return token;
+        }
+
+        void PruneProgressTokens()
+        {
+            var now = DateTime.UtcNow;
+            foreach (var pair in _progressTokens)
+                if (pair.Value.ExpiresUtc <= now) _progressTokens.TryRemove(pair.Key, out _);
+            if (_progressTokens.Count < MaxProgressTokens) return;
+            foreach (var pair in _progressTokens.OrderBy(p => p.Value.ExpiresUtc).Take(16).ToList())
+                _progressTokens.TryRemove(pair.Key, out _);
+        }
+
+        /// <summary>
+        /// Persists browser-player progress. Called from the HTTP /vod/progress endpoint with the
+        /// token issued by <see cref="PlayAsync"/>; returns the standard reply shape for logging.
+        /// </summary>
+        public VodWebReply SaveProgress(string? token, double seconds, double? duration, bool ended)
+        {
+            if (string.IsNullOrWhiteSpace(token) || token!.Length > 96
+                || !_progressTokens.TryGetValue(token, out var entry) || entry.ExpiresUtc <= DateTime.UtcNow)
+                return Fail("progress_expired");
+            if (!double.IsFinite(seconds)) return Fail("bad_position");
+            var settings = _settingsProvider();
+            if (settings != null && VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(entry.Detail))
+                return Fail("content_blocked");
+
+            var clamped = Math.Clamp(seconds, 0, 7 * 24 * 3600);
+            lock (entry.Sync)
+            {
+                entry.LastSeconds = clamped;
+                entry.ExpiresUtc = DateTime.UtcNow + ProgressTokenTtl;
+            }
+            SavePlayback(entry.Detail, entry.LineIndex, entry.EpisodeIndex, clamped);
+            return Ok(new { saved = true, seconds = clamped, ended });
+        }
+
         public VodWebController(
             Func<VodSettings?> settingsProvider,
             VodAggregator? aggregator = null,
@@ -754,6 +823,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
 
                 if (!VodPosterProxy.IsHttpUrl(result.MediaUrl)) return Fail("resolve_failed");
                 int resumeSeconds;
+                string progressToken;
                 lock (session)
                 {
                     if (session.Version != epoch) return Fail("stale_request");
@@ -763,19 +833,27 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                     session.BrowserPlaying = true;
                     session.TouchedUtc = DateTime.UtcNow;
                     var previous = _resume.Find(result.Detail.Title);
-                    resumeSeconds = previous != null && previous.LineIndex == result.LineIndex && previous.EpisodeIndex == result.EpisodeIndex
+                    // Same resume rule as the desktop player: the episode number is enough, switching
+                    // lines must not throw away the watched position.
+                    resumeSeconds = previous != null && previous.EpisodeIndex == result.EpisodeIndex
                         ? (int)Math.Max(0, Math.Floor(previous.Seconds)) : 0;
-                    SavePlayback(result.Detail, result.LineIndex, result.EpisodeIndex, resumeSeconds);
+                    // Only create/move the history entry when opening another episode; re-opening the
+                    // same episode must not stamp the old position as "just watched".
+                    if (previous == null || previous.EpisodeIndex != result.EpisodeIndex)
+                        SavePlayback(result.Detail, result.LineIndex, result.EpisodeIndex, resumeSeconds);
+                    progressToken = IssueProgressToken(result.Detail, result.LineIndex, result.EpisodeIndex);
                 }
-                // Route browser playback through the local HLS relay so CORS, hotlink Referer
-                // checks and resume/retry work regardless of the collection-site CDN.
-                var proxyUrl = Stream.Issue(result.MediaUrl);
+                // Browser playback opens the resolved media URL directly in the new tab; the web
+                // remote page itself and its desktop-play path stay untouched. The progress token is
+                // still issued so built-in player clients can report progress, but direct browser
+                // playback is handed the source address as-is.
                 return Ok(new
                 {
                     mode = "browser", sessionId = sid, lineIndex = result.LineIndex, episodeIndex = result.EpisodeIndex,
-                    url = proxyUrl.Length > 0 ? proxyUrl : result.MediaUrl,
+                    url = result.MediaUrl,
                     directUrl = result.MediaUrl,
-                    resumeSeconds
+                    resumeSeconds,
+                    progressToken
                 });
             }
             finally { _playGate.Release(); }
