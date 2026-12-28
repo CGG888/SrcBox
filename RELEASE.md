@@ -74,6 +74,7 @@
 - 大文件限制：请勿将 `libmpv-2.dll` 加入仓库；已在 `.gitignore` 中忽略
 - 音轨探测：极少数频道可能出现“有画无声”，可在后续版本提供可调探测参数
 - 若安装包需签名：在编译完成后对 exe 进行代码签名（可集成到发布流程）
+- 图片解码依赖（已知风险）：`SixLabors.ImageSharp` 固定在 2.1.13（Apache-2.0）。修复其余 5 条安全公告的 3.2.0 / 4.1.2 在 Release 构建时强制校验 Six Labors 许可密钥（`SixLabors_ValidateLicense`，无密钥即编译失败），仓库与 CI 暂无密钥，故本版不升级。SrcBox 仅在 `VodPosterLoader.DecodeWebp` 解码 WebP 海报，已限定为 WebP 专用解码器、忽略 ICC/EXIF/XMP 元数据、并在解码前按容器头校验像素上限，不触达上述公告涉及的 ICC CLUT、HistogramEqualization、TIFF 编码器与 BigTIFF 路径；取得许可密钥后可再升级到 3.2.0+ 并同步第三方声明（Six Labors Split License）。
 
 ## 许可证
 - 主项目：MIT（见 LICENSE.txt）

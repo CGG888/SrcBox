@@ -173,7 +173,17 @@ namespace LibmpvIptvClient.Services.Vod
         {
             try
             {
-                using var image = SixLabors.ImageSharp.Image.Load(bytes);
+                // Validate the container header before decoding so an oversized poster cannot allocate
+                // its full pixel buffer first; the post-load check below stays as a second line.
+                if (!TryReadWebpDimensions(bytes, out var width, out var height)) return null;
+                if ((long)width * height > MaxPixels) return null;
+
+                // Pin the decoder to WebP and skip ICC/EXIF/XMP chunks: SrcBox only needs pixels, and
+                // metadata parsing is the one ImageSharp 2.1.13 code path SrcBox could otherwise reach.
+                using var image = SixLabors.ImageSharp.Image.Load(bytes, new SixLabors.ImageSharp.Formats.Webp.WebpDecoder
+                {
+                    IgnoreMetadata = true
+                });
                 if ((long)image.Width * image.Height > MaxPixels) return null;
 
                 var target = Math.Clamp(decodePixelWidth, 64, 960);
@@ -197,6 +207,47 @@ namespace LibmpvIptvClient.Services.Vod
                 Diagnostics.Logger.Debug($"[Vod] webp poster decode failed: {ex.Message}");
                 return null;
             }
+        }
+
+        /// <summary>
+        /// Reads canvas dimensions from a RIFF/WEBP header (VP8, VP8L or VP8X) without decoding pixels.
+        /// Returns false for truncated or unrecognised headers so they are rejected before allocation.
+        /// </summary>
+        internal static bool TryReadWebpDimensions(byte[] bytes, out int width, out int height)
+        {
+            width = 0;
+            height = 0;
+            if (bytes.Length < 25 || !IsWebp(bytes)) return false;
+
+            switch (bytes[12], bytes[13], bytes[14], bytes[15])
+            {
+                case ((byte)'V', (byte)'P', (byte)'8', (byte)' '):
+                    // Lossy bitstream: 3-byte frame tag, 3-byte start code, then 14-bit width/height.
+                    if (bytes.Length < 30 || bytes[23] != 0x9D || bytes[24] != 0x01 || bytes[25] != 0x2A) return false;
+                    width = (bytes[26] | (bytes[27] << 8)) & 0x3FFF;
+                    height = (bytes[28] | (bytes[29] << 8)) & 0x3FFF;
+                    break;
+
+                case ((byte)'V', (byte)'P', (byte)'8', (byte)'L'):
+                    // Lossless bitstream: signature byte, then 14-bit width-1 and height-1.
+                    if (bytes[20] != 0x2F) return false;
+                    var bits = bytes[21] | (bytes[22] << 8) | (bytes[23] << 16) | (bytes[24] << 24);
+                    width = (bits & 0x3FFF) + 1;
+                    height = ((bits >> 14) & 0x3FFF) + 1;
+                    break;
+
+                case ((byte)'V', (byte)'P', (byte)'8', (byte)'X'):
+                    // Extended container: 24-bit canvas width-1 and height-1 after flags + reserved.
+                    if (bytes.Length < 30) return false;
+                    width = (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16)) + 1;
+                    height = (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16)) + 1;
+                    break;
+
+                default:
+                    return false;
+            }
+
+            return width > 0 && height > 0;
         }
 
         static bool IsWebp(byte[] bytes) =>

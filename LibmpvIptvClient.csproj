@@ -33,7 +33,10 @@
          cannot decode on a stock Windows install. ImageSharp 2.x is Apache-2.0 and ships no native
          binaries (WebP_Net's bundled libwebp turned out to be unloadable on clean installs).
          2.1.13 is the last 2.x patch line; it fixes the decoder out-of-bounds write (GHSA-2cmq-823j-5qj8).
-         The remaining advisories only affect TIFF encoders / HistogramEqualization, which SrcBox does not use. -->
+         The remaining advisories are only patched in 3.2.0/4.1.2, whose Release build requires a
+         Six Labors license key (SixLabors_ValidateLicense fails without it), so SrcBox stays on
+         2.1.13 and confines ImageSharp to VodPosterLoader.DecodeWebp (WebP-only decoder, metadata
+         ignored, pixel count validated before decoding). See RELEASE.md known issues. -->
     <PackageReference Include="SixLabors.ImageSharp" Version="2.1.13" />
     <PackageReference Include="System.Text.Encoding.CodePages" Version="8.0.0" />
     <PackageReference Include="Downloader" Version="4.1.1" />
