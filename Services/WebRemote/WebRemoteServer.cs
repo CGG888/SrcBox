@@ -27,6 +27,7 @@ namespace LibmpvIptvClient.Services.WebRemote
         static readonly Lazy<byte[]> VodCss = new(() => ReadVodAsset("SrcBox.VodWeb.vod.css"));
         static readonly Lazy<byte[]> VodJs = new(() => ReadVodAsset("SrcBox.VodWeb.vod.js"));
         static readonly Lazy<byte[]> VodPlayerHtml = new(() => ReadVodAsset("SrcBox.VodWeb.vodplayer.html"));
+        static readonly Lazy<byte[]> VodHlsJs = new(() => ReadVodAsset("SrcBox.VodWeb.hls.min.js"));
 
         static byte[] ReadVodAsset(string name)
         {
@@ -999,6 +1000,8 @@ namespace LibmpvIptvClient.Services.WebRemote
                     case "/vod/player":
                     case "/vod/player/":
                         body = VodPlayerHtml.Value; contentType = "text/html; charset=utf-8"; cacheControl = "no-store"; break;
+                    case "/vod/hls.js":
+                        body = VodHlsJs.Value; contentType = "application/javascript; charset=utf-8"; cacheControl = "public, max-age=86400"; break;
                     default:
                         body = Encoding.UTF8.GetBytes("Not found");
                         var notFound = $"HTTP/1.1 404 Not Found\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n";

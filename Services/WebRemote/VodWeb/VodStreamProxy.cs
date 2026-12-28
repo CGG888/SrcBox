@@ -46,6 +46,8 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 ConnectTimeout = TimeSpan.FromSeconds(10),
                 PooledConnectionLifetime = TimeSpan.FromMinutes(5)
             };
+            if (handler is SocketsHttpHandler sockets && HttpClientService.ShouldDisableCertificateValidation(AppSettings.Current?.HttpHeaders))
+                sockets.SslOptions.RemoteCertificateValidationCallback = (sender, cert, chain, errors) => true;
             _http = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(2) };
         }
 
@@ -87,15 +89,18 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
 
             try
             {
-                using var request = new HttpRequestMessage(HttpMethod.Get, url);
-                request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
-                request.Headers.TryAddWithoutValidation("Accept", "*/*");
                 var uri = new Uri(url);
-                request.Headers.TryAddWithoutValidation("Referer", uri.GetLeftPart(UriPartial.Authority) + "/");
-                if (!string.IsNullOrWhiteSpace(rangeHeader))
-                    request.Headers.TryAddWithoutValidation("Range", rangeHeader);
-                using var upstream = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+                var upstream = await SendUpstreamAsync(url, uri, rangeHeader, withReferer: true, ct).ConfigureAwait(false);
+                try
+                {
                 var status = (int)upstream.StatusCode;
+                if (status == 401 || status == 403)
+                {
+                    // Some CDNs reject a mismatched origin Referer; retry once without it.
+                    upstream.Dispose();
+                    upstream = await SendUpstreamAsync(url, uri, rangeHeader, withReferer: false, ct).ConfigureAwait(false);
+                    status = (int)upstream.StatusCode;
+                }
                 if (status != 200 && status != 206)
                 {
                     await WriteTextAsync(output, 502, "Bad Gateway", "Upstream " + status, ct, headOnly).ConfigureAwait(false);
@@ -133,6 +138,8 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 using var body = await upstream.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
                 await body.CopyToAsync(output, 64 * 1024, ct).ConfigureAwait(false);
                 await output.FlushAsync(ct).ConfigureAwait(false);
+                }
+                finally { upstream.Dispose(); }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
             catch (Exception ex)
@@ -140,6 +147,18 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 Diagnostics.Logger.Debug($"[VodWeb] Stream proxy failed: {ex.GetType().Name}: {ex.Message}");
                 try { await WriteTextAsync(output, 502, "Bad Gateway", "Stream unavailable", ct, headOnly).ConfigureAwait(false); } catch { }
             }
+        }
+
+        async Task<HttpResponseMessage> SendUpstreamAsync(string url, Uri uri, string? rangeHeader, bool withReferer, CancellationToken ct)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
+            request.Headers.TryAddWithoutValidation("Accept", "*/*");
+            if (withReferer)
+                request.Headers.TryAddWithoutValidation("Referer", uri.GetLeftPart(UriPartial.Authority) + "/");
+            if (!string.IsNullOrWhiteSpace(rangeHeader))
+                request.Headers.TryAddWithoutValidation("Range", rangeHeader);
+            return await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         }
 
         static bool LooksLikePlaylist(string url, string contentType)

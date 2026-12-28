@@ -152,6 +152,27 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public async Task StreamProxy_RetriesWithoutRefererWhenCdnRejectsHotlink()
+        {
+            var handler = new StubHttpMessageHandler(request =>
+            {
+                if (request.Headers.Referrer != null)
+                    return new HttpResponseMessage(HttpStatusCode.Forbidden);
+                var body = "#EXTM3U\n#EXTINF:6,\nseg1.ts\n";
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/vnd.apple.mpegurl") };
+            });
+            using var proxy = new VodStreamProxy(handler);
+            var ticketPath = proxy.Issue("https://cdn.example/hotlink/index.m3u8");
+            var ticketId = ticketPath.Substring("/vod/hls/".Length);
+            using var output = new MemoryStream();
+            await proxy.ServeAsync(output, ticketId, null, null, false, CancellationToken.None);
+            var text = Encoding.UTF8.GetString(output.ToArray());
+            StringAssert.Contains(text, "HTTP/1.1 200 OK");
+            StringAssert.Contains(text, "/vod/hls/" + ticketId + "?u=");
+            Assert.AreEqual(2, handler.RequestedUris.Count, "a 403 with Referer must retry once without it");
+        }
+
+        [TestMethod]
         public void WebPlayerPage_IsEmbeddedAndServed()
         {
             var asm = typeof(VodStreamProxy).Assembly;
@@ -162,6 +183,9 @@ namespace LibmpvIptvClient.Tests
             StringAssert.Contains(html, "hls.js");
             StringAssert.Contains(html, "quality");
             StringAssert.Contains(html, "start");
+            StringAssert.Contains(html, "/vod/hls.js", "the player must load the bundled hls.js, not only a CDN copy");
+            using var hls = asm.GetManifestResourceStream("SrcBox.VodWeb.hls.min.js");
+            Assert.IsNotNull(hls, "hls.js must be embedded so the player works offline");
         }
     }
 }

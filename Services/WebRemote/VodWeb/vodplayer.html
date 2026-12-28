@@ -262,9 +262,17 @@
   function loadMedia(url, startSeconds) {
     destroyHls();
     retries = 0;
-    currentSrc = url;
-    triedProxy = false;
+    video.onerror = null;
     skipAppliedFor = '';
+    // HTTPS remote page + HTTP source is blocked as mixed content by every browser; go through
+    // the same-origin relay right away instead of waiting for a failed direct attempt.
+    if (location.protocol === 'https:' && /^http:///////i.test(url) && state && state.proxySrc && state.proxySrc !== url) {
+      url = state.proxySrc;
+      triedProxy = true;
+    } else {
+      triedProxy = false;
+    }
+    currentSrc = url;
     video.pause();
     try { video.removeAttribute('src'); video.load(); } catch (e) { }
     function applyStart() {
@@ -282,6 +290,7 @@
       setStatus(message || '视频加载失败，请重试或更换线路/片源。', true);
     }
     function startNative() {
+      video.onerror = function () { onFatal('浏览器无法直接播放该地址，已尝试回退。'); };
       video.src = url;
       video.addEventListener('loadedmetadata', applyStart, { once: true });
       video.play().catch(function () { setStatus('请点击播放按钮开始播放。'); });
@@ -334,6 +343,7 @@
     if (video.canPlayType('application/vnd.apple.mpegurl')) { startNative(); }
     else if (/\.m3u8(\?|$)/i.test(url) || url.indexOf('/vod/hls/') === 0) {
       loadScript([
+        '/vod/hls.js?v=1.5.20',
         'https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js',
         'https://unpkg.com/hls.js@1.5.20/dist/hls.min.js'
       ], 0);
