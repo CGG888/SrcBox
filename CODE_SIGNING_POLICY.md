@@ -42,10 +42,14 @@ are required to enable multi-factor authentication on both GitHub and SignPath.
    anything to SignPath. The two SignPath artifact configurations are stored
    in [.signpath/artifact-configurations](./.signpath/artifact-configurations)
    and also enforce the product name and requested product version.
-3. Test builds may use the `test-signing` policy. Production releases must use
-   the production signing policy; every production signing request is manually
-   approved by the Approver in SignPath before it completes. Merging a pull
-   request or running CI does not replace that approval.
+3. Test builds may use the `test-signing` policy only through the manual,
+   release-independent `SignPath Test Signing` workflow; the official release
+   workflow never uses the test certificate. Until the Foundation activates the
+   production signing policy, official releases are published unsigned. Once
+   enabled, production releases must use the production signing policy; every
+   production signing request is manually approved by the Approver in SignPath
+   before it completes. Merging a pull request or running CI does not replace
+   that approval.
 4. After SignPath completes, the signed executables are verified with
    `Get-AuthenticodeSignature` before publication. Failed or unexpected
    signatures are not published.

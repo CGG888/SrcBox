@@ -20,6 +20,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Refuse release tags
+        shell: pwsh
+        run: |
+          # Test-signed artifacts are for integration validation only and must never be built from a
+          # release tag. Production releases stay unsigned until SignPath activates release-signing.
+          if ("${{ github.ref_type }}" -eq 'tag') {
+            throw 'Test signing must not run on release tags; official releases never use the test certificate.'
+          }
+
       - name: Validate SignPath configuration
         shell: pwsh
         env:

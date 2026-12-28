@@ -1,5 +1,9 @@
 name: Release
 
+# Official releases are currently published unsigned: the SignPath Foundation production policy
+# (release-signing) is not enabled yet. Never wire the test-signing policy from signpath-test.yml
+# into this workflow; test certificates are for manual integration validation only.
+
 on:
   push:
     branches: [main]

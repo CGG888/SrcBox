@@ -1,9 +1,12 @@
 # SignPath signing configuration
 
 These files are the version-controlled source of truth for SrcBox's SignPath
-artifact configurations. The project uses the `SrcBox` project slug, the
-`srcbox-app` and `srcbox-installer` artifact configuration slugs, and the
-`test-signing` (until `release-signing` is enabled) signing policy.
+artifact configurations. The project uses the `SrcBox` project slug and the
+`srcbox-app` and `srcbox-installer` artifact configuration slugs. Only the
+manual `SignPath Test Signing` workflow uses the `test-signing` policy, for
+integration validation; the official release workflow (`release.yml`) does not
+call SignPath and publishes unsigned artifacts until the SignPath Foundation
+activates the `release-signing` production policy.
 
 ## Artifact configurations
 
@@ -56,8 +59,10 @@ Every signed PE must have the same product metadata before it is uploaded:
 
 ## Production signing
 
-`test-signing` uses the SignPath test certificate and is for integration
-validation only. Official releases must use the Foundation-approved
-`release-signing` policy and production certificate, with the same metadata
-restrictions. Release signing is not enabled in `release.yml` until the
-SignPath Foundation activates that policy.
+`test-signing` uses the SignPath test certificate and is for manual integration
+validation only; it is never used by `release.yml`, and the test workflow
+refuses to run on release tags. Until the SignPath Foundation activates the
+`release-signing` policy, official releases are published unsigned without
+SignPath. Once the policy is enabled, add production signing to `release.yml`
+with `signing-policy-slug: release-signing` and the same metadata restrictions
+— never `test-signing`.
