@@ -148,6 +148,15 @@ namespace LibmpvIptvClient.Tests
             Assert.IsTrue(cinema.Value.BottomBarOverlaysVideo, "Cinema floats the dock over the video stage");
             Assert.IsFalse(screenbox!.Value.BottomBarOverlaysVideo, "Screenbox keeps the docked bottom bar");
 
+            Assert.IsNull(LayoutPanelRules.For("Classic"), "Classic panels must keep zero margins/radius");
+            var sbPanels = LayoutPanelRules.For("Screenbox")!.Value;
+            Assert.AreEqual(12, sbPanels.EpgMargin.Left);
+            Assert.AreEqual(16, sbPanels.EpgCornerRadius);
+            Assert.AreEqual(12, sbPanels.VodDockMargin.Left);
+            var cnPanels = LayoutPanelRules.For("Cinema")!.Value;
+            Assert.AreEqual(16, cnPanels.EpgMargin.Left);
+            Assert.AreEqual(20, cnPanels.DrawerCornerRadius);
+
             Assert.IsNull(LayoutResponsiveRules.For("Classic", 800), "Classic never applies responsive chrome overrides");
             var sbNarrow = LayoutResponsiveRules.For("Screenbox", 900)!.Value;
             var sbWide = LayoutResponsiveRules.For("Screenbox", 1400)!.Value;

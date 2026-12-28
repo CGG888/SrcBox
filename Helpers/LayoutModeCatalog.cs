@@ -52,6 +52,13 @@ namespace LibmpvIptvClient.Helpers
         }
     }
 
+    public readonly record struct LayoutPanelSpec(
+        System.Windows.Thickness EpgMargin,
+        double EpgCornerRadius,
+        System.Windows.Thickness DrawerMargin,
+        double DrawerCornerRadius,
+        System.Windows.Thickness VodDockMargin);
+
     public readonly record struct LayoutResponsiveSpec(
         double NavRailWidth,
         System.Windows.Thickness TitleBarMargin,
@@ -66,6 +73,33 @@ namespace LibmpvIptvClient.Helpers
         double BottomBarCornerRadius,
         System.Windows.Thickness BottomBarBorderThickness,
         bool BottomBarOverlaysVideo = false);
+
+    public static class LayoutPanelRules
+    {
+        /// <summary>
+        /// Page/sheet geometry for EPG, channel/recordings drawer and the VOD dock. Classic returns
+        /// null so the default panels keep their original zero-margin/zero-radius presentation.
+        /// </summary>
+        public static LayoutPanelSpec? For(string? mode)
+        {
+            return LayoutModeCatalog.Normalize(mode) switch
+            {
+                LayoutModeCatalog.Screenbox => new LayoutPanelSpec(
+                    EpgMargin: new System.Windows.Thickness(12, 12, 0, 12),
+                    EpgCornerRadius: 16,
+                    DrawerMargin: new System.Windows.Thickness(0, 12, 12, 12),
+                    DrawerCornerRadius: 16,
+                    VodDockMargin: new System.Windows.Thickness(12, 0, 12, 12)),
+                LayoutModeCatalog.Cinema => new LayoutPanelSpec(
+                    EpgMargin: new System.Windows.Thickness(16),
+                    EpgCornerRadius: 20,
+                    DrawerMargin: new System.Windows.Thickness(16),
+                    DrawerCornerRadius: 20,
+                    VodDockMargin: new System.Windows.Thickness(16, 0, 16, 12)),
+                _ => null
+            };
+        }
+    }
 
     public static class LayoutResponsiveRules
     {
