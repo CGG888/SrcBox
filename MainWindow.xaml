@@ -469,6 +469,50 @@
                 </Setter>
             </Style>
 
+            <!-- Screenbox navigation item: icon + label row, 8px radius, accent tint when active. -->
+            <Style x:Key="ScreenboxNavItem" TargetType="Button">
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="Height" Value="40"/>
+                <Setter Property="Width" Value="Auto"/>
+                <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                <Setter Property="HorizontalContentAlignment" Value="Left"/>
+                <Setter Property="Padding" Value="0"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="8" Padding="8,0">
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="bd" Property="Background" Value="{DynamicResource ButtonHoverBackgroundBrush}"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="bd" Property="Background" Value="{DynamicResource ButtonPressedBackgroundBrush}"/>
+                                </Trigger>
+                                <Trigger Property="Tag" Value="active">
+                                    <Setter TargetName="bd" Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Cinema pill: content-sized (the base BarButton fixed Width=24 would clip the label). -->
+            <Style x:Key="CinemaPill" TargetType="Button" BasedOn="{StaticResource BarButton}">
+                <Setter Property="Width" Value="Auto"/>
+                <Setter Property="MinWidth" Value="0"/>
+                <Setter Property="Height" Value="32"/>
+                <Setter Property="Margin" Value="3,0"/>
+                <Setter Property="Padding" Value="12,0"/>
+                <Setter Property="Cursor" Value="Hand"/>
+            </Style>
+
             <Style TargetType="{x:Type Separator}">
                 <Setter Property="Background" Value="{DynamicResource DividerBrush}"/>
                 <Setter Property="Height" Value="1"/>
@@ -707,54 +751,116 @@
             </Grid>
         </Border>
 
-        <!-- Screenbox 左侧导航栏：仅 LayoutMode=Screenbox 时显示，Classic 保持折叠；按钮复用现有入口 -->
+        <!-- Screenbox 左侧导航栏：仅 LayoutMode=Screenbox 时显示，Classic 保持折叠；按钮复用现有入口。
+             支持折叠/展开（展开显示图标+文字，折叠只显示图标），与 v2-screenbox demo 的 #btnNav 行为一致。 -->
         <Border x:Name="ScreenboxNavRail" Grid.Row="1" Grid.RowSpan="3" Grid.Column="1"
-                HorizontalAlignment="Left" VerticalAlignment="Stretch" Width="64" Margin="12,12,0,12"
+                HorizontalAlignment="Left" VerticalAlignment="Stretch" Width="220" Margin="12,12,0,12"
                 Panel.ZIndex="40" Background="{DynamicResource CardBackgroundBrush}"
                 BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="14"
                 Visibility="Collapsed">
-            <StackPanel VerticalAlignment="Top" Margin="4,8">
-                <Button x:Name="NavBtnBrowse" Style="{StaticResource BarButton}" Height="46" Margin="0,0,0,4" ToolTip="{DynamicResource Browse_Entry}" Click="ScreenboxNavBrowse_Click">
-                    <TextBlock Text="{DynamicResource Browse_Entry}" FontSize="10.5" TextWrapping="Wrap" TextAlignment="Center"/>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <Button x:Name="BtnScreenboxNavToggle" Grid.Row="0" Style="{StaticResource ScreenboxNavItem}" Height="38" Margin="4,6,4,2"
+                        ToolTip="{DynamicResource UI_Layout_Screenbox}" Click="ScreenboxNavToggle_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE700;" FontFamily="Segoe MDL2 Assets" FontSize="15" Width="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="NavLblToggle" Text="{DynamicResource UI_Layout_Screenbox}" FontSize="12.5" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    </StackPanel>
                 </Button>
-                <Button x:Name="NavBtnEpg" Style="{StaticResource BarButton}" Height="46" Margin="0,0,0,4" ToolTip="{DynamicResource EPG_Title}" Click="ScreenboxNavEpg_Click">
-                    <TextBlock Text="{DynamicResource EPG_Title}" FontSize="10.5" TextWrapping="Wrap" TextAlignment="Center"/>
-                </Button>
-                <Button x:Name="NavBtnChannels" Style="{StaticResource BarButton}" Height="46" Margin="0,0,0,4" ToolTip="{DynamicResource Drawer_Title}" Click="ScreenboxNavChannels_Click">
-                    <TextBlock Text="{DynamicResource Drawer_Title}" FontSize="10.5" TextWrapping="Wrap" TextAlignment="Center"/>
-                </Button>
-                <Button x:Name="NavBtnVod" Style="{StaticResource BarButton}" Height="46" Margin="0,0,0,4" ToolTip="{DynamicResource Vod_Dock_Title}" Click="ScreenboxNavVod_Click">
-                    <TextBlock Text="{DynamicResource Vod_Entry}" FontSize="10.5" TextWrapping="Wrap" TextAlignment="Center"/>
-                </Button>
-                <Button x:Name="NavBtnRecordings" Style="{StaticResource BarButton}" Height="46" Margin="0,0,0,4" ToolTip="{DynamicResource Drawer_Recordings_Tab}" Click="ScreenboxNavRecordings_Click">
-                    <TextBlock Text="{DynamicResource Drawer_Recordings_Tab}" FontSize="10.5" TextWrapping="Wrap" TextAlignment="Center"/>
-                </Button>
-                <Button x:Name="NavBtnSettings" Style="{StaticResource BarButton}" Height="46" ToolTip="{DynamicResource Menu_Settings}" Click="ScreenboxNavSettings_Click">
-                    <TextBlock Text="{DynamicResource Menu_Settings}" FontSize="10.5" TextWrapping="Wrap" TextAlignment="Center"/>
-                </Button>
-            </StackPanel>
+                <StackPanel Grid.Row="1" Margin="4,0,4,8">
+                    <Button x:Name="NavBtnBrowse" Style="{StaticResource ScreenboxNavItem}" Margin="0,0,0,2" ToolTip="{DynamicResource Browse_Entry}" Click="ScreenboxNavBrowse_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="NavLblBrowse" Text="{DynamicResource Browse_Entry}" FontSize="13" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="NavBtnEpg" Style="{StaticResource ScreenboxNavItem}" Margin="0,0,0,2" ToolTip="{DynamicResource EPG_Title}" Click="ScreenboxNavEpg_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE787;" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="NavLblEpg" Text="{DynamicResource EPG_Title}" FontSize="13" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="NavBtnChannels" Style="{StaticResource ScreenboxNavItem}" Margin="0,0,0,2" ToolTip="{DynamicResource Drawer_Title}" Click="ScreenboxNavChannels_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE8FD;" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="NavLblChannels" Text="{DynamicResource Drawer_Title}" FontSize="13" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="NavBtnVod" Style="{StaticResource ScreenboxNavItem}" Margin="0,0,0,2" ToolTip="{DynamicResource Vod_Dock_Title}" Click="ScreenboxNavVod_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE714;" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="NavLblVod" Text="{DynamicResource Vod_Entry}" FontSize="13" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="NavBtnRecordings" Style="{StaticResource ScreenboxNavItem}" Margin="0,0,0,2" ToolTip="{DynamicResource Drawer_Recordings_Tab}" Click="ScreenboxNavRecordings_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE722;" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="NavLblRecordings" Text="{DynamicResource Drawer_Recordings_Tab}" FontSize="13" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="NavBtnSettings" Style="{StaticResource ScreenboxNavItem}" ToolTip="{DynamicResource Menu_Settings}" Click="ScreenboxNavSettings_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="NavLblSettings" Text="{DynamicResource Menu_Settings}" FontSize="13" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
         </Border>
 
-        <!-- Cinema First 悬浮快捷胶囊：仅 LayoutMode=Cinema 时显示，复用现有入口 -->
+        <!-- Cinema First 悬浮快捷胶囊：仅 LayoutMode=Cinema 时显示，复用现有入口；激活态由对应面板状态驱动 -->
         <Border x:Name="CinemaRibbonPills" Grid.Row="1" Grid.Column="1"
                 HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,14,16,0"
                 Panel.ZIndex="35" Background="{DynamicResource CardBackgroundBrush}"
                 BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="18"
                 Padding="6,4" Visibility="Collapsed">
             <StackPanel Orientation="Horizontal">
-                <Button x:Name="PillBtnBrowse" Style="{StaticResource BarButton}" Height="32" Margin="3,0" Padding="12,0" Click="ScreenboxNavBrowse_Click">
+                <Button x:Name="PillBtnBrowse" Style="{StaticResource CinemaPill}" Click="ScreenboxNavBrowse_Click" ToolTip="{DynamicResource Browse_Entry}">
                     <TextBlock Text="{DynamicResource Browse_Entry}" FontSize="11.5"/>
                 </Button>
-                <Button x:Name="PillBtnEpg" Style="{StaticResource BarButton}" Height="32" Margin="3,0" Padding="12,0" Click="ScreenboxNavEpg_Click">
+                <Button x:Name="PillBtnEpg" Click="ScreenboxNavEpg_Click" ToolTip="{DynamicResource EPG_Title}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource CinemaPill}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsChecked, ElementName=CbEpg}" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
                     <TextBlock Text="{DynamicResource EPG_Title}" FontSize="11.5"/>
                 </Button>
-                <Button x:Name="PillBtnRecordings" Style="{StaticResource BarButton}" Height="32" Margin="3,0" Padding="12,0" Click="ScreenboxNavRecordings_Click">
+                <Button x:Name="PillBtnRecordings" Click="ScreenboxNavRecordings_Click" ToolTip="{DynamicResource Drawer_Recordings_Tab}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource CinemaPill}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsChecked, ElementName=CbDrawer}" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
                     <TextBlock Text="{DynamicResource Drawer_Recordings_Tab}" FontSize="11.5"/>
                 </Button>
-                <Button x:Name="PillBtnVod" Style="{StaticResource BarButton}" Height="32" Margin="3,0" Padding="12,0" Click="ScreenboxNavVod_Click">
+                <Button x:Name="PillBtnVod" Click="ScreenboxNavVod_Click" ToolTip="{DynamicResource Vod_Dock_Title}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource CinemaPill}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding VodDock.DrawerVisible}" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
                     <TextBlock Text="{DynamicResource Vod_Entry}" FontSize="11.5"/>
                 </Button>
-                <Button x:Name="PillBtnSettings" Style="{StaticResource BarButton}" Height="32" Margin="3,0" Padding="12,0" Click="ScreenboxNavSettings_Click">
+                <Button x:Name="PillBtnSettings" Style="{StaticResource CinemaPill}" Click="ScreenboxNavSettings_Click" ToolTip="{DynamicResource Menu_Settings}">
                     <TextBlock Text="{DynamicResource Menu_Settings}" FontSize="11.5"/>
                 </Button>
             </StackPanel>
@@ -985,7 +1091,7 @@
         </Border>
 
         <!-- 视频列：视频区（点播资源面板移到根布局底部，见下方 VodDockHost） -->
-        <Grid Grid.Row="1" Grid.Column="1">
+        <Grid x:Name="VideoStageHost" Grid.Row="1" Grid.Column="1">
 
         <Grid x:Name="VideoArea" Grid.Row="0" Grid.Column="0" Background="Black" PreviewMouseWheel="VideoArea_PreviewMouseWheel" MouseLeftButtonDown="VideoArea_MouseLeftButtonDown" PreviewMouseLeftButtonDown="VideoArea_PreviewMouseLeftButtonDown" MouseMove="VideoArea_MouseMove">
             <wfi:WindowsFormsHost x:Name="VideoHost" Background="Black" PreviewMouseWheel="VideoHost_PreviewMouseWheel" PreviewMouseMove="VideoHost_PreviewMouseMove">

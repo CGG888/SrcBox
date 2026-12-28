@@ -160,8 +160,10 @@ namespace LibmpvIptvClient.Tests
             Assert.IsNull(LayoutResponsiveRules.For("Classic", 800), "Classic never applies responsive chrome overrides");
             var sbNarrow = LayoutResponsiveRules.For("Screenbox", 900)!.Value;
             var sbWide = LayoutResponsiveRules.For("Screenbox", 1400)!.Value;
-            Assert.AreEqual(52, sbNarrow.NavRailWidth);
-            Assert.AreEqual(64, sbWide.NavRailWidth);
+            Assert.AreEqual(48, sbNarrow.NavRailWidth, "collapsed Screenbox rail matches the demo's 48px strip");
+            Assert.AreEqual(48, sbWide.NavRailWidth);
+            Assert.AreEqual(200, sbNarrow.NavRailExpandedWidth, "narrow windows use a slightly narrower expanded rail");
+            Assert.AreEqual(220, sbWide.NavRailExpandedWidth, "expanded Screenbox rail matches the demo's open navigation");
             var cnNarrow = LayoutResponsiveRules.For("Cinema", 900)!.Value;
             var cnWide = LayoutResponsiveRules.For("Cinema", 1400)!.Value;
             Assert.AreEqual(8, cnNarrow.TitleBarMargin.Left);
@@ -202,6 +204,22 @@ namespace LibmpvIptvClient.Tests
                 var pillEnd = xaml.IndexOf('>', pillAt);
                 StringAssert.Contains(xaml.Substring(pillAt, pillEnd - pillAt), "Visibility=\"Collapsed\"",
                     "the Cinema pills must stay hidden for the default Classic layout");
+
+                // Demo interaction parity hooks (B: collapsible nav rail; C: auto-collapsing dock).
+                StringAssert.Contains(xaml, "x:Name=\"BtnScreenboxNavToggle\"", "Screenbox rail needs the demo's collapse toggle");
+                StringAssert.Contains(xaml, "Click=\"ScreenboxNavToggle_Click\"", "toggle must be wired to the rail handler");
+                StringAssert.Contains(xaml, "x:Name=\"NavLblBrowse\"", "rail labels must be addressable for collapse");
+                StringAssert.Contains(xaml, "x:Key=\"ScreenboxNavItem\"", "rail items need the icon+label template");
+                StringAssert.Contains(xaml, "x:Key=\"CinemaPill\"", "Cinema pills must be content-sized, not 24px wide");
+                StringAssert.Contains(xaml, "x:Name=\"VideoStageHost\"", "rail width must offset the video stage");
+                StringAssert.Contains(xaml, "x:Name=\"PillBtnEpg\"", "Cinema pill must expose its active state");
+                StringAssert.Contains(xaml, "Binding=\"{Binding IsChecked, ElementName=CbEpg}\"",
+                    "Cinema pill active state mirrors the existing panel toggle without new state");
+                StringAssert.Contains(xaml, "x:Name=\"BottomButtonRow\"", "Cinema collapsed dock hides the existing button row");
+                var layout = File.ReadAllText(Path.Combine(dir.FullName, "MainWindow.Layout.partial.cs"));
+                StringAssert.Contains(layout, "CollapseCinemaDock", "Cinema dock auto-collapse logic must exist");
+                StringAssert.Contains(layout, "SetScreenboxNavActive", "Screenbox nav active highlight must exist");
+                StringAssert.Contains(layout, "ApplyScreenboxNavOffset", "Screenbox rail must reserve stage width");
                 return;
             }
             Assert.Fail("MainWindow.xaml not found");

@@ -414,6 +414,13 @@ private void InitializeSourceRatioIcons()
                 {
                     return;
                 }
+                // Cinema collapsed dock: only the progress rail stays visible, the button row is hidden.
+                if (_cinemaDockCollapsed)
+                {
+                    var railOnly = Math.Max(28, barHeight + 14);
+                    if (Math.Abs(BottomBar.Height - railOnly) > 0.5) BottomBar.Height = railOnly;
+                    return;
+                }
                 var buttonHeight = BottomButtonRow != null && BottomButtonRow.ActualHeight > 0.5
                     ? BottomButtonRow.ActualHeight
                     : BottomButtonRowFallbackHeight;

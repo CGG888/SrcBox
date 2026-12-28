@@ -1,10 +1,22 @@
-﻿using System.Windows;
+﻿using System;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
 using LibmpvIptvClient.Helpers;
 
 namespace LibmpvIptvClient
 {
     public partial class MainWindow
     {
+        // Screenbox navigation rail state (runtime only, mirrors the demo's open/closed toggle).
+        private bool _screenboxNavOpen = true;
+        private Thickness _bottomBarBaseMargin;
+
+        // Cinema floating dock auto-collapse state (visual only; playback state is never touched).
+        private bool _cinemaDockCollapsed;
+        private DispatcherTimer? _cinemaDockTimer;
+
         /// <summary>
         /// Applies the opt-in Screenbox / Cinema chrome geometry at startup. Classic returns before
         /// touching any property, so the default window keeps its original XAML/style values.
@@ -27,6 +39,7 @@ namespace LibmpvIptvClient
                 TitleBarBorder.CornerRadius = new CornerRadius(s.TitleBarCornerRadius);
                 TitleBarBorder.BorderThickness = s.TitleBarBorderThickness;
 
+                _bottomBarBaseMargin = s.BottomBarMargin;
                 BottomBar.Margin = s.BottomBarMargin;
                 BottomBar.CornerRadius = new CornerRadius(s.BottomBarCornerRadius);
                 BottomBar.BorderThickness = s.BottomBarBorderThickness;
@@ -68,6 +81,8 @@ namespace LibmpvIptvClient
                 // Screenbox adds a compact left navigation rail; Cinema keeps the stage clean.
                 ScreenboxNavRail.Visibility = mode == LayoutModeCatalog.Screenbox ? Visibility.Visible : Visibility.Collapsed;
                 CinemaRibbonPills.Visibility = mode == LayoutModeCatalog.Cinema ? Visibility.Visible : Visibility.Collapsed;
+                if (mode == LayoutModeCatalog.Screenbox) SetScreenboxNavActive(NavBtnBrowse);
+                if (mode == LayoutModeCatalog.Cinema) WireCinemaDock();
                 ApplyResponsiveChrome(ActualWidth > 0 ? ActualWidth : Width);
             }
             catch
@@ -77,45 +92,131 @@ namespace LibmpvIptvClient
         }
 
         /// <summary>
-        /// Adjusts only margins/rail width at narrow window sizes for opt-in layouts. Classic is
+        /// Adjusts margins/rail metrics at narrow window sizes for opt-in layouts. Classic is
         /// ignored entirely; no control visibility, content or behaviour is changed.
         /// </summary>
         void ApplyResponsiveChrome(double width)
         {
-            var responsive = LayoutResponsiveRules.For(AppSettings.Current?.LayoutMode, width);
+            var mode = LayoutModeCatalog.Normalize(AppSettings.Current?.LayoutMode);
+            var responsive = LayoutResponsiveRules.For(mode, width);
             if (!responsive.HasValue) return;
             try
             {
                 var r = responsive.Value;
-                if (r.NavRailWidth > 0 && Math.Abs(ScreenboxNavRail.Width - r.NavRailWidth) > 0.5)
-                    ScreenboxNavRail.Width = r.NavRailWidth;
-                TitleBarBorder.Margin = r.TitleBarMargin;
-                BottomBar.Margin = r.BottomBarMargin;
+                _bottomBarBaseMargin = r.BottomBarMargin;
+                if (TitleBarBorder.Margin != r.TitleBarMargin)
+                    TitleBarBorder.Margin = r.TitleBarMargin;
+
+                if (mode == LayoutModeCatalog.Screenbox)
+                {
+                    // The demo forces icon-only navigation on narrow windows, even if the rail
+                    // was left open, so the video stage keeps usable width.
+                    var narrow = width > 0 && width < LayoutResponsiveRules.NarrowWidthThreshold;
+                    var showLabels = _screenboxNavOpen && !narrow;
+                    var railWidth = showLabels && r.NavRailExpandedWidth > 0 ? r.NavRailExpandedWidth : r.NavRailWidth;
+                    if (Math.Abs(ScreenboxNavRail.Width - railWidth) > 0.5)
+                        ScreenboxNavRail.Width = railWidth;
+                    SetScreenboxNavLabelsVisible(showLabels);
+                    ApplyScreenboxNavOffset(railWidth + ScreenboxNavRail.Margin.Left);
+                }
+                else
+                {
+                    if (BottomBar.Margin != r.BottomBarMargin)
+                        BottomBar.Margin = r.BottomBarMargin;
+                }
             }
             catch { }
         }
 
+        /// <summary>
+        /// Reserves the rail's width on the video stage and bottom bar so the expanded rail sits
+        /// beside the player (like the demo's two-column shell) instead of covering the video.
+        /// </summary>
+        void ApplyScreenboxNavOffset(double railWidth)
+        {
+            if (VideoStageHost != null)
+            {
+                var stageMargin = new Thickness(railWidth, 0, 0, 0);
+                if (VideoStageHost.Margin != stageMargin) VideoStageHost.Margin = stageMargin;
+            }
+            if (BottomBar != null)
+            {
+                var barMargin = new Thickness(
+                    _bottomBarBaseMargin.Left + railWidth,
+                    _bottomBarBaseMargin.Top,
+                    _bottomBarBaseMargin.Right,
+                    _bottomBarBaseMargin.Bottom);
+                if (BottomBar.Margin != barMargin) BottomBar.Margin = barMargin;
+            }
+        }
+
+        void SetScreenboxNavLabelsVisible(bool visible)
+        {
+            var visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            var alignment = visible ? System.Windows.HorizontalAlignment.Left : System.Windows.HorizontalAlignment.Center;
+            foreach (var label in new[] { NavLblToggle, NavLblBrowse, NavLblEpg, NavLblChannels, NavLblVod, NavLblRecordings, NavLblSettings })
+            {
+                if (label != null && label.Visibility != visibility) label.Visibility = visibility;
+            }
+            foreach (var button in GetScreenboxNavButtons())
+            {
+                if (button != null && button.HorizontalContentAlignment != alignment)
+                    button.HorizontalContentAlignment = alignment;
+            }
+        }
+
+        System.Windows.Controls.Button[] GetScreenboxNavButtons() => new[]
+        {
+            NavBtnBrowse, NavBtnEpg, NavBtnChannels, NavBtnVod, NavBtnRecordings, NavBtnSettings
+        };
+
+        /// <summary>Mirrors the demo's aria-current="page" highlight for the last selected entry.</summary>
+        void SetScreenboxNavActive(System.Windows.Controls.Button? active)
+        {
+            foreach (var button in GetScreenboxNavButtons())
+            {
+                if (button == null) continue;
+                var tag = ReferenceEquals(button, active) ? "active" : null;
+                if (!Equals(button.Tag, tag)) button.Tag = tag;
+            }
+        }
+
+        private void ScreenboxNavToggle_Click(object sender, RoutedEventArgs e)
+        {
+            _screenboxNavOpen = !_screenboxNavOpen;
+            ApplyResponsiveChrome(ActualWidth > 0 ? ActualWidth : Width);
+        }
+
         // Navigation rail handlers reuse the existing entry points; no new business logic.
         private void ScreenboxNavBrowse_Click(object sender, RoutedEventArgs e)
-            => BtnBrowse_Click(sender, e);
+        {
+            SetScreenboxNavActive(NavBtnBrowse);
+            BtnBrowse_Click(sender, e);
+        }
 
         private void ScreenboxNavEpg_Click(object sender, RoutedEventArgs e)
         {
+            SetScreenboxNavActive(NavBtnEpg);
             CbEpg.IsChecked = !(CbEpg.IsChecked == true);
             CbEpg_Click(sender, e);
         }
 
         private void ScreenboxNavChannels_Click(object sender, RoutedEventArgs e)
         {
+            SetScreenboxNavActive(NavBtnChannels);
             CbDrawer.IsChecked = !(CbDrawer.IsChecked == true);
             CbDrawer_Click(sender, e);
         }
 
         private void ScreenboxNavVod_Click(object sender, RoutedEventArgs e)
-            => BtnVodResourcesTop_Click(sender, e);
+        {
+            SetScreenboxNavActive(NavBtnVod);
+            BtnVodResourcesTop_Click(sender, e);
+        }
 
         private void ScreenboxNavRecordings_Click(object sender, RoutedEventArgs e)
         {
+            SetScreenboxNavActive(NavBtnRecordings);
             try
             {
                 SetDrawerCollapsed(false);
@@ -125,6 +226,104 @@ namespace LibmpvIptvClient
         }
 
         private void ScreenboxNavSettings_Click(object sender, RoutedEventArgs e)
-            => OpenSettings();
+        {
+            SetScreenboxNavActive(NavBtnSettings);
+            OpenSettings();
+        }
+
+        // ----- Cinema dock auto-collapse (matches v3-cinema demo: 5s idle while playing) -----
+
+        void WireCinemaDock()
+        {
+            if (_cinemaDockTimer == null)
+            {
+                _cinemaDockTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+                _cinemaDockTimer.Tick += (_, _) => CollapseCinemaDock();
+            }
+            AddHandler(PreviewMouseMoveEvent, new System.Windows.Input.MouseEventHandler((_, _) => NotifyCinemaDockActivity()), true);
+            AddHandler(PreviewMouseDownEvent, new System.Windows.Input.MouseButtonEventHandler((_, _) => NotifyCinemaDockActivity()), true);
+            try
+            {
+                _shell.PropertyChanged += (_, e) =>
+                {
+                    if (e.PropertyName == nameof(Architecture.Presentation.Mvvm.MainWindow.MainShellViewModel.PlaybackMode)
+                        || e.PropertyName == nameof(Architecture.Presentation.Mvvm.MainWindow.MainShellViewModel.IsPaused)
+                        || e.PropertyName == nameof(Architecture.Presentation.Mvvm.MainWindow.MainShellViewModel.IsMinimalMode))
+                    {
+                        ExpandCinemaDock();
+                    }
+                };
+                _shell.WindowStateActions.PropertyChanged += (_, e) =>
+                {
+                    if (e.PropertyName == nameof(Architecture.Presentation.Mvvm.MainWindow.MainWindowWindowStateActionsViewModel.IsFullscreen))
+                        ExpandCinemaDock();
+                };
+            }
+            catch { }
+            UpdateCinemaDockTimer();
+        }
+
+        bool IsCinemaDockPlaybackActive()
+        {
+            try
+            {
+                return LayoutModeCatalog.Normalize(AppSettings.Current?.LayoutMode) == LayoutModeCatalog.Cinema
+                    && !_shell.WindowStateActions.IsFullscreen
+                    && !_shell.IsMinimalMode
+                    && _shell.PlaybackMode != Architecture.Presentation.Mvvm.MainWindow.PlaybackMode.Stopped
+                    && !_shell.IsPaused;
+            }
+            catch { return false; }
+        }
+
+        void NotifyCinemaDockActivity()
+        {
+            if (LayoutModeCatalog.Normalize(AppSettings.Current?.LayoutMode) != LayoutModeCatalog.Cinema) return;
+            if (_cinemaDockCollapsed) ExpandCinemaDock();
+            else UpdateCinemaDockTimer();
+        }
+
+        void UpdateCinemaDockTimer()
+        {
+            if (_cinemaDockTimer == null) return;
+            _cinemaDockTimer.Stop();
+            if (IsCinemaDockPlaybackActive()) _cinemaDockTimer.Start();
+        }
+
+        void ExpandCinemaDock()
+        {
+            if (LayoutModeCatalog.Normalize(AppSettings.Current?.LayoutMode) != LayoutModeCatalog.Cinema) return;
+            if (_cinemaDockCollapsed)
+            {
+                _cinemaDockCollapsed = false;
+                try
+                {
+                    if (BottomButtonRow != null && BottomButtonRow.Visibility != Visibility.Visible)
+                        BottomButtonRow.Visibility = Visibility.Visible;
+                    UpdateWindowedBarHeight();
+                }
+                catch { }
+            }
+            UpdateCinemaDockTimer();
+        }
+
+        void CollapseCinemaDock()
+        {
+            if (_cinemaDockCollapsed) return;
+            if (!IsCinemaDockPlaybackActive()) return;
+            // Never hide the controls while the pointer is resting on them.
+            if (BottomBar != null && BottomBar.IsMouseOver)
+            {
+                UpdateCinemaDockTimer();
+                return;
+            }
+            _cinemaDockCollapsed = true;
+            try
+            {
+                if (BottomButtonRow != null) BottomButtonRow.Visibility = Visibility.Collapsed;
+                UpdateWindowedBarHeight();
+            }
+            catch { }
+        }
     }
 }
