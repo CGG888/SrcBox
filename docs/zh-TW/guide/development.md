@@ -6,7 +6,7 @@
 
 - **作業系統**：Windows 10 / 11 (x64)
 - **開發工具**：Visual Studio 2022 或 JetBrains Rider
-- **SDK**：.NET 8.0 SDK
+- **SDK**：.NET 10.0 SDK（推薦；`global.json` 相容 8.0.423 以上，專案目標框架仍為 net8.0-windows）
 - **依賴庫**：`libmpv-2.dll` (必須手動放置在輸出目錄)
 
 ## 編譯與執行
