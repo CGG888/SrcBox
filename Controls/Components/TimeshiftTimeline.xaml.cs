@@ -83,6 +83,12 @@ namespace LibmpvIptvClient
         private const double MinimumLabelWidth = 40;
         private const double LabelCollisionWidth = 34;
         private const double WheelPanMinutes = 15;
+        /// <summary>Time constant of the exponential easing that chases the wheel target anchor.</summary>
+        private const double WheelSmoothSeconds = 0.05;
+        /// <summary>Minimum time between animation repaints, so 120/144 Hz displays rebuild the strip at most at 60 fps.</summary>
+        private const double WheelMinFrameSeconds = 1.0 / 60.0;
+        /// <summary>Remaining distance at which the eased wheel scroll snaps onto the target and stops.</summary>
+        private static readonly long WheelSettleTicks = TimeSpan.FromSeconds(0.2).Ticks;
 
         /// <summary>Blocks wider than this may wrap the programme name onto a second line.</summary>
         private const double WideBlockWidth = 140d;
@@ -118,6 +124,11 @@ namespace LibmpvIptvClient
         // Manual window: set by the prev/next buttons, a pan drag or the wheel, released on a schedule change.
         private bool _manualWindow;
         private DateTime _manualAnchor = DateTime.Now;
+        // Smooth wheel scrolling: the displayed anchor eases toward _wheelTargetAnchor on each rendered frame.
+        private DateTime _wheelTargetAnchor = DateTime.Now;
+        private bool _wheelAnimating;
+        private long _wheelLastTimestamp;
+        private double _wheelFrameElapsed;
 
         // Pointer state.
         private bool _pointerDown;
@@ -157,6 +168,7 @@ namespace LibmpvIptvClient
         {
             InitializeComponent();
             PreviewMouseWheel += OnPreviewMouseWheel;
+            Unloaded += (_, __) => StopWheelAnimation();
             try { BtnMute.Click += BtnMute_Click; } catch { }
             ApplyCompactMode(true);
         }
@@ -519,8 +531,19 @@ namespace LibmpvIptvClient
                 int half = TimelineBandMetrics.WindowHalfMinutesFor(width);
                 var span = TimeSpan.FromMinutes(half * 2);
                 var anchor = _manualWindow ? _manualAnchor : _cursor;
+                if (_manualWindow)
+                {
+                    // Keep the browsing window inside the schedule even when the bar was resized mid-scroll.
+                    anchor = TimelineBandMetrics.ClampBrowseAnchor(_programmes, anchor, span);
+                    _manualAnchor = anchor;
+                    if (_wheelAnimating)
+                        _wheelTargetAnchor = TimelineBandMetrics.ClampBrowseAnchor(_programmes, _wheelTargetAnchor, span);
+                }
                 int tick = TimelineBandMetrics.TickMinutesFor(span);
-                var start = TimelineBandMetrics.SnapToTick(anchor - TimeSpan.FromTicks(span.Ticks / 2), tick);
+                var rawStart = anchor - TimeSpan.FromTicks(span.Ticks / 2);
+                // A manual window scrolls freely (sub-tick) so wheel/drag motion stays continuous; its ruler is
+                // drawn on an absolute wall-clock grid (see RebuildRuler). Cursor-following still snaps to a tick.
+                var start = _manualWindow ? rawStart : TimelineBandMetrics.SnapToTick(rawStart, tick);
 
                 _windowSpan = span;
                 _tickMinutes = tick;
@@ -551,22 +574,21 @@ namespace LibmpvIptvClient
             RulerCanvas.Children.Clear();
             double width = TrackCanvas.ActualWidth;
             double height = RulerCanvas.ActualHeight;
-            if (width <= 0 || height <= 0 || _tickMinutes <= 0) return;
+            if (width <= 0 || height <= 0 || _tickMinutes <= 0 || _windowSpan.Ticks <= 0) return;
 
-            int count = (int) Math.Round(_windowSpan.TotalMinutes / _tickMinutes);
-            if (count <= 0) return;
-            double spacing = width / count;
+            var windowEnd = _windowStart + _windowSpan;
+            double spacing = width * _tickMinutes / _windowSpan.TotalMinutes;
 
-            // Minor notches subdivide a major step whenever the cadence has room: shorter and fainter than the
-            // plain minute step, so the ruler still reads as three levels instead of one grey band.
+            // Ticks sit on the absolute wall-clock grid (not windowStart + n * step) so a smoothly sliding
+            // window keeps every notch and label on round times while the strip moves underneath it.
             int minorMinutes = TimelineBandMetrics.MinorTickMinutesFor(_tickMinutes, spacing);
             if (minorMinutes > 0)
             {
-                int minorCount = (int) Math.Round(_windowSpan.TotalMinutes / minorMinutes);
-                for (int i = 1; i < minorCount; i++)
+                for (var minorTime = TimelineBandMetrics.CeilToTick(_windowStart, minorMinutes);
+                     minorTime <= windowEnd;
+                     minorTime = minorTime.AddMinutes(minorMinutes))
                 {
-                    if (i * minorMinutes % _tickMinutes == 0) continue; // that position carries a major notch
-                    var minorTime = _windowStart.AddMinutes(i * minorMinutes);
+                    if (IsOnMajorTick(minorTime, _tickMinutes)) continue; // that position carries a major notch
                     double minorX = TimelineBandMetrics.PercentFor(_windowStart, _windowSpan, minorTime) * width;
                     var minor = new Rectangle
                     {
@@ -583,9 +605,10 @@ namespace LibmpvIptvClient
 
             var placedLabels = new List<(double Left, double Right, bool OnHour, TextBlock Element)>();
 
-            for (int i = 0; i <= count; i++)
+            for (var time = TimelineBandMetrics.CeilToTick(_windowStart, _tickMinutes);
+                 time <= windowEnd;
+                 time = time.AddMinutes(_tickMinutes))
             {
-                var time = _windowStart.AddMinutes(i * _tickMinutes);
                 double x = TimelineBandMetrics.PercentFor(_windowStart, _windowSpan, time) * width;
 
                 bool onHour = time.Minute == 0;
@@ -639,6 +662,10 @@ namespace LibmpvIptvClient
                 RulerCanvas.Children.Add(item.Element);
             }
         }
+
+        /// <summary>True when the absolute wall clock sits on a major ruler step (all steps divide an hour).</summary>
+        static bool IsOnMajorTick(DateTime time, int tickMinutes)
+            => tickMinutes > 0 && time.Second == 0 && time.Millisecond == 0 && time.Minute % tickMinutes == 0;
 
         void RebuildBlocks()
         {
@@ -991,6 +1018,7 @@ namespace LibmpvIptvClient
             _compactMode = compact;
             try
             {
+                if (compact) StopWheelAnimation();
                 // The rows carry explicit heights so the host's RequiredHeight and the real layout cannot drift.
                 RowBand.Height = compact ? new GridLength(0) : GridLength.Auto;
                 RowBand.MinHeight = compact ? 0d : BandRowHeight;
@@ -1121,13 +1149,16 @@ namespace LibmpvIptvClient
 
         void MarkManualWindow(DateTime anchor)
         {
+            StopWheelAnimation();
             _manualWindow = true;
-            _manualAnchor = anchor;
+            _manualAnchor = TimelineBandMetrics.ClampBrowseAnchor(_programmes, anchor, _windowSpan);
+            _wheelTargetAnchor = _manualAnchor;
         }
 
         /// <summary>Leaves the browsing window and lets the band follow the playback cursor again.</summary>
         void DropManualWindow(string reason)
         {
+            StopWheelAnimation();
             if (!_manualWindow) return;
             _manualWindow = false;
             LibmpvIptvClient.Diagnostics.Logger.Info($"[Timeline] browse window dropped: {reason}");
@@ -1376,8 +1407,12 @@ namespace LibmpvIptvClient
         }
 
         /// <summary>
-        /// Wheel over the band pans the visible window; anywhere else keeps the host's old volume-wheel
-        /// behaviour. Returns true when the wheel was consumed by the band.
+        /// Wheel over the band scrolls the programme strip horizontally: wheel down advances the viewport
+        /// (blocks slide left, later programmes come into view), wheel up moves back in time (blocks slide
+        /// right). One notch is <see cref="WheelPanMinutes"/> minutes; fractional deltas from precision
+        /// touchpads accumulate in the target anchor and the viewport eases toward it frame by frame. The
+        /// anchor is clamped to the schedule so scrolling stops cleanly at the first and last programme.
+        /// Returns true when the wheel was consumed by the band.
         /// </summary>
         public bool HandleWheel(System.Windows.Input.MouseWheelEventArgs e)
         {
@@ -1387,10 +1422,21 @@ namespace LibmpvIptvClient
                 var p = e.GetPosition(TrackCanvas);
                 if (p.X < 0 || p.Y < 0 || p.X > TrackCanvas.ActualWidth || p.Y > TrackCanvas.ActualHeight) return false;
 
-                var anchor = _manualWindow ? _manualAnchor : _cursor;
-                var delta = TimeSpan.FromMinutes(e.Delta > 0 ? -WheelPanMinutes : WheelPanMinutes);
-                MarkManualWindow(anchor + delta);
-                Render();
+                double minutes = TimelineBandMetrics.WheelPanMinutesForDelta(e.Delta, WheelPanMinutes);
+                if (minutes == 0d) return false;
+
+                var current = _wheelAnimating ? _wheelTargetAnchor : (_manualWindow ? _manualAnchor : _cursor);
+                var requested = current + TimeSpan.FromMinutes(minutes);
+                var target = TimelineBandMetrics.ClampBrowseAnchor(_programmes, requested, _windowSpan);
+
+                if (!_manualWindow)
+                {
+                    _manualWindow = true;
+                    _manualAnchor = _cursor;
+                }
+                _wheelTargetAnchor = target;
+
+                if (_wheelTargetAnchor != _manualAnchor) StartWheelAnimation();
                 e.Handled = true;
                 return true;
             }
@@ -1401,6 +1447,66 @@ namespace LibmpvIptvClient
         {
             // The bubbling preview event stops here; the host's own handler runs first (tunneling) for the overlay.
             try { HandleWheel(e); } catch { }
+        }
+
+        void StartWheelAnimation()
+        {
+            if (_wheelAnimating) return;
+            _wheelAnimating = true;
+            _wheelLastTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
+            _wheelFrameElapsed = 0d;
+            CompositionTarget.Rendering += OnWheelAnimationFrame;
+        }
+
+        void StopWheelAnimation()
+        {
+            if (!_wheelAnimating) return;
+            _wheelAnimating = false;
+            CompositionTarget.Rendering -= OnWheelAnimationFrame;
+        }
+
+        /// <summary>
+        /// Eases the displayed anchor toward the wheel target once per rendered frame. The step depends on the
+        /// real frame time (exponential approach), so 60/120/144 Hz displays scroll at the same speed, and a
+        /// long frame stall cannot teleport the window.
+        /// </summary>
+        void OnWheelAnimationFrame(object? sender, EventArgs e)
+        {
+            if (!_wheelAnimating) return;
+            try
+            {
+                long now = System.Diagnostics.Stopwatch.GetTimestamp();
+                double dt = (now - _wheelLastTimestamp) / (double) System.Diagnostics.Stopwatch.Frequency;
+                _wheelLastTimestamp = now;
+                if (dt <= 0d) return;
+                if (dt > 0.1d) dt = 0.1d;
+
+                // Cap repaints at 60 fps: high refresh displays skip frames instead of rebuilding the strip faster.
+                _wheelFrameElapsed += dt;
+                if (_wheelFrameElapsed < WheelMinFrameSeconds) return;
+                dt = _wheelFrameElapsed;
+                _wheelFrameElapsed = 0d;
+
+                var current = _manualAnchor;
+                long remaining = _wheelTargetAnchor.Ticks - current.Ticks;
+                if (Math.Abs(remaining) <= WheelSettleTicks)
+                {
+                    _manualAnchor = _wheelTargetAnchor;
+                    Render();
+                    StopWheelAnimation();
+                    return;
+                }
+
+                double factor = TimelineBandMetrics.SmoothFactor(dt, WheelSmoothSeconds);
+                long step = (long) Math.Round(remaining * factor);
+                if (step == 0) step = Math.Sign(remaining); // always make progress so small gaps still settle
+                _manualAnchor = new DateTime(current.Ticks + step, current.Kind);
+                Render();
+            }
+            catch
+            {
+                StopWheelAnimation();
+            }
         }
 
         // ---- plain meter interaction (compact fallback) ----

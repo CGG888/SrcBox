@@ -107,6 +107,76 @@ namespace LibmpvIptvClient
             return new DateTime(time.Ticks - remainder, time.Kind);
         }
 
+        /// <summary>
+        /// Rounds a wall clock up onto the next tick boundary. The sliding window draws its ruler on this
+        /// absolute grid, so notches and labels stay on round times while the strip scrolls smoothly.
+        /// </summary>
+        public static DateTime CeilToTick(DateTime time, int tickMinutes)
+        {
+            if (tickMinutes <= 0) return time;
+            long step = TimeSpan.FromMinutes(tickMinutes).Ticks;
+            long remainder = time.Ticks % step;
+            if (remainder < 0) remainder += step;
+            if (remainder == 0) return time;
+            return new DateTime(time.Ticks + (step - remainder), time.Kind);
+        }
+
+        /// <summary>
+        /// Minutes the window centre moves for a mouse wheel delta: wheel down (negative delta) advances the
+        /// viewport so programme blocks slide left, wheel up (positive delta) moves back in time so blocks
+        /// slide right. Fractional deltas from precision touchpads are preserved so motion stays continuous.
+        /// </summary>
+        public static double WheelPanMinutesForDelta(int delta, double minutesPerNotch = 15d)
+        {
+            if (delta == 0 || minutesPerNotch <= 0d) return 0d;
+            return -delta / 120d * minutesPerNotch;
+        }
+
+        /// <summary>
+        /// Clamps a manual browse anchor (window centre) to the schedule: the window start never goes before
+        /// the first programme and the window end never goes past the last one. When the schedule is shorter
+        /// than the window the single valid position pins the window to the schedule start.
+        /// </summary>
+        public static DateTime ClampBrowseAnchor(IReadOnlyList<TimelineProgramme>? programmes, DateTime anchor,
+                                                 TimeSpan windowSpan)
+        {
+            if (programmes == null || programmes.Count == 0 || windowSpan.Ticks <= 0) return anchor;
+
+            DateTime minStart = DateTime.MaxValue;
+            DateTime maxEnd = DateTime.MinValue;
+            for (int i = 0; i < programmes.Count; i++)
+            {
+                var p = programmes[i];
+                if (p == null || p.End <= p.Start) continue;
+                if (p.Start < minStart) minStart = p.Start;
+                if (p.End > maxEnd) maxEnd = p.End;
+            }
+            if (maxEnd <= minStart) return anchor;
+
+            var half = TimeSpan.FromTicks(windowSpan.Ticks / 2);
+            var minAnchor = minStart + half;
+            var maxAnchor = maxEnd - half;
+            if (maxAnchor <= minAnchor) return minAnchor;
+            if (anchor < minAnchor) return minAnchor;
+            if (anchor > maxAnchor) return maxAnchor;
+            return anchor;
+        }
+
+        /// <summary>
+        /// Frame-rate independent easing factor for an exponential approach toward a target: 0 at dt=0,
+        /// about 0.63 after one time constant, approaching 1 for long frames. Keeps wheel scrolling smooth
+        /// regardless of the display refresh rate.
+        /// </summary>
+        public static double SmoothFactor(double dtSeconds, double timeConstantSeconds)
+        {
+            if (dtSeconds <= 0d) return 0d;
+            if (timeConstantSeconds <= 0d) return 1d;
+            double factor = 1d - Math.Exp(-dtSeconds / timeConstantSeconds);
+            if (factor < 0d) return 0d;
+            if (factor > 1d) return 1d;
+            return factor;
+        }
+
         /// <summary>Position of <paramref name="time"/> inside the window as a 0..1 fraction (not clamped).</summary>
         public static double PercentFor(DateTime windowStart, TimeSpan windowSpan, DateTime time)
         {

@@ -32,6 +32,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
 
         public void BottomBar_PreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
         {
+            // The EPG strip owns the wheel while the pointer is over its programme band; the rest of the
+            // bottom bar keeps the existing volume-wheel behaviour.
+            if (_window.TimelineWindowedForManager?.HandleWheel(e) == true) return;
             _window.AdjustVolumeByWheelFromManager(e.Delta);
             _window.ShowOverlayWithDelayFromManager();
             e.Handled = true;
