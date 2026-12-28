@@ -152,8 +152,15 @@ namespace LibmpvIptvClient.Services.Vod
         public bool FromCache { get; init; }
         /// <summary>True when the result came from the stale disk snapshot while a refresh runs in the background.</summary>
         public bool Stale { get; init; }
+        /// <summary>True when slow sites are still running and their results will arrive via SearchPatched.</summary>
+        public bool IsPartial { get; init; }
+        /// <summary>Site ids whose results were not ready when a partial result was returned.</summary>
+        public IReadOnlyList<string> PendingSiteIds { get; init; } = Array.Empty<string>();
         public bool HasMore { get; init; }
     }
+
+    /// <summary>Final search result delivered after a partial (soft-deadline) response completed.</summary>
+    public sealed record VodSearchPatch(string QueryKey, string Keyword, VodSearchResult Result);
 
     /// <summary>Text clean-up shared by the AppleCMS parsers and the merge key.</summary>
     public static class VodText

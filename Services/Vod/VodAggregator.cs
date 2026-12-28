@@ -17,6 +17,12 @@ namespace LibmpvIptvClient.Services.Vod
     {
         public static VodAggregator Instance { get; } = new VodAggregator();
 
+        /// <summary>
+        /// Raised on a background thread when a slow-site search finishes after a partial result was
+        /// already returned. Subscribers must marshal to their UI thread.
+        /// </summary>
+        public event Action<VodSearchPatch>? SearchPatched;
+
         public const int MaxPage = 200;
         const int MaxConcurrency = 8;
         const int MaxMergedPageItems = 120;
@@ -76,7 +82,8 @@ namespace LibmpvIptvClient.Services.Vod
             string? yearToken = null,
             int page = 1,
             string? regionToken = null,
-            string? genreToken = null)
+            string? genreToken = null,
+            TimeSpan? softDeadline = null)
         {
             var needle = VodText.Normalize(keyword);
             var sites = settings?.GetAvailableSites() ?? (IReadOnlyList<VodSite>)Array.Empty<VodSite>();
@@ -100,7 +107,7 @@ namespace LibmpvIptvClient.Services.Vod
             // Lazy defers starting the shared task until after the dictionary entry exists, so a
             // synchronously completed search can remove its own entry without racing the insert.
             var lazy = _inflightSearch.GetOrAdd(key, _ => new Lazy<Task<VodSearchResult>>(
-                () => RunSearchAsync(settings!, keyword ?? string.Empty, needle, sites, yearToken, regionToken, genreToken, currentPage, key),
+                () => RunSearchAsync(settings!, keyword ?? string.Empty, needle, sites, yearToken, regionToken, genreToken, currentPage, key, softDeadline),
                 LazyThreadSafetyMode.ExecutionAndPublication));
             return await lazy.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -114,12 +121,15 @@ namespace LibmpvIptvClient.Services.Vod
             string? regionToken,
             string? genreToken,
             int currentPage,
-            string key)
+            string key,
+            TimeSpan? softDeadline)
         {
             try
             {
                 // Another caller may have finished the same search between the cache check and registration.
                 if (_cache.TryGetValue(key, out var cached) && !cached.Expired)
+                {
+                    _inflightSearch.TryRemove(key, out _);
                     return new VodSearchResult
                     {
                         Keyword = keyword,
@@ -128,45 +138,124 @@ namespace LibmpvIptvClient.Services.Vod
                         FromCache = true,
                         HasMore = cached.HasMore
                     };
+                }
 
-                using var gate = new SemaphoreSlim(MaxConcurrency, MaxConcurrency);
+                // Not disposed on purpose: background tasks may still release the gate after a
+                // partial soft-deadline response has already returned to the caller.
+                var gate = new SemaphoreSlim(MaxConcurrency, MaxConcurrency);
                 var timeout = Math.Clamp(settings.TimeoutSeconds, 3, 30);
                 // Shared work runs without any single caller's token: one caller cancelling must not
                 // abort the fan-out for the others or discard a cache fill already in progress.
                 var tasks = sites.Select(site => SearchSiteAsync(site, keyword, currentPage, timeout, gate, CancellationToken.None)).ToList();
-                var outcomes = await Task.WhenAll(tasks).ConfigureAwait(false);
+                var allTask = Task.WhenAll(tasks);
 
-                if (VodAdultProtection.IsActive(settings))
+                if (softDeadline.HasValue && softDeadline.Value > TimeSpan.Zero && !allTask.IsCompleted)
                 {
-                    outcomes = outcomes.Select(o => new SearchSiteOutcome(
-                        o.Site, VodAdultContentFilter.Filter(o.Items, settings), o.Error, o.ElapsedMs, o.SubCategories)).ToArray();
+                    var winner = await Task.WhenAny(allTask, Task.Delay(softDeadline.Value)).ConfigureAwait(false);
+                    if (!ReferenceEquals(winner, allTask))
+                    {
+                        var partialOutcomes = new List<SearchSiteOutcome>();
+                        var pending = new List<string>();
+                        for (var i = 0; i < tasks.Count; i++)
+                        {
+                            if (tasks[i].IsCompletedSuccessfully) partialOutcomes.Add(tasks[i].Result);
+                            else pending.Add(sites[i].Id);
+                        }
+                        var partial = BuildSearchResult(settings, keyword, needle, sites, yearToken, regionToken, genreToken, currentPage, partialOutcomes);
+                        partial = new VodSearchResult
+                        {
+                            Keyword = partial.Keyword,
+                            Items = partial.Items,
+                            Statuses = partial.Statuses,
+                            HasMore = partial.HasMore,
+                            IsPartial = true,
+                            PendingSiteIds = pending
+                        };
+                        // Keep the in-flight entry until the background completion stores the final
+                        // result, then notify subscribers so slow-site cards can be merged in.
+                        _ = CompleteSearchInBackground(key, allTask, settings, keyword, needle, sites, yearToken, regionToken, genreToken, currentPage);
+                        return partial;
+                    }
                 }
 
-                var statuses = outcomes
-                    .Select(o => new VodSearchStatus
-                    {
-                        SiteId = o.Site.Id,
-                        SiteName = o.Site.Name,
-                        Ok = o.Error == null,
-                        Count = o.Items.Count,
-                        ElapsedMs = o.ElapsedMs,
-                        Message = o.Error ?? string.Empty
-                    })
-                    .ToList();
-
-                var merged = Merge(outcomes, needle);
-                var filtered = ApplyFilters(merged, yearToken, regionToken, genreToken);
-                var sorted = Sort(filtered, settings.Sort, needle).Take(EffectivePageLimit(settings, sites.Count)).ToList();
-                var hasMore = currentPage < MaxPage && outcomes.Any(o => o.Error == null && o.Items.Count > 0);
-                var result = new VodSearchResult { Keyword = keyword, Items = sorted, Statuses = statuses, HasMore = hasMore };
-
+                var outcomes = await allTask.ConfigureAwait(false);
+                var result = BuildSearchResult(settings, keyword, needle, sites, yearToken, regionToken, genreToken, currentPage, outcomes);
                 Store(key, result);
+                _inflightSearch.TryRemove(key, out _);
                 return result;
+            }
+            catch
+            {
+                _inflightSearch.TryRemove(key, out _);
+                throw;
+            }
+        }
+
+        async Task CompleteSearchInBackground(
+            string key,
+            Task<SearchSiteOutcome[]> allTask,
+            VodSettings settings,
+            string keyword,
+            string needle,
+            IReadOnlyList<VodSite> sites,
+            string? yearToken,
+            string? regionToken,
+            string? genreToken,
+            int currentPage)
+        {
+            try
+            {
+                var outcomes = await allTask.ConfigureAwait(false);
+                var result = BuildSearchResult(settings, keyword, needle, sites, yearToken, regionToken, genreToken, currentPage, outcomes);
+                Store(key, result);
+                try { SearchPatched?.Invoke(new VodSearchPatch(key, keyword, result)); }
+                catch { /* A subscriber failure must not break the fan-out completion. */ }
+            }
+            catch
+            {
+                // Best effort: the partial result already reached the caller.
             }
             finally
             {
                 _inflightSearch.TryRemove(key, out _);
             }
+        }
+
+        VodSearchResult BuildSearchResult(
+            VodSettings settings,
+            string keyword,
+            string needle,
+            IReadOnlyList<VodSite> sites,
+            string? yearToken,
+            string? regionToken,
+            string? genreToken,
+            int currentPage,
+            IReadOnlyList<SearchSiteOutcome> outcomesIn)
+        {
+            var outcomes = outcomesIn;
+            if (VodAdultProtection.IsActive(settings))
+            {
+                outcomes = outcomes.Select(o => new SearchSiteOutcome(
+                    o.Site, VodAdultContentFilter.Filter(o.Items, settings), o.Error, o.ElapsedMs, o.SubCategories)).ToList();
+            }
+
+            var statuses = outcomes
+                .Select(o => new VodSearchStatus
+                {
+                    SiteId = o.Site.Id,
+                    SiteName = o.Site.Name,
+                    Ok = o.Error == null,
+                    Count = o.Items.Count,
+                    ElapsedMs = o.ElapsedMs,
+                    Message = o.Error ?? string.Empty
+                })
+                .ToList();
+
+            var merged = Merge(outcomes, needle);
+            var filtered = ApplyFilters(merged, yearToken, regionToken, genreToken);
+            var sorted = Sort(filtered, settings.Sort, needle).Take(EffectivePageLimit(settings, sites.Count)).ToList();
+            var hasMore = currentPage < MaxPage && outcomes.Any(o => o.Error == null && o.Items.Count > 0);
+            return new VodSearchResult { Keyword = keyword, Items = sorted, Statuses = statuses, HasMore = hasMore };
         }
 
         /// <summary>

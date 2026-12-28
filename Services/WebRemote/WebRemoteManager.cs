@@ -72,12 +72,16 @@ namespace LibmpvIptvClient.Services.WebRemote
             {
                 _server = new WebRemoteServer();
                 if (_vodHost != null)
-                    _server.VodHandler = new VodWebController(
+                {
+                    var vodController = new VodWebController(
                         () => AppSettings.Current?.Vod,
                         coordinator: _vodCoordinator,
                         host: _vodHost,
                         resumeStore: _vodResumeStore,
                         favoritesStore: _vodFavorites);
+                    vodController.PushEvent += data => _server.BroadcastEvent("vodSearchPatch", data);
+                    _server.VodHandler = vodController;
+                }
 
                 // Wire up callbacks
                 _server.GetStatusCallback = GetStatus;

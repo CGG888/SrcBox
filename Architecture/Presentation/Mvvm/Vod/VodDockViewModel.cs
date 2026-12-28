@@ -73,6 +73,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             _douban = douban;
             _favorites = favorites ?? new VodFavoriteStore();
             _debounce = debounce ?? TimeSpan.FromMilliseconds(320);
+            _aggregator.SearchPatched += OnSearchPatched;
 
             Cards.CollectionChanged += (_, _) =>
             {
@@ -1247,7 +1248,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                         CurrentYearToken(),
                         page,
                         CurrentRegionToken(),
-                        CurrentGenreToken()).ConfigureAwait(true);
+                        CurrentGenreToken(),
+                        softDeadline: TimeSpan.FromSeconds(2)).ConfigureAwait(true);
                     if (generation != _searchGeneration) return;
                     var added = AppendUniqueItems(result.Items);
                     addedCards.AddRange(added);
@@ -1285,6 +1287,28 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                     RaiseLoadMore();
                 }
             }
+        }
+
+        /// <summary>Merges slow-site cards that arrive after a partial soft-deadline search response.</summary>
+        void OnSearchPatched(VodSearchPatch patch)
+        {
+            void Apply()
+            {
+                if (patch?.Result?.Items == null || patch.Result.Items.Count == 0) return;
+                if (!IsSearchView) return;
+                var keyword = (SearchText ?? string.Empty).Trim();
+                if (keyword.Length == 0 || !string.Equals(keyword, patch.Keyword, StringComparison.OrdinalIgnoreCase)) return;
+                var added = AppendUniqueItems(patch.Result.Items);
+                if (added.Count == 0) return;
+                foreach (var card in added) _ = card.LoadPosterAsync();
+                HasSearched = true;
+                if (!IsSearching) StatusText = BuildResultStatus(patch.Result, Cards.Count);
+            }
+            var dispatcher = System.Windows.Application.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.CheckAccess())
+                dispatcher.BeginInvoke(new Action(Apply));
+            else
+                Apply();
         }
 
         List<VodDockCard> AppendUniqueItems(IEnumerable<VodItem> items)

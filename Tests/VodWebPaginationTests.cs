@@ -156,6 +156,58 @@ namespace LibmpvIptvClient.Tests
             }
         }
 
+        sealed class ProgressiveProvider : IVodProvider
+        {
+            public VodSiteFormat Format => VodSiteFormat.Json;
+            readonly TaskCompletionSource<bool> _slowGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            public void ReleaseSlow() => _slowGate.TrySetResult(true);
+
+            public async Task<IReadOnlyList<VodItem>> SearchAsync(VodSite site, string keyword, int page, int timeoutSeconds, CancellationToken cancellationToken)
+            {
+                if (site.Id == "b") await _slowGate.Task.ConfigureAwait(false);
+                var title = site.Id == "b" ? "慢片" : "快片";
+                return new[]
+                {
+                    new VodItem { SiteId = site.Id, SiteName = site.Name, VodId = site.Id + "-1", Title = title, DetailApiUrl = site.Api }
+                };
+            }
+        }
+
+        [TestMethod]
+        public async Task Search_ReturnsPartialBeforeSoftDeadlineThenPublishesPatch()
+        {
+            var settings = Settings(20);
+            settings.Sites.Add(new VodSite { Id = "b", Name = "B", Api = "https://b.example/api", Order = 1 });
+            var provider = new ProgressiveProvider();
+            var aggregator = new VodAggregator(_ => provider);
+            var patches = new List<VodSearchPatch>();
+            aggregator.SearchPatched += p => { lock (patches) patches.Add(p); };
+
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var partial = await aggregator.SearchAsync(settings, "片", false, CancellationToken.None, softDeadline: TimeSpan.FromMilliseconds(150));
+            Assert.IsTrue(partial.IsPartial, "the slow site must not hold the response past the soft deadline");
+            Assert.IsTrue(watch.Elapsed < TimeSpan.FromSeconds(2));
+            Assert.AreEqual(1, partial.Items.Count);
+            Assert.AreEqual("快片", partial.Items[0].Title);
+            CollectionAssert.Contains(partial.PendingSiteIds.ToList(), "b");
+
+            provider.ReleaseSlow();
+            var deadline = DateTime.UtcNow.AddSeconds(3);
+            VodSearchPatch? patch = null;
+            while (DateTime.UtcNow < deadline)
+            {
+                lock (patches) patch = patches.FirstOrDefault();
+                if (patch != null) break;
+                await Task.Delay(20);
+            }
+            Assert.IsNotNull(patch, "slow-site completion must raise SearchPatched");
+            Assert.AreEqual(2, patch!.Result.Items.Count);
+
+            var final = await aggregator.SearchAsync(settings, "片", false, CancellationToken.None);
+            Assert.IsTrue(final.FromCache, "the completed background result must populate the cache");
+            Assert.AreEqual(2, final.Items.Count);
+        }
+
         [TestMethod]
         public async Task CategoryPage_ServesStaleDiskSnapshotThenRefreshesInBackground()
         {

@@ -29,7 +29,7 @@
     config: null, catalog: { categories: [], sources: [], rankings: [], filters: { years: [], regions: [], genres: [] } }, ready: false, initialized: false, authenticated: false,
     tab: 'home', q: '', categoryKey: '', secondaryKey: '', rankingId: 'douban_top250', homeSiteId: '', searchSiteId: 'all',
     filters: { year: '', region: '', genre: '' },
-    subCategories: [], items: [], statuses: [], page: 0, pageSize: 20, hasMore: false, fromCache: false, stale: false, revalidating: false, loading: false,
+    subCategories: [], items: [], statuses: [], page: 0, pageSize: 20, hasMore: false, fromCache: false, stale: false, revalidating: false, pendingSites: [], loading: false,
     loadError: null, querySeq: 0, unavailable: null,
     libraryView: 'history', library: { history: [], favorites: [], loaded: false }, libraryDirty: false,
     detail: null, detailOrigin: 'library', detailPlaying: null, detailSeq: 0, detailBusy: false, playBusy: null, favoriteBusy: false,
@@ -232,6 +232,7 @@
     if (msg.error === 'Unauthorized' && msg.requireAuth) {
       state.authenticated = false; showPassword(messages.unauthorized, false); rejectPending('unauthorized'); return;
     }
+    if (msg.type === 'vodSearchPatch' && msg.data) { applySearchPatch(msg.data); return; }
     if (msg._rid == null) return;
     var entry = pending.get(msg._rid);
     if (!entry) return;
@@ -241,6 +242,22 @@
       if (entry.action === 'vodState' && error.code !== 'disconnected') error.code = 'internal_error';
       entry.reject(error);
     } else entry.resolve(msg);
+  }
+  function applySearchPatch(data) {
+    if (!data || state.tab !== 'search' || !state.ready) return;
+    if (clean(data.keyword) !== clean(state.q)) return;
+    var items = Array.isArray(data.items) ? data.items : [];
+    var known = Object.create(null);
+    state.items.forEach(function (item) { if (item && item.title) known[item.title] = true; });
+    items.forEach(function (item) {
+      if (!item || (item.title && known[item.title])) return;
+      if (item.title) known[item.title] = true;
+      state.items.push(item);
+    });
+    if (Array.isArray(data.statuses)) state.statuses = data.statuses;
+    if (typeof data.hasMore === 'boolean') state.hasMore = data.hasMore;
+    state.pendingSites = [];
+    renderCatalog();
   }
   function scheduleReconnect() {
     if (reconnectTimer) return;
@@ -489,7 +506,7 @@
     var seq = ++state.querySeq;
     if (!state.ready || state.tab === 'library') return;
     state.loading = true; state.loadError = null;
-    if (reset) { state.items = []; state.statuses = []; state.page = 0; state.hasMore = false; state.fromCache = false; state.stale = false; state.revalidating = false; if (state.tab !== 'category') state.subCategories = []; }
+    if (reset) { state.items = []; state.statuses = []; state.page = 0; state.hasMore = false; state.fromCache = false; state.stale = false; state.revalidating = false; state.pendingSites = []; if (state.tab !== 'category') state.subCategories = []; }
     renderCatalog();
     var request = buildViewRequest(page);
     try {
@@ -508,6 +525,7 @@
       state.pageSize = asInt(data.pageSize, 20);
       state.fromCache = !!data.fromCache;
       state.stale = !!data.stale;
+      state.pendingSites = Array.isArray(data.pendingSiteIds) ? data.pendingSiteIds : [];
       if (state.tab === 'category') state.subCategories = Array.isArray(data.subCategories) ? data.subCategories : [];
       state.loading = false; state.loadError = null;
       if (state.tab === 'category') { renderSubcategoryBar(); renderFilterBar(); }
@@ -722,6 +740,7 @@
     });
     if (state.stale) html.push('<span class="status-item cache"><i></i>缓存数据，后台刷新中</span>');
     else if (state.fromCache && state.tab === 'search') html.push('<span class="status-item cache"><i></i>来自搜索缓存</span>');
+    if (state.pendingSites && state.pendingSites.length) html.push('<span class="status-item cache"><i></i>正在补齐 ' + state.pendingSites.length + ' 个站点</span>');
     return html.join('');
   }
   function emptyHtml(title, text, action) {

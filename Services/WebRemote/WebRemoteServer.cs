@@ -322,6 +322,36 @@ namespace LibmpvIptvClient.Services.WebRemote
             Logger.Warn($"[WebRemote] https handshake failed, the remote stays http only: {ex.Message}");
         }
 
+        /// <summary>Pushes one typed event to every connected client (fire-and-forget, per-client timeout).</summary>
+        public void BroadcastEvent(string type, object? data)
+        {
+            string payload;
+            try
+            {
+                payload = JsonSerializer.Serialize(new { type, data }, new JsonSerializerOptions
+                {
+                    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+                    PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+                });
+            }
+            catch { return; }
+            _ = Task.Run(async () =>
+            {
+                List<WebSocket> clients;
+                lock (_clientsLock) clients = _clients.ToList();
+                foreach (var ws in clients)
+                {
+                    if (ws.State != WebSocketState.Open) continue;
+                    try
+                    {
+                        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                        await SendTextAsync(ws, payload, timeout.Token).ConfigureAwait(false);
+                    }
+                    catch { }
+                }
+            });
+        }
+
         /// <summary>Sends one text frame, serialised with every other send on the same connection.</summary>
         private async Task SendTextAsync(WebSocket ws, string payload, CancellationToken ct)
         {
