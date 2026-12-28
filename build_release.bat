@@ -27,7 +27,18 @@ if not exist "bin\Release\net8.0-windows\win-x64\publish\SrcBox.exe" (
 
 setlocal EnableDelayedExpansion
 for /f "usebackq delims=" %%i in (`git remote get-url origin 2^>nul`) do set GIT_ORIGIN_URL=%%i
-for /f "usebackq delims=" %%i in (`git describe --tags --dirty --always 2^>nul`) do set GIT_DESCRIBE=%%i
+
+:: Installer version follows the csproj <Version> (same as the CI release workflow) so local builds
+:: never carry a git-describe suffix such as v1.1.28-595-g44ba6dd.
+set "VERSION="
+for /f "usebackq tokens=*" %%i in (`powershell -NoProfile -Command "(Select-String -LiteralPath '%~dp0LibmpvIptvClient.csproj' -Pattern '<Version>(.*)</Version>' | Select-Object -First 1).Matches.Groups[1].Value"`) do set "VERSION=%%i"
+if not defined VERSION (
+  echo [ERROR] Could not extract Version from LibmpvIptvClient.csproj
+  pause
+  exit /b 1
+)
+set "GIT_DESCRIBE=v!VERSION!"
+echo Using installer version: v!VERSION!
 
 set "REPO_WEB=%GIT_ORIGIN_URL%"
 if /i "!REPO_WEB:~0,4!"=="git@" (
