@@ -4,6 +4,8 @@
 
 Located in the application run directory, stores user preferences.
 
+> **Note**: settings do not migrate between directories. When upgrading or running a new build from another directory (for example `bin\Release\...\publish\`), copy `user_settings.json` from the old program directory to the new one; otherwise volume gain and max volume fall back to defaults and playback sounds quieter.
+
 ```json
 {
   "Hwdec": true,              // Hardware decoding

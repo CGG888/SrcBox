@@ -307,6 +307,39 @@ namespace LibmpvIptvClient.Tests
             finally { TryDeleteDir(dir); }
         }
 
+        [TestMethod]
+        public void LoadFrom_Schema2VolumeSettings_SurviveMigrationAndResave()
+        {
+            // Regression: an installed build saved Volume=40, VolumeGain=20, VolumeMax=400 under schema 2.
+            // Opening that file in a newer build must not reset the volume settings while migrating to schema 3.
+            var path = NewPath(out var dir);
+            try
+            {
+                File.WriteAllText(path, """
+                {
+                  "Volume": 40,
+                  "VolumeGain": 20,
+                  "VolumeMax": 400,
+                  "SettingsSchemaVersion": 2
+                }
+                """);
+
+                var loaded = PlaybackSettings.LoadFrom(path);
+                Assert.AreEqual(3, loaded.SettingsSchemaVersion);
+                Assert.AreEqual(40, loaded.Volume);
+                Assert.AreEqual(20, loaded.VolumeGain);
+                Assert.AreEqual(400, loaded.VolumeMax);
+                Assert.IsFalse(loaded.Optimizations.EnableAudioLimiterChain);
+
+                loaded.SaveTo(path);
+                var reloaded = PlaybackSettings.LoadFrom(path);
+                Assert.AreEqual(40, reloaded.Volume);
+                Assert.AreEqual(20, reloaded.VolumeGain);
+                Assert.AreEqual(400, reloaded.VolumeMax);
+            }
+            finally { TryDeleteDir(dir); }
+        }
+
         static void TryDeleteDir(string dir)
         {
             try { Directory.Delete(dir, true); } catch { }

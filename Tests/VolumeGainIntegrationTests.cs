@@ -49,6 +49,26 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void Initialize_SavedHighGainSettings_AreAppliedOnTheLegacyPath()
+        {
+            // Values saved by an existing installation (Volume 40, VolumeGain 20 dB, VolumeMax 400%).
+            // A new build run from another directory used to start from defaults (0 dB / 130% / 100)
+            // and sounded about 6 dB quieter; this guards the audio path for those saved values.
+            var settings = new PlaybackSettings
+            {
+                Volume = 40,
+                VolumeGain = 20,
+                VolumeMax = 400,
+            };
+            using var mpv = CreateEngine(settings);
+
+            AssertProperty(mpv, "volume", 40);
+            AssertProperty(mpv, "volume-gain", 32.04119982655925);
+            AssertProperty(mpv, "volume-max", 400);
+            Assert.IsTrue(string.IsNullOrEmpty(mpv.GetString("af")), "legacy path must not install an audio filter chain");
+        }
+
+        [TestMethod]
         public void ApplyAudioSettings_AppliesBoundaryValuesAtRuntime()
         {
             var settings = new PlaybackSettings { VolumeGain = 30, VolumeMax = 200 };
