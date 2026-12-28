@@ -49,6 +49,7 @@ namespace LibmpvIptvClient
 
                 // Screenbox adds a compact left navigation rail; Cinema keeps the stage clean.
                 ScreenboxNavRail.Visibility = mode == LayoutModeCatalog.Screenbox ? Visibility.Visible : Visibility.Collapsed;
+                CinemaRibbonPills.Visibility = mode == LayoutModeCatalog.Cinema ? Visibility.Visible : Visibility.Collapsed;
                 ApplyResponsiveChrome(ActualWidth > 0 ? ActualWidth : Width);
             }
             catch

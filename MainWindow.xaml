@@ -735,6 +735,31 @@
             </StackPanel>
         </Border>
 
+        <!-- Cinema First 悬浮快捷胶囊：仅 LayoutMode=Cinema 时显示，复用现有入口 -->
+        <Border x:Name="CinemaRibbonPills" Grid.Row="1" Grid.Column="1"
+                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,14,16,0"
+                Panel.ZIndex="35" Background="{DynamicResource CardBackgroundBrush}"
+                BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="18"
+                Padding="6,4" Visibility="Collapsed">
+            <StackPanel Orientation="Horizontal">
+                <Button x:Name="PillBtnBrowse" Style="{StaticResource BarButton}" Height="28" Margin="2,0" Padding="10,0" Click="ScreenboxNavBrowse_Click">
+                    <TextBlock Text="{DynamicResource Browse_Entry}" FontSize="11"/>
+                </Button>
+                <Button x:Name="PillBtnEpg" Style="{StaticResource BarButton}" Height="28" Margin="2,0" Padding="10,0" Click="ScreenboxNavEpg_Click">
+                    <TextBlock Text="{DynamicResource EPG_Title}" FontSize="11"/>
+                </Button>
+                <Button x:Name="PillBtnRecordings" Style="{StaticResource BarButton}" Height="28" Margin="2,0" Padding="10,0" Click="ScreenboxNavRecordings_Click">
+                    <TextBlock Text="{DynamicResource Drawer_Recordings_Tab}" FontSize="11"/>
+                </Button>
+                <Button x:Name="PillBtnVod" Style="{StaticResource BarButton}" Height="28" Margin="2,0" Padding="10,0" Click="ScreenboxNavVod_Click">
+                    <TextBlock Text="{DynamicResource Vod_Entry}" FontSize="11"/>
+                </Button>
+                <Button x:Name="PillBtnSettings" Style="{StaticResource BarButton}" Height="28" Margin="2,0" Padding="10,0" Click="ScreenboxNavSettings_Click">
+                    <TextBlock Text="{DynamicResource Menu_Settings}" FontSize="11"/>
+                </Button>
+            </StackPanel>
+        </Border>
+
         <!-- 左侧 EPG 抽屉 (Row 1，底部有边框) -->
         <Grid x:Name="EpgPanel" Grid.Row="1" Grid.RowSpan="3" Grid.Column="0" Background="{DynamicResource CardBackgroundBrush}" Visibility="Collapsed">
              <!-- ... EPG Content (Same as before) ... -->
