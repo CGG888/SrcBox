@@ -935,6 +935,23 @@ namespace LibmpvIptvClient.Services.WebRemote
                     await ServeVodProgressAsync(stream, request, ct).ConfigureAwait(false);
                     return;
                 }
+                if (isGet && requestPath == "/vod/player/state")
+                {
+                    var stateToken = RequestQueryValue(firstLine, "token");
+                    if (!string.IsNullOrWhiteSpace(stateToken))
+                    {
+                        try { stateToken = Uri.UnescapeDataString(stateToken!); } catch { stateToken = null; }
+                    }
+                    var reply = VodHandler?.GetPlayerState(stateToken) ?? new VodWebReply(false, Code: "vod_disabled");
+                    await WriteVodReplyAsync(stream, reply, ct).ConfigureAwait(false);
+                    return;
+                }
+                if (method.Equals("POST", StringComparison.OrdinalIgnoreCase)
+                    && (requestPath == "/vod/player/switch" || requestPath == "/vod/player/skip"))
+                {
+                    await ServeVodPlayerActionAsync(stream, request, requestPath, ct).ConfigureAwait(false);
+                    return;
+                }
                 if (!isGet && !isHead)
                 {
                     var bad = Encoding.ASCII.GetBytes("HTTP/1.1 405 Method Not Allowed\r\nAllow: GET, HEAD\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
@@ -1219,6 +1236,60 @@ self.addEventListener('fetch', function(event) {
                 code = "bad_request";
             }
             var json = JsonSerializer.Serialize(new { ok, code }, new JsonSerializerOptions
+            {
+                DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+            });
+            var header = $"HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {Encoding.UTF8.GetByteCount(json)}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
+            try
+            {
+                await stream.WriteAsync(Encoding.ASCII.GetBytes(header), ct).ConfigureAwait(false);
+                await stream.WriteAsync(Encoding.UTF8.GetBytes(json), ct).ConfigureAwait(false);
+                await stream.FlushAsync(ct).ConfigureAwait(false);
+            }
+            catch { }
+        }
+
+        private async Task ServeVodPlayerActionAsync(Stream stream, string request, string requestPath, CancellationToken ct)
+        {
+            VodWebReply reply;
+            try
+            {
+                if (VodHandler == null) reply = new VodWebReply(false, Code: "vod_disabled");
+                else
+                {
+                    var body = await ReadRequestBodyAsync(stream, request, 16384, ct).ConfigureAwait(false);
+                    using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body);
+                    var root = doc.RootElement;
+                    var token = root.TryGetProperty("token", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null;
+                    if (requestPath == "/vod/player/skip")
+                    {
+                        var enabled = root.TryGetProperty("enabled", out var en) && en.ValueKind == JsonValueKind.True;
+                        var intro = root.TryGetProperty("introSeconds", out var iEl) && iEl.ValueKind == JsonValueKind.Number && iEl.TryGetInt32(out var iVal) ? iVal : 0;
+                        var outro = root.TryGetProperty("outroSeconds", out var oEl) && oEl.ValueKind == JsonValueKind.Number && oEl.TryGetInt32(out var oVal) ? oVal : 0;
+                        reply = VodHandler.SavePlayerSkip(token, enabled, intro, outro);
+                    }
+                    else
+                    {
+                        var siteId = root.TryGetProperty("siteId", out var sEl) && sEl.ValueKind == JsonValueKind.String ? sEl.GetString() : null;
+                        int? line = root.TryGetProperty("lineIndex", out var lEl) && lEl.ValueKind == JsonValueKind.Number && lEl.TryGetInt32(out var lVal) ? lVal : null;
+                        int? episode = root.TryGetProperty("episodeIndex", out var eEl) && eEl.ValueKind == JsonValueKind.Number && eEl.TryGetInt32(out var eVal) ? eVal : null;
+                        reply = await VodHandler.SwitchPlayerAsync(token, siteId, line, episode, ct).ConfigureAwait(false);
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+            catch (Exception ex)
+            {
+                Logger.Debug($"[WebRemote] player action failed: {ex.GetType().Name}: {ex.Message}");
+                reply = new VodWebReply(false, Code: "bad_request");
+            }
+            await WriteVodReplyAsync(stream, reply, ct).ConfigureAwait(false);
+        }
+
+        private static async Task WriteVodReplyAsync(Stream stream, VodWebReply reply, CancellationToken ct)
+        {
+            var json = JsonSerializer.Serialize(new { ok = reply.Ok, code = reply.Code, data = reply.Data }, new JsonSerializerOptions
             {
                 DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
                 PropertyNamingPolicy = JsonNamingPolicy.CamelCase

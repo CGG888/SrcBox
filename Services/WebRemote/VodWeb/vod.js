@@ -1166,9 +1166,10 @@
       if (!state.detail || state.detail.sessionId !== d.sessionId) { try { tab.close(); } catch (_) { } return; }
       if (!result || typeof result.url !== 'string' || !/^https?:\/\//i.test(result.url)) throw { code: 'resolve_failed', message: '未能解析出可直接播放的地址。' };
       applyPlaySelection(result); state.libraryDirty = true;
-      // Browser playback opens the resolved source address directly instead of the web remote's
-      // player page. The desktop-play path and the rest of the remote UI are unchanged.
-      tab.location.replace(result.url); closeDetail();
+      // Browser playback opens the SrcBox web player, which plays the resolved source address
+      // directly and offers source/line/episode selection plus skip-intro/outro settings.
+      var target = result.playerUrl || (result.progressToken ? '/vod/player?token=' + encodeURIComponent(result.progressToken) : result.url);
+      tab.location.replace(target); closeDetail();
     } catch (error) { try { tab.close(); } catch (_) { } handlePlayError(error); }
     finally { if (state.playBusy === 'browser') state.playBusy = null; if (!refs.detailOverlay.hidden) setDetailInteractionBusy(); }
   }

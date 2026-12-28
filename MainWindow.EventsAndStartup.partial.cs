@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Net.Http;
 using System.Runtime.InteropServices;
@@ -745,7 +745,7 @@ namespace LibmpvIptvClient
             try
             {
                 LibmpvIptvClient.Services.WebRemote.WebRemoteManager.Initialize(
-                    _shell, CreateWebVodDesktopHost(), _vodCoordinator, _vodResumeStore, _shell.VodDock.FavoriteStore);
+                    _shell, CreateWebVodDesktopHost(), _vodCoordinator, _vodResumeStore, _shell.VodDock.FavoriteStore, _vodSkipStore);
             }
             catch { }
             try { LibmpvIptvClient.Services.WebRemote.WebRemoteManager.SetToggleFullscreenCallback(ToggleFullscreenFromManager); } catch { }

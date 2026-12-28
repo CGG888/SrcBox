@@ -31,6 +31,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
         readonly VodPosterProxy _poster;
         readonly VodStreamProxy _stream;
         readonly VodResumeStore _resume;
+        readonly VodSkipStore _skipStore;
         readonly VodFavoriteStore _favorites;
         readonly IDoubanClient _douban;
         readonly ConcurrentDictionary<string, WebSession> _sessions = new(StringComparer.Ordinal);
@@ -106,8 +107,14 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
         sealed class ProgressToken
         {
             public VodItem Detail = new();
+            public IReadOnlyList<VodSourceRef> Sources = Array.Empty<VodSourceRef>();
+            public VodSourceRef Source = new();
             public int LineIndex;
             public int EpisodeIndex;
+            public string InitialSrc = "";
+            public string ProxySrc = "";
+            public string SessionId = "";
+            public int ResumeSeconds;
             public DateTime ExpiresUtc;
             public object Sync = new();
             public double LastSeconds;
@@ -117,20 +124,213 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
         static readonly TimeSpan ProgressTokenTtl = TimeSpan.FromHours(6);
         readonly ConcurrentDictionary<string, ProgressToken> _progressTokens = new(StringComparer.Ordinal);
 
-        string IssueProgressToken(VodItem detail, int lineIndex, int episodeIndex)
+        string IssueProgressToken(
+            VodItem detail,
+            int lineIndex,
+            int episodeIndex,
+            IReadOnlyList<VodSourceRef>? sources = null,
+            VodSourceRef? source = null,
+            string? initialSrc = null,
+            string? sessionId = null,
+            int resumeSeconds = 0)
         {
             if (detail == null) return "";
             PruneProgressTokens();
             var bytes = RandomNumberGenerator.GetBytes(18);
             var token = Convert.ToHexString(bytes).ToLowerInvariant();
+            var src = initialSrc ?? "";
             _progressTokens[token] = new ProgressToken
             {
                 Detail = detail,
+                Sources = sources ?? detail.Sources,
+                Source = source ?? new VodSourceRef
+                {
+                    SiteId = detail.SiteId, SiteName = detail.SiteName, VodId = detail.VodId,
+                    DetailApiUrl = detail.DetailApiUrl, SiteOrder = detail.SiteOrder, IsPrimarySite = detail.IsPrimarySite
+                },
                 LineIndex = Math.Max(0, lineIndex),
                 EpisodeIndex = Math.Max(0, episodeIndex),
+                InitialSrc = src,
+                ProxySrc = src.Length > 0 ? Stream.Issue(src) : "",
+                SessionId = sessionId ?? "",
+                ResumeSeconds = Math.Max(0, resumeSeconds),
                 ExpiresUtc = DateTime.UtcNow + ProgressTokenTtl
             };
             return token;
+        }
+
+        /// <summary>Returns the full browser-player state: sources, numbered lines, episodes and skip markers.</summary>
+        public VodWebReply GetPlayerState(string? token)
+        {
+            if (string.IsNullOrWhiteSpace(token) || token!.Length > 96
+                || !_progressTokens.TryGetValue(token, out var entry) || entry.ExpiresUtc <= DateTime.UtcNow)
+                return Fail("progress_expired");
+            var settings = _settingsProvider();
+            if (settings != null && VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(entry.Detail))
+                return Fail("content_blocked");
+            lock (entry.Sync)
+            {
+                return Ok(BuildPlayerState(entry, token!));
+            }
+        }
+
+        object BuildPlayerState(ProgressToken entry, string token)
+        {
+            var groups = VodPlayUrlParser.Parse(entry.Detail.PlayUrl);
+            var lineIndex = Math.Clamp(entry.LineIndex, 0, Math.Max(0, groups.Count - 1));
+            var episodes = groups.Count > 0 ? groups[lineIndex].Episodes : (IReadOnlyList<VodEpisode>)Array.Empty<VodEpisode>();
+            var episodeIndex = Math.Clamp(entry.EpisodeIndex, 0, Math.Max(0, episodes.Count - 1));
+            var episodeName = episodes.Count > 0 && episodeIndex < episodes.Count
+                ? (string.IsNullOrWhiteSpace(episodes[episodeIndex].Name) ? "第 " + (episodeIndex + 1) + " 集" : episodes[episodeIndex].Name)
+                : "";
+            var sources = entry.Sources.Count > 0 ? entry.Sources : entry.Detail.Sources;
+            var skip = _skipStore.Find(entry.Detail.Title);
+            return new
+            {
+                token,
+                title = entry.Detail.Title,
+                sourceId = entry.Source.SiteId,
+                sourceName = entry.Source.SiteName,
+                lineIndex,
+                episodeIndex,
+                episodeName,
+                episodeCount = episodes.Count,
+                lineCount = groups.Count,
+                src = entry.InitialSrc,
+                proxySrc = entry.ProxySrc,
+                startSeconds = entry.ResumeSeconds,
+                sources = sources.Select(s => new { siteId = s.SiteId, name = s.SiteName, primary = s.IsPrimarySite }).ToList(),
+                lines = groups.Select((g, gi) => new
+                {
+                    index = gi,
+                    name = "线路 " + (gi + 1),
+                    episodes = g.Episodes.Select((e, ei) => new
+                    {
+                        index = ei,
+                        name = string.IsNullOrWhiteSpace(e.Name) ? "第 " + (ei + 1) + " 集" : e.Name
+                    }).ToList()
+                }).ToList(),
+                skip = new
+                {
+                    enabled = skip?.Enabled ?? false,
+                    introSeconds = skip?.IntroSeconds ?? 0,
+                    outroSeconds = skip?.OutroSeconds ?? 0
+                }
+            };
+        }
+
+        /// <summary>
+        /// Switches source, line or episode for the browser player. Returns the new state plus the
+        /// direct media URL (and a local proxy URL as a fallback for hotlink/CORS protected CDNs).
+        /// </summary>
+        public async Task<VodWebReply> SwitchPlayerAsync(string? token, string? siteId, int? lineIndex, int? episodeIndex, CancellationToken ct)
+        {
+            if (string.IsNullOrWhiteSpace(token) || token!.Length > 96
+                || !_progressTokens.TryGetValue(token, out var entry) || entry.ExpiresUtc <= DateTime.UtcNow)
+                return Fail("progress_expired");
+            var settings = _settingsProvider();
+            if (!Available(settings)) return Fail("vod_disabled");
+            if (VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(entry.Detail)) return Fail("content_blocked");
+
+            VodItem detail;
+            VodSourceRef source;
+            int line, episode;
+            lock (entry.Sync)
+            {
+                source = entry.Source;
+                if (!string.IsNullOrWhiteSpace(siteId) && !string.Equals(siteId, source.SiteId, StringComparison.Ordinal))
+                {
+                    var found = entry.Sources.FirstOrDefault(s => string.Equals(s.SiteId, siteId, StringComparison.Ordinal));
+                    if (found == null) return Fail("source_unavailable");
+                    source = found;
+                }
+                var currentGroups = VodPlayUrlParser.Parse(entry.Detail.PlayUrl);
+                line = Math.Clamp(lineIndex ?? entry.LineIndex, 0, Math.Max(0, currentGroups.Count - 1));
+                var eps = currentGroups.Count > 0 ? currentGroups[line].Episodes : (IReadOnlyList<VodEpisode>)Array.Empty<VodEpisode>();
+                episode = Math.Clamp(episodeIndex ?? entry.EpisodeIndex, 0, Math.Max(0, eps.Count - 1));
+                detail = entry.Detail;
+            }
+
+            if (!string.Equals(source.SiteId, entry.Source.SiteId, StringComparison.Ordinal))
+            {
+                var loaded = await _aggregator.LoadDetailAsync(settings!, source, ct).ConfigureAwait(false);
+                if (loaded == null || string.IsNullOrWhiteSpace(loaded.PlayUrl)) return Fail("source_failed");
+                detail = loaded;
+                // Clamp to the new source's structure while keeping the episode number when possible.
+                var newGroups = VodPlayUrlParser.Parse(detail.PlayUrl);
+                line = Math.Clamp(line, 0, Math.Max(0, newGroups.Count - 1));
+                var newEps = newGroups.Count > 0 ? newGroups[line].Episodes : (IReadOnlyList<VodEpisode>)Array.Empty<VodEpisode>();
+                episode = Math.Clamp(episode, 0, Math.Max(0, newEps.Count - 1));
+            }
+
+            var request = new VodPlaybackRequest(detail, source, line, episode, false);
+            var result = await _coordinator.ResolveEmbeddedAsync(request, ct).ConfigureAwait(false);
+            if ((result.Outcome != VodPlayOutcome.Direct && result.Outcome != VodPlayOutcome.Extracted)
+                || string.IsNullOrWhiteSpace(result.MediaUrl))
+                return Fail("resolve_failed");
+
+            string stateToken;
+            lock (entry.Sync)
+            {
+                entry.Detail = result.Detail;
+                entry.Source = source;
+                entry.Sources = result.Detail.Sources.Count > 0 ? result.Detail.Sources : entry.Sources;
+                entry.LineIndex = result.LineIndex;
+                entry.EpisodeIndex = result.EpisodeIndex;
+                entry.InitialSrc = result.MediaUrl!;
+                entry.ProxySrc = Stream.Issue(result.MediaUrl!);
+                entry.ExpiresUtc = DateTime.UtcNow + ProgressTokenTtl;
+                stateToken = token!;
+            }
+
+            // Keep the remote detail session in sync when the player changes episode/line/source.
+            if (!string.IsNullOrEmpty(entry.SessionId) && _sessions.TryGetValue(entry.SessionId, out var session))
+            {
+                lock (session)
+                {
+                    session.Detail = result.Detail;
+                    session.Source = source;
+                    session.LineIndex = result.LineIndex;
+                    session.EpisodeIndex = result.EpisodeIndex;
+                    session.BrowserPlaying = true;
+                    session.TouchedUtc = DateTime.UtcNow;
+                }
+            }
+            var previous = _resume.Find(result.Detail.Title);
+            if (previous == null || previous.EpisodeIndex != result.EpisodeIndex)
+                SavePlayback(result.Detail, result.LineIndex, result.EpisodeIndex, 0);
+
+            return Ok(new
+            {
+                src = result.MediaUrl,
+                proxySrc = entry.ProxySrc,
+                state = BuildPlayerState(entry, stateToken)
+            });
+        }
+
+        /// <summary>Saves per-title skip markers from the browser player; shared with the desktop player.</summary>
+        public VodWebReply SavePlayerSkip(string? token, bool enabled, int introSeconds, int outroSeconds)
+        {
+            if (string.IsNullOrWhiteSpace(token) || token!.Length > 96
+                || !_progressTokens.TryGetValue(token, out var entry) || entry.ExpiresUtc <= DateTime.UtcNow)
+                return Fail("progress_expired");
+            if (introSeconds < 0 || introSeconds > 600 || outroSeconds < 0 || outroSeconds > 600) return Fail("bad_skip");
+            if (outroSeconds > 0 && introSeconds >= outroSeconds) return Fail("bad_skip");
+            var settings = _settingsProvider();
+            if (settings != null && VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(entry.Detail))
+                return Fail("content_blocked");
+            var title = entry.Detail.Title;
+            if (string.IsNullOrWhiteSpace(title)) return Fail("bad_title");
+            _skipStore.Save(VodSkipStore.KeyFor(title), title, introSeconds, outroSeconds, enabled);
+            return Ok(new
+            {
+                skip = new
+                {
+                    enabled = enabled && (introSeconds > 0 || outroSeconds > 0),
+                    introSeconds,
+                    outroSeconds
+                }
+            });
         }
 
         void PruneProgressTokens()
@@ -176,7 +376,8 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             VodResumeStore? resumeStore = null,
             VodFavoriteStore? favoritesStore = null,
             IDoubanClient? douban = null,
-            VodStreamProxy? stream = null)
+            VodStreamProxy? stream = null,
+            VodSkipStore? skipStore = null)
         {
             _settingsProvider = settingsProvider ?? (() => AppSettings.Current?.Vod);
             _aggregator = aggregator ?? VodAggregator.Instance;
@@ -186,6 +387,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             _host = host ?? new InactiveDesktopHost();
             _poster = poster ?? new VodPosterProxy();
             _stream = stream ?? new VodStreamProxy();
+            _skipStore = skipStore ?? new VodSkipStore();
             _douban = douban ?? DoubanClient.Instance;
             _aggregator.SearchPatched += OnAggregatorSearchPatched;
         }
@@ -841,7 +1043,8 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                     // same episode must not stamp the old position as "just watched".
                     if (previous == null || previous.EpisodeIndex != result.EpisodeIndex)
                         SavePlayback(result.Detail, result.LineIndex, result.EpisodeIndex, resumeSeconds);
-                    progressToken = IssueProgressToken(result.Detail, result.LineIndex, result.EpisodeIndex);
+                    progressToken = IssueProgressToken(result.Detail, result.LineIndex, result.EpisodeIndex,
+                        session.Sources, result.Source, result.MediaUrl, sid, resumeSeconds);
                 }
                 // Browser playback opens the resolved media URL directly in the new tab; the web
                 // remote page itself and its desktop-play path stay untouched. The progress token is
@@ -853,7 +1056,8 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                     url = result.MediaUrl,
                     directUrl = result.MediaUrl,
                     resumeSeconds,
-                    progressToken
+                    progressToken,
+                    playerUrl = "/vod/player?token=" + progressToken
                 });
             }
             finally { _playGate.Release(); }

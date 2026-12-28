@@ -21,6 +21,7 @@ namespace LibmpvIptvClient.Services.WebRemote
         private static VodPlaybackCoordinator? _vodCoordinator;
         private static VodResumeStore? _vodResumeStore;
         private static VodFavoriteStore? _vodFavorites;
+        private static VodSkipStore? _vodSkipStore;
         private static VodResumeStore? _historyHookStore;
 
         public static bool IsRunning => _server?.IsRunning ?? false;
@@ -54,13 +55,15 @@ namespace LibmpvIptvClient.Services.WebRemote
             IVodDesktopHost? vodHost = null,
             VodPlaybackCoordinator? vodCoordinator = null,
             VodResumeStore? vodResumeStore = null,
-            VodFavoriteStore? vodFavorites = null)
+            VodFavoriteStore? vodFavorites = null,
+            VodSkipStore? vodSkipStore = null)
         {
             _shell = shell;
             if (vodHost != null) _vodHost = vodHost;
             if (vodCoordinator != null) _vodCoordinator = vodCoordinator;
             if (vodResumeStore != null) _vodResumeStore = vodResumeStore;
             if (vodFavorites != null) _vodFavorites = vodFavorites;
+            if (vodSkipStore != null) _vodSkipStore = vodSkipStore;
             // Any history write (desktop tick, web browser progress, etc.) wakes open web pages so
             // the history list does not stay on a stale timestamp.
             if (_vodResumeStore != null && !ReferenceEquals(_historyHookStore, _vodResumeStore))
@@ -86,7 +89,8 @@ namespace LibmpvIptvClient.Services.WebRemote
                         coordinator: _vodCoordinator,
                         host: _vodHost,
                         resumeStore: _vodResumeStore,
-                        favoritesStore: _vodFavorites);
+                        favoritesStore: _vodFavorites,
+                        skipStore: _vodSkipStore);
                     vodController.PushEvent += data => _server.BroadcastEvent("vodSearchPatch", data);
                     _server.VodHandler = vodController;
                 }
@@ -159,7 +163,7 @@ namespace LibmpvIptvClient.Services.WebRemote
             if (config.Enabled)
             {
                 Stop(); // Stop existing server first
-                Initialize(_shell, _vodHost, _vodCoordinator, _vodResumeStore, _vodFavorites); // Reinitialize with new settings
+                Initialize(_shell, _vodHost, _vodCoordinator, _vodResumeStore, _vodFavorites, _vodSkipStore); // Reinitialize with new settings
             }
             else if (IsRunning)
             {
