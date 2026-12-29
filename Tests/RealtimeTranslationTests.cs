@@ -1269,11 +1269,29 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void QuietSpeech_AboveAmbientFloor_IsDetected()
+        {
+            // Low system volume: ambient ~0.0046 RMS, speech ~0.0107 RMS. The old fixed 0.01+
+            // threshold dropped every segment, so no subtitle was ever produced.
+            var vad = new VadSegmenter
+            {
+                SilenceMs = 300,
+                Threshold = VadSegmenter.ThresholdForSensitivity("high")
+            };
+            var output = new List<short[]>();
+            vad.Push(Silence(600, amp: 150), output);
+            vad.Push(Tone(800, amplitude: 350), output);
+            vad.Push(Silence(700, amp: 150), output);
+            Assert.AreEqual(1, output.Count);
+            Assert.IsTrue(output[0].Length > VadSegmenter.SampleRate / 2);
+        }
+
+        [TestMethod]
         public void SensitivityThresholds_AreOrdered()
         {
             Assert.IsTrue(VadSegmenter.ThresholdForSensitivity("low") > VadSegmenter.ThresholdForSensitivity("normal"));
             Assert.IsTrue(VadSegmenter.ThresholdForSensitivity("normal") > VadSegmenter.ThresholdForSensitivity("high"));
-            Assert.AreEqual(0.02, VadSegmenter.ThresholdForSensitivity(null));
+            Assert.AreEqual(0.0012, VadSegmenter.ThresholdForSensitivity(null));
         }
     }
 

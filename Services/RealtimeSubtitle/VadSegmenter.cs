@@ -30,13 +30,13 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
         private readonly List<short> _segment = new();
         private bool _inSpeech;
         private int _silenceSamples;
-        private double _noiseFloor = 0.006;
+        private double _noiseFloor = 0.004;
         private long _totalSamples;
         private long _segmentStartSample;
 
         public int SilenceMs { get; set; } = 350;
         public int MaxSeconds { get; set; } = 4;
-        public double Threshold { get; set; } = 0.02;
+        public double Threshold { get; set; } = 0.0012;
         public int MinSpeechMs { get; set; } = 240;
 
         /// <summary>Total samples accepted since construction or the last <see cref="Reset"/>.</summary>
@@ -44,9 +44,9 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
 
         public static double ThresholdForSensitivity(string? sensitivity) => sensitivity switch
         {
-            "low" => 0.035,
-            "high" => 0.010,
-            _ => 0.02
+            "low" => 0.006,
+            "high" => 0.0003,
+            _ => 0.0012
         };
 
         public void Reset()
@@ -56,7 +56,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             _frameRms.Clear();
             _inSpeech = false;
             _silenceSamples = 0;
-            _noiseFloor = 0.006;
+            _noiseFloor = 0.004;
             _totalSamples = 0;
             _segmentStartSample = 0;
         }
@@ -129,17 +129,20 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 energy += v * v;
             }
             var rms = Math.Sqrt(energy / FrameSamples);
-            // Adaptive floor: silence lowers it slowly; loud audio raises it only while not speaking.
-            var effectiveThreshold = Math.Min(0.12, Math.Max(Threshold, _noiseFloor * 2.2));
+            // Track the ambient level on every frame: falls quickly toward quiet frames and
+            // rises very slowly, so continuous speech does not drag the floor up while quiet
+            // playback (low system volume) still gets a threshold low enough to detect speech.
+            if (rms < _noiseFloor) _noiseFloor = _noiseFloor * 0.7 + rms * 0.3;
+            else _noiseFloor = _noiseFloor * 0.9995 + rms * 0.0005;
+            _noiseFloor = Math.Max(0.0001, _noiseFloor);
+            // Adaptive threshold: relative to the measured ambient level, with a low absolute
+            // floor so a quiet channel can still produce segments.
+            var effectiveThreshold = Math.Min(0.12, Math.Max(Math.Max(Threshold, 0.00015), _noiseFloor * 1.35));
             var speech = rms >= effectiveThreshold;
 
             if (!_inSpeech)
             {
-                if (!speech)
-                {
-                    _noiseFloor = _noiseFloor * 0.96 + rms * 0.04;
-                    return;
-                }
+                if (!speech) return;
                 _inSpeech = true;
                 _segment.Clear();
                 _frameRms.Clear();
