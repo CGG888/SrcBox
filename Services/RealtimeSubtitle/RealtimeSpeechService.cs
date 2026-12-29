@@ -15,6 +15,10 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
         public string RawText { get; init; } = "";
         public DateTime AudioStartUtc { get; init; }
         public DateTime AudioEndUtc { get; init; }
+        /// <summary>Stable identity of one spoken utterance (its capture sample position).</summary>
+        public long SegmentId { get; init; }
+        /// <summary>True for in-progress snapshots of the current utterance, false for the final result.</summary>
+        public bool IsPartial { get; init; }
     }
 
     /// <summary>
@@ -28,6 +32,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             public short[] Samples { get; init; } = Array.Empty<short>();
             public DateTime AudioStartUtc { get; init; }
             public DateTime AudioEndUtc { get; init; }
+            public long SegmentId { get; init; }
         }
 
         private readonly object _gate = new();
@@ -39,8 +44,11 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
         private long _vadOriginSample;
         private int _runId;
         private volatile bool _paused;
+        private DateTime _timelineOriginUtc;
 
         public event Action<SpeechSegmentResult>? SegmentRecognized;
+        /// <summary>Raised while an utterance is still in progress so the UI can grow the original text.</summary>
+        public event Action<SpeechSegmentResult>? PartialRecognized;
         public event Action<Exception>? Error;
 
         public bool IsRunning { get; private set; }
@@ -82,6 +90,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             }
 
             _worker = Task.Run(() => WorkerLoopAsync(queue, cts.Token, runId));
+            _ = Task.Run(() => PartialLoopAsync(queue, cts.Token, runId));
 
             var capture = new AudioLoopbackCapture();
             capture.ChunkAvailable += OnChunkAvailable;
@@ -160,6 +169,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                     // Reset() restarts the VAD sample counter; re-anchor it to the capture timeline.
                     if (_vad.TotalSamples == 0) _vadOriginSample = chunk.StartSample;
                     origin = _vadOriginSample;
+                    _timelineOriginUtc = chunk.TimelineOriginUtc;
                     _vad.Push(chunk.Samples, chunk.Samples.Length, spans);
                     queue = _queue;
                 }
@@ -175,7 +185,8 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                     {
                         Samples = span.Samples,
                         AudioStartUtc = startUtc,
-                        AudioEndUtc = endUtc
+                        AudioEndUtc = endUtc,
+                        SegmentId = absoluteStart
                     });
                 }
             }
@@ -216,7 +227,8 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                                 DetectedLanguage = detail.Language,
                                 RawText = detail.RawText,
                                 AudioStartUtc = segment.AudioStartUtc,
-                                AudioEndUtc = segment.AudioEndUtc
+                                AudioEndUtc = segment.AudioEndUtc,
+                                SegmentId = segment.SegmentId
                             });
                         }
                         catch (OperationCanceledException)
@@ -236,6 +248,72 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             {
                 Logger.Warn("[RealtimeSubtitle] recognition worker stopped: " + ex.Message);
                 Error?.Invoke(ex);
+            }
+        }
+
+        /// <summary>
+        /// Every ~500 ms decodes a snapshot of the utterance in progress so the original text can
+        /// grow while the speaker is still talking. Skips work while a final segment is queued so
+        /// streaming snapshots never delay the authoritative result.
+        /// </summary>
+        private async Task PartialLoopAsync(Channel<QueuedAudioSegment> queue, CancellationToken ct, int runId)
+        {
+            long lastSegmentId = long.MinValue;
+            var lastLength = 0;
+            while (!ct.IsCancellationRequested)
+            {
+                try { await Task.Delay(500, ct).ConfigureAwait(false); }
+                catch (OperationCanceledException) { return; }
+                if (ct.IsCancellationRequested || Volatile.Read(ref _runId) != runId) return;
+                if (_paused) continue;
+
+                short[]? snapshot = null;
+                long startSample = 0;
+                long origin = 0;
+                DateTime timelineOrigin;
+                lock (_gate)
+                {
+                    if (_queue == null) return;
+                    if (!_vad.TryGetActiveSegment(out snapshot, out startSample))
+                    {
+                        lastSegmentId = long.MinValue;
+                        lastLength = 0;
+                        continue;
+                    }
+                    origin = _vadOriginSample;
+                    timelineOrigin = _timelineOriginUtc;
+                }
+                if (snapshot == null || snapshot.Length < AudioLoopbackCapture.TargetSampleRate / 2) continue;
+                var segmentId = startSample + origin;
+                if (segmentId == lastSegmentId && snapshot.Length - lastLength < 1600) continue;
+                if (queue.Reader.Count > 0) continue;
+                lastSegmentId = segmentId;
+                lastLength = snapshot.Length;
+                try
+                {
+                    var detail = await OfflineSpeechRecognizer.For(null)
+                        .TranscribeDetailedAsync(new VoiceAudioClip { Samples = snapshot }, ct)
+                        .ConfigureAwait(false);
+                    if (ct.IsCancellationRequested || Volatile.Read(ref _runId) != runId) return;
+                    if (string.IsNullOrWhiteSpace(detail.Text)) continue;
+                    var startUtc = timelineOrigin.AddSeconds(segmentId / (double)AudioLoopbackCapture.TargetSampleRate);
+                    var endUtc = timelineOrigin.AddSeconds((segmentId + snapshot.Length) / (double)AudioLoopbackCapture.TargetSampleRate);
+                    PartialRecognized?.Invoke(new SpeechSegmentResult
+                    {
+                        Text = detail.Text,
+                        DetectedLanguage = detail.Language,
+                        RawText = detail.RawText,
+                        AudioStartUtc = startUtc,
+                        AudioEndUtc = endUtc,
+                        SegmentId = segmentId,
+                        IsPartial = true
+                    });
+                }
+                catch (OperationCanceledException) { return; }
+                catch (Exception ex)
+                {
+                    Logger.Warn("[RealtimeSubtitle] partial recognition failed: " + ex.Message);
+                }
             }
         }
 

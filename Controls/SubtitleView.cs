@@ -29,6 +29,10 @@ namespace LibmpvIptvClient.Controls
         private int _pageIndex;
         private int _pageCount = 1;
         private List<string> _pageReadingTexts = new();
+        private Layout? _cachedLayout;
+        private double _cachedWidth = double.NaN;
+        private double _cachedDpi = double.NaN;
+        private bool _layoutDirty = true;
 
         public SubtitleStyleConfig SubtitleStyle => _style;
         public string TranslatedText => _translatedText;
@@ -59,6 +63,7 @@ namespace LibmpvIptvClient.Controls
             var requested = Math.Max(0, pageIndex);
             if (requested == _pageIndex) return false;
             _pageIndex = requested;
+            _layoutDirty = true;
             InvalidateMeasure();
             InvalidateVisual();
             return true;
@@ -81,6 +86,7 @@ namespace LibmpvIptvClient.Controls
             _isFallback = isFallback;
             _statusText = statusText ?? "";
             _pageIndex = 0;
+            _layoutDirty = true;
             InvalidateMeasure();
             InvalidateVisual();
         }
@@ -93,6 +99,7 @@ namespace LibmpvIptvClient.Controls
             _isFallback = isFallback;
             _statusText = statusText ?? "";
             _pageIndex = 0;
+            _layoutDirty = true;
             InvalidateMeasure();
             InvalidateVisual();
         }
@@ -120,6 +127,12 @@ namespace LibmpvIptvClient.Controls
         private Layout BuildLayout(double availableWidth, double pixelsPerDip)
         {
             var width = double.IsInfinity(availableWidth) || availableWidth <= 0 ? 640 : availableWidth;
+            if (!_layoutDirty && _cachedLayout != null
+                && Math.Abs(_cachedWidth - width) < 0.01
+                && Math.Abs(_cachedDpi - pixelsPerDip) < 0.001)
+            {
+                return _cachedLayout;
+            }
             var maxContentWidth = Math.Max(40, width * Math.Clamp(_style.MaxWidthPercent, 30, 100) / 100.0);
             maxContentWidth = Math.Min(maxContentWidth, width);
             var paddingH = Math.Clamp(_style.PaddingHorizontal, 0, 40);
@@ -263,6 +276,10 @@ namespace LibmpvIptvClient.Controls
             if (layout.OriginalLines.Count > 0)
                 content += layout.Gap + layout.OriginalBlockHeight;
             layout.TotalHeight = Math.Max(1, content);
+            _cachedLayout = layout;
+            _cachedWidth = width;
+            _cachedDpi = pixelsPerDip;
+            _layoutDirty = false;
             return layout;
         }
 

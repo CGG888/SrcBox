@@ -88,6 +88,26 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
         public void Push(short[] samples, IList<short[]> output) => Push(samples, samples?.Length ?? 0, output);
         public void Push(short[] samples, IList<AudioSegmentSpan> output) => Push(samples, samples?.Length ?? 0, output);
 
+
+        /// <summary>
+        /// Copies the utterance currently being spoken so streaming partial recognition can show
+        /// the original text while the speaker is still talking. Returns false outside speech.
+        /// </summary>
+        public bool TryGetActiveSegment(out short[] samples, out long startSample)
+        {
+            samples = Array.Empty<short>();
+            startSample = 0;
+            var minSpeech = Math.Max(1, MinSpeechMs * SampleRate / 1000);
+            if (!_inSpeech || _segment.Count < minSpeech) return false;
+            var trim = _silenceSamples > 0 ? Math.Max(0, _silenceSamples - SampleRate / 10) : 0;
+            var length = Math.Clamp(_segment.Count - trim, 0, _segment.Count);
+            if (length <= 0) return false;
+            samples = new short[length];
+            _segment.CopyTo(0, samples, 0, length);
+            startSample = _segmentStartSample;
+            return true;
+        }
+
         private void PushCore(short[] samples, int count, IList<AudioSegmentSpan> output)
         {
             if (samples == null || count <= 0 || output == null) return;

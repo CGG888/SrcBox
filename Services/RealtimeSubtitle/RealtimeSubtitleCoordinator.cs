@@ -20,6 +20,8 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
         public string DetectedLanguage { get; init; } = "";
         public string ProviderName { get; init; } = "";
         public long Sequence { get; init; }
+        /// <summary>Stable utterance identity shared by partial previews and final cards (0 if unknown).</summary>
+        public long SegmentId { get; init; }
         public DateTime AudioStartUtc { get; init; }
         public DateTime AudioEndUtc { get; init; }
         /// <summary>Time spent translating this card (0 for previews, same-language and uncounted paths).</summary>
@@ -45,16 +47,20 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
         private readonly object _publishGate = new();
         private Task _publishTail = Task.CompletedTask;
         private long _sequence;
+        private long _lastFinalSegmentId;
         private readonly Func<DateTime> _utcNow;
         private readonly RealtimeSubtitleLatencyTracker _latency = new();
 
         public event Action<SubtitleDisplay>? SubtitleReady;
         public event Action<SubtitleDisplay>? SubtitlePreviewReady;
+        /// <summary>Fires with in-progress snapshots of the original text while speech continues.</summary>
+        public event Action<SubtitleDisplay>? SubtitlePartialReady;
 
         private sealed class SentenceWork
         {
             public string Text { get; init; } = "";
             public long Sequence { get; init; }
+            public long SegmentId { get; init; }
             public DateTime AudioStartUtc { get; init; }
             public DateTime AudioEndUtc { get; init; }
         }
@@ -92,6 +98,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 _batchEndUtc = default;
                 _batchCts?.Cancel();
                 _batchCts = null;
+                _lastFinalSegmentId = 0;
             }
             try { old?.Cancel(); } catch { }
             try { old?.Dispose(); } catch { }
@@ -145,6 +152,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 if (_sessionCts == null || _sessionCts.IsCancellationRequested) return;
                 config = _config.Clone();
                 sessionToken = _sessionCts.Token;
+                if (segment.SegmentId > 0) _lastFinalSegmentId = Math.Max(_lastFinalSegmentId, segment.SegmentId);
             }
             if (sessionToken.IsCancellationRequested) return;
 
@@ -152,7 +160,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             {
                 _ = ProcessAndPublishAsync(
                     segment.Text, segment.DetectedLanguage,
-                    segment.AudioStartUtc, segment.AudioEndUtc, config, sessionToken);
+                    segment.AudioStartUtc, segment.AudioEndUtc, config, sessionToken, segment.SegmentId);
                 return;
             }
 
@@ -173,6 +181,45 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 _batchCts = myBatch;
             }
             _ = DelayedBatchAsync(config, myBatch);
+        }
+
+        /// <summary>
+        /// Shows an in-progress snapshot of the original text. Snapshots for an utterance whose
+        /// final result already arrived are dropped so they can never overwrite the final card.
+        /// </summary>
+        public void SubmitPartial(SpeechSegmentResult segment)
+        {
+            if (segment == null || string.IsNullOrWhiteSpace(segment.Text)) return;
+            CancellationToken sessionToken;
+            lock (_gate)
+            {
+                if (_sessionCts == null || _sessionCts.IsCancellationRequested) return;
+                sessionToken = _sessionCts.Token;
+                if (segment.SegmentId > 0 && _lastFinalSegmentId > 0 && segment.SegmentId <= _lastFinalSegmentId)
+                    return;
+            }
+            if (sessionToken.IsCancellationRequested) return;
+            var clean = SubtitleTextSegmenter.NormalizeTranscript(segment.Text);
+            if (clean.Length == 0) return;
+            var display = new SubtitleDisplay
+            {
+                OriginalText = clean,
+                TranslatedText = clean,
+                IsPreview = true,
+                IsFallback = false,
+                StatusText = "",
+                DetectedLanguage = segment.DetectedLanguage,
+                ProviderName = "",
+                Sequence = 0,
+                SegmentId = segment.SegmentId,
+                AudioStartUtc = segment.AudioStartUtc,
+                AudioEndUtc = segment.AudioEndUtc
+            };
+            try { SubtitlePartialReady?.Invoke(display); }
+            catch (Exception ex)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn("[RealtimeSubtitle] partial handler failed: " + ex.Message);
+            }
         }
 
         private async Task DelayedBatchAsync(RealtimeTranslationConfig config, CancellationTokenSource myBatch)
@@ -203,7 +250,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 _batchStartUtc = default;
                 _batchEndUtc = default;
             }
-            await ProcessAndPublishAsync(text, language, audioStartUtc, audioEndUtc, config, myBatch.Token).ConfigureAwait(false);
+            await ProcessAndPublishAsync(text, language, audioStartUtc, audioEndUtc, config, myBatch.Token, 0).ConfigureAwait(false);
         }
 
         private async Task ProcessAndPublishAsync(
@@ -212,7 +259,8 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             DateTime audioStartUtc,
             DateTime audioEndUtc,
             RealtimeTranslationConfig config,
-            CancellationToken ct)
+            CancellationToken ct,
+            long segmentId = 0)
         {
             try
             {
@@ -222,12 +270,12 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 activeConfig.Normalize();
                 var sentences = SubtitleTextSegmenter.SplitSentences(clean);
                 if (sentences.Count == 0) sentences.Add(clean);
-                var work = CreateSentenceWork(sentences, audioStartUtc, audioEndUtc);
+                var work = CreateSentenceWork(sentences, audioStartUtc, audioEndUtc, segmentId);
 
                 // Original text appears as soon as ASR finishes; translation cards replace it
                 // in place using the same sequence number.
                 if (work.Count > 0 && !ct.IsCancellationRequested)
-                    EmitPreview(clean, detectedLanguage, work[0].Sequence, audioStartUtc, audioEndUtc);
+                    EmitPreview(clean, detectedLanguage, work[0].Sequence, audioStartUtc, audioEndUtc, segmentId);
 
                 // Start every sentence together so one slow request no longer delays the rest;
                 // PublishBatchAsync emits cards in global submission order across batches.
@@ -241,7 +289,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 if (ct.IsCancellationRequested) return;
                 var fallback = MakeFallback(
                     SubtitleTextSegmenter.NormalizeTranscript(text), detectedLanguage, config ?? CurrentConfig(), "",
-                    audioStartUtc: audioStartUtc, audioEndUtc: audioEndUtc);
+                    audioStartUtc: audioStartUtc, audioEndUtc: audioEndUtc, segmentId: segmentId);
                 var fallbackTasks = new List<Task<SubtitleDisplay?>> { Task.FromResult<SubtitleDisplay?>(fallback) };
                 await PublishBatchAsync(fallbackTasks, ct).ConfigureAwait(false);
             }
@@ -250,7 +298,8 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
         private List<SentenceWork> CreateSentenceWork(
             List<string> sentences,
             DateTime audioStartUtc,
-            DateTime audioEndUtc)
+            DateTime audioEndUtc,
+            long segmentId = 0)
         {
             var work = new List<SentenceWork>(sentences.Count);
             if (sentences.Count == 0) return work;
@@ -263,6 +312,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 {
                     Text = sentences[i],
                     Sequence = firstSequence + i,
+                    SegmentId = segmentId,
                     AudioStartUtc = times[i].Start,
                     AudioEndUtc = times[i].End
                 });
@@ -270,7 +320,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             return work;
         }
 
-        private void EmitPreview(string text, string detectedLanguage, long sequence, DateTime audioStartUtc, DateTime audioEndUtc)
+        private void EmitPreview(string text, string detectedLanguage, long sequence, DateTime audioStartUtc, DateTime audioEndUtc, long segmentId = 0)
         {
             if (audioEndUtc != default)
             {
@@ -287,6 +337,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 DetectedLanguage = detectedLanguage,
                 ProviderName = "",
                 Sequence = sequence,
+                SegmentId = segmentId,
                 AudioStartUtc = audioStartUtc,
                 AudioEndUtc = audioEndUtc
             };
@@ -467,6 +518,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                     DetectedLanguage = source,
                     ProviderName = "",
                     Sequence = seq,
+                    SegmentId = work.SegmentId,
                     AudioStartUtc = work.AudioStartUtc,
                     AudioEndUtc = work.AudioEndUtc,
                     TranslationLatencyMs = 0
@@ -508,6 +560,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                     DetectedLanguage = string.IsNullOrWhiteSpace(result.DetectedLanguage) ? source : result.DetectedLanguage,
                     ProviderName = result.ProviderName,
                     Sequence = seq,
+                    SegmentId = work.SegmentId,
                     AudioStartUtc = work.AudioStartUtc,
                     AudioEndUtc = work.AudioEndUtc,
                     TranslationLatencyMs = translationMs
@@ -517,7 +570,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             LibmpvIptvClient.Diagnostics.Logger.Warn(
                 $"[RealtimeSubtitle] translation failed kind={result.ErrorKind} provider={result.ProviderName} " +
                 $"source={source} target={target} msg={result.ErrorMessage}");
-            return MakeFallback(clean, source, config, result.ErrorMessage, seq, work.AudioStartUtc, work.AudioEndUtc, translationMs);
+            return MakeFallback(clean, source, config, result.ErrorMessage, seq, work.AudioStartUtc, work.AudioEndUtc, translationMs, work.SegmentId);
         }
 
         private RealtimeTranslationConfig CurrentConfig()
@@ -533,7 +586,8 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             long? sequence = null,
             DateTime audioStartUtc = default,
             DateTime audioEndUtc = default,
-            double translationLatencyMs = 0)
+            double translationLatencyMs = 0,
+            long segmentId = 0)
         {
             return new SubtitleDisplay
             {
@@ -546,6 +600,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 DetectedLanguage = language,
                 ProviderName = "",
                 Sequence = sequence ?? Interlocked.Increment(ref _sequence),
+                SegmentId = segmentId,
                 AudioStartUtc = audioStartUtc,
                 AudioEndUtc = audioEndUtc,
                 TranslationLatencyMs = translationLatencyMs

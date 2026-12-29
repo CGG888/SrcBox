@@ -78,8 +78,9 @@ namespace LibmpvIptvClient.Helpers
         {
             var greedy = GreedyLines(units, maxWidth, measure);
             if (greedy.Count <= 1) return greedy;
-            // Balancing is quadratic in unit count; very long paragraphs keep the greedy wrap.
-            if (greedy.Count > 8 || units.Count > 120) return greedy;
+            // Balancing is quadratic in unit count; long paragraphs (and live partial updates)
+            // keep the cheap greedy wrap so frequent refreshes stay smooth.
+            if (greedy.Count > 4 || units.Count > 60) return greedy;
             return BalancedLines(units, greedy.Count, maxWidth, measure);
         }
 

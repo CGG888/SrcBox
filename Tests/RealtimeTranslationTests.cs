@@ -1287,6 +1287,21 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void TryGetActiveSegment_ReturnsSnapshotWhileSpeaking()
+        {
+            var vad = new VadSegmenter { SilenceMs = 300 };
+            var output = new List<AudioSegmentSpan>();
+            vad.Push(Silence(200, amp: 100), output);
+            Assert.IsFalse(vad.TryGetActiveSegment(out _, out _));
+            vad.Push(Tone(600, amplitude: 3000), output);
+            Assert.IsTrue(vad.TryGetActiveSegment(out var snapshot, out var startSample));
+            Assert.IsTrue(snapshot.Length >= VadSegmenter.SampleRate / 2);
+            Assert.AreEqual(3200, startSample);
+            vad.Push(Silence(700, amp: 100), output);
+            Assert.IsFalse(vad.TryGetActiveSegment(out _, out _));
+        }
+
+        [TestMethod]
         public void SensitivityThresholds_AreOrdered()
         {
             Assert.IsTrue(VadSegmenter.ThresholdForSensitivity("low") > VadSegmenter.ThresholdForSensitivity("normal"));
@@ -1594,6 +1609,49 @@ namespace LibmpvIptvClient.Tests
             Assert.IsNotNull(fallback);
             Assert.IsTrue(fallback!.Sequence > same!.Sequence,
                 "Fallback cards must share the instance sequence counter or the window drops them.");
+        }
+
+        [TestMethod]
+        public void Coordinator_SubmitPartialEmitsPreviewWithSegmentId()
+        {
+            var router = new TranslationRouter(usage: new TranslationUsageStore(persist: false), factory: _ => new FakeTextService((_, _) => TranslationResult.Fail(TranslationErrorKind.Network, "offline")));
+            var coordinator = new RealtimeSubtitleCoordinator(router);
+            coordinator.UpdateConfig(CoordinatorConfig());
+            coordinator.StartSession();
+            var partials = new List<SubtitleDisplay>();
+            coordinator.SubtitlePartialReady += d => partials.Add(d);
+
+            coordinator.SubmitPartial(new SpeechSegmentResult { Text = "hello wonderful", SegmentId = 1200, IsPartial = true });
+
+            Assert.AreEqual(1, partials.Count);
+            Assert.IsTrue(partials[0].IsPreview);
+            Assert.AreEqual(1200, partials[0].SegmentId);
+            Assert.AreEqual("hello wonderful", partials[0].OriginalText);
+            coordinator.StopSession();
+        }
+
+        [TestMethod]
+        public async Task Coordinator_FinalCardCarriesSegmentIdAndDropsLatePartials()
+        {
+            var fake = new FakeTextService((req, p) => TranslationResult.Ok("你好世界。", p.Id, p.Name, 2));
+            var router = new TranslationRouter(usage: new TranslationUsageStore(persist: false), factory: _ => fake);
+            var coordinator = new RealtimeSubtitleCoordinator(router);
+            var cfg = CoordinatorConfig();
+            cfg.BatchWindowMs = 0;
+            coordinator.UpdateConfig(cfg);
+            coordinator.StartSession();
+            var tcs = new TaskCompletionSource<SubtitleDisplay>(TaskCreationOptions.RunContinuationsAsynchronously);
+            coordinator.SubtitleReady += d => tcs.TrySetResult(d);
+            var latePartials = 0;
+            coordinator.SubtitlePartialReady += _ => latePartials++;
+
+            coordinator.Submit(new SpeechSegmentResult { Text = "Hello world.", DetectedLanguage = "en", SegmentId = 42 });
+            var card = await tcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.AreEqual(42, card.SegmentId);
+
+            coordinator.SubmitPartial(new SpeechSegmentResult { Text = "Hello", SegmentId = 42, IsPartial = true });
+            Assert.AreEqual(0, latePartials, "A partial older than the finalized segment must be ignored.");
+            coordinator.StopSession();
         }
 
         private sealed class FakeTextService : ITranslationService
