@@ -32,6 +32,8 @@ namespace LibmpvIptvClient.Tests
             Assert.IsTrue(cfg.Providers[0].Enabled);
             Assert.AreEqual("", cfg.Providers[0].EncryptedApiKey);
             Assert.AreEqual("", cfg.Providers[0].ApiKey);
+            Assert.AreEqual(350, cfg.SegmentSilenceMs);
+            Assert.AreEqual(4, cfg.SegmentMaxSeconds);
         }
 
         [TestMethod]
@@ -801,6 +803,78 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public async Task Submit_EmitsOriginalPreviewImmediatelyWithAudioSpanAndSequence()
+        {
+            var fake = new PendingTranslationService();
+            var router = new TranslationRouter(usage: new TranslationUsageStore(persist: false), factory: _ => fake);
+            var coordinator = new RealtimeSubtitleCoordinator(router);
+            var cfg = Config();
+            coordinator.UpdateConfig(cfg);
+            coordinator.StartSession();
+            try
+            {
+                var previews = new List<SubtitleDisplay>();
+                var finals = new List<SubtitleDisplay>();
+                var gate = new object();
+                var previewReady = new TaskCompletionSource<SubtitleDisplay>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var firstFinal = new TaskCompletionSource<SubtitleDisplay>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var secondFinal = new TaskCompletionSource<SubtitleDisplay>(TaskCreationOptions.RunContinuationsAsynchronously);
+                coordinator.SubtitlePreviewReady += d =>
+                {
+                    lock (gate) previews.Add(d);
+                    previewReady.TrySetResult(d);
+                };
+                coordinator.SubtitleReady += d =>
+                {
+                    lock (gate) finals.Add(d);
+                    if (d.OriginalText.StartsWith("Hello", StringComparison.Ordinal)) firstFinal.TrySetResult(d);
+                    else secondFinal.TrySetResult(d);
+                };
+
+                var audioStart = new DateTime(2026, 12, 29, 0, 0, 0, DateTimeKind.Utc);
+                var audioEnd = audioStart.AddSeconds(4);
+                coordinator.Submit(new SpeechSegmentResult
+                {
+                    Text = "Hello world. How are you?",
+                    DetectedLanguage = "en",
+                    AudioStartUtc = audioStart,
+                    AudioEndUtc = audioEnd
+                });
+
+                var preview = await previewReady.Task.WaitAsync(TimeSpan.FromSeconds(2));
+                Assert.IsTrue(preview.IsPreview);
+                Assert.AreEqual("Hello world. How are you?", preview.OriginalText);
+                Assert.AreEqual("Hello world. How are you?", preview.TranslatedText);
+                Assert.AreEqual(audioStart, preview.AudioStartUtc);
+                Assert.AreEqual(audioEnd, preview.AudioEndUtc);
+                Assert.AreEqual(2, fake.Pending.Count);
+                lock (gate)
+                {
+                    Assert.AreEqual(1, previews.Count, "One original preview card is emitted per recognized segment.");
+                    Assert.AreEqual(0, finals.Count, "Translation cards must not arrive before translations finish.");
+                }
+
+                fake.Pending[0].SetResult(TranslationResult.Ok("你好世界。", "p1", "Fake", 2));
+                fake.Pending[1].SetResult(TranslationResult.Ok("你好吗？", "p1", "Fake", 2));
+                var first = await firstFinal.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                var second = await secondFinal.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+                Assert.AreEqual(preview.Sequence, first.Sequence, "The final card replaces its preview using the same sequence.");
+                Assert.AreEqual(audioStart, first.AudioStartUtc);
+                Assert.IsTrue(first.AudioEndUtc > audioStart && first.AudioEndUtc < audioEnd);
+                Assert.AreEqual(first.AudioEndUtc, second.AudioStartUtc);
+                Assert.AreEqual(audioEnd, second.AudioEndUtc);
+                Assert.AreEqual(first.Sequence + 1, second.Sequence);
+            }
+            finally
+            {
+                foreach (var pending in fake.Pending) pending.TrySetCanceled();
+                coordinator.StopSession();
+                coordinator.Dispose();
+            }
+        }
+
+        [TestMethod]
         public async Task Submit_StreamsFirstCardBeforeLaterSentenceCompletes()
         {
             var fake = new PendingTranslationService();
@@ -900,6 +974,39 @@ namespace LibmpvIptvClient.Tests
             vad.Push(Tone(3200), output);
             Assert.IsTrue(output.Count >= 1);
             Assert.IsTrue(output[0].Length <= VadSegmenter.SampleRate * 2);
+        }
+
+        [TestMethod]
+        public void SpanOutput_ReportsAbsoluteStartAndEnd()
+        {
+            var vad = new VadSegmenter { SilenceMs = 300 };
+            var output = new List<AudioSegmentSpan>();
+            vad.Push(Silence(500), output);
+            vad.Push(Tone(500), output);
+            Assert.AreEqual(0, output.Count, "Segment must wait for trailing silence before finalizing.");
+            vad.Push(Silence(700), output);
+
+            Assert.AreEqual(1, output.Count);
+            var span = output[0];
+            Assert.AreEqual(8000, span.StartSample);
+            Assert.AreEqual(span.StartSample + span.Length, span.EndSample);
+            Assert.AreEqual(9600, span.Length, "500 ms speech plus 100 ms kept trailing silence.");
+            Assert.IsTrue(span.EndSample <= vad.TotalSamples);
+        }
+
+        [TestMethod]
+        public void SpanOutput_FlushReportsStartAndLength()
+        {
+            var vad = new VadSegmenter();
+            var output = new List<AudioSegmentSpan>();
+            vad.Push(Silence(200), output);
+            vad.Push(Tone(500), output);
+            vad.Flush(output);
+
+            Assert.AreEqual(1, output.Count);
+            Assert.AreEqual(3200, output[0].StartSample);
+            Assert.AreEqual(output[0].StartSample + output[0].Length, output[0].EndSample);
+            Assert.AreEqual(8000, output[0].Length);
         }
 
         [TestMethod]
@@ -1366,6 +1473,43 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual(12, saved.OriginalGap);
             Assert.AreEqual(1.4, saved.LineSpacing);
             Assert.AreEqual(1.2, saved.OriginalLineSpacing);
+        }
+    }
+
+    [TestClass]
+    public class RealtimeSubtitleTimingTests
+    {
+        [TestMethod]
+        public void IsStale_UsesAudioEndAndThreshold()
+        {
+            var now = new DateTime(2026, 12, 29, 0, 0, 10, DateTimeKind.Utc);
+            Assert.IsFalse(RealtimeSubtitleTiming.IsStale(default(DateTime), now), "Cards without audio timestamps are never stale.");
+            Assert.IsFalse(RealtimeSubtitleTiming.IsStale(now.AddSeconds(-3), now));
+            Assert.IsTrue(RealtimeSubtitleTiming.IsStale(now.AddSeconds(-5), now));
+            Assert.IsFalse(RealtimeSubtitleTiming.IsStale(now.AddSeconds(-5), now, staleThresholdMs: 6000));
+        }
+
+        [TestMethod]
+        public void AllocateSentenceTimes_SplitsContiguouslyByWeight()
+        {
+            var start = new DateTime(2026, 12, 29, 0, 0, 0, DateTimeKind.Utc);
+            var end = start.AddSeconds(6);
+            var times = RealtimeSubtitleTiming.AllocateSentenceTimes(new[] { "Hello world.", "你好世界。" }, start, end);
+
+            Assert.AreEqual(2, times.Length);
+            Assert.AreEqual(start, times[0].Start);
+            Assert.AreEqual(times[0].End, times[1].Start);
+            Assert.AreEqual(end, times[1].End);
+            Assert.IsTrue(times[0].End > start && times[0].End < end);
+
+            var equal = RealtimeSubtitleTiming.AllocateSentenceTimes(new[] { "aa", "bb" }, start, end);
+            Assert.AreEqual(start.AddSeconds(3), equal[0].End);
+            Assert.AreEqual(equal[0].End, equal[1].Start);
+
+            var unknown = RealtimeSubtitleTiming.AllocateSentenceTimes(new[] { "aa", "bb" }, default, end);
+            Assert.AreEqual(default, unknown[0].Start);
+            Assert.AreEqual(default, unknown[1].End);
+            Assert.AreEqual(0, RealtimeSubtitleTiming.AllocateSentenceTimes(Array.Empty<string>(), start, end).Length);
         }
     }
 }

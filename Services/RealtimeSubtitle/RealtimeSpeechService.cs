@@ -13,6 +13,8 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
         public string Text { get; init; } = "";
         public string DetectedLanguage { get; init; } = "";
         public string RawText { get; init; } = "";
+        public DateTime AudioStartUtc { get; init; }
+        public DateTime AudioEndUtc { get; init; }
     }
 
     /// <summary>
@@ -21,12 +23,20 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
     /// </summary>
     public sealed class RealtimeSpeechService : IDisposable
     {
+        private sealed class QueuedAudioSegment
+        {
+            public short[] Samples { get; init; } = Array.Empty<short>();
+            public DateTime AudioStartUtc { get; init; }
+            public DateTime AudioEndUtc { get; init; }
+        }
+
         private readonly object _gate = new();
         private AudioLoopbackCapture? _capture;
         private VadSegmenter _vad = new VadSegmenter();
-        private Channel<short[]>? _queue;
+        private Channel<QueuedAudioSegment>? _queue;
         private CancellationTokenSource? _cts;
         private Task? _worker;
+        private long _vadOriginSample;
         private int _runId;
         private volatile bool _paused;
 
@@ -52,8 +62,11 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 MaxSeconds = Math.Clamp(config.SegmentMaxSeconds, 2, 15),
                 Threshold = VadSegmenter.ThresholdForSensitivity(config.VadSensitivity)
             };
-            var queue = Channel.CreateUnbounded<short[]>(new UnboundedChannelOptions
+            // Keep only the newest utterances when recognition falls behind; stale queued audio
+            // must not delay live captions.
+            var queue = Channel.CreateBounded<QueuedAudioSegment>(new BoundedChannelOptions(2)
             {
+                FullMode = BoundedChannelFullMode.DropOldest,
                 SingleReader = true,
                 SingleWriter = true
             });
@@ -65,13 +78,14 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 _vad = vad;
                 _queue = queue;
                 _cts = cts;
+                _vadOriginSample = 0;
                 _paused = false;
             }
 
             _worker = Task.Run(() => WorkerLoopAsync(queue, cts.Token, runId));
 
             var capture = new AudioLoopbackCapture();
-            capture.SamplesAvailable += OnSamplesAvailable;
+            capture.ChunkAvailable += OnChunkAvailable;
             capture.Failed += OnCaptureFailed;
             _capture = capture;
             try
@@ -92,7 +106,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
         public void Stop()
         {
             AudioLoopbackCapture? capture;
-            Channel<short[]>? queue;
+            Channel<QueuedAudioSegment>? queue;
             CancellationTokenSource? cts;
             lock (_gate)
             {
@@ -109,7 +123,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
 
             if (capture != null)
             {
-                capture.SamplesAvailable -= OnSamplesAvailable;
+                capture.ChunkAvailable -= OnChunkAvailable;
                 capture.Failed -= OnCaptureFailed;
                 try { capture.Stop(); } catch { }
                 try { capture.Dispose(); } catch { }
@@ -133,21 +147,38 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             }
         }
 
-        private void OnSamplesAvailable(short[] samples)
+        private void OnChunkAvailable(CapturedAudioChunk chunk)
         {
-            if (_paused || samples == null || samples.Length == 0) return;
+            if (_paused || chunk == null || chunk.Samples == null || chunk.Samples.Length == 0) return;
             try
             {
-                var segments = new List<short[]>();
-                Channel<short[]>? queue;
+                var spans = new List<AudioSegmentSpan>();
+                Channel<QueuedAudioSegment>? queue;
+                long origin;
                 lock (_gate)
                 {
                     if (_queue == null) return;
-                    _vad.Push(samples, samples.Length, segments);
+                    // Reset() restarts the VAD sample counter; re-anchor it to the capture timeline.
+                    if (_vad.TotalSamples == 0) _vadOriginSample = chunk.StartSample;
+                    origin = _vadOriginSample;
+                    _vad.Push(chunk.Samples, chunk.Samples.Length, spans);
                     queue = _queue;
                 }
-                foreach (var segment in segments)
-                    queue?.Writer.TryWrite(segment);
+                foreach (var span in spans)
+                {
+                    var absoluteStart = span.StartSample + origin;
+                    var absoluteEnd = span.EndSample + origin;
+                    var startUtc = chunk.TimelineOriginUtc.AddSeconds(
+                        absoluteStart / (double)AudioLoopbackCapture.TargetSampleRate);
+                    var endUtc = chunk.TimelineOriginUtc.AddSeconds(
+                        absoluteEnd / (double)AudioLoopbackCapture.TargetSampleRate);
+                    queue?.Writer.TryWrite(new QueuedAudioSegment
+                    {
+                        Samples = span.Samples,
+                        AudioStartUtc = startUtc,
+                        AudioEndUtc = endUtc
+                    });
+                }
             }
             catch (Exception ex)
             {
@@ -161,7 +192,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             Error?.Invoke(ex);
         }
 
-        private async Task WorkerLoopAsync(Channel<short[]> queue, CancellationToken ct, int runId)
+        private async Task WorkerLoopAsync(Channel<QueuedAudioSegment> queue, CancellationToken ct, int runId)
         {
             try
             {
@@ -173,7 +204,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                         try
                         {
                             var detail = await OfflineSpeechRecognizer.For(null)
-                                .TranscribeDetailedAsync(new VoiceAudioClip { Samples = segment }, ct)
+                                .TranscribeDetailedAsync(new VoiceAudioClip { Samples = segment.Samples }, ct)
                                 .ConfigureAwait(false);
                             if (ct.IsCancellationRequested || Volatile.Read(ref _runId) != runId) continue;
                             if (string.IsNullOrWhiteSpace(detail.Text)) continue;
@@ -181,7 +212,9 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                             {
                                 Text = detail.Text,
                                 DetectedLanguage = detail.Language,
-                                RawText = detail.RawText
+                                RawText = detail.RawText,
+                                AudioStartUtc = segment.AudioStartUtc,
+                                AudioEndUtc = segment.AudioEndUtc
                             });
                         }
                         catch (OperationCanceledException)

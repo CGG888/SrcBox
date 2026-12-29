@@ -1,9 +1,20 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using NAudio.Wave;
 
 namespace LibmpvIptvClient.Services.RealtimeSubtitle
 {
+    /// <summary>A resampled capture chunk with its position on a monotonic UTC audio timeline.</summary>
+    public sealed class CapturedAudioChunk
+    {
+        public short[] Samples { get; init; } = Array.Empty<short>();
+        public long StartSample { get; init; }
+        public long EndSample { get; init; }
+        /// <summary>UTC instant corresponding to sample position 0 of the capture timeline.</summary>
+        public DateTime TimelineOriginUtc { get; init; }
+    }
+
     /// <summary>
     /// Captures the default Windows output device through WASAPI loopback and converts it to 16 kHz
     /// mono 16-bit PCM. A small streaming linear resampler avoids a Media Foundation dependency and
@@ -16,12 +27,17 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
         private WasapiLoopbackCapture? _capture;
         private readonly object _gate = new object();
         private readonly List<float> _resampleBuffer = new();
+        private readonly Stopwatch _clock = new();
+        private DateTime _clockOriginUtc;
+        private DateTime _timelineOriginUtc;
+        private long _emittedSamples;
+        private bool _timelineAnchored;
         private double _resamplePosition;
         private double _ratio = 1.0;
         private bool _disposed;
 
-        /// <summary>Raised on the capture thread with 16 kHz mono samples.</summary>
-        public event Action<short[]>? SamplesAvailable;
+        /// <summary>Raised on the capture thread with 16 kHz mono samples and their timeline position.</summary>
+        public event Action<CapturedAudioChunk>? ChunkAvailable;
         public event Action<Exception>? Failed;
 
         public bool IsCapturing { get; private set; }
@@ -35,6 +51,10 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 _resampleBuffer.Clear();
                 _resamplePosition = 0;
                 _ratio = 1.0;
+                _emittedSamples = 0;
+                _timelineAnchored = false;
+                _clockOriginUtc = DateTime.UtcNow;
+                _clock.Restart();
             }
 
             WasapiLoopbackCapture? capture = null;
@@ -76,7 +96,12 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             try { capture.RecordingStopped -= OnRecordingStopped; } catch { }
             try { capture.StopRecording(); } catch { }
             try { capture.Dispose(); } catch { }
-            lock (_gate) { _resampleBuffer.Clear(); _resamplePosition = 0; }
+            lock (_gate)
+            {
+                _clock.Stop();
+                _resampleBuffer.Clear();
+                _resamplePosition = 0;
+            }
         }
 
         private void OnRecordingStopped(object? sender, StoppedEventArgs e)
@@ -94,11 +119,37 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 var mono = ConvertToMono(e.Buffer, e.BytesRecorded, capture.WaveFormat);
                 if (mono.Length == 0) return;
                 var pcm = Resample(mono);
-                if (pcm.Length > 0) SamplesAvailable?.Invoke(pcm);
+                if (pcm.Length > 0) ChunkAvailable?.Invoke(CreateChunk(pcm));
             }
             catch (Exception ex)
             {
                 Failed?.Invoke(ex);
+            }
+        }
+
+        private CapturedAudioChunk CreateChunk(short[] pcm)
+        {
+            lock (_gate)
+            {
+                var startSample = _emittedSamples;
+                var endSample = startSample + pcm.Length;
+                _emittedSamples = endSample;
+                if (!_timelineAnchored)
+                {
+                    // Anchor the sample timeline to the first callback so capture startup latency
+                    // does not shift every later subtitle earlier than the actual sound.
+                    _timelineAnchored = true;
+                    var elapsed = _clock.Elapsed;
+                    var audioElapsed = TimeSpan.FromSeconds(endSample / (double)TargetSampleRate);
+                    _timelineOriginUtc = _clockOriginUtc + elapsed - audioElapsed;
+                }
+                return new CapturedAudioChunk
+                {
+                    Samples = pcm,
+                    StartSample = startSample,
+                    EndSample = endSample,
+                    TimelineOriginUtc = _timelineOriginUtc
+                };
             }
         }
 

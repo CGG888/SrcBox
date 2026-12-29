@@ -757,9 +757,9 @@ namespace LibmpvIptvClient
         public string TargetLanguage { get; set; } = "zh-Hans";
         public bool FallbackToOriginal { get; set; } = true;
 
-        public int SegmentSilenceMs { get; set; } = 600;
+        public int SegmentSilenceMs { get; set; } = 350;
         public string VadSensitivity { get; set; } = "normal";
-        public int SegmentMaxSeconds { get; set; } = 6;
+        public int SegmentMaxSeconds { get; set; } = 4;
         public int BatchWindowMs { get; set; } = 0;
         public int TimeoutMs { get; set; } = 8000;
         public bool AutoStartOnPlay { get; set; } = false;

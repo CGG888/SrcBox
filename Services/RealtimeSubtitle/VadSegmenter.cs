@@ -3,6 +3,15 @@ using System.Collections.Generic;
 
 namespace LibmpvIptvClient.Services.RealtimeSubtitle
 {
+    /// <summary>One finalized utterance with its absolute position on the capture sample timeline.</summary>
+    public sealed class AudioSegmentSpan
+    {
+        public short[] Samples { get; init; } = Array.Empty<short>();
+        public long StartSample { get; init; }
+        public long EndSample { get; init; }
+        public int Length => Samples?.Length ?? 0;
+    }
+
     /// <summary>
     /// Energy-based voice activity detector for 16 kHz mono audio. Frames are 20 ms; a segment ends
     /// after the configured trailing silence or at the maximum length. When the maximum length is
@@ -22,11 +31,16 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
         private bool _inSpeech;
         private int _silenceSamples;
         private double _noiseFloor = 0.006;
+        private long _totalSamples;
+        private long _segmentStartSample;
 
-        public int SilenceMs { get; set; } = 600;
-        public int MaxSeconds { get; set; } = 6;
+        public int SilenceMs { get; set; } = 350;
+        public int MaxSeconds { get; set; } = 4;
         public double Threshold { get; set; } = 0.02;
         public int MinSpeechMs { get; set; } = 240;
+
+        /// <summary>Total samples accepted since construction or the last <see cref="Reset"/>.</summary>
+        public long TotalSamples => _totalSamples;
 
         public static double ThresholdForSensitivity(string? sensitivity) => sensitivity switch
         {
@@ -43,12 +57,40 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             _inSpeech = false;
             _silenceSamples = 0;
             _noiseFloor = 0.006;
+            _totalSamples = 0;
+            _segmentStartSample = 0;
         }
 
         /// <summary>Feeds samples and appends every completed utterance to <paramref name="output"/>.</summary>
         public void Push(short[] samples, int count, IList<short[]> output)
         {
-            if (samples == null || count <= 0) return;
+            if (output == null) return;
+            var spans = new List<AudioSegmentSpan>();
+            PushCore(samples, count, spans);
+            foreach (var span in spans) output.Add(span.Samples);
+        }
+
+        /// <summary>Feeds samples and appends every completed utterance with its sample span.</summary>
+        public void Push(short[] samples, int count, IList<AudioSegmentSpan> output) => PushCore(samples, count, output);
+
+        /// <summary>Emits a partially buffered segment when stopping or switching channels.</summary>
+        public void Flush(IList<short[]> output)
+        {
+            if (output == null) return;
+            var spans = new List<AudioSegmentSpan>();
+            FlushCore(spans);
+            foreach (var span in spans) output.Add(span.Samples);
+        }
+
+        /// <summary>Flushes the buffered segment together with its sample span.</summary>
+        public void Flush(IList<AudioSegmentSpan> output) => FlushCore(output);
+
+        public void Push(short[] samples, IList<short[]> output) => Push(samples, samples?.Length ?? 0, output);
+        public void Push(short[] samples, IList<AudioSegmentSpan> output) => Push(samples, samples?.Length ?? 0, output);
+
+        private void PushCore(short[] samples, int count, IList<AudioSegmentSpan> output)
+        {
+            if (samples == null || count <= 0 || output == null) return;
             var offset = 0;
             while (offset < count)
             {
@@ -56,29 +98,29 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 Array.Copy(samples, offset, _frame, _frameCount, copy);
                 _frameCount += copy;
                 offset += copy;
+                _totalSamples += copy;
                 if (_frameCount == FrameSamples)
                 {
-                    ProcessFrame(output);
+                    ProcessFrame(output, _totalSamples - FrameSamples, finalFrame: false);
                     _frameCount = 0;
                 }
             }
         }
 
-        /// <summary>Emits a partially buffered segment when stopping or switching channels.</summary>
-        public void Flush(IList<short[]> output)
+        private void FlushCore(IList<AudioSegmentSpan> output)
         {
+            if (output == null) return;
             if (_frameCount > 0)
             {
+                var frameStart = Math.Max(0, _totalSamples - _frameCount);
                 Array.Clear(_frame, _frameCount, FrameSamples - _frameCount);
-                ProcessFrame(output, finalFrame: true);
+                ProcessFrame(output, frameStart, finalFrame: true);
                 _frameCount = 0;
             }
             FinalizeSegment(output, trimTrailingSilence: true);
         }
 
-        public void Push(short[] samples, IList<short[]> output) => Push(samples, samples?.Length ?? 0, output);
-
-        private void ProcessFrame(IList<short[]> output, bool finalFrame = false)
+        private void ProcessFrame(IList<AudioSegmentSpan> output, long frameStartSample, bool finalFrame = false)
         {
             double energy = 0;
             for (var i = 0; i < FrameSamples; i++)
@@ -102,6 +144,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 _segment.Clear();
                 _frameRms.Clear();
                 _silenceSamples = 0;
+                _segmentStartSample = frameStartSample;
             }
 
             _segment.AddRange(_frame);
@@ -133,7 +176,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
         /// split point so the cut lands in a breath/pause between words; if speech is continuous,
         /// cuts shortly before the hard limit and keeps the tail for the next segment.
         /// </summary>
-        private void EmitMaxLengthSplit(IList<short[]> output, int maxSamples)
+        private void EmitMaxLengthSplit(IList<AudioSegmentSpan> output, int maxSamples)
         {
             var totalFrames = Math.Min(_frameRms.Count, _segment.Count / FrameSamples);
             var maxFrames = Math.Max(1, maxSamples / FrameSamples);
@@ -179,19 +222,26 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
 
             var segment = new short[cutSamples];
             _segment.CopyTo(0, segment, 0, cutSamples);
-            output.Add(segment);
+            output.Add(new AudioSegmentSpan
+            {
+                Samples = segment,
+                StartSample = _segmentStartSample,
+                EndSample = _segmentStartSample + cutSamples
+            });
 
             _segment.RemoveRange(0, cutSamples);
             _frameRms.RemoveRange(0, Math.Min(cutFrame, _frameRms.Count));
+            _segmentStartSample += cutSamples;
             _silenceSamples = Math.Min(_silenceSamples, _segment.Count);
             if (_segment.Count == 0)
             {
                 _inSpeech = false;
                 _silenceSamples = 0;
+                _segmentStartSample = 0;
             }
         }
 
-        private void FinalizeSegment(IList<short[]> output, bool trimTrailingSilence)
+        private void FinalizeSegment(IList<AudioSegmentSpan> output, bool trimTrailingSilence)
         {
             if (!_inSpeech)
             {
@@ -214,13 +264,19 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             {
                 var segment = new short[length];
                 _segment.CopyTo(0, segment, 0, length);
-                output.Add(segment);
+                output.Add(new AudioSegmentSpan
+                {
+                    Samples = segment,
+                    StartSample = _segmentStartSample,
+                    EndSample = _segmentStartSample + length
+                });
             }
 
             _segment.Clear();
             _frameRms.Clear();
             _inSpeech = false;
             _silenceSamples = 0;
+            _segmentStartSample = 0;
         }
     }
 }

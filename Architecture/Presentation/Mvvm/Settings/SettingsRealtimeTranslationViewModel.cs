@@ -243,8 +243,8 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
     private int _targetLanguageIndex;
     private int _subtitleModeIndex;
     private int _vadSensitivityIndex = 1;
-    private double _segmentSilenceMs = 600;
-    private double _segmentMaxSeconds = 6;
+    private double _segmentSilenceMs = 350;
+    private double _segmentMaxSeconds = 4;
     private double _batchWindowMs;
     private double _timeoutMs = 8000;
     private string _customSystemPrompt = "";
