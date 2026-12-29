@@ -1096,6 +1096,24 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual("auto", RealtimeSubtitleCoordinator.ResolveSourceLanguage("", "xyzzy plugh"));
             Assert.AreEqual("fr", RealtimeSubtitleCoordinator.ResolveSourceLanguage("en", "Bonjour tout le monde, comment allez-vous ?"));
         }
+
+        [TestMethod]
+        public void ResolveSourceLanguage_CorrectsAsrTagsThatContradictTranscriptScript()
+        {
+            // English tagged as Chinese/Cantonese/Japanese must not be skipped as same-language.
+            Assert.AreEqual("en", RealtimeSubtitleCoordinator.ResolveSourceLanguage("zh", "Hello, how are you?"));
+            Assert.AreEqual("en", RealtimeSubtitleCoordinator.ResolveSourceLanguage("yue", "The Sudanese army and paramilitary forces have clashed."));
+            Assert.AreEqual("en", RealtimeSubtitleCoordinator.ResolveSourceLanguage("ja", "Breaking news from Beijing."));
+            Assert.AreEqual("auto", RealtimeSubtitleCoordinator.ResolveSourceLanguage("zh", "xyzzy plugh"));
+            // Chinese/Japanese/Korean tagged as English is corrected from the script.
+            Assert.AreEqual("zh", RealtimeSubtitleCoordinator.ResolveSourceLanguage("en", "今天天气不错"));
+            Assert.AreEqual("ja", RealtimeSubtitleCoordinator.ResolveSourceLanguage("en", "こんにちは世界"));
+            Assert.AreEqual("ko", RealtimeSubtitleCoordinator.ResolveSourceLanguage("en", "안녕하세요"));
+            Assert.AreEqual("zh", RealtimeSubtitleCoordinator.ResolveSourceLanguage("ja", "不。"));
+            // Matching tags stay intact.
+            Assert.AreEqual("zh", RealtimeSubtitleCoordinator.ResolveSourceLanguage("zh", "今天天气不错"));
+            Assert.AreEqual("en", RealtimeSubtitleCoordinator.ResolveSourceLanguage("en", "Hello, how are you?"));
+        }
     }
 
     [TestClass]

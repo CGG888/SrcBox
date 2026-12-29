@@ -509,6 +509,9 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 };
             }
 
+            LibmpvIptvClient.Diagnostics.Logger.Warn(
+                $"[RealtimeSubtitle] translation failed kind={result.ErrorKind} provider={result.ProviderName} " +
+                $"source={source} target={target} msg={result.ErrorMessage}");
             return MakeFallback(clean, source, config, result.ErrorMessage, seq, work.AudioStartUtc, work.AudioEndUtc, translationMs);
         }
 
@@ -637,14 +640,35 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
         }
 
         /// <summary>
-        /// Uses the ASR language when available (correcting obvious Latin-script mismatches), and for
-        /// missing tags applies script detection plus a small Latin stopword heuristic. Unknown Latin
-        /// text stays "auto" so providers can auto-detect it instead of assuming English.
+        /// Uses the ASR language when available, but trusts the transcript's script when the local
+        /// model tag is missing or clearly contradicts the text (for example English tagged as
+        /// Chinese/Cantonese, which would otherwise be treated as the target language and never
+        /// translated). For missing tags it applies script detection plus a small Latin stopword
+        /// heuristic; unknown Latin text stays "auto" so providers can auto-detect it.
         /// </summary>
         public static string ResolveSourceLanguage(string? detectedLanguage, string text)
         {
             var detected = TranslationLanguageMap.NormalizeSourceFromAsr(detectedLanguage);
             var latinGuess = GuessLatinLanguage(text);
+            if (string.IsNullOrWhiteSpace(text))
+                return detected;
+
+            int cjk = 0, kana = 0, hangul = 0, cyrillic = 0, arabic = 0, thai = 0, latin = 0;
+            foreach (var ch in text)
+            {
+                if (ch >= 0x3040 && ch <= 0x30FF) kana++;
+                else if (ch >= 0xAC00 && ch <= 0xD7AF) hangul++;
+                else if (ch >= 0x4E00 && ch <= 0x9FFF) cjk++;
+                else if (ch >= 0x0400 && ch <= 0x04FF) cyrillic++;
+                else if ((ch >= 0x0600 && ch <= 0x06FF) || (ch >= 0x0750 && ch <= 0x077F)) arabic++;
+                else if (ch >= 0x0E00 && ch <= 0x0E7F) thai++;
+                else if (char.IsLetter(ch) && (ch <= 0x024F || (ch >= 0x1E00 && ch <= 0x1EFF))) latin++;
+            }
+
+            var script = DominantScript(cjk, kana, hangul, cyrillic, arabic, thai, latin);
+            if (detected != "auto" && IsScriptMismatch(detected, script))
+                detected = "auto";
+
             if (detected != "auto")
             {
                 if (detected == "en" && latinGuess.Language.Length > 0
@@ -657,31 +681,37 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 return detected;
             }
 
-            if (string.IsNullOrWhiteSpace(text)) return "auto";
-            int cjk = 0, kana = 0, hangul = 0, cyrillic = 0, arabic = 0, thai = 0, latin = 0;
-            foreach (var ch in text)
-            {
-                if (ch >= 0x3040 && ch <= 0x30FF) kana++;
-                else if (ch >= 0xAC00 && ch <= 0xD7AF) hangul++;
-                else if (ch >= 0x4E00 && ch <= 0x9FFF) cjk++;
-                else if (ch >= 0x0400 && ch <= 0x04FF) cyrillic++;
-                else if ((ch >= 0x0600 && ch <= 0x06FF) || (ch >= 0x0750 && ch <= 0x077F)) arabic++;
-                else if (ch >= 0x0E00 && ch <= 0x0E7F) thai++;
-                else if (char.IsLetter(ch) && (ch <= 0x024F || (ch >= 0x1E00 && ch <= 0x1EFF))) latin++;
-            }
-            if (kana > 0) return "ja";
-            if (hangul > 0) return "ko";
+            if (script == "ja") return "ja";
+            if (script == "ko") return "ko";
+            if (script == "ar") return "ar";
+            if (script == "th") return "th";
+            if (script == "ru") return "ru";
+            if (script == "zh") return "zh";
+            if (latin > 0)
+                return latinGuess.Language.Length > 0 ? latinGuess.Language : "auto";
+            return "auto";
+        }
+
+        private static string DominantScript(int cjk, int kana, int hangul, int cyrillic, int arabic, int thai, int latin)
+        {
+            if (kana > 0 && kana >= latin) return "ja";
+            if (hangul > 0 && hangul >= latin) return "ko";
             if (arabic > 0 && arabic >= latin) return "ar";
             if (thai > 0 && thai >= latin) return "th";
             if (cyrillic > 0 && cyrillic >= latin) return "ru";
             if (cjk > 0 && cjk >= latin) return "zh";
-            if (latin > 0)
-                return latinGuess.Language.Length > 0 ? latinGuess.Language : "auto";
-            if (cjk > 0) return "zh";
-            if (cyrillic > 0) return "ru";
-            if (arabic > 0) return "ar";
-            if (thai > 0) return "th";
-            return "auto";
+            if (latin > 0) return "latin";
+            return "";
+        }
+
+        private static bool IsScriptMismatch(string detected, string script)
+        {
+            if (script.Length == 0) return false;
+            if (script == "latin")
+                return detected is not ("en" or "fr" or "de" or "es" or "pt" or "it" or "vi");
+            if (script == "zh")
+                return detected is not ("zh" or "zh-Hant" or "yue");
+            return !string.Equals(detected, script, StringComparison.OrdinalIgnoreCase);
         }
 
         public void Dispose()

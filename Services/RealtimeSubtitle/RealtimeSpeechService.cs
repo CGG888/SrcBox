@@ -207,6 +207,9 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                                 .ConfigureAwait(false);
                             if (ct.IsCancellationRequested || Volatile.Read(ref _runId) != runId) continue;
                             if (string.IsNullOrWhiteSpace(detail.Text)) continue;
+                            Logger.Info(
+                                $"[RealtimeSubtitle] asr lang={(string.IsNullOrWhiteSpace(detail.Language) ? "unknown" : detail.Language)} " +
+                                $"chars={detail.Text.Length}");
                             SegmentRecognized?.Invoke(new SpeechSegmentResult
                             {
                                 Text = detail.Text,
