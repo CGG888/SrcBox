@@ -492,8 +492,17 @@
                     <ColumnDefinition Width="112"/>
                     <ColumnDefinition Width="*"/>
                   </Grid.ColumnDefinitions>
-                  <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="{DynamicResource RealtimeTranslation_ApiKey}"/>
+                  <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="{Binding ApiKeyLabel}"/>
                   <PasswordBox Grid.Column="1" x:Name="PbApiKey" Height="26" FontSize="12" Padding="6,0" VerticalContentAlignment="Center" PasswordChanged="PbApiKey_PasswordChanged"/>
+                </Grid>
+
+                <Grid Margin="0,0,0,8" Visibility="{Binding ShowsAppId, Converter={StaticResource RtBoolToVisibility}}">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="112"/>
+                    <ColumnDefinition Width="*"/>
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="{Binding AppIdLabel}"/>
+                  <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Text="{Binding AppId, UpdateSourceTrigger=PropertyChanged}"/>
                 </Grid>
 
                 <Grid Margin="0,0,0,4" Visibility="{Binding ShowsSecondarySecret, Converter={StaticResource RtBoolToVisibility}}">
@@ -524,14 +533,6 @@
                       </Grid.ColumnDefinitions>
                       <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="{DynamicResource RealtimeTranslation_AccountId}"/>
                       <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Text="{Binding AccountId, UpdateSourceTrigger=PropertyChanged}"/>
-                    </Grid>
-                    <Grid Margin="0,0,0,8" Visibility="{Binding ShowsAppId, Converter={StaticResource RtBoolToVisibility}}">
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="112"/>
-                        <ColumnDefinition Width="*"/>
-                      </Grid.ColumnDefinitions>
-                      <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="{DynamicResource RealtimeTranslation_AppId}"/>
-                      <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Text="{Binding AppId, UpdateSourceTrigger=PropertyChanged}"/>
                     </Grid>
                     <Grid Margin="0,0,0,8" Visibility="{Binding ShowsEmail, Converter={StaticResource RtBoolToVisibility}}">
                       <Grid.ColumnDefinitions>

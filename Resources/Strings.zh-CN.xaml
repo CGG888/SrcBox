@@ -1478,6 +1478,8 @@
   <sys:String x:Key="RealtimeTranslation_ApiFormatHint">仅 OpenAI 兼容协议需要选择接口格式：Chat Completions（/chat/completions）、Anthropic Messages（/v1/messages）、OpenAI Responses（/responses）。Azure 与 MyMemory 使用各自专用协议，无需选择格式。</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_Baidu">在百度翻译开放平台「开发者信息」获取 APPID 与密钥：APPID 填入 AppId，密钥填入 API Key。</sys:String>
   <sys:String x:Key="RealtimeTranslation_BaseUrlFormatHint">自定义接口：请填写与所选接口格式匹配的接口地址（例如 {0}）</sys:String>
+  <sys:String x:Key="RealtimeTranslation_BaiduAppId">APPID</sys:String>
+  <sys:String x:Key="RealtimeTranslation_BaiduSecretKey">密钥</sys:String>
   <sys:String x:Key="RealtimeTranslation_Glossary">术语表（可选，每行一条，如 OpenAI = OpenAI）</sys:String>
   <sys:String x:Key="RealtimeTranslation_GlossaryHint">术语表会随原文一起发送给翻译模型，用于统一人名、专有名词和译名；每行可写“原文 = 译文”或单个术语。</sys:String>
   <sys:String x:Key="RealtimeTranslation_CustomSystemPrompt">自定义系统提示词（可选）</sys:String>

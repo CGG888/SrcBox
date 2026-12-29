@@ -117,7 +117,7 @@ namespace LibmpvIptvClient.Services.Translation
             if (text.Length == 0)
                 return TranslationResult.Ok("", providerId, providerName, 0);
 
-            var endpoint = string.IsNullOrWhiteSpace(config.BaseUrl) ? DefaultEndpoint : config.BaseUrl.Trim();
+            var endpoint = ResolveEndpoint(config.BaseUrl);
             var sw = Stopwatch.StartNew();
             try
             {
@@ -146,6 +146,30 @@ namespace LibmpvIptvClient.Services.Translation
                 failed.LatencyMs = (int)sw.ElapsedMilliseconds;
                 return failed;
             }
+        }
+
+        /// <summary>Normalizes the configured address to the official translate endpoint path.</summary>
+        public static string ResolveEndpoint(string? baseUrl)
+        {
+            var raw = (baseUrl ?? "").Trim();
+            if (raw.Length == 0) return DefaultEndpoint;
+            if (raw.IndexOf("/api/trans/vip/translate", StringComparison.OrdinalIgnoreCase) >= 0)
+                return raw;
+            // Bare hosts or base paths point at the official endpoint path.
+            if (Uri.TryCreate(raw, UriKind.Absolute, out var uri)
+                && (uri.Host.Equals("fanyi-api.baidu.com", StringComparison.OrdinalIgnoreCase)
+                    || uri.Host.Equals("api.fanyi.baidu.com", StringComparison.OrdinalIgnoreCase)))
+            {
+                var builder = new UriBuilder(uri)
+                {
+                    Scheme = "https",
+                    Host = "fanyi-api.baidu.com",
+                    Path = "/api/trans/vip/translate",
+                    Query = ""
+                };
+                return builder.Uri.ToString();
+            }
+            return raw;
         }
 
         private async Task<TranslationResult> TranslateChunkAsync(
@@ -185,7 +209,17 @@ namespace LibmpvIptvClient.Services.Translation
                     TranslationHttpHelper.ParseRetryAfter(response));
             }
 
-            using var doc = JsonDocument.Parse(body);
+            JsonDocument doc;
+            try { doc = JsonDocument.Parse(body); }
+            catch (JsonException)
+            {
+                return TranslationResult.Fail(
+                    TranslationErrorKind.InvalidResponse,
+                    "Unexpected Baidu Translate response: " + TranslationHttpHelper.Truncate(body, 120),
+                    providerId, providerName);
+            }
+            using (doc)
+            {
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
                 return TranslationResult.Fail(TranslationErrorKind.InvalidResponse, "Unexpected Baidu Translate response.", providerId, providerName);
@@ -226,6 +260,7 @@ namespace LibmpvIptvClient.Services.Translation
                 ? FromBaiduLanguage(fromEl.GetString())
                 : "";
             return TranslationResult.Ok(translated, providerId, providerName, 0, detected);
+            }
         }
 
         private static TranslationErrorKind MapErrorKind(string code) => code switch

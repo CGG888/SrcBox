@@ -170,5 +170,88 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual(BaiduTranslateService.DefaultEndpoint, row.BaseUrl);
             Assert.AreEqual("Baidu Translate", row.KindLabel);
         }
+
+        [TestMethod]
+        public void ResolveEndpoint_NormalizesOfficialHostAndPaths()
+        {
+            Assert.AreEqual(BaiduTranslateService.DefaultEndpoint, BaiduTranslateService.ResolveEndpoint(""));
+            Assert.AreEqual(BaiduTranslateService.DefaultEndpoint, BaiduTranslateService.ResolveEndpoint("https://fanyi-api.baidu.com"));
+            Assert.AreEqual(BaiduTranslateService.DefaultEndpoint, BaiduTranslateService.ResolveEndpoint("https://fanyi-api.baidu.com/"));
+            Assert.AreEqual(BaiduTranslateService.DefaultEndpoint, BaiduTranslateService.ResolveEndpoint("https://api.fanyi.baidu.com"));
+            Assert.AreEqual("https://proxy.example/baidu/translate", BaiduTranslateService.ResolveEndpoint("https://proxy.example/baidu/translate"));
+        }
+
+        [TestMethod]
+        public async Task TranslateAsync_EncodesChineseQueryAndSignsRawText()
+        {
+            string body = null;
+            var http = new HttpClient(new StubHandler(request =>
+            {
+                body = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{\"from\":\"en\",\"to\":\"zh\",\"trans_result\":[{\"src\":\"hello world\",\"dst\":\"你好，世界\"}]}", Encoding.UTF8, "application/json")
+                };
+            }));
+            var service = new BaiduTranslateService(http);
+            var config = new TranslationProviderConfig
+            {
+                Id = "bd1", Name = "百度翻译", Kind = TranslationProviderKind.BaiduTranslate,
+                BaseUrl = "https://fanyi-api.baidu.com", AppId = "2015063000000001", ApiKey = "12345678"
+            };
+            var text = "hello 世界";
+            var result = await service.TranslateAsync(
+                new TranslationRequest { Text = text, SourceLanguage = "auto", TargetLanguage = "zh-Hans" },
+                config, CancellationToken.None);
+
+            Assert.IsTrue(result.Success, result.ErrorMessage);
+            Assert.AreEqual("你好，世界", result.Text);
+            var form = ParseForm(body!);
+            Assert.AreEqual(text, form["q"], "form body must round-trip UTF-8 query");
+            Assert.AreEqual("auto", form["from"]);
+            Assert.AreEqual("zh", form["to"]);
+            Assert.AreEqual(BaiduTranslateService.BuildSign("2015063000000001", text, form["salt"], "12345678"), form["sign"]);
+        }
+
+        [TestMethod]
+        public async Task TranslateAsync_InvalidJsonReturnsInvalidResponse()
+        {
+            var http = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("<html>bad gateway</html>", Encoding.UTF8, "text/html")
+            }));
+            var service = new BaiduTranslateService(http);
+            var config = new TranslationProviderConfig
+            {
+                Id = "bd1", Name = "百度翻译", Kind = TranslationProviderKind.BaiduTranslate,
+                BaseUrl = BaiduTranslateService.DefaultEndpoint, AppId = "app", ApiKey = "key"
+            };
+            var result = await service.TranslateAsync(
+                new TranslationRequest { Text = "hello", SourceLanguage = "en", TargetLanguage = "zh-Hans" },
+                config, CancellationToken.None);
+            Assert.IsFalse(result.Success);
+            Assert.AreEqual(TranslationErrorKind.InvalidResponse, result.ErrorKind);
+        }
+
+        [TestMethod]
+        public void BaiduFieldsAreVisibleAndLabeledForBaidu()
+        {
+            var row = new TranslationProviderRow { Kind = TranslationProviderKind.BaiduTranslate };
+            Assert.AreEqual("APPID", row.AppIdLabel);
+            Assert.AreEqual("密钥", row.ApiKeyLabel);
+            var directory = new System.IO.DirectoryInfo(System.IO.Path.GetDirectoryName(typeof(BaiduTranslateServiceTests).Assembly.Location) ?? AppContext.BaseDirectory);
+            string root = null;
+            for (var i = 0; i < 10 && directory != null; i++, directory = directory.Parent)
+            {
+                if (System.IO.File.Exists(System.IO.Path.Combine(directory.FullName, "LibmpvIptvClient.csproj"))) { root = directory.FullName; break; }
+            }
+            var xaml = System.IO.File.ReadAllText(System.IO.Path.Combine(root!, "Controls", "RealtimeTranslationSettingsView.xaml"));
+            var appIdIndex = xaml.IndexOf("{Binding ShowsAppId", StringComparison.Ordinal);
+            var advancedIndex = xaml.IndexOf("RealtimeTranslation_AdvancedSettings", StringComparison.Ordinal);
+            Assert.IsTrue(appIdIndex >= 0 && advancedIndex > appIdIndex, "APPID must be visible outside the collapsed advanced section");
+            StringAssert.Contains(xaml, "Text=\"{Binding ApiKeyLabel}\"");
+            StringAssert.Contains(xaml, "Text=\"{Binding AppIdLabel}\"");
+        }
+
     }
 }

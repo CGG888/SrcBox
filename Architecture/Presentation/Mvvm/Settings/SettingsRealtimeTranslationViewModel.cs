@@ -291,13 +291,20 @@ public sealed class TranslationProviderRow : ObservableObject
         nameof(IsSupportedKind), nameof(ShowsApiFormat), nameof(ShowsModel), nameof(ShowsStreaming),
         nameof(ShowsSystemPrompt), nameof(ShowsAccountId), nameof(ShowsRegion), nameof(ShowsEmail),
         nameof(ShowsApiKey), nameof(ShowsSecondarySecret), nameof(ShowsAppId), nameof(ShowsExtraHeaders),
-        nameof(ShowsBaseUrlHint), nameof(BaseUrlHint), nameof(KindLabel)
+        nameof(ShowsBaseUrlHint), nameof(BaseUrlHint), nameof(KindLabel), nameof(AppIdLabel), nameof(ApiKeyLabel)
     };
 
     public bool IsOpenAiCompatible => Kind == TranslationProviderKind.OpenAiCompatible;
     public bool IsAzureTranslator => Kind == TranslationProviderKind.AzureTranslator;
     public bool IsMyMemory => Kind == TranslationProviderKind.MyMemory;
     public bool IsBaiduTranslate => Kind == TranslationProviderKind.BaiduTranslate;
+    /// <summary>Baidu uses APPID + 密钥; other protocols keep the generic labels.</summary>
+    public string AppIdLabel => IsBaiduTranslate
+        ? Localizer.S("RealtimeTranslation_BaiduAppId", "APPID")
+        : Localizer.S("RealtimeTranslation_AppId", "应用 ID");
+    public string ApiKeyLabel => IsBaiduTranslate
+        ? Localizer.S("RealtimeTranslation_BaiduSecretKey", "密钥")
+        : Localizer.S("RealtimeTranslation_ApiKey", "API Key");
     public bool IsSupportedKind => IsOpenAiCompatible || IsAzureTranslator || IsMyMemory || IsBaiduTranslate;
     /// <summary>Wire format only applies to OpenAI-compatible endpoints; Azure/MyMemory use dedicated protocols.</summary>
     public bool ShowsApiFormat => IsOpenAiCompatible;
