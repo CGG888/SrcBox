@@ -397,7 +397,7 @@ jobs:
           name: SrcBox v${{ steps.version.outputs.csproj_version }}
           body_path: ${{ steps.release_body.outputs.body_path }}
           draft: false
-          prerelease: false
+          prerelease: ${{ contains(steps.version.outputs.csproj_version, '-') }}
           files: |
             Output/SrcBox_Setup_v${{ steps.version.outputs.csproj_version }}.exe
             Output/SrcBox-v${{ steps.version.outputs.csproj_version }}.zip
