@@ -37,6 +37,61 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void Normalize_DoesNotRewriteUserSelectedModel()
+        {
+            var cfg = new RealtimeTranslationConfig
+            {
+                Providers = new List<TranslationProviderConfig>
+                {
+                    new() { Id = "d1", PresetId = "deepseek", Name = "DeepSeek", Kind = TranslationProviderKind.OpenAiCompatible, BaseUrl = "https://api.deepseek.com", Model = "deepseek-chat" },
+                    new() { Id = "d2", PresetId = "deepseek", Name = "DeepSeek 2", Kind = TranslationProviderKind.OpenAiCompatible, BaseUrl = "https://api.deepseek.com", Model = "deepseek-reasoner" }
+                }
+            };
+
+            cfg.Normalize();
+
+            Assert.AreEqual("deepseek-chat", cfg.Providers[0].Model);
+            Assert.AreEqual("deepseek-reasoner", cfg.Providers[1].Model);
+        }
+
+        [TestMethod]
+        public void LoadFrom_MigratesPresetModelsOnceAndKeepsLaterSelections()
+        {
+            var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "srcbox-rt-" + Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(dir);
+            try
+            {
+                var path = System.IO.Path.Combine(dir, PlaybackSettings.FileName);
+                System.IO.File.WriteAllText(path, """
+                {
+                  "SettingsSchemaVersion": 3,
+                  "RealtimeTranslation": {
+                    "Providers": [
+                      { "Id": "d1", "PresetId": "deepseek", "Name": "DeepSeek", "Kind": 0, "Enabled": true, "BaseUrl": "https://api.deepseek.com", "Model": "deepseek-chat" }
+                    ]
+                  }
+                }
+                """);
+
+                var migrated = PlaybackSettings.LoadFrom(path);
+                Assert.AreEqual(4, migrated.SettingsSchemaVersion);
+                Assert.AreEqual("deepseek-flash", migrated.RealtimeTranslation!.Providers[0].Model,
+                    "legacy schema migrates old preset model ids once");
+
+                migrated.RealtimeTranslation.Providers[0].Model = "deepseek-chat";
+                migrated.SaveTo(path);
+
+                var reloaded = PlaybackSettings.LoadFrom(path);
+                Assert.AreEqual("deepseek-chat", reloaded.RealtimeTranslation!.Providers[0].Model,
+                    "a model selected after migration must survive save and reload");
+            }
+            finally
+            {
+                try { System.IO.Directory.Delete(dir, true); } catch { }
+            }
+        }
+
+        [TestMethod]
         public void Normalize_ClampsOutOfRangeValues()
         {
             var cfg = new RealtimeTranslationConfig
@@ -1949,6 +2004,29 @@ namespace LibmpvIptvClient.Tests
                 => Task.FromResult(TranslationResult.Ok("ok", config.Id, config.Name, 1));
             public Task<IReadOnlyList<string>> ListModelsAsync(TranslationProviderConfig config, CancellationToken cancellationToken)
                 => Task.FromResult(Models);
+        }
+
+        [TestMethod]
+        public void SelectedModel_RoundTripsThroughSaveAndReload()
+        {
+            var cfg = new RealtimeTranslationConfig
+            {
+                Providers = new List<TranslationProviderConfig>
+                {
+                    new() { Id = "d1", PresetId = "deepseek", Name = "DeepSeek", Kind = TranslationProviderKind.OpenAiCompatible, Enabled = true, BaseUrl = "https://api.deepseek.com", Model = "deepseek-flash" }
+                }
+            };
+            cfg.Normalize();
+            var vm = new LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings.SettingsRealtimeTranslationViewModel();
+            vm.LoadFrom(cfg);
+            vm.SelectedProvider!.Model = "deepseek-chat";
+
+            var saved = vm.BuildSaveConfig();
+            Assert.AreEqual("deepseek-chat", saved.Providers[0].Model);
+
+            var reloaded = new LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings.SettingsRealtimeTranslationViewModel();
+            reloaded.LoadFrom(saved);
+            Assert.AreEqual("deepseek-chat", reloaded.SelectedProvider!.Model);
         }
 
         [TestMethod]

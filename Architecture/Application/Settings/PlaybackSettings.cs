@@ -411,7 +411,7 @@ namespace LibmpvIptvClient
 
         /// <summary>Schema version written with every save. Bump it when a built-in default changes
         /// so an old file can be migrated exactly once (see MigrateChangedDefaults).</summary>
-        public const int CurrentSchemaVersion = 3;
+        public const int CurrentSchemaVersion = 4;
 
         /// <summary>Schema version the loaded file was written with. 0 = the file predates tracking.</summary>
         public int SettingsSchemaVersion { get; set; }
@@ -572,6 +572,16 @@ namespace LibmpvIptvClient
                 if (settings.SettingsSchemaVersion < 3)
                 {
                     settings.Optimizations ??= new PlaybackOptimizationSettings();
+                }
+
+                // v3 -> v4: preset model migration is one-time only. Running it inside Normalize()
+                // rewrote user-selected model ids (e.g. deepseek-chat) back to the preset default on
+                // every save/reload, so a fetched-and-selected model could never be persisted.
+                if (settings.SettingsSchemaVersion < 4)
+                {
+                    settings.RealtimeTranslation ??= new RealtimeTranslationConfig();
+                    foreach (var provider in settings.RealtimeTranslation.Providers ?? new List<TranslationProviderConfig>())
+                        TranslationProviderPresets.MigrateLegacy(provider);
                 }
 
                 settings.SettingsSchemaVersion = CurrentSchemaVersion;
@@ -789,7 +799,6 @@ namespace LibmpvIptvClient
             {
                 if (p == null) continue;
                 if (string.IsNullOrWhiteSpace(p.Id)) p.Id = Guid.NewGuid().ToString("N");
-                TranslationProviderPresets.MigrateLegacy(p);
                 p.TimeoutMs = Math.Clamp(p.TimeoutMs, 0, 30000);
                 p.Rpm = Math.Clamp(p.Rpm, 0, 100000);
                 p.Rpd = Math.Clamp(p.Rpd, 0, 10000000);

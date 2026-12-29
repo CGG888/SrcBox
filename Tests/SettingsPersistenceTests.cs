@@ -325,7 +325,7 @@ namespace LibmpvIptvClient.Tests
                 """);
 
                 var loaded = PlaybackSettings.LoadFrom(path);
-                Assert.AreEqual(3, loaded.SettingsSchemaVersion);
+                Assert.AreEqual(4, loaded.SettingsSchemaVersion);
                 Assert.AreEqual(40, loaded.Volume);
                 Assert.AreEqual(20, loaded.VolumeGain);
                 Assert.AreEqual(400, loaded.VolumeMax);

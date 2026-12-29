@@ -68,7 +68,7 @@ namespace LibmpvIptvClient.Tests
                 var loaded = PlaybackSettings.LoadFrom(path);
 
                 Assert.AreEqual(PlaybackSettings.CurrentSchemaVersion, loaded.SettingsSchemaVersion);
-                Assert.AreEqual(3, loaded.SettingsSchemaVersion);
+                Assert.AreEqual(4, loaded.SettingsSchemaVersion);
                 Assert.IsNotNull(loaded.Optimizations);
                 Assert.IsFalse(loaded.Optimizations.IsAnyEnabled, "升级不能静默开启任何优化开关");
 
