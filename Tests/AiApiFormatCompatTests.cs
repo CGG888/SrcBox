@@ -305,5 +305,73 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual("你好", responsesStreamed.Text);
             CollectionAssert.AreEqual(new[] { "你", "你好" }, chunks);
         }
+
+        [TestMethod]
+        public void ProviderRows_ShowOnlyFieldsRelevantToKindAndFormat()
+        {
+            var row = new LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings.TranslationProviderRow
+            {
+                Kind = TranslationProviderKind.OpenAiCompatible,
+                ApiFormat = AiApiFormat.OpenAiChat
+            };
+            Assert.IsTrue(row.ShowsApiFormat);
+            Assert.IsTrue(row.ShowsModel);
+            Assert.IsTrue(row.ShowsStreaming);
+            Assert.IsTrue(row.ShowsSystemPrompt);
+            Assert.IsTrue(row.ShowsApiKey);
+            Assert.IsTrue(row.ShowsAccountId);
+            Assert.IsFalse(row.ShowsRegion);
+            Assert.IsFalse(row.ShowsEmail);
+            Assert.IsFalse(row.ShowsSecondarySecret);
+            Assert.IsFalse(row.ShowsAppId);
+            StringAssert.Contains(row.KindLabel, "OpenAI Chat Completions");
+
+            row.ApiFormat = AiApiFormat.AnthropicMessages;
+            Assert.IsTrue(row.ShowsApiFormat);
+            Assert.IsFalse(row.ShowsAccountId, "Anthropic format has no {account_id} placeholder");
+            StringAssert.Contains(row.KindLabel, "Anthropic Messages");
+            row.ApiFormat = AiApiFormat.OpenAiResponses;
+            Assert.IsFalse(row.ShowsAccountId);
+            StringAssert.Contains(row.KindLabel, "OpenAI Responses");
+
+            row.Kind = TranslationProviderKind.AzureTranslator;
+            Assert.IsFalse(row.ShowsApiFormat);
+            Assert.IsFalse(row.ShowsModel);
+            Assert.IsFalse(row.ShowsStreaming);
+            Assert.IsFalse(row.ShowsSystemPrompt);
+            Assert.IsTrue(row.ShowsApiKey);
+            Assert.IsTrue(row.ShowsRegion);
+            Assert.IsFalse(row.ShowsEmail);
+            Assert.IsFalse(row.ShowsAccountId);
+            Assert.IsFalse(row.ShowsSecondarySecret);
+            Assert.AreEqual("Azure Translator", row.KindLabel);
+
+            row.Kind = TranslationProviderKind.MyMemory;
+            Assert.IsFalse(row.ShowsApiFormat);
+            Assert.IsFalse(row.ShowsModel);
+            Assert.IsFalse(row.ShowsStreaming);
+            Assert.IsFalse(row.ShowsApiKey, "MyMemory is keyless");
+            Assert.IsFalse(row.ShowsRegion);
+            Assert.IsTrue(row.ShowsEmail);
+            Assert.IsFalse(row.ShowsSystemPrompt);
+            Assert.AreEqual("MyMemory", row.KindLabel);
+        }
+
+        [TestMethod]
+        public void SettingsXaml_BindsFieldVisibilityToProviderRules()
+        {
+            var directory = new System.IO.DirectoryInfo(System.IO.Path.GetDirectoryName(typeof(AiApiFormatCompatTests).Assembly.Location) ?? AppContext.BaseDirectory);
+            string root = null;
+            for (var i = 0; i < 10 && directory != null; i++, directory = directory.Parent)
+            {
+                if (System.IO.File.Exists(System.IO.Path.Combine(directory.FullName, "LibmpvIptvClient.csproj"))) { root = directory.FullName; break; }
+            }
+            Assert.IsNotNull(root);
+            var xaml = System.IO.File.ReadAllText(System.IO.Path.Combine(root, "Controls", "RealtimeTranslationSettingsView.xaml"));
+            foreach (var prop in new[] { "ShowsApiFormat", "ShowsModel", "ShowsApiKey", "ShowsSecondarySecret", "ShowsStreaming", "ShowsRegion", "ShowsAccountId", "ShowsAppId", "ShowsEmail", "ShowsSystemPrompt", "ShowsExtraHeaders" })
+                StringAssert.Contains(xaml, $"{{Binding {prop}, Converter={{StaticResource RtBoolToVisibility}}}}");
+            StringAssert.Contains(xaml, "RealtimeTranslation_ApiFormatHint");
+        }
+
     }
 }

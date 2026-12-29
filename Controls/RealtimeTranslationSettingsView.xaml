@@ -4,6 +4,7 @@
              xmlns:controls="clr-namespace:LibmpvIptvClient.Controls"
              Background="Transparent">
   <UserControl.Resources>
+    <BooleanToVisibilityConverter x:Key="RtBoolToVisibility"/>
     <Style x:Key="RtSectionTitle" TargetType="TextBlock">
       <Setter Property="FontSize" Value="15"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
@@ -430,7 +431,7 @@
                             DisplayMemberPath="Display" SelectedValuePath="Kind" SelectedValue="{Binding Kind, Mode=TwoWay}"/>
                 </Grid>
 
-                <Grid Margin="0,0,0,8">
+                <Grid Margin="0,0,0,8" Visibility="{Binding ShowsApiFormat, Converter={StaticResource RtBoolToVisibility}}">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="112"/>
                     <ColumnDefinition Width="*"/>
@@ -440,6 +441,8 @@
                             ItemsSource="{Binding DataContext.ApiFormatOptions, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
                             DisplayMemberPath="Display" SelectedValuePath="Format" SelectedValue="{Binding ApiFormat, Mode=TwoWay}"/>
                 </Grid>
+                <TextBlock Style="{StaticResource RtHint}" Text="{DynamicResource RealtimeTranslation_ApiFormatHint}"
+                           Visibility="{Binding ShowsApiFormat, Converter={StaticResource RtBoolToVisibility}}" Margin="0,0,0,8"/>
                 <TextBlock Style="{StaticResource RtHint}" Text="{Binding PresetHint}" Margin="0,0,0,8"/>
 
                 <Grid Margin="0,0,0,8">
@@ -451,7 +454,7 @@
                   <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Text="{Binding BaseUrl, UpdateSourceTrigger=PropertyChanged}"/>
                 </Grid>
 
-                <Grid Margin="0,0,0,8">
+                <Grid Margin="0,0,0,8" Visibility="{Binding ShowsModel, Converter={StaticResource RtBoolToVisibility}}">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="112"/>
                     <ColumnDefinition Width="*"/>
@@ -480,7 +483,7 @@
                              Margin="0,2,0,0"/>
                 </Grid>
 
-                <Grid Margin="0,0,0,8">
+                <Grid Margin="0,0,0,8" Visibility="{Binding ShowsApiKey, Converter={StaticResource RtBoolToVisibility}}">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="112"/>
                     <ColumnDefinition Width="*"/>
@@ -489,7 +492,7 @@
                   <PasswordBox Grid.Column="1" x:Name="PbApiKey" Height="26" FontSize="12" Padding="6,0" VerticalContentAlignment="Center" PasswordChanged="PbApiKey_PasswordChanged"/>
                 </Grid>
 
-                <Grid Margin="0,0,0,4">
+                <Grid Margin="0,0,0,4" Visibility="{Binding ShowsSecondarySecret, Converter={StaticResource RtBoolToVisibility}}">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="112"/>
                     <ColumnDefinition Width="*"/>
@@ -500,8 +503,9 @@
 
                 <Expander Header="{DynamicResource RealtimeTranslation_AdvancedSettings}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,4,0,0">
                   <StackPanel Margin="0,8,0,0">
-                    <CheckBox Content="{DynamicResource RealtimeTranslation_Streaming}" IsChecked="{Binding Streaming}" Margin="0,0,0,8"/>
-                    <Grid Margin="0,0,0,8">
+                    <CheckBox Content="{DynamicResource RealtimeTranslation_Streaming}" IsChecked="{Binding Streaming}"
+                              Visibility="{Binding ShowsStreaming, Converter={StaticResource RtBoolToVisibility}}" Margin="0,0,0,8"/>
+                    <Grid Margin="0,0,0,8" Visibility="{Binding ShowsRegion, Converter={StaticResource RtBoolToVisibility}}">
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="112"/>
                         <ColumnDefinition Width="*"/>
@@ -509,7 +513,7 @@
                       <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="{DynamicResource RealtimeTranslation_Region}"/>
                       <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Text="{Binding Region, UpdateSourceTrigger=PropertyChanged}"/>
                     </Grid>
-                    <Grid Margin="0,0,0,8">
+                    <Grid Margin="0,0,0,8" Visibility="{Binding ShowsAccountId, Converter={StaticResource RtBoolToVisibility}}">
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="112"/>
                         <ColumnDefinition Width="*"/>
@@ -517,7 +521,7 @@
                       <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="{DynamicResource RealtimeTranslation_AccountId}"/>
                       <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Text="{Binding AccountId, UpdateSourceTrigger=PropertyChanged}"/>
                     </Grid>
-                    <Grid Margin="0,0,0,8">
+                    <Grid Margin="0,0,0,8" Visibility="{Binding ShowsAppId, Converter={StaticResource RtBoolToVisibility}}">
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="112"/>
                         <ColumnDefinition Width="*"/>
@@ -525,7 +529,7 @@
                       <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="{DynamicResource RealtimeTranslation_AppId}"/>
                       <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Text="{Binding AppId, UpdateSourceTrigger=PropertyChanged}"/>
                     </Grid>
-                    <Grid Margin="0,0,0,8">
+                    <Grid Margin="0,0,0,8" Visibility="{Binding ShowsEmail, Converter={StaticResource RtBoolToVisibility}}">
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="112"/>
                         <ColumnDefinition Width="*"/>
@@ -565,10 +569,14 @@
                       <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="{DynamicResource RealtimeTranslation_MonthlyChars}"/>
                       <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Width="100" HorizontalAlignment="Left" Text="{Binding MonthlyCharLimit, UpdateSourceTrigger=PropertyChanged}"/>
                     </Grid>
-                    <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_CustomSystemPrompt}" Margin="0,0,0,4"/>
-                    <TextBox Text="{Binding SystemPrompt, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="True" Height="48" VerticalScrollBarVisibility="Auto" Margin="0,0,0,8"/>
-                    <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_ExtraHeaders}" Margin="0,0,0,4"/>
-                    <TextBox Text="{Binding ExtraHeadersText, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="True" Height="48" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="11"/>
+                    <StackPanel Visibility="{Binding ShowsSystemPrompt, Converter={StaticResource RtBoolToVisibility}}">
+                      <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_CustomSystemPrompt}" Margin="0,0,0,4"/>
+                      <TextBox Text="{Binding SystemPrompt, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="True" Height="48" VerticalScrollBarVisibility="Auto" Margin="0,0,0,8"/>
+                    </StackPanel>
+                    <StackPanel Visibility="{Binding ShowsExtraHeaders, Converter={StaticResource RtBoolToVisibility}}">
+                      <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_ExtraHeaders}" Margin="0,0,0,4"/>
+                      <TextBox Text="{Binding ExtraHeadersText, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="True" Height="48" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="11"/>
+                    </StackPanel>
                   </StackPanel>
                 </Expander>
               </StackPanel>

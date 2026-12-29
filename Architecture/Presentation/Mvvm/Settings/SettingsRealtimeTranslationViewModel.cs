@@ -46,8 +46,25 @@ public sealed class TranslationProviderRow : ObservableObject
     public string Id { get => _id; set => SetProperty(ref _id, value ?? ""); }
     public string PresetId { get => _presetId; set => SetProperty(ref _presetId, value ?? ""); }
     public string Name { get => _name; set => SetProperty(ref _name, value ?? ""); }
-    public TranslationProviderKind Kind { get => _kind; set { if (SetProperty(ref _kind, value)) { OnPropertyChanged(nameof(IsReserved)); OnPropertyChanged(nameof(KindLabel)); } } }
-    public AiApiFormat ApiFormat { get => _apiFormat; set => SetProperty(ref _apiFormat, AiApiFormatAdapter.Normalize(value)); }
+    public TranslationProviderKind Kind
+    {
+        get => _kind;
+        set
+        {
+            if (!SetProperty(ref _kind, value)) return;
+            foreach (var name in ProviderVisibilityProperties) OnPropertyChanged(name);
+        }
+    }
+    public AiApiFormat ApiFormat
+    {
+        get => _apiFormat;
+        set
+        {
+            if (!SetProperty(ref _apiFormat, AiApiFormatAdapter.Normalize(value))) return;
+            OnPropertyChanged(nameof(KindLabel));
+            OnPropertyChanged(nameof(ShowsAccountId));
+        }
+    }
     public bool Enabled { get => _enabled; set => SetProperty(ref _enabled, value); }
     public string BaseUrl { get => _baseUrl; set => SetProperty(ref _baseUrl, value ?? ""); }
     public string Model { get => _model; set => SetProperty(ref _model, value ?? ""); }
@@ -70,11 +87,48 @@ public sealed class TranslationProviderRow : ObservableObject
 
     public string KindLabel => Kind switch
     {
-        TranslationProviderKind.OpenAiCompatible => "OpenAI-compatible",
+        TranslationProviderKind.OpenAiCompatible => ApiFormat switch
+        {
+            AiApiFormat.AnthropicMessages => "OpenAI-compatible · Anthropic Messages",
+            AiApiFormat.OpenAiResponses => "OpenAI-compatible · OpenAI Responses",
+            _ => "OpenAI-compatible · OpenAI Chat Completions"
+        },
         TranslationProviderKind.AzureTranslator => "Azure Translator",
         TranslationProviderKind.MyMemory => "MyMemory",
         _ => Kind.ToString() + " (reserved)"
     };
+
+    private static readonly string[] ProviderVisibilityProperties =
+    {
+        nameof(IsReserved), nameof(IsOpenAiCompatible), nameof(IsAzureTranslator), nameof(IsMyMemory),
+        nameof(IsSupportedKind), nameof(ShowsApiFormat), nameof(ShowsModel), nameof(ShowsStreaming),
+        nameof(ShowsSystemPrompt), nameof(ShowsAccountId), nameof(ShowsRegion), nameof(ShowsEmail),
+        nameof(ShowsApiKey), nameof(ShowsSecondarySecret), nameof(ShowsAppId), nameof(ShowsExtraHeaders),
+        nameof(KindLabel)
+    };
+
+    public bool IsOpenAiCompatible => Kind == TranslationProviderKind.OpenAiCompatible;
+    public bool IsAzureTranslator => Kind == TranslationProviderKind.AzureTranslator;
+    public bool IsMyMemory => Kind == TranslationProviderKind.MyMemory;
+    public bool IsSupportedKind => IsOpenAiCompatible || IsAzureTranslator || IsMyMemory;
+    /// <summary>Wire format only applies to OpenAI-compatible endpoints; Azure/MyMemory use dedicated protocols.</summary>
+    public bool ShowsApiFormat => IsOpenAiCompatible;
+    /// <summary>Model selection applies to OpenAI-compatible endpoints only.</summary>
+    public bool ShowsModel => IsOpenAiCompatible;
+    /// <summary>Streaming output is supported by OpenAI-compatible formats only.</summary>
+    public bool ShowsStreaming => IsOpenAiCompatible;
+    public bool ShowsSystemPrompt => IsOpenAiCompatible;
+    /// <summary>Cloudflare-style {account_id} placeholders only exist on Chat Completions endpoints.</summary>
+    public bool ShowsAccountId => IsOpenAiCompatible && ApiFormat == AiApiFormat.OpenAiChat;
+    public bool ShowsRegion => IsAzureTranslator;
+    public bool ShowsEmail => IsMyMemory;
+    /// <summary>MyMemory is keyless; OpenAI-compatible and Azure providers require a key.</summary>
+    public bool ShowsApiKey => IsOpenAiCompatible || IsAzureTranslator;
+    /// <summary>Reserved protocols may need a secondary secret; supported protocols do not.</summary>
+    public bool ShowsSecondarySecret => IsReserved;
+    /// <summary>AppId belongs to reserved protocols; supported protocols do not use it.</summary>
+    public bool ShowsAppId => IsReserved;
+    public bool ShowsExtraHeaders => IsSupportedKind;
 
     public string PresetHint
     {
