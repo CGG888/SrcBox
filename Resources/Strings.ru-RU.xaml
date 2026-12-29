@@ -1482,6 +1482,7 @@
   <sys:String x:Key="RealtimeTranslation_TestFailedGeneric">Ошибка проверки: </sys:String>
   <sys:String x:Key="RealtimeTranslation_ModelsLoading">Загрузка списка моделей...</sys:String>
   <sys:String x:Key="RealtimeTranslation_ModelsEmpty">Модели не получены; введите ID вручную.</sys:String>
+  <sys:String x:Key="RealtimeTranslation_ModelsNoFree">Бесплатные модели не найдены; снимите «Только бесплатные модели» или введите ID вручную.</sys:String>
   <sys:String x:Key="RealtimeTranslation_ModelsLoaded">Загружено моделей: {0}.</sys:String>
   <sys:String x:Key="RealtimeTranslation_ModelsFailed">Не удалось получить модели: </sys:String>
   <sys:String x:Key="RealtimeTranslation_UsageFormat">Сегодня: {0} запр. / {1} симв. · За месяц: {2} симв.</sys:String>
@@ -1524,7 +1525,7 @@
   <sys:String x:Key="RealtimeTranslation_Lang_ar">Арабский</sys:String>
   <sys:String x:Key="RealtimeTranslation_Lang_th">Тайский</sys:String>
   <sys:String x:Key="RealtimeTranslation_Lang_vi">Вьетнамский</sys:String>
-  <sys:String x:Key="RealtimeTranslation_PresetHint_OpenCodeZen">Бесплатные модели OpenCode Zen, ключ на сайте</sys:String>
+  <sys:String x:Key="RealtimeTranslation_PresetHint_OpenCodeZen">Бесплатные модели OpenCode работают только в клиенте OpenCode; для внешнего API нужна платная модель (например, deepseek-v4.1-flash)</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_Zhipu">Бесплатный тариф Zhipu GLM Flash, нужен ключ</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_SiliconFlow">SiliconFlow: бесплатные открытые модели перевода</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_ModelScope">Бесплатная квота вывода ModelScope</sys:String>

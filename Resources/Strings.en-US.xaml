@@ -1480,6 +1480,7 @@
   <sys:String x:Key="RealtimeTranslation_TestFailedGeneric">Connection test failed: </sys:String>
   <sys:String x:Key="RealtimeTranslation_ModelsLoading">Fetching model list...</sys:String>
   <sys:String x:Key="RealtimeTranslation_ModelsEmpty">No models returned; enter the model id manually.</sys:String>
+  <sys:String x:Key="RealtimeTranslation_ModelsNoFree">No free models found; uncheck “Only free models” or enter the model id manually.</sys:String>
   <sys:String x:Key="RealtimeTranslation_ModelsLoaded">Loaded {0} model(s).</sys:String>
   <sys:String x:Key="RealtimeTranslation_ModelsFailed">Failed to fetch models: </sys:String>
   <sys:String x:Key="RealtimeTranslation_UsageFormat">Today: {0} requests / {1} chars · This month: {2} chars</sys:String>
@@ -1522,7 +1523,7 @@
   <sys:String x:Key="RealtimeTranslation_Lang_ar">Arabic</sys:String>
   <sys:String x:Key="RealtimeTranslation_Lang_th">Thai</sys:String>
   <sys:String x:Key="RealtimeTranslation_Lang_vi">Vietnamese</sys:String>
-  <sys:String x:Key="RealtimeTranslation_PresetHint_OpenCodeZen">Free models on OpenCode Zen; get a key on its site</sys:String>
+  <sys:String x:Key="RealtimeTranslation_PresetHint_OpenCodeZen">Free models only work inside the OpenCode client; external API needs a paid model (e.g. deepseek-v4.1-flash)</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_Zhipu">Zhipu GLM Flash free tier, API key required</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_SiliconFlow">SiliconFlow hosts free open translation models</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_ModelScope">ModelScope free inference quota</sys:String>

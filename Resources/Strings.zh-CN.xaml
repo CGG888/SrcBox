@@ -1479,6 +1479,7 @@
   <sys:String x:Key="RealtimeTranslation_TestFailedGeneric">连接测试失败：</sys:String>
   <sys:String x:Key="RealtimeTranslation_ModelsLoading">正在获取模型列表…</sys:String>
   <sys:String x:Key="RealtimeTranslation_ModelsEmpty">未返回模型，请手动填写模型 ID。</sys:String>
+  <sys:String x:Key="RealtimeTranslation_ModelsNoFree">未找到免费模型，请取消勾选“仅显示免费模型”或手动填写模型 ID。</sys:String>
   <sys:String x:Key="RealtimeTranslation_ModelsLoaded">已加载 {0} 个模型。</sys:String>
   <sys:String x:Key="RealtimeTranslation_ModelsFailed">获取模型列表失败：</sys:String>
   <sys:String x:Key="RealtimeTranslation_UsageFormat">今日 {0} 次 / {1} 字符 · 本月 {2} 字符</sys:String>
@@ -1521,7 +1522,7 @@
   <sys:String x:Key="RealtimeTranslation_Lang_ar">阿拉伯语</sys:String>
   <sys:String x:Key="RealtimeTranslation_Lang_th">泰语</sys:String>
   <sys:String x:Key="RealtimeTranslation_Lang_vi">越南语</sys:String>
-  <sys:String x:Key="RealtimeTranslation_PresetHint_OpenCodeZen">OpenCode Zen 免费模型，需在官网申请 Key</sys:String>
+  <sys:String x:Key="RealtimeTranslation_PresetHint_OpenCodeZen">OpenCode 免费模型仅限其客户端内使用，外部 API 请使用付费模型（如 deepseek-v4.1-flash）</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_Zhipu">智谱 GLM Flash 免费额度，需 API Key</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_SiliconFlow">硅基流动提供免费开源翻译模型</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_ModelScope">魔搭社区免费推理额度</sys:String>

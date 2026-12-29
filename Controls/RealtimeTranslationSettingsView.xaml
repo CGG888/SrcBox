@@ -26,6 +26,10 @@
       <Setter Property="Width" Value="66"/>
       <Setter Property="Margin" Value="0,0,6,0"/>
     </Style>
+    <Style x:Key="RtFormLabel" TargetType="TextBlock" BasedOn="{StaticResource RtLabel}">
+      <Setter Property="Margin" Value="0,0,8,0"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
     <Style x:Key="RtHint" TargetType="TextBlock">
       <Setter Property="FontSize" Value="11"/>
       <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
@@ -336,13 +340,13 @@
         <StackPanel>
           <TextBlock Style="{StaticResource RtSectionTitle}" Text="{DynamicResource RealtimeTranslation_SectionApi}"/>
 
-          <WrapPanel Orientation="Horizontal" Margin="0,0,0,10">
-            <Button Style="{StaticResource RtButton}" Content="{DynamicResource RealtimeTranslation_AddPreset}" Click="BtnAddPreset_Click"/>
-            <Button Style="{StaticResource RtButton}" Content="{DynamicResource RealtimeTranslation_AddCustom}" Click="BtnAddCustom_Click"/>
-            <Button Style="{StaticResource RtButton}" Content="{DynamicResource RealtimeTranslation_TestProvider}" Click="BtnTestProvider_Click"/>
-            <Button Style="{StaticResource RtButton}" Content="↑" Width="34" Click="BtnMoveUp_Click"/>
-            <Button Style="{StaticResource RtButton}" Content="↓" Width="34" Click="BtnMoveDown_Click"/>
-            <Button Style="{StaticResource RtButton}" Content="{DynamicResource RealtimeTranslation_RemoveProvider}" Click="BtnRemoveProvider_Click"/>
+          <WrapPanel Orientation="Horizontal" Margin="0,0,0,6">
+            <Button Style="{StaticResource RtButton}" Content="{DynamicResource RealtimeTranslation_AddPreset}" Click="BtnAddPreset_Click" Margin="0,0,6,6"/>
+            <Button Style="{StaticResource RtButton}" Content="{DynamicResource RealtimeTranslation_AddCustom}" Click="BtnAddCustom_Click" Margin="0,0,6,6"/>
+            <Button Style="{StaticResource RtButton}" Content="{DynamicResource RealtimeTranslation_TestProvider}" Click="BtnTestProvider_Click" Margin="0,0,6,6"/>
+            <Button Style="{StaticResource RtButton}" Content="↑" Width="34" Click="BtnMoveUp_Click" Margin="0,0,6,6"/>
+            <Button Style="{StaticResource RtButton}" Content="↓" Width="34" Click="BtnMoveDown_Click" Margin="0,0,6,6"/>
+            <Button Style="{StaticResource RtButton}" Content="{DynamicResource RealtimeTranslation_RemoveProvider}" Click="BtnRemoveProvider_Click" Margin="0,0,6,6"/>
           </WrapPanel>
 
           <Grid>
@@ -352,7 +356,7 @@
               <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <ListBox Grid.Column="0" x:Name="LstProviders" Height="420" ItemsSource="{Binding Providers}"
+            <ListBox Grid.Column="0" x:Name="LstProviders" MinHeight="420" VerticalAlignment="Stretch" ItemsSource="{Binding Providers}"
                      SelectedItem="{Binding SelectedProvider, Mode=TwoWay}"
                      Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
                      BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1">
@@ -378,89 +382,149 @@
                     Background="{DynamicResource InputBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1"
                     DataContext="{Binding SelectedProvider}">
               <StackPanel>
-                <WrapPanel Style="{StaticResource RtRow}">
-                  <TextBlock Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_ProviderName}" Width="52"/>
-                  <TextBox Style="{StaticResource RtTextBox}" Width="150" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,12,0"/>
-                  <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_ProviderKind}"/>
-                  <ComboBox Style="{StaticResource RtCombo}" Width="160"
-                            ItemsSource="{Binding DataContext.KindOptions, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
-                            DisplayMemberPath="Display" SelectedValuePath="Kind" SelectedValue="{Binding Kind, Mode=TwoWay}"/>
-                </WrapPanel>
-                <TextBlock Style="{StaticResource RtHint}" Text="{Binding PresetHint}" Margin="0,-2,0,8"/>
+                <Grid Margin="0,0,0,8">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="112"/>
+                    <ColumnDefinition Width="*"/>
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="{DynamicResource RealtimeTranslation_ProviderName}"/>
+                  <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"/>
+                </Grid>
 
                 <Grid Margin="0,0,0,8">
                   <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="112"/>
                     <ColumnDefinition Width="*"/>
                   </Grid.ColumnDefinitions>
-                  <TextBlock Grid.Column="0" Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_BaseUrl}" Width="52"/>
+                  <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="{DynamicResource RealtimeTranslation_ProviderKind}"/>
+                  <ComboBox Grid.Column="1" Style="{StaticResource RtCombo}"
+                            ItemsSource="{Binding DataContext.KindOptions, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                            DisplayMemberPath="Display" SelectedValuePath="Kind" SelectedValue="{Binding Kind, Mode=TwoWay}"/>
+                </Grid>
+                <TextBlock Style="{StaticResource RtHint}" Text="{Binding PresetHint}" Margin="0,0,0,8"/>
+
+                <Grid Margin="0,0,0,8">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="112"/>
+                    <ColumnDefinition Width="*"/>
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="{DynamicResource RealtimeTranslation_BaseUrl}"/>
                   <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Text="{Binding BaseUrl, UpdateSourceTrigger=PropertyChanged}"/>
+                </Grid>
+
+                <Grid Margin="0,0,0,8">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="112"/>
+                    <ColumnDefinition Width="*"/>
+                  </Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                  </Grid.RowDefinitions>
+                  <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="{DynamicResource RealtimeTranslation_Model}"/>
+                  <Grid Grid.Row="0" Grid.Column="1">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <ComboBox Grid.Column="0" Style="{StaticResource RtCombo}" IsEditable="True"
+                              ItemsSource="{Binding DataContext.Models, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                              Text="{Binding Model, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0"/>
+                    <Button Grid.Column="1" Style="{StaticResource RtButton}" Margin="0" Content="{DynamicResource RealtimeTranslation_DiscoverModels}" Click="BtnDiscoverModels_Click"/>
+                  </Grid>
+                  <CheckBox Grid.Row="1" Grid.Column="1" Content="{DynamicResource RealtimeTranslation_OnlyFreeModels}"
+                            IsChecked="{Binding DataContext.OnlyFreeModels, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                            Margin="0,4,0,0" FontSize="11"/>
+                  <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource RtHint}"
+                             Text="{Binding DataContext.ModelStatus, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                             Margin="0,2,0,0"/>
+                </Grid>
+
+                <Grid Margin="0,0,0,8">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="112"/>
+                    <ColumnDefinition Width="*"/>
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="{DynamicResource RealtimeTranslation_ApiKey}"/>
+                  <PasswordBox Grid.Column="1" x:Name="PbApiKey" Height="26" FontSize="12" Padding="6,0" VerticalContentAlignment="Center" PasswordChanged="PbApiKey_PasswordChanged"/>
                 </Grid>
 
                 <Grid Margin="0,0,0,4">
                   <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="112"/>
                     <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
                   </Grid.ColumnDefinitions>
-                  <TextBlock Grid.Column="0" Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_Model}" Width="52"/>
-                  <ComboBox Grid.Column="1" Style="{StaticResource RtCombo}" IsEditable="True"
-                            ItemsSource="{Binding DataContext.Models, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
-                            Text="{Binding Model, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0"/>
-                  <Button Grid.Column="2" Style="{StaticResource RtButton}" Margin="0" Content="{DynamicResource RealtimeTranslation_DiscoverModels}" Click="BtnDiscoverModels_Click"/>
+                  <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="{DynamicResource RealtimeTranslation_SecondarySecret}"/>
+                  <PasswordBox Grid.Column="1" x:Name="PbSecondarySecret" Height="26" FontSize="12" Padding="6,0" VerticalContentAlignment="Center" PasswordChanged="PbSecondarySecret_PasswordChanged"/>
                 </Grid>
-                <CheckBox Content="{DynamicResource RealtimeTranslation_OnlyFreeModels}"
-                          IsChecked="{Binding DataContext.OnlyFreeModels, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
-                          Margin="52,0,0,4" FontSize="11"/>
-                <TextBlock Style="{StaticResource RtHint}" Text="{Binding DataContext.ModelStatus, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}" Margin="52,0,0,8"/>
-
-                <WrapPanel Style="{StaticResource RtRow}">
-                  <TextBlock Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_ApiKey}" Width="52"/>
-                  <PasswordBox x:Name="PbApiKey" Width="180" Height="26" Margin="0,0,12,0" PasswordChanged="PbApiKey_PasswordChanged"/>
-                  <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_SecondarySecret}"/>
-                  <PasswordBox x:Name="PbSecondarySecret" Width="140" Height="26" PasswordChanged="PbSecondarySecret_PasswordChanged"/>
-                </WrapPanel>
 
                 <Expander Header="{DynamicResource RealtimeTranslation_AdvancedSettings}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,4,0,0">
                   <StackPanel Margin="0,8,0,0">
                     <Grid Margin="0,0,0,8">
                       <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="12"/>
-                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="112"/>
                         <ColumnDefinition Width="*"/>
                       </Grid.ColumnDefinitions>
-                      <TextBlock Grid.Column="0" Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_Region}" Width="52"/>
+                      <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="{DynamicResource RealtimeTranslation_Region}"/>
                       <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Text="{Binding Region, UpdateSourceTrigger=PropertyChanged}"/>
-                      <TextBlock Grid.Column="2"/>
-                      <TextBlock Grid.Column="3" Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_AccountId}" Width="64"/>
-                      <TextBox Grid.Column="4" Style="{StaticResource RtTextBox}" Text="{Binding AccountId, UpdateSourceTrigger=PropertyChanged}"/>
                     </Grid>
                     <Grid Margin="0,0,0,8">
                       <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="12"/>
-                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="112"/>
                         <ColumnDefinition Width="*"/>
                       </Grid.ColumnDefinitions>
-                      <TextBlock Grid.Column="0" Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_AppId}" Width="52"/>
-                      <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Text="{Binding AppId, UpdateSourceTrigger=PropertyChanged}"/>
-                      <TextBlock Grid.Column="2"/>
-                      <TextBlock Grid.Column="3" Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_Email}" Width="52"/>
-                      <TextBox Grid.Column="4" Style="{StaticResource RtTextBox}" Text="{Binding Email, UpdateSourceTrigger=PropertyChanged}"/>
+                      <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="{DynamicResource RealtimeTranslation_AccountId}"/>
+                      <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Text="{Binding AccountId, UpdateSourceTrigger=PropertyChanged}"/>
                     </Grid>
-                    <WrapPanel Style="{StaticResource RtRow}">
-                      <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_TimeoutMs}"/>
-                      <TextBox Style="{StaticResource RtTextBox}" Width="64" Text="{Binding TimeoutMs, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0"/>
-                      <TextBlock Style="{StaticResource RtLabel}" Text="RPM"/>
-                      <TextBox Style="{StaticResource RtTextBox}" Width="56" Text="{Binding Rpm, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0"/>
-                      <TextBlock Style="{StaticResource RtLabel}" Text="RPD"/>
-                      <TextBox Style="{StaticResource RtTextBox}" Width="64" Text="{Binding Rpd, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0"/>
-                      <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_MonthlyChars}"/>
-                      <TextBox Style="{StaticResource RtTextBox}" Width="90" Text="{Binding MonthlyCharLimit, UpdateSourceTrigger=PropertyChanged}"/>
-                    </WrapPanel>
+                    <Grid Margin="0,0,0,8">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="112"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="{DynamicResource RealtimeTranslation_AppId}"/>
+                      <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Text="{Binding AppId, UpdateSourceTrigger=PropertyChanged}"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,8">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="112"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="{DynamicResource RealtimeTranslation_Email}"/>
+                      <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Text="{Binding Email, UpdateSourceTrigger=PropertyChanged}"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,8">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="112"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="{DynamicResource RealtimeTranslation_TimeoutMs}"/>
+                      <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Width="100" HorizontalAlignment="Left" Text="{Binding TimeoutMs, UpdateSourceTrigger=PropertyChanged}"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,8">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="112"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="RPM"/>
+                      <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Width="100" HorizontalAlignment="Left" Text="{Binding Rpm, UpdateSourceTrigger=PropertyChanged}"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,8">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="112"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="RPD"/>
+                      <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Width="100" HorizontalAlignment="Left" Text="{Binding Rpd, UpdateSourceTrigger=PropertyChanged}"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,8">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="112"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="{DynamicResource RealtimeTranslation_MonthlyChars}"/>
+                      <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Width="100" HorizontalAlignment="Left" Text="{Binding MonthlyCharLimit, UpdateSourceTrigger=PropertyChanged}"/>
+                    </Grid>
                     <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_CustomSystemPrompt}" Margin="0,0,0,4"/>
                     <TextBox Text="{Binding SystemPrompt, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="True" Height="48" VerticalScrollBarVisibility="Auto" Margin="0,0,0,8"/>
                     <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_ExtraHeaders}" Margin="0,0,0,4"/>

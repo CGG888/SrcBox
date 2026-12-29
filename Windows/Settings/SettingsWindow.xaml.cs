@@ -2115,7 +2115,7 @@ namespace LibmpvIptvClient
         }
 
         public const int VodTabIndex = 6;
-        public const int RealtimeSubtitleTabIndex = 9;
+        public const int RealtimeSubtitleTabIndex = 8;
 
         public void SelectTab(int index)
         {

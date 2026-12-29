@@ -236,6 +236,31 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void Presets_UseCurrentOfficialEndpointsAndModels()
+        {
+            Assert.AreEqual("deepseek-v4.1-flash", TranslationProviderPresets.CreateConfig("opencode-zen").Model);
+            Assert.AreEqual("glm-4.7-flash", TranslationProviderPresets.CreateConfig("zhipu-flash").Model);
+            Assert.AreEqual("tencent/Hunyuan-MT-7B", TranslationProviderPresets.CreateConfig("siliconflow").Model);
+            Assert.AreEqual("gemini-3.5-flash-lite", TranslationProviderPresets.CreateConfig("gemini-free").Model);
+
+            var deepseek = TranslationProviderPresets.CreateConfig("deepseek");
+            Assert.AreEqual("https://api.deepseek.com", deepseek.BaseUrl);
+            Assert.AreEqual("deepseek-flash", deepseek.Model);
+
+            var hunyuan = TranslationProviderPresets.CreateConfig("tencent-hunyuan");
+            Assert.AreEqual("https://api.hunyuan.cloud.tencent.com/v1", hunyuan.BaseUrl);
+            Assert.AreEqual("hy4-flash", hunyuan.Model);
+
+            var xunfei = TranslationProviderPresets.CreateConfig("xunfei-spark");
+            Assert.AreEqual("https://maas-api.cn-huabei-1.xf-yun.com/v2", xunfei.BaseUrl);
+            Assert.AreEqual("spark-x2.6-4b", xunfei.Model);
+
+            var moonshot = TranslationProviderPresets.CreateConfig("moonshot");
+            Assert.AreEqual("https://api.moonshot.cn/v1", moonshot.BaseUrl);
+            Assert.AreEqual("kimi-k3.2-flash", moonshot.Model);
+        }
+
+        [TestMethod]
         public void MigrateLegacy_UpdatesOutdatedPresetDefaultsOnly()
         {
             var zen = TranslationProviderPresets.CreateConfig("opencode-zen");
@@ -243,7 +268,12 @@ namespace LibmpvIptvClient.Tests
             zen.Model = "hy4-flash-free";
             TranslationProviderPresets.MigrateLegacy(zen);
             Assert.AreEqual("https://opencode.ai/inference/openai/v1", zen.BaseUrl);
-            Assert.AreEqual("deepseek-v4.1-flash-free", zen.Model);
+            Assert.AreEqual("deepseek-v4.1-flash", zen.Model);
+
+            var oldFreeZen = TranslationProviderPresets.CreateConfig("opencode-zen");
+            oldFreeZen.Model = "deepseek-v4.1-flash-free";
+            TranslationProviderPresets.MigrateLegacy(oldFreeZen);
+            Assert.AreEqual("deepseek-v4.1-flash", oldFreeZen.Model);
 
             var customZen = TranslationProviderPresets.CreateConfig("opencode-zen");
             customZen.BaseUrl = "https://example.test/v1";
@@ -253,14 +283,49 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual("my-custom-model", customZen.Model);
 
             var zhipu = TranslationProviderPresets.CreateConfig("zhipu-flash");
-            zhipu.Model = "glm-4-flash";
+            zhipu.Model = "glm-4.5-flash";
             TranslationProviderPresets.MigrateLegacy(zhipu);
-            Assert.AreEqual("glm-4.5-flash", zhipu.Model);
+            Assert.AreEqual("glm-4.7-flash", zhipu.Model);
 
             var gemini = TranslationProviderPresets.CreateConfig("gemini-free");
             gemini.Model = "gemini-2.0-flash-lite";
             TranslationProviderPresets.MigrateLegacy(gemini);
             Assert.AreEqual("gemini-3.5-flash-lite", gemini.Model);
+
+            var deepseek = TranslationProviderPresets.CreateConfig("deepseek");
+            deepseek.BaseUrl = "https://api.deepseek.com/v1";
+            deepseek.Model = "deepseek-chat";
+            TranslationProviderPresets.MigrateLegacy(deepseek);
+            Assert.AreEqual("https://api.deepseek.com", deepseek.BaseUrl);
+            Assert.AreEqual("deepseek-flash", deepseek.Model);
+
+            var xunfei = TranslationProviderPresets.CreateConfig("xunfei-spark");
+            xunfei.BaseUrl = "https://spark-api-open.xf-yun.com/v1";
+            xunfei.Model = "generalv3.5";
+            TranslationProviderPresets.MigrateLegacy(xunfei);
+            Assert.AreEqual("https://maas-api.cn-huabei-1.xf-yun.com/v2", xunfei.BaseUrl);
+            Assert.AreEqual("spark-x2.6-4b", xunfei.Model);
+
+            var hunyuan = TranslationProviderPresets.CreateConfig("tencent-hunyuan");
+            hunyuan.Model = "hunyuan-turbos-latest";
+            TranslationProviderPresets.MigrateLegacy(hunyuan);
+            Assert.AreEqual("hy4-flash", hunyuan.Model);
+
+            var moonshot = TranslationProviderPresets.CreateConfig("moonshot");
+            moonshot.Model = "moonshot-v1-8k";
+            TranslationProviderPresets.MigrateLegacy(moonshot);
+            Assert.AreEqual("kimi-k3.2-flash", moonshot.Model);
+
+            var modelscope = TranslationProviderPresets.CreateConfig("modelscope");
+            modelscope.Model = "";
+            TranslationProviderPresets.MigrateLegacy(modelscope);
+            Assert.AreEqual("deepseek-ai/DeepSeek-V4.1-Flash", modelscope.Model);
+
+            var customModelScope = TranslationProviderPresets.CreateConfig("modelscope");
+            customModelScope.BaseUrl = "https://example.test/v1";
+            customModelScope.Model = "";
+            TranslationProviderPresets.MigrateLegacy(customModelScope);
+            Assert.AreEqual("", customModelScope.Model);
         }
 
         [TestMethod]
@@ -1568,9 +1633,9 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
-        public async Task DiscoverModels_PopulatesListEvenWhenFilterWouldHideAll()
+        public async Task DiscoverModels_OnlyFreeFilterHidesNonFreeModels()
         {
-            var fake = new FakeModelService { Models = new[] { "glm-4-plus", "qwen-max", "deepseek-chat" } };
+            var fake = new FakeModelService { Models = new[] { "glm-4-plus", "glm-4.7-flash-free", "openrouter/free", "model:0" } };
             var usage = new TranslationUsageStore(persist: false);
             var router = new TranslationRouter(usage: usage, factory: _ => fake);
             var vm = new LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings.SettingsRealtimeTranslationViewModel(router);
@@ -1586,11 +1651,37 @@ namespace LibmpvIptvClient.Tests
 
             Assert.IsFalse(vm.OnlyFreeModels);
             await vm.DiscoverModelsAsync();
-            Assert.AreEqual(3, vm.Models.Count);
+            Assert.AreEqual(4, vm.Models.Count);
             Assert.IsTrue(vm.Models.Contains("glm-4-plus"));
 
             vm.OnlyFreeModels = true;
-            Assert.AreEqual(3, vm.Models.Count, "Fallback to all models prevents an empty dropdown.");
+            CollectionAssert.AreEquivalent(
+                new[] { "glm-4.7-flash-free", "openrouter/free", "model:0" },
+                vm.Models.ToList());
+            Assert.AreEqual("glm-4-plus", vm.SelectedProvider!.Model);
+        }
+
+        [TestMethod]
+        public async Task DiscoverModels_OnlyFreeFilterShowsEmptyStateWhenNoFreeModels()
+        {
+            var fake = new FakeModelService { Models = new[] { "glm-4-plus", "qwen-max" } };
+            var usage = new TranslationUsageStore(persist: false);
+            var router = new TranslationRouter(usage: usage, factory: _ => fake);
+            var vm = new LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings.SettingsRealtimeTranslationViewModel(router);
+            var cfg = new RealtimeTranslationConfig
+            {
+                Providers = new List<TranslationProviderConfig>
+                {
+                    new() { Id = "p1", Name = "Zhipu", Kind = TranslationProviderKind.OpenAiCompatible, Enabled = true, BaseUrl = "https://open.bigmodel.cn/api/paas/v4", Model = "glm-4-plus" }
+                }
+            };
+            cfg.Normalize();
+            vm.LoadFrom(cfg);
+
+            vm.OnlyFreeModels = true;
+            await vm.DiscoverModelsAsync();
+            Assert.AreEqual(0, vm.Models.Count);
+            Assert.IsFalse(string.IsNullOrWhiteSpace(vm.ModelStatus));
             Assert.AreEqual("glm-4-plus", vm.SelectedProvider!.Model);
         }
 

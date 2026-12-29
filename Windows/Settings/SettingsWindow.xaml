@@ -921,6 +921,11 @@
             </ScrollViewer>
           </TabItem>
 
+          <!-- 实时翻译字幕 -->
+          <TabItem x:Name="TabRealtimeSubtitle" Header="{DynamicResource UI_TabRealtimeSubtitle}">
+            <controls:RealtimeTranslationSettingsView x:Name="RealtimeTranslationControl"/>
+          </TabItem>
+
           <!-- 遥控器 -->
           <TabItem x:Name="TabWebRemote" Header="{DynamicResource UI_TabWebRemote}">
             <ScrollViewer x:Name="WebRemoteScrollViewer" VerticalScrollBarVisibility="Auto" Background="Transparent">
@@ -1108,12 +1113,6 @@
                 </Border>
               </StackPanel>
             </ScrollViewer>
-          </TabItem>
-
-
-          <!-- 实时翻译字幕 -->
-          <TabItem x:Name="TabRealtimeSubtitle" Header="{DynamicResource UI_TabRealtimeSubtitle}">
-            <controls:RealtimeTranslationSettingsView x:Name="RealtimeTranslationControl"/>
           </TabItem>
 
           <!-- 实验性 -->

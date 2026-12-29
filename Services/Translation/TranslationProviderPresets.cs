@@ -19,25 +19,25 @@ namespace LibmpvIptvClient.Services.Translation
             new()
             {
                 PresetId = "opencode-zen", DisplayName = "OpenCode Zen", Kind = TranslationProviderKind.OpenAiCompatible,
-                Group = "free", BaseUrl = "https://opencode.ai/inference/openai/v1", DefaultModel = "deepseek-v4.1-flash-free",
+                Group = "free", BaseUrl = "https://opencode.ai/inference/openai/v1", DefaultModel = "deepseek-v4.1-flash",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_OpenCodeZen"
             },
             new()
             {
                 PresetId = "zhipu-flash", DisplayName = "智谱 BigModel (Flash)", Kind = TranslationProviderKind.OpenAiCompatible,
-                Group = "free", BaseUrl = "https://open.bigmodel.cn/api/paas/v4", DefaultModel = "glm-4.5-flash",
+                Group = "free", BaseUrl = "https://open.bigmodel.cn/api/paas/v4", DefaultModel = "glm-4.7-flash",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_Zhipu"
             },
             new()
             {
                 PresetId = "siliconflow", DisplayName = "硅基流动 SiliconFlow", Kind = TranslationProviderKind.OpenAiCompatible,
-                Group = "free", BaseUrl = "https://api.siliconflow.cn/v1", DefaultModel = "Tencent/Hunyuan-MT-7B",
+                Group = "free", BaseUrl = "https://api.siliconflow.cn/v1", DefaultModel = "tencent/Hunyuan-MT-7B",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_SiliconFlow"
             },
             new()
             {
                 PresetId = "modelscope", DisplayName = "魔搭 ModelScope", Kind = TranslationProviderKind.OpenAiCompatible,
-                Group = "free", BaseUrl = "https://api-inference.modelscope.cn/v1", DefaultModel = "",
+                Group = "free", BaseUrl = "https://api-inference.modelscope.cn/v1", DefaultModel = "deepseek-ai/DeepSeek-V4.1-Flash",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_ModelScope"
             },
             new()
@@ -107,7 +107,7 @@ namespace LibmpvIptvClient.Services.Translation
             new()
             {
                 PresetId = "tencent-hunyuan", DisplayName = "腾讯云 TokenHub / 混元", Kind = TranslationProviderKind.OpenAiCompatible,
-                Group = "domestic", BaseUrl = "https://api.hunyuan.cloud.tencent.com/v1", DefaultModel = "hunyuan-turbos-latest",
+                Group = "domestic", BaseUrl = "https://api.hunyuan.cloud.tencent.com/v1", DefaultModel = "hy4-flash",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_Paid"
             },
             new()
@@ -118,20 +118,20 @@ namespace LibmpvIptvClient.Services.Translation
             },
             new()
             {
-                PresetId = "xunfei-spark", DisplayName = "讯飞星火", Kind = TranslationProviderKind.OpenAiCompatible,
-                Group = "domestic", BaseUrl = "https://spark-api-open.xf-yun.com/v1", DefaultModel = "generalv3.5",
+                PresetId = "xunfei-spark", DisplayName = "讯飞星火 MaaS", Kind = TranslationProviderKind.OpenAiCompatible,
+                Group = "domestic", BaseUrl = "https://maas-api.cn-huabei-1.xf-yun.com/v2", DefaultModel = "spark-x2.6-4b",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_Paid"
             },
             new()
             {
                 PresetId = "deepseek", DisplayName = "DeepSeek", Kind = TranslationProviderKind.OpenAiCompatible,
-                Group = "domestic", BaseUrl = "https://api.deepseek.com/v1", DefaultModel = "deepseek-chat",
+                Group = "domestic", BaseUrl = "https://api.deepseek.com", DefaultModel = "deepseek-flash",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_Paid"
             },
             new()
             {
                 PresetId = "moonshot", DisplayName = "月之暗面 Kimi", Kind = TranslationProviderKind.OpenAiCompatible,
-                Group = "domestic", BaseUrl = "https://api.moonshot.cn/v1", DefaultModel = "moonshot-v1-8k",
+                Group = "domestic", BaseUrl = "https://api.moonshot.cn/v1", DefaultModel = "kimi-k3.2-flash",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_Paid"
             },
 
@@ -207,31 +207,64 @@ namespace LibmpvIptvClient.Services.Translation
             if (preset == null) return;
 
             var baseUrl = (provider.BaseUrl ?? "").Trim().TrimEnd('/');
-            if (string.Equals(provider.PresetId, "opencode-zen", StringComparison.OrdinalIgnoreCase))
+            var model = (provider.Model ?? "").Trim();
+
+            switch (provider.PresetId.ToLowerInvariant())
             {
-                if (string.Equals(baseUrl, "https://opencode.ai/zen/v1", StringComparison.OrdinalIgnoreCase))
-                    provider.BaseUrl = preset.BaseUrl;
-                var model = (provider.Model ?? "").Trim();
-                if (model.Length == 0 || string.Equals(model, "hy4-flash-free", StringComparison.OrdinalIgnoreCase))
-                    provider.Model = preset.DefaultModel;
-            }
-            else if (string.Equals(provider.PresetId, "zhipu-flash", StringComparison.OrdinalIgnoreCase))
-            {
-                if (string.Equals((provider.Model ?? "").Trim(), "glm-4-flash", StringComparison.OrdinalIgnoreCase))
-                    provider.Model = preset.DefaultModel;
-            }
-            else if (string.Equals(provider.PresetId, "gemini-free", StringComparison.OrdinalIgnoreCase))
-            {
-                var model = (provider.Model ?? "").Trim();
-                if (model.Equals("gemini-2.0-flash-lite", StringComparison.OrdinalIgnoreCase)
-                    || model.Equals("gemini-2.0-flash", StringComparison.OrdinalIgnoreCase)
-                    || model.Equals("gemini-2.5-flash-lite", StringComparison.OrdinalIgnoreCase)
-                    || model.Equals("gemini-2.5-flash", StringComparison.OrdinalIgnoreCase))
-                {
-                    provider.Model = preset.DefaultModel;
-                }
+                case "opencode-zen":
+                    if (baseUrl.Equals("https://opencode.ai/zen/v1", StringComparison.OrdinalIgnoreCase))
+                        provider.BaseUrl = preset.BaseUrl;
+                    if (model.Length == 0 || IsOneOf(model, "hy4-flash-free", "deepseek-v4.1-flash-free"))
+                        provider.Model = preset.DefaultModel;
+                    break;
+                case "zhipu-flash":
+                    if (IsOneOf(model, "glm-4-flash", "glm-4-flash-250414", "glm-4.5-flash"))
+                        provider.Model = preset.DefaultModel;
+                    break;
+                case "gemini-free":
+                    if (IsOneOf(model,
+                            "gemini-2.0-flash-lite", "gemini-2.0-flash",
+                            "gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro",
+                            "gemini-3.1-flash-lite-preview"))
+                    {
+                        provider.Model = preset.DefaultModel;
+                    }
+                    break;
+                case "siliconflow":
+                    if (model.Equals("Tencent/Hunyuan-MT-7B", StringComparison.OrdinalIgnoreCase))
+                        provider.Model = preset.DefaultModel;
+                    break;
+                case "modelscope":
+                    if (model.Length == 0 && baseUrl.Equals("https://api-inference.modelscope.cn/v1", StringComparison.OrdinalIgnoreCase))
+                        provider.Model = preset.DefaultModel;
+                    break;
+                case "tencent-hunyuan":
+                    if (IsOneOf(model, "hunyuan-turbos-latest", "hunyuan-turbo", "hunyuan-turbo-latest", "hunyuan-lite"))
+                        provider.Model = preset.DefaultModel;
+                    break;
+                case "xunfei-spark":
+                    if (baseUrl.Equals("https://spark-api-open.xf-yun.com/v1", StringComparison.OrdinalIgnoreCase))
+                        provider.BaseUrl = preset.BaseUrl;
+                    if (IsOneOf(model, "generalv3.5", "generalv3", "generalv2", "general", "4.0Ultra"))
+                        provider.Model = preset.DefaultModel;
+                    break;
+                case "deepseek":
+                    if (baseUrl.Equals("https://api.deepseek.com/v1", StringComparison.OrdinalIgnoreCase))
+                        provider.BaseUrl = preset.BaseUrl;
+                    if (model.Equals("deepseek-chat", StringComparison.OrdinalIgnoreCase))
+                        provider.Model = preset.DefaultModel;
+                    else if (model.Equals("deepseek-reasoner", StringComparison.OrdinalIgnoreCase))
+                        provider.Model = "deepseek-v4-pro";
+                    break;
+                case "moonshot":
+                    if (IsOneOf(model, "moonshot-v1-8k", "moonshot-v1-32k", "moonshot-v1-128k", "moonshot-v1-auto", "kimi-k2.5"))
+                        provider.Model = preset.DefaultModel;
+                    break;
             }
         }
+
+        private static bool IsOneOf(string value, params string[] candidates)
+            => candidates.Any(c => string.Equals(value, c, StringComparison.OrdinalIgnoreCase));
 
         public static TranslationProviderConfig CreateConfig(string presetId)
         {

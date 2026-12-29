@@ -743,10 +743,16 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
             var models = await _router.ListModelsAsync(row.BuildLiveConfig(), cancellationToken).ConfigureAwait(true);
             _allModels.Clear();
             _allModels.AddRange(models);
-            ApplyModelFilter();
-            ModelStatus = _allModels.Count == 0
-                ? Localizer.S("RealtimeTranslation_ModelsEmpty", "No models returned; enter the model id manually.")
-                : string.Format(Localizer.S("RealtimeTranslation_ModelsLoaded", "Loaded {0} model(s)."), Models.Count);
+            if (_allModels.Count == 0)
+            {
+                Models.Clear();
+                OnPropertyChanged(nameof(HasModels));
+                ModelStatus = Localizer.S("RealtimeTranslation_ModelsEmpty", "No models returned; enter the model id manually.");
+            }
+            else
+            {
+                ApplyModelFilter();
+            }
         }
         catch (OperationCanceledException)
         {
@@ -772,21 +778,22 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
             if (!OnlyFreeModels || IsFreeModelName(model))
                 Models.Add(model);
         }
-        // A strict "free" filter must never leave the dropdown empty when models were returned.
-        if (Models.Count == 0 && _allModels.Count > 0)
-        {
-            foreach (var model in _allModels) Models.Add(model);
-        }
         OnPropertyChanged(nameof(HasModels));
         if (selected != null && keepModel.Length > 0 && !string.Equals(selected.Model, keepModel, StringComparison.Ordinal))
             selected.Model = keepModel;
-        if (_allModels.Count > 0)
+        if (_allModels.Count == 0) return;
+        if (Models.Count == 0 && OnlyFreeModels)
+        {
+            ModelStatus = Localizer.S("RealtimeTranslation_ModelsNoFree",
+                "No free models found; uncheck “Only free models” or enter the model id manually.");
+        }
+        else
         {
             ModelStatus = string.Format(Localizer.S("RealtimeTranslation_ModelsLoaded", "Loaded {0} model(s)."), Models.Count);
         }
     }
 
-    private static bool IsFreeModelName(string model)
+    internal static bool IsFreeModelName(string model)
         => model.Contains("free", StringComparison.OrdinalIgnoreCase)
            || model.Contains(":0", StringComparison.OrdinalIgnoreCase);
 
