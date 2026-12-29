@@ -414,7 +414,7 @@ namespace LibmpvIptvClient
             }
 
             _realtimeSubtitlePending.Enqueue(display);
-            while (_realtimeSubtitlePending.Count > 2) _realtimeSubtitlePending.Dequeue();
+            while (_realtimeSubtitlePending.Count > 4) _realtimeSubtitlePending.Dequeue();
             _realtimeSubtitleHideTimer?.Stop();
             EnsureRealtimeSubtitlePaceTimer(minInterval - elapsed);
         }
@@ -484,7 +484,6 @@ namespace LibmpvIptvClient
 
                 // The view applies MaxWidthPercent itself so alignment and background stay accurate.
                 var hostWidth = Math.Max(120, VideoArea.ActualWidth);
-                RealtimeSubtitleHost.Width = hostWidth;
                 RealtimeSubtitleView.Apply(
                     style,
                     display.TranslatedText,
@@ -492,9 +491,7 @@ namespace LibmpvIptvClient
                     showOriginal,
                     display.IsFallback,
                     badge);
-                RealtimeSubtitleHost.UpdateLayout();
-                RealtimeSubtitleView.Measure(new System.Windows.Size(hostWidth, double.PositiveInfinity));
-                RealtimeSubtitleHost.Height = Math.Max(1, RealtimeSubtitleView.DesiredSize.Height);
+                LayoutRealtimeSubtitleHost(hostWidth);
 
                 _realtimeSubtitleRenderVersion++;
                 if (!RealtimeSubtitlePopup.IsOpen)
@@ -509,6 +506,9 @@ namespace LibmpvIptvClient
                 }
                 else
                 {
+                    // Apply the new height immediately so the subtitle never lingers with the
+                    // previous (shorter) popup height for a frame, then re-assert after layout.
+                    MoveRealtimeSubtitlePopup();
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
                         if (RealtimeSubtitlePopup.IsOpen) MoveRealtimeSubtitlePopup();
@@ -637,6 +637,18 @@ namespace LibmpvIptvClient
             return IntPtr.Zero;
         }
 
+        /// <summary>Measures and lays out the subtitle host synchronously and returns its DIP height.</summary>
+        double LayoutRealtimeSubtitleHost(double width)
+        {
+            width = Math.Max(120, width);
+            RealtimeSubtitleHost.Width = width;
+            RealtimeSubtitleView.Measure(new System.Windows.Size(width, double.PositiveInfinity));
+            var height = Math.Max(1, RealtimeSubtitleView.DesiredSize.Height);
+            RealtimeSubtitleHost.Height = height;
+            RealtimeSubtitleHost.UpdateLayout();
+            return height;
+        }
+
         void MoveRealtimeSubtitlePopup()
         {
             try
@@ -651,13 +663,25 @@ namespace LibmpvIptvClient
                 var style = _realtimeTranslationConfig.Style ?? new SubtitleStyleConfig();
                 var dpi = VisualTreeHelper.GetDpi(VideoArea);
                 var targetWidth = Math.Max(120, VideoArea.ActualWidth);
-                if (Math.Abs(RealtimeSubtitleHost.Width - targetWidth) > 0.5)
+
+                double hostHeight;
+                var widthChanged = double.IsNaN(RealtimeSubtitleHost.Width)
+                    || Math.Abs(RealtimeSubtitleHost.Width - targetWidth) > 0.5;
+                if (widthChanged)
                 {
-                    RealtimeSubtitleHost.Width = targetWidth;
-                    RealtimeSubtitleHost.UpdateLayout();
-                    RealtimeSubtitleView.Measure(new System.Windows.Size(targetWidth, double.PositiveInfinity));
-                    RealtimeSubtitleHost.Height = Math.Max(1, RealtimeSubtitleView.DesiredSize.Height);
+                    hostHeight = LayoutRealtimeSubtitleHost(targetWidth);
                 }
+                else
+                {
+                    RealtimeSubtitleView.Measure(new System.Windows.Size(targetWidth, double.PositiveInfinity));
+                    var desiredHeight = Math.Max(1, RealtimeSubtitleView.DesiredSize.Height);
+                    var heightChanged = double.IsNaN(RealtimeSubtitleHost.Height)
+                        || Math.Abs(RealtimeSubtitleHost.Height - desiredHeight) > 0.5;
+                    hostHeight = heightChanged
+                        ? LayoutRealtimeSubtitleHost(targetWidth)
+                        : RealtimeSubtitleHost.Height;
+                }
+
                 var topLeft = VideoArea.PointToScreen(new System.Windows.Point(0, 0));
                 var bottomRight = VideoArea.PointToScreen(new System.Windows.Point(VideoArea.ActualWidth, VideoArea.ActualHeight));
                 var videoLeft = (int)Math.Round(Math.Min(topLeft.X, bottomRight.X));
@@ -665,19 +689,10 @@ namespace LibmpvIptvClient
                 var videoRight = (int)Math.Round(Math.Max(topLeft.X, bottomRight.X));
                 var videoBottom = (int)Math.Round(Math.Max(topLeft.Y, bottomRight.Y));
 
-                int width, height;
-                if (GetWindowRect(popupHandle, out var rect) && rect.Right > rect.Left && rect.Bottom > rect.Top)
-                {
-                    width = rect.Right - rect.Left;
-                    height = rect.Bottom - rect.Top;
-                }
-                else
-                {
-                    width = (int)Math.Round(RealtimeSubtitleHost.ActualWidth * dpi.DpiScaleX);
-                    height = (int)Math.Round(RealtimeSubtitleHost.ActualHeight * dpi.DpiScaleY);
-                }
-                if (width <= 0) width = Math.Max(80, (int)Math.Round(RealtimeSubtitleHost.Width * dpi.DpiScaleX));
-                if (height <= 0) height = 40;
+                // Size the native popup window from the freshly laid out host instead of reading
+                // GetWindowRect, which still carries the previous subtitle height at this point.
+                var width = Math.Max(1, (int)Math.Round(targetWidth * dpi.DpiScaleX));
+                var height = Math.Max(1, (int)Math.Round(hostHeight * dpi.DpiScaleY));
 
                 // Horizontal alignment is rendered inside the full-width subtitle view.
                 var left = videoLeft;
@@ -685,12 +700,12 @@ namespace LibmpvIptvClient
                     ? videoTop + (int)Math.Round(Math.Clamp(style.TopMargin, 0, 240) * dpi.DpiScaleY)
                     : videoBottom - height - (int)Math.Round(Math.Clamp(style.BottomMargin, 0, 400) * dpi.DpiScaleY);
 
-                // Keep at least a sliver inside the video area when the window is very small.
-                left = Math.Max(videoLeft, Math.Min(left, Math.Max(videoLeft, videoRight - Math.Min(width, videoRight - videoLeft))));
+                // Keep the whole card inside the video area so the translation is never clipped.
+                left = Math.Max(videoLeft, Math.Min(left, Math.Max(videoLeft, videoRight - width)));
                 top = Math.Max(videoTop, Math.Min(top, Math.Max(videoTop, videoBottom - height)));
 
-                SetWindowPos(popupHandle, IntPtr.Zero, left, top, 0, 0,
-                    SwpNoSize | SwpNoZOrder | SwpNoActivate);
+                SetWindowPos(popupHandle, IntPtr.Zero, left, top, width, height,
+                    SwpNoZOrder | SwpNoActivate);
             }
             catch (Exception ex)
             {

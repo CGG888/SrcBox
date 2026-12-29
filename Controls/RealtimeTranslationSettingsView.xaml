@@ -149,11 +149,15 @@
         <StackPanel>
           <TextBlock Style="{StaticResource RtSectionTitle}" Text="{DynamicResource RealtimeTranslation_SectionStyle}"/>
 
-          <!-- Live preview -->
-          <Border Background="#15171C" CornerRadius="8" Height="180" Padding="0" ClipToBounds="True" BorderBrush="#2B303B" BorderThickness="1" Margin="0,0,0,10">
+          <!-- Live preview: auto height so bilingual cards are never clipped by a fixed box. -->
+          <Border Background="#15171C" CornerRadius="8" MinHeight="160" Padding="0" ClipToBounds="False" BorderBrush="#2B303B" BorderThickness="1" Margin="0,0,0,10">
             <Grid>
-              <TextBlock Text="{DynamicResource RealtimeTranslation_PreviewLabel}" Foreground="#7A8599" FontSize="10" Margin="8,6,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"/>
-              <controls:SubtitleView x:Name="PreviewSubtitle" HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="0,14,0,0"/>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+              </Grid.RowDefinitions>
+              <TextBlock Grid.Row="0" Text="{DynamicResource RealtimeTranslation_PreviewLabel}" Foreground="#7A8599" FontSize="10" Margin="8,6,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"/>
+              <controls:SubtitleView Grid.Row="1" x:Name="PreviewSubtitle" HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="6,2,6,10"/>
             </Grid>
           </Border>
           <Grid Margin="0,0,0,10">
@@ -261,9 +265,9 @@
           </WrapPanel>
 
           <WrapPanel Style="{StaticResource RtRow}">
-            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_OriginalFontScale}"/>
-            <Slider Style="{StaticResource RtSlider}" Width="110" Minimum="0.5" Maximum="1" TickFrequency="0.05" Value="{Binding OriginalFontScale}"/>
-            <TextBlock Style="{StaticResource RtValue}" Text="{Binding OriginalFontScale, StringFormat={}{0:0.00}}"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_OriginalFontSize}"/>
+            <Slider Style="{StaticResource RtSlider}" Width="110" Minimum="10" Maximum="72" TickFrequency="1" Value="{Binding OriginalFontSize}"/>
+            <TextBlock Style="{StaticResource RtValue}" Text="{Binding OriginalFontSize, StringFormat={}{0:0}}"/>
             <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_OriginalColor}" Margin="10,0,6,0"/>
             <controls:ColorField Width="126" Hex="{Binding OriginalColor, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,14,0"/>
             <Button Style="{StaticResource RtButton}" Content="{DynamicResource RealtimeTranslation_ResetStyle}" Click="BtnResetStyle_Click"/>

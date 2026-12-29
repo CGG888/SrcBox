@@ -771,7 +771,7 @@ namespace LibmpvIptvClient
 
         public void Normalize()
         {
-            SourceLanguage = string.IsNullOrWhiteSpace(SourceLanguage) ? "auto" : SourceLanguage;
+            SourceLanguage = TranslationLanguageMap.NormalizeSourceFromAsr(SourceLanguage);
             TargetLanguage = string.IsNullOrWhiteSpace(TargetLanguage) ? "zh-Hans" : TargetLanguage;
             VadSensitivity = VadSensitivity is "low" or "high" ? VadSensitivity : "normal";
             SegmentSilenceMs = Math.Clamp(SegmentSilenceMs, 250, 2000);
@@ -871,7 +871,10 @@ namespace LibmpvIptvClient
 
         public string SubtitleMode { get; set; } = "Translated";
         public string OriginalPosition { get; set; } = "Below";
+        /// <summary>Legacy scale kept for migrating older settings; new edits use <see cref="OriginalFontSize"/>.</summary>
         public double OriginalFontScale { get; set; } = 0.75;
+        /// <summary>Independent font size of the original line; 0 means "derive from legacy FontSize * OriginalFontScale".</summary>
+        public double OriginalFontSize { get; set; } = 0;
         public string OriginalColor { get; set; } = "#E0E0E0";
 
         public int HoldMs { get; set; } = 3000;
@@ -902,6 +905,9 @@ namespace LibmpvIptvClient
             SubtitleMode = SubtitleMode is "Bilingual" ? "Bilingual" : "Translated";
             OriginalPosition = OriginalPosition is "Above" ? "Above" : "Below";
             OriginalFontScale = Math.Clamp(OriginalFontScale, 0.5, 1.0);
+            if (OriginalFontSize <= 0)
+                OriginalFontSize = FontSize * OriginalFontScale;
+            OriginalFontSize = Math.Clamp(OriginalFontSize, 10, 72);
             OriginalColor = SubtitleColorUtil.NormalizeHex(OriginalColor, "#E0E0E0");
             HoldMs = Math.Clamp(HoldMs, 500, 20000);
         }

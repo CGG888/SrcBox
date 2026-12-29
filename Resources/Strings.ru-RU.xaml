@@ -1430,6 +1430,7 @@
   <sys:String x:Key="RealtimeTranslation_FadeAnimation">Плавное появление</sys:String>
   <sys:String x:Key="RealtimeTranslation_StatusBadge">Индикатор статуса</sys:String>
   <sys:String x:Key="RealtimeTranslation_OriginalFontScale">Масштаб оригинала</sys:String>
+  <sys:String x:Key="RealtimeTranslation_OriginalFontSize">Размер шрифта оригинала</sys:String>
   <sys:String x:Key="RealtimeTranslation_OriginalColor">Цвет оригинала</sys:String>
   <sys:String x:Key="RealtimeTranslation_ResetStyle">Сбросить стиль</sys:String>
   <sys:String x:Key="RealtimeTranslation_PreviewFallback">Показать состояние ошибки</sys:String>

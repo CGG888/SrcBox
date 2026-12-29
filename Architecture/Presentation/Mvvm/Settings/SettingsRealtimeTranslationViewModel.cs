@@ -273,7 +273,7 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
     private bool _fadeAnimation = true;
     private bool _showStatusBadge = true;
     private int _originalPositionIndex = 1;
-    private double _originalFontScale = 0.75;
+    private double _originalFontSize = 21;
     private string _originalColor = "#E0E0E0";
 
     private TranslationProviderRow? _selectedProvider;
@@ -369,7 +369,7 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
     public bool FadeAnimation { get => _fadeAnimation; set => SetStyleProperty(ref _fadeAnimation, value); }
     public bool ShowStatusBadge { get => _showStatusBadge; set => SetStyleProperty(ref _showStatusBadge, value); }
     public int OriginalPositionIndex { get => _originalPositionIndex; set => SetStyleProperty(ref _originalPositionIndex, Math.Clamp(value, 0, 1)); }
-    public double OriginalFontScale { get => _originalFontScale; set => SetStyleProperty(ref _originalFontScale, value); }
+    public double OriginalFontSize { get => _originalFontSize; set => SetStyleProperty(ref _originalFontSize, value); }
     public string OriginalColor { get => _originalColor; set => SetStyleProperty(ref _originalColor, value ?? ""); }
 
     private string _previewTranslatedText = "实时翻译字幕预览 Live Preview";
@@ -458,7 +458,7 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
         ShowStatusBadge = style.ShowStatusBadge;
         SubtitleModeIndex = style.SubtitleMode == "Bilingual" ? 1 : 0;
         OriginalPositionIndex = style.OriginalPosition == "Above" ? 0 : 1;
-        OriginalFontScale = style.OriginalFontScale;
+        OriginalFontSize = style.OriginalFontSize;
         OriginalColor = style.OriginalColor;
 
         Providers.Clear();
@@ -521,7 +521,7 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
             TopMargin = TopMargin,
             SubtitleMode = SubtitleModeIndex == 1 ? "Bilingual" : "Translated",
             OriginalPosition = OriginalPositionIndex == 0 ? "Above" : "Below",
-            OriginalFontScale = OriginalFontScale,
+            OriginalFontSize = OriginalFontSize,
             OriginalColor = SubtitleColorUtil.NormalizeHex(OriginalColor, "#E0E0E0"),
             HoldMs = (int)Math.Round(HoldMs),
             FadeAnimation = FadeAnimation,
@@ -586,7 +586,7 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
         ShowStatusBadge = style.ShowStatusBadge;
         SubtitleModeIndex = style.SubtitleMode == "Bilingual" ? 1 : 0;
         OriginalPositionIndex = style.OriginalPosition == "Above" ? 0 : 1;
-        OriginalFontScale = style.OriginalFontScale;
+        OriginalFontSize = style.OriginalFontSize;
         OriginalColor = style.OriginalColor;
         StyleChanged?.Invoke(this, EventArgs.Empty);
     }

@@ -80,6 +80,26 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void SubtitleStyle_OriginalFontSizeIsIndependentWithLegacyMigration()
+        {
+            var legacy = new SubtitleStyleConfig { FontSize = 40, OriginalFontScale = 0.5 };
+            legacy.Normalize();
+            Assert.AreEqual(20, legacy.OriginalFontSize, "Legacy configs without OriginalFontSize derive it from the scale.");
+
+            var independent = new SubtitleStyleConfig { FontSize = 24, OriginalFontSize = 42 };
+            independent.Normalize();
+            Assert.AreEqual(42, independent.OriginalFontSize);
+            Assert.AreEqual(24, independent.FontSize);
+
+            var clamped = new SubtitleStyleConfig { OriginalFontSize = 999 };
+            clamped.Normalize();
+            Assert.AreEqual(72, clamped.OriginalFontSize);
+
+            var copy = independent.Clone();
+            Assert.AreEqual(42, copy.OriginalFontSize);
+        }
+
+        [TestMethod]
         public void Clone_IsDeepForStyleAndProviders()
         {
             var cfg = new RealtimeTranslationConfig();
@@ -184,7 +204,14 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual("zh-Hant", TranslationLanguageMap.NormalizeSourceFromAsr("zh-Hant"));
             Assert.AreEqual("yue", TranslationLanguageMap.NormalizeSourceFromAsr("yue"));
             Assert.AreEqual("en", TranslationLanguageMap.NormalizeSourceFromAsr("en-US"));
-            Assert.AreEqual("auto", TranslationLanguageMap.NormalizeSourceFromAsr("de"));
+            Assert.AreEqual("de", TranslationLanguageMap.NormalizeSourceFromAsr("de"));
+            Assert.AreEqual("de", TranslationLanguageMap.NormalizeSourceFromAsr("de-DE"));
+            Assert.AreEqual("fr", TranslationLanguageMap.NormalizeSourceFromAsr("fra"));
+            Assert.AreEqual("ja", TranslationLanguageMap.NormalizeSourceFromAsr("ja-JP"));
+            Assert.AreEqual("zh-Hant", TranslationLanguageMap.NormalizeSourceFromAsr("zh-TW"));
+            Assert.AreEqual("auto", TranslationLanguageMap.NormalizeSourceFromAsr("xx"));
+            Assert.IsTrue(TranslationLanguageMap.SourceLanguages.Any(x => x.Code == "fr"));
+            Assert.IsTrue(TranslationLanguageMap.SourceLanguages.Any(x => x.Code == "zh-Hant"));
         }
     }
 
@@ -327,6 +354,32 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual(TranslationErrorKind.RateLimited, result.ErrorKind);
             Assert.AreEqual(0, fake.Calls);
         }
+
+        [TestMethod]
+        public async Task CachedTranslation_IsReturnedEvenAfterDailyLimitIsReached()
+        {
+            var fake = new FakeTranslationService
+            {
+                Handler = (req, p) => TranslationResult.Ok("你好", p.Id, p.Name, 2)
+            };
+            var usage = new TranslationUsageStore(persist: false);
+            var router = new TranslationRouter(usage: usage, factory: _ => fake);
+            var p = new TranslationProviderConfig
+            {
+                Id = "p2", Name = "MyMemory", Kind = TranslationProviderKind.MyMemory,
+                Enabled = true, Rpd = 1
+            };
+            var cfg = new RealtimeTranslationConfig { Providers = new List<TranslationProviderConfig> { p } };
+            var request = new TranslationRequest { Text = "hello", SourceLanguage = "en", TargetLanguage = "zh-Hans" };
+
+            var first = await router.TranslateAsync(cfg, request);
+            var second = await router.TranslateAsync(cfg, request);
+
+            Assert.IsTrue(first.Success);
+            Assert.IsTrue(second.Success);
+            Assert.AreEqual("你好", second.Text);
+            Assert.AreEqual(1, fake.Calls);
+        }
     }
 
     [TestClass]
@@ -426,6 +479,150 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual("hello", display.TranslatedText);
             Assert.AreNotEqual("", display.StatusText);
         }
+
+        private sealed class PendingTranslationService : ITranslationService
+        {
+            public List<TaskCompletionSource<TranslationResult>> Pending { get; } = new();
+
+            public Task<TranslationResult> TranslateAsync(TranslationRequest request, TranslationProviderConfig config, CancellationToken cancellationToken)
+            {
+                var tcs = new TaskCompletionSource<TranslationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+                lock (Pending) Pending.Add(tcs);
+                return tcs.Task;
+            }
+
+            public Task<IReadOnlyList<string>> ListModelsAsync(TranslationProviderConfig config, CancellationToken cancellationToken)
+                => Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
+        }
+
+        [TestMethod]
+        public async Task Sentences_AreTranslatedConcurrentlyButReturnedInOrder()
+        {
+            var fake = new PendingTranslationService();
+            var router = new TranslationRouter(usage: new TranslationUsageStore(persist: false), factory: _ => fake);
+            var coordinator = new RealtimeSubtitleCoordinator(router);
+
+            var work = coordinator.ProcessSegmentCardsAsync("Hello world. How are you?", "en", Config());
+            Assert.AreEqual(2, fake.Pending.Count, "Both sentences must start translating before either finishes.");
+
+            fake.Pending[1].SetResult(TranslationResult.Ok("你好吗？", "p1", "Fake", 2));
+            fake.Pending[0].SetResult(TranslationResult.Ok("你好世界。", "p1", "Fake", 2));
+            var cards = await work.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.AreEqual(2, cards.Count);
+            Assert.AreEqual("Hello world.", cards[0].OriginalText);
+            Assert.AreEqual("你好世界。", cards[0].TranslatedText);
+            Assert.AreEqual("How are you?", cards[1].OriginalText);
+            Assert.AreEqual("你好吗？", cards[1].TranslatedText);
+            Assert.IsTrue(cards[0].Sequence < cards[1].Sequence);
+        }
+
+        [TestMethod]
+        public async Task ConcurrentFallback_KeepsSentenceSequenceOrder()
+        {
+            var fake = new PendingTranslationService();
+            var router = new TranslationRouter(usage: new TranslationUsageStore(persist: false), factory: _ => fake);
+            var coordinator = new RealtimeSubtitleCoordinator(router);
+
+            var work = coordinator.ProcessSegmentCardsAsync("Hello world. How are you?", "en", Config());
+            Assert.AreEqual(2, fake.Pending.Count);
+            fake.Pending[1].SetResult(TranslationResult.Fail(TranslationErrorKind.Network, "offline", "p1", "Fake"));
+            fake.Pending[0].SetResult(TranslationResult.Fail(TranslationErrorKind.Network, "offline", "p1", "Fake"));
+            var cards = await work.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.AreEqual(2, cards.Count);
+            Assert.IsTrue(cards.All(c => c.IsFallback));
+            Assert.IsTrue(cards[0].Sequence < cards[1].Sequence,
+                "A fallback card must keep the sequence assigned to its sentence.");
+        }
+
+        [TestMethod]
+        public async Task LaterBatch_DoesNotPublishAheadOfEarlierBatch()
+        {
+            var fake = new PendingTranslationService();
+            var router = new TranslationRouter(usage: new TranslationUsageStore(persist: false), factory: _ => fake);
+            var coordinator = new RealtimeSubtitleCoordinator(router);
+            var cfg = Config();
+            coordinator.UpdateConfig(cfg);
+            coordinator.StartSession();
+            try
+            {
+                var received = new List<SubtitleDisplay>();
+                var gate = new object();
+                var secondPublished = new TaskCompletionSource<SubtitleDisplay>(TaskCreationOptions.RunContinuationsAsynchronously);
+                coordinator.SubtitleReady += d =>
+                {
+                    lock (gate) received.Add(d);
+                    if (d.OriginalText == "Second batch.") secondPublished.TrySetResult(d);
+                };
+
+                coordinator.Submit(new SpeechSegmentResult { Text = "First batch.", DetectedLanguage = "en" });
+                coordinator.Submit(new SpeechSegmentResult { Text = "Second batch.", DetectedLanguage = "en" });
+                Assert.AreEqual(2, fake.Pending.Count);
+
+                fake.Pending[1].SetResult(TranslationResult.Ok("第二批。", "p1", "Fake", 2));
+                await Task.Delay(150);
+                lock (gate) Assert.AreEqual(0, received.Count, "A later batch must wait for the earlier batch to keep subtitle order.");
+                Assert.IsFalse(secondPublished.Task.IsCompleted);
+
+                fake.Pending[0].SetResult(TranslationResult.Ok("第一批。", "p1", "Fake", 2));
+                await secondPublished.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                lock (gate)
+                {
+                    Assert.AreEqual(2, received.Count);
+                    Assert.AreEqual("First batch.", received[0].OriginalText);
+                    Assert.AreEqual("第一批。", received[0].TranslatedText);
+                    Assert.AreEqual("Second batch.", received[1].OriginalText);
+                    Assert.IsTrue(received[0].Sequence < received[1].Sequence);
+                }
+            }
+            finally
+            {
+                foreach (var pending in fake.Pending) pending.TrySetCanceled();
+                coordinator.StopSession();
+                coordinator.Dispose();
+            }
+        }
+
+        [TestMethod]
+        public async Task Submit_StreamsFirstCardBeforeLaterSentenceCompletes()
+        {
+            var fake = new PendingTranslationService();
+            var router = new TranslationRouter(usage: new TranslationUsageStore(persist: false), factory: _ => fake);
+            var coordinator = new RealtimeSubtitleCoordinator(router);
+            var cfg = Config();
+            coordinator.UpdateConfig(cfg);
+            coordinator.StartSession();
+            try
+            {
+                var firstReady = new TaskCompletionSource<SubtitleDisplay>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var secondReady = new TaskCompletionSource<SubtitleDisplay>(TaskCreationOptions.RunContinuationsAsynchronously);
+                coordinator.SubtitleReady += d =>
+                {
+                    if (d.OriginalText.StartsWith("Hello", StringComparison.Ordinal)) firstReady.TrySetResult(d);
+                    else secondReady.TrySetResult(d);
+                };
+
+                coordinator.Submit(new SpeechSegmentResult { Text = "Hello world. How are you?", DetectedLanguage = "en" });
+                Assert.AreEqual(2, fake.Pending.Count);
+
+                fake.Pending[0].SetResult(TranslationResult.Ok("你好世界。", "p1", "Fake", 2));
+                var first = await firstReady.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.AreEqual("Hello world.", first.OriginalText);
+                Assert.IsFalse(secondReady.Task.IsCompleted, "The second card is still waiting for its translation.");
+
+                fake.Pending[1].SetResult(TranslationResult.Ok("你好吗？", "p1", "Fake", 2));
+                var second = await secondReady.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.AreEqual("How are you?", second.OriginalText);
+                Assert.IsTrue(first.Sequence < second.Sequence);
+            }
+            finally
+            {
+                foreach (var pending in fake.Pending) pending.TrySetCanceled();
+                coordinator.StopSession();
+                coordinator.Dispose();
+            }
+        }
     }
 
     [TestClass]
@@ -509,6 +706,23 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual("en", OfflineSpeechRecognizer.ExtractLanguage("<|EN|>hello"));
             Assert.AreEqual("", OfflineSpeechRecognizer.ExtractLanguage("plain text"));
             Assert.AreEqual("", OfflineSpeechRecognizer.ExtractLanguage(null));
+        }
+
+        [TestMethod]
+        public void ResolveSourceLanguage_DetectsScriptsAndLatinLanguagesWithoutAssumingEnglish()
+        {
+            Assert.AreEqual("ja", RealtimeSubtitleCoordinator.ResolveSourceLanguage("", "こんにちは世界"));
+            Assert.AreEqual("ko", RealtimeSubtitleCoordinator.ResolveSourceLanguage("", "안녕하세요"));
+            Assert.AreEqual("ru", RealtimeSubtitleCoordinator.ResolveSourceLanguage("", "Привет мир"));
+            Assert.AreEqual("ar", RealtimeSubtitleCoordinator.ResolveSourceLanguage("", "مرحبا بالعالم"));
+            Assert.AreEqual("th", RealtimeSubtitleCoordinator.ResolveSourceLanguage("", "สวัสดีชาวโลก"));
+            Assert.AreEqual("zh", RealtimeSubtitleCoordinator.ResolveSourceLanguage("", "今天天气不错"));
+            Assert.AreEqual("en", RealtimeSubtitleCoordinator.ResolveSourceLanguage("", "Hello, how are you?"));
+            Assert.AreEqual("fr", RealtimeSubtitleCoordinator.ResolveSourceLanguage("", "Bonjour tout le monde, comment allez-vous ?"));
+            Assert.AreEqual("de", RealtimeSubtitleCoordinator.ResolveSourceLanguage("", "Guten Morgen, wie geht es dir?"));
+            Assert.AreEqual("es", RealtimeSubtitleCoordinator.ResolveSourceLanguage("", "Hola, ¿cómo estás? Gracias"));
+            Assert.AreEqual("auto", RealtimeSubtitleCoordinator.ResolveSourceLanguage("", "xyzzy plugh"));
+            Assert.AreEqual("fr", RealtimeSubtitleCoordinator.ResolveSourceLanguage("en", "Bonjour tout le monde, comment allez-vous ?"));
         }
     }
 

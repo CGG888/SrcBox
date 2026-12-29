@@ -145,7 +145,10 @@ namespace LibmpvIptvClient.Controls
 
             if (_showOriginal)
             {
-                var originalSize = Math.Max(8, _style.FontSize * Math.Clamp(_style.OriginalFontScale, 0.5, 1.0));
+                var originalSize = _style.OriginalFontSize > 0
+                    ? _style.OriginalFontSize
+                    : _style.FontSize * Math.Clamp(_style.OriginalFontScale, 0.5, 1.0);
+                originalSize = Math.Clamp(originalSize, 10, 72);
                 var originalColor = SubtitleColorUtil.ToMediaColor(_style.OriginalColor);
                 layout.OriginalLines = BuildLines(_originalText, originalSize, translatedBold, originalColor);
                 layout.OriginalHeight = layout.OriginalLines.Sum(ft => ft.Height);

@@ -34,6 +34,8 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
         private CancellationTokenSource? _batchCts;
         private readonly List<string> _batchTexts = new();
         private string _batchLanguage = "";
+        private readonly object _publishGate = new();
+        private Task _publishTail = Task.CompletedTask;
         private long _sequence;
 
         public event Action<SubtitleDisplay>? SubtitleReady;
@@ -159,20 +161,93 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
         {
             try
             {
-                var cards = await ProcessSegmentCardsAsync(text, detectedLanguage, config, ct).ConfigureAwait(false);
-                foreach (var card in cards)
-                {
-                    if (ct.IsCancellationRequested) break;
-                    SubtitleReady?.Invoke(card);
-                }
+                var clean = SubtitleTextSegmenter.NormalizeTranscript(text);
+                if (clean.Length == 0) return;
+                var activeConfig = (config ?? CurrentConfig()).Clone();
+                activeConfig.Normalize();
+                var sentences = SubtitleTextSegmenter.SplitSentences(clean);
+                if (sentences.Count == 0) sentences.Add(clean);
+
+                // Start every sentence together so one slow request no longer delays the rest;
+                // PublishBatchAsync emits cards in global submission order across batches.
+                var tasks = StartSentenceTranslations(sentences, detectedLanguage, activeConfig, ct);
+                await PublishBatchAsync(tasks, ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException) { }
             catch (Exception ex)
             {
                 LibmpvIptvClient.Diagnostics.Logger.Warn("[RealtimeSubtitle] translate pipeline failed: " + ex.Message);
                 if (ct.IsCancellationRequested) return;
-                var fallback = MakeFallback(SubtitleTextSegmenter.NormalizeTranscript(text), detectedLanguage, config, "");
-                SubtitleReady?.Invoke(fallback);
+                var fallback = MakeFallback(SubtitleTextSegmenter.NormalizeTranscript(text), detectedLanguage, config ?? CurrentConfig(), "");
+                var fallbackTasks = new List<Task<SubtitleDisplay?>> { Task.FromResult<SubtitleDisplay?>(fallback) };
+                await PublishBatchAsync(fallbackTasks, ct).ConfigureAwait(false);
+            }
+        }
+
+        private List<Task<SubtitleDisplay?>> StartSentenceTranslations(
+            List<string> sentences,
+            string detectedLanguage,
+            RealtimeTranslationConfig config,
+            CancellationToken cancellationToken)
+        {
+            var tasks = new List<Task<SubtitleDisplay?>>(sentences.Count);
+            foreach (var sentence in sentences)
+            {
+                if (cancellationToken.IsCancellationRequested) break;
+                tasks.Add(ProcessSentenceAsync(sentence, detectedLanguage, config, cancellationToken));
+            }
+            return tasks;
+        }
+
+        private static async Task<SubtitleDisplay?> AwaitCardAsync(Task<SubtitleDisplay?> task, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return await task.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return null;
+            }
+            catch (Exception ex)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn("[RealtimeSubtitle] sentence translation failed: " + ex.Message);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Publishes one batch's cards in sentence order after all earlier batches have been
+        /// published. Translations for later batches still run concurrently; only the display
+        /// order is serialized so a fast later segment cannot overtake a slow earlier one.
+        /// </summary>
+        private async Task PublishBatchAsync(List<Task<SubtitleDisplay?>> tasks, CancellationToken ct)
+        {
+            var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Task previous;
+            lock (_publishGate)
+            {
+                previous = _publishTail;
+                _publishTail = done.Task;
+            }
+            try
+            {
+                try { await previous.ConfigureAwait(false); } catch { }
+                foreach (var task in tasks)
+                {
+                    if (ct.IsCancellationRequested) break;
+                    var card = await AwaitCardAsync(task, ct).ConfigureAwait(false);
+                    if (card == null || ct.IsCancellationRequested) continue;
+                    try { SubtitleReady?.Invoke(card); }
+                    catch (Exception ex)
+                    {
+                        LibmpvIptvClient.Diagnostics.Logger.Warn("[RealtimeSubtitle] subtitle handler failed: " + ex.Message);
+                    }
+                }
+            }
+            finally
+            {
+                done.TrySetResult(true);
             }
         }
 
@@ -206,11 +281,11 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             var sentences = SubtitleTextSegmenter.SplitSentences(clean);
             if (sentences.Count == 0) sentences.Add(clean);
 
-            foreach (var sentence in sentences)
+            var tasks = StartSentenceTranslations(sentences, detectedLanguage, config, cancellationToken);
+            foreach (var task in tasks)
             {
-                if (cancellationToken.IsCancellationRequested) break;
-                var card = await ProcessSentenceAsync(sentence, detectedLanguage, config, cancellationToken).ConfigureAwait(false);
-                if (card != null) cards.Add(card);
+                var card = await AwaitCardAsync(task, cancellationToken).ConfigureAwait(false);
+                if (card != null && !cancellationToken.IsCancellationRequested) cards.Add(card);
             }
             return cards;
         }
@@ -277,7 +352,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 };
             }
 
-            return MakeFallback(clean, source, config, result.ErrorMessage);
+            return MakeFallback(clean, source, config, result.ErrorMessage, seq);
         }
 
         private RealtimeTranslationConfig CurrentConfig()
@@ -285,7 +360,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             lock (_gate) { return _config.Clone(); }
         }
 
-        private SubtitleDisplay MakeFallback(string text, string language, RealtimeTranslationConfig config, string error)
+        private SubtitleDisplay MakeFallback(string text, string language, RealtimeTranslationConfig config, string error, long? sequence = null)
         {
             return new SubtitleDisplay
             {
@@ -297,7 +372,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                     : Localizer.S("RealtimeTranslation_TranslateFailedBadge", "未翻译"),
                 DetectedLanguage = language,
                 ProviderName = "",
-                Sequence = Interlocked.Increment(ref _sequence)
+                Sequence = sequence ?? Interlocked.Increment(ref _sequence)
             };
         }
 
@@ -319,28 +394,126 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             return s == t;
         }
 
-        /// <summary>Uses ASR language when available; for missing tags applies a conservative script guess.</summary>
+        private static readonly (string Code, HashSet<string> Words)[] LatinStopwords =
+        {
+            ("en", Words("the is are and to of in that it you this for on with have be not what do we they he she was will can how hello hi thanks thank please yes no my your at from but or so if just like about when where who there here good morning evening welcome sorry")),
+            ("fr", Words("le la les des un une et est de du que qui dans pour pas sur avec ce cette il elle je tu nous vous ils sont mais ou au aux en ne se plus comme tout bien merci bonjour comment allez monde oui non salut")),
+            ("de", Words("der die das und ist nicht ein eine einen dem den des mit von zu im in auf für sich auch es ich du er sie wir ihr sind war wie aber oder wenn noch nur sehr danke hallo guten morgen geht dir bitte ja nein")),
+            ("es", Words("el la los las de que y en un una es por con para no se del al lo como más pero sus le ya o este esta entre cuando muy sin sobre también hola gracias buenos días buenas tardes noches cómo estás bien adiós por favor")),
+            ("pt", Words("o a os as de que e do da em um uma para com não por se na no como mais mas dos das ao ele ela seu sua ou quando muito obrigado obrigada olá bom dia boa tarde noite tudo bem você voce sim não")),
+            ("it", Words("il lo la i gli le di che e in un una per con non da del della sono come più ma anche questo questa mio molto grazie ciao buongiorno buonasera come stai bene")),
+            ("vi", Words("xin chào chao cảm ơn cam on bạn ban tôi toi là không khong có co được duoc và va của cua này nay đó do gì gi tốt tot khỏe khoe rất rat nhé nhe vâng vang dạ da"))
+        };
+
+        private static HashSet<string> Words(string words)
+            => new(words.Split(' ', StringSplitOptions.RemoveEmptyEntries), StringComparer.OrdinalIgnoreCase);
+
+        private static (string Language, int Score, int EnglishScore) GuessLatinLanguage(string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return ("", 0, 0);
+
+            var tokens = new List<string>();
+            var current = new StringBuilder();
+            var hasVietnameseMarks = false;
+            foreach (var ch in text)
+            {
+                if (ch >= 0x1EA0 && ch <= 0x1EF9) hasVietnameseMarks = true;
+                if (char.IsLetter(ch) && (ch <= 0x024F || (ch >= 0x1E00 && ch <= 0x1EFF)))
+                {
+                    current.Append(char.ToLowerInvariant(ch));
+                }
+                else if (current.Length > 0)
+                {
+                    tokens.Add(current.ToString());
+                    current.Clear();
+                }
+            }
+            if (current.Length > 0) tokens.Add(current.ToString());
+            if (tokens.Count == 0) return (hasVietnameseMarks ? "vi" : "", hasVietnameseMarks ? 1 : 0, 0);
+
+            var scores = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (code, words) in LatinStopwords)
+            {
+                var score = 0;
+                foreach (var token in tokens)
+                {
+                    if (words.Contains(token)) score++;
+                }
+                scores[code] = score;
+            }
+
+            var englishScore = scores.TryGetValue("en", out var en) ? en : 0;
+            if (hasVietnameseMarks && scores["vi"] >= 1)
+                return ("vi", scores["vi"], englishScore);
+
+            var bestLanguage = "";
+            var bestScore = 0;
+            var tied = false;
+            foreach (var (code, _) in LatinStopwords)
+            {
+                var score = scores[code];
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    bestLanguage = code;
+                    tied = false;
+                }
+                else if (score == bestScore && score > 0)
+                {
+                    tied = true;
+                }
+            }
+            if (bestScore == 0) return ("", 0, englishScore);
+            if (tied) return ("", bestScore, englishScore);
+            return (bestLanguage, bestScore, englishScore);
+        }
+
+        /// <summary>
+        /// Uses the ASR language when available (correcting obvious Latin-script mismatches), and for
+        /// missing tags applies script detection plus a small Latin stopword heuristic. Unknown Latin
+        /// text stays "auto" so providers can auto-detect it instead of assuming English.
+        /// </summary>
         public static string ResolveSourceLanguage(string? detectedLanguage, string text)
         {
             var detected = TranslationLanguageMap.NormalizeSourceFromAsr(detectedLanguage);
-            if (detected != "auto") return detected;
+            var latinGuess = GuessLatinLanguage(text);
+            if (detected != "auto")
+            {
+                if (detected == "en" && latinGuess.Language.Length > 0
+                    && latinGuess.Language != "en"
+                    && latinGuess.Score >= 2
+                    && latinGuess.Score > latinGuess.EnglishScore)
+                {
+                    return latinGuess.Language;
+                }
+                return detected;
+            }
 
             if (string.IsNullOrWhiteSpace(text)) return "auto";
-            int cjk = 0, kana = 0, hangul = 0, cyrillic = 0, latin = 0;
+            int cjk = 0, kana = 0, hangul = 0, cyrillic = 0, arabic = 0, thai = 0, latin = 0;
             foreach (var ch in text)
             {
                 if (ch >= 0x3040 && ch <= 0x30FF) kana++;
                 else if (ch >= 0xAC00 && ch <= 0xD7AF) hangul++;
                 else if (ch >= 0x4E00 && ch <= 0x9FFF) cjk++;
                 else if (ch >= 0x0400 && ch <= 0x04FF) cyrillic++;
-                else if (char.IsLetter(ch) && ch <= 0x024F) latin++;
+                else if ((ch >= 0x0600 && ch <= 0x06FF) || (ch >= 0x0750 && ch <= 0x077F)) arabic++;
+                else if (ch >= 0x0E00 && ch <= 0x0E7F) thai++;
+                else if (char.IsLetter(ch) && (ch <= 0x024F || (ch >= 0x1E00 && ch <= 0x1EFF))) latin++;
             }
             if (kana > 0) return "ja";
             if (hangul > 0) return "ko";
+            if (arabic > 0 && arabic >= latin) return "ar";
+            if (thai > 0 && thai >= latin) return "th";
+            if (cyrillic > 0 && cyrillic >= latin) return "ru";
             if (cjk > 0 && cjk >= latin) return "zh";
+            if (latin > 0)
+                return latinGuess.Language.Length > 0 ? latinGuess.Language : "auto";
+            if (cjk > 0) return "zh";
             if (cyrillic > 0) return "ru";
-            if (latin > 0) return "en";
-            return "en";
+            if (arabic > 0) return "ar";
+            if (thai > 0) return "th";
+            return "auto";
         }
 
         public void Dispose()

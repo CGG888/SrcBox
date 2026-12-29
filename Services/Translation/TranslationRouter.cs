@@ -60,7 +60,8 @@ namespace LibmpvIptvClient.Services.Translation
             if (request == null || string.IsNullOrWhiteSpace(request.Text))
                 return TranslationResult.Ok("", "", "", 0);
 
-            config ??= new RealtimeTranslationConfig();
+            // Normalize a private copy: concurrent sentence requests share one caller config.
+            config = (config ?? new RealtimeTranslationConfig()).Clone();
             config.Normalize();
             var enabled = (config.Providers ?? new List<TranslationProviderConfig>())
                 .Where(p => p != null && p.Enabled)
@@ -81,6 +82,11 @@ namespace LibmpvIptvClient.Services.Translation
                     continue;
                 }
 
+                // Cache hits must not consume quota or be blocked by a recent provider failure.
+                var cacheKey = BuildCacheKey(provider.Id, request);
+                if (TryGetCache(cacheKey, out var cached))
+                    return cached;
+
                 if (IsCoolingDown(provider.Id, now, out var remaining))
                 {
                     lastFailure = TranslationResult.Fail(
@@ -98,10 +104,6 @@ namespace LibmpvIptvClient.Services.Translation
                         provider.Id, provider.Name);
                     continue;
                 }
-
-                var cacheKey = BuildCacheKey(provider.Id, request);
-                if (TryGetCache(cacheKey, out var cached))
-                    return cached;
 
                 var attempt = await ExecuteAsync(provider, request, config.TimeoutMs, cancellationToken, recordUsage: true)
                     .ConfigureAwait(false);

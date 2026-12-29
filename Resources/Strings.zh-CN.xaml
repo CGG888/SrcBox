@@ -1427,6 +1427,7 @@
   <sys:String x:Key="RealtimeTranslation_FadeAnimation">淡入淡出</sys:String>
   <sys:String x:Key="RealtimeTranslation_StatusBadge">状态标记</sys:String>
   <sys:String x:Key="RealtimeTranslation_OriginalFontScale">原文字号比例</sys:String>
+  <sys:String x:Key="RealtimeTranslation_OriginalFontSize">原文字号</sys:String>
   <sys:String x:Key="RealtimeTranslation_OriginalColor">原文颜色</sys:String>
   <sys:String x:Key="RealtimeTranslation_ResetStyle">恢复默认样式</sys:String>
   <sys:String x:Key="RealtimeTranslation_PreviewFallback">预览降级状态</sys:String>

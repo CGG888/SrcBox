@@ -1428,6 +1428,7 @@
   <sys:String x:Key="RealtimeTranslation_FadeAnimation">Fade in/out</sys:String>
   <sys:String x:Key="RealtimeTranslation_StatusBadge">Status badge</sys:String>
   <sys:String x:Key="RealtimeTranslation_OriginalFontScale">Original size scale</sys:String>
+  <sys:String x:Key="RealtimeTranslation_OriginalFontSize">Original font size</sys:String>
   <sys:String x:Key="RealtimeTranslation_OriginalColor">Original color</sys:String>
   <sys:String x:Key="RealtimeTranslation_ResetStyle">Reset style to defaults</sys:String>
   <sys:String x:Key="RealtimeTranslation_PreviewFallback">Preview fallback state</sys:String>

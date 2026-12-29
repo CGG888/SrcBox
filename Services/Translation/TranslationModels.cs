@@ -116,10 +116,20 @@ namespace LibmpvIptvClient.Services.Translation
         {
             ("auto", "RealtimeTranslation_Lang_auto"),
             ("zh", "RealtimeTranslation_Lang_zh_Hans"),
+            ("zh-Hant", "RealtimeTranslation_Lang_zh_Hant"),
             ("yue", "RealtimeTranslation_Lang_yue"),
             ("en", "RealtimeTranslation_Lang_en"),
             ("ja", "RealtimeTranslation_Lang_ja"),
-            ("ko", "RealtimeTranslation_Lang_ko")
+            ("ko", "RealtimeTranslation_Lang_ko"),
+            ("ru", "RealtimeTranslation_Lang_ru"),
+            ("fr", "RealtimeTranslation_Lang_fr"),
+            ("de", "RealtimeTranslation_Lang_de"),
+            ("es", "RealtimeTranslation_Lang_es"),
+            ("pt", "RealtimeTranslation_Lang_pt"),
+            ("it", "RealtimeTranslation_Lang_it"),
+            ("ar", "RealtimeTranslation_Lang_ar"),
+            ("th", "RealtimeTranslation_Lang_th"),
+            ("vi", "RealtimeTranslation_Lang_vi")
         };
 
         public static string TargetDisplayName(string code)
@@ -222,15 +232,36 @@ namespace LibmpvIptvClient.Services.Translation
         public static string NormalizeSourceFromAsr(string? language)
         {
             if (string.IsNullOrWhiteSpace(language)) return "auto";
-            var l = language.Trim().ToLowerInvariant();
-            if (l.StartsWith("zh") && l.Contains("hant")) return "zh-Hant";
-            if (l.StartsWith("zh") && l.Contains("hans")) return "zh";
-            if (l == "zh" || l == "zh-cn" || l == "zh-tw" || l == "zh-hk") return "zh";
-            if (l == "yue" || l == "cantonese") return "yue";
-            if (l.StartsWith("en")) return "en";
-            if (l.StartsWith("ja")) return "ja";
-            if (l.StartsWith("ko")) return "ko";
-            return "auto";
+            var l = language.Trim().ToLowerInvariant().Replace('_', '-');
+            if (l == "auto" || l == "autodetect" || l == "und") return "auto";
+            if (l.StartsWith("zh"))
+            {
+                if (l.Contains("hant") || l.Contains("-tw") || l.Contains("-hk") || l.Contains("-mo") || l == "cht")
+                    return "zh-Hant";
+                return "zh";
+            }
+            if (l == "yue" || l.StartsWith("yue-") || l.Contains("cantonese")) return "yue";
+
+            var separator = l.IndexOfAny(new[] { '-', ' ' });
+            var baseCode = separator > 0 ? l.Substring(0, separator) : l;
+            return baseCode switch
+            {
+                "cmn" or "zho" or "chi" or "chs" => "zh",
+                "eng" => "en",
+                "jpn" => "ja",
+                "kor" => "ko",
+                "rus" => "ru",
+                "fra" or "fre" => "fr",
+                "deu" or "ger" => "de",
+                "spa" => "es",
+                "por" => "pt",
+                "ita" => "it",
+                "ara" or "arb" => "ar",
+                "tha" => "th",
+                "vie" => "vi",
+                "en" or "ja" or "ko" or "ru" or "fr" or "de" or "es" or "pt" or "it" or "ar" or "th" or "vi" => baseCode,
+                _ => "auto"
+            };
         }
     }
 }
