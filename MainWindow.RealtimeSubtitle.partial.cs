@@ -261,6 +261,7 @@ namespace LibmpvIptvClient
                 service.Error -= OnRealtimeSpeechError;
                 try { service.Dispose(); } catch { }
             }
+            LogRealtimeSubtitleLatency();
             try { _realtimeSubtitleCoordinator?.StopSession(); } catch { }
             _realtimeSubtitleRunning = false;
             if (updateRunning)
@@ -269,6 +270,21 @@ namespace LibmpvIptvClient
                 HideRealtimeSubtitlePopup();
             }
             if (updateRunning) SyncRealtimeSubtitleToggles();
+        }
+
+        void LogRealtimeSubtitleLatency()
+        {
+            try
+            {
+                var snapshot = _realtimeSubtitleCoordinator?.LatencySnapshot();
+                if (snapshot == null || (snapshot.PreviewSamples == 0 && snapshot.FinalSamples == 0)) return;
+                Diagnostics.Logger.Info(
+                    $"[RealtimeSubtitle] latency preview p50={snapshot.PreviewP50Ms:0}ms p95={snapshot.PreviewP95Ms:0}ms " +
+                    $"final p50={snapshot.FinalP50Ms:0}ms p95={snapshot.FinalP95Ms:0}ms " +
+                    $"translate p50={snapshot.TranslationP50Ms:0}ms p95={snapshot.TranslationP95Ms:0}ms " +
+                    $"samples={snapshot.PreviewSamples}/{snapshot.FinalSamples}");
+            }
+            catch { }
         }
 
         void PersistRealtimeConfig()
@@ -428,7 +444,12 @@ namespace LibmpvIptvClient
         void HandleRealtimeSubtitlePreviewOnUi(SubtitleDisplay display)
         {
             if (!IsVisible || !_realtimeSubtitleRunning || _shell.IsPaused) return;
+            if (!display.IsPreview) return;
             if (display.Sequence < _realtimeSubtitleSequence) return;
+            // A late preview must never overwrite the translated card for the same sentence.
+            if (display.Sequence == _realtimeSubtitleSequence
+                && _lastRealtimeSubtitleDisplay?.Sequence == display.Sequence
+                && !_lastRealtimeSubtitleDisplay.IsPreview) return;
             if (RealtimeSubtitleTiming.IsStale(display, DateTime.UtcNow)) return;
             _realtimeSubtitleSequence = display.Sequence;
 

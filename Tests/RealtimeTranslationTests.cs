@@ -803,6 +803,55 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public async Task Submit_RecordsPreviewAndFinalLatency()
+        {
+            var fake = new PendingTranslationService();
+            var router = new TranslationRouter(usage: new TranslationUsageStore(persist: false), factory: _ => fake);
+            var now = new DateTime(2026, 12, 29, 0, 0, 10, DateTimeKind.Utc);
+            var coordinator = new RealtimeSubtitleCoordinator(router, () => now);
+            var cfg = Config();
+            coordinator.UpdateConfig(cfg);
+            coordinator.StartSession();
+            try
+            {
+                var previewReady = new TaskCompletionSource<SubtitleDisplay>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var finalReady = new TaskCompletionSource<SubtitleDisplay>(TaskCreationOptions.RunContinuationsAsynchronously);
+                coordinator.SubtitlePreviewReady += d => previewReady.TrySetResult(d);
+                coordinator.SubtitleReady += d => finalReady.TrySetResult(d);
+
+                var audioEnd = now.AddMilliseconds(-700);
+                coordinator.Submit(new SpeechSegmentResult
+                {
+                    Text = "Hello world.",
+                    DetectedLanguage = "en",
+                    AudioStartUtc = audioEnd.AddSeconds(-2),
+                    AudioEndUtc = audioEnd
+                });
+                await previewReady.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+                var snapshot = coordinator.LatencySnapshot();
+                Assert.AreEqual(1, snapshot.PreviewSamples);
+                Assert.AreEqual(700, snapshot.PreviewP50Ms, 0.01);
+                Assert.AreEqual(0, snapshot.FinalSamples);
+
+                now = now.AddMilliseconds(250);
+                fake.Pending[0].SetResult(TranslationResult.Ok("你好世界。", "p1", "Fake", 250));
+                await finalReady.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+                snapshot = coordinator.LatencySnapshot();
+                Assert.AreEqual(1, snapshot.FinalSamples);
+                Assert.AreEqual(950, snapshot.FinalP50Ms, 0.01);
+                Assert.AreEqual(250, snapshot.TranslationP50Ms, 0.01);
+            }
+            finally
+            {
+                foreach (var pending in fake.Pending) pending.TrySetCanceled();
+                coordinator.StopSession();
+                coordinator.Dispose();
+            }
+        }
+
+        [TestMethod]
         public async Task Submit_EmitsOriginalPreviewImmediatelyWithAudioSpanAndSequence()
         {
             var fake = new PendingTranslationService();
@@ -1487,6 +1536,47 @@ namespace LibmpvIptvClient.Tests
             Assert.IsFalse(RealtimeSubtitleTiming.IsStale(now.AddSeconds(-3), now));
             Assert.IsTrue(RealtimeSubtitleTiming.IsStale(now.AddSeconds(-5), now));
             Assert.IsFalse(RealtimeSubtitleTiming.IsStale(now.AddSeconds(-5), now, staleThresholdMs: 6000));
+        }
+
+        [TestMethod]
+        public void LatencyTracker_ComputesPercentilesAndCapsSamples()
+        {
+            var tracker = new RealtimeSubtitleLatencyTracker();
+            var empty = tracker.Snapshot();
+            Assert.AreEqual(0, empty.PreviewSamples);
+            Assert.AreEqual(0, empty.PreviewP95Ms);
+
+            for (var i = 0; i < 10; i++) tracker.RecordPreview(i * 10);
+            var snapshot = tracker.Snapshot();
+            Assert.AreEqual(10, snapshot.PreviewSamples);
+            Assert.AreEqual(45, snapshot.PreviewP50Ms, 1e-6);
+            Assert.AreEqual(85.5, snapshot.PreviewP95Ms, 1e-6);
+
+            for (var i = 0; i < 250; i++) tracker.RecordFinal(100 + i, i);
+            snapshot = tracker.Snapshot();
+            Assert.AreEqual(RealtimeSubtitleLatencyTracker.MaxSamples, snapshot.FinalSamples);
+            Assert.AreEqual(RealtimeSubtitleLatencyTracker.MaxSamples, snapshot.TranslationSamples);
+        }
+
+        [TestMethod]
+        public void LatencyTracker_IgnoresInvalidValuesAndResets()
+        {
+            var tracker = new RealtimeSubtitleLatencyTracker();
+            tracker.RecordPreview(double.NaN);
+            tracker.RecordPreview(double.PositiveInfinity);
+            tracker.RecordPreview(-50);
+            tracker.RecordFinal(10, -5);
+
+            var snapshot = tracker.Snapshot();
+            Assert.AreEqual(1, snapshot.PreviewSamples);
+            Assert.AreEqual(0, snapshot.PreviewP50Ms);
+            Assert.AreEqual(1, snapshot.FinalSamples);
+            Assert.AreEqual(0, snapshot.TranslationP50Ms);
+
+            tracker.Reset();
+            snapshot = tracker.Snapshot();
+            Assert.AreEqual(0, snapshot.PreviewSamples);
+            Assert.AreEqual(0, snapshot.FinalSamples);
         }
 
         [TestMethod]
