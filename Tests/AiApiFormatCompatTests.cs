@@ -379,7 +379,7 @@ namespace LibmpvIptvClient.Tests
 
 
         [TestMethod]
-        public void PresetRow_LinksBaseUrlAndModelWhenFormatChanges()
+        public void PresetRow_BindsBaseUrlToSelectedModelVendorAcrossFormats()
         {
             var preset = TranslationProviderPresets.CreateConfig("deepseek");
             var row = LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings.TranslationProviderRow.FromConfig(preset);
@@ -389,18 +389,47 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual("https://api.deepseek.com", row.BaseUrl);
             Assert.AreEqual("deepseek-flash", row.Model);
 
+            // Changing the interface format keeps the model's vendor address, never the generic format default.
             row.ApiFormat = AiApiFormat.AnthropicMessages;
-            Assert.AreEqual("https://api.anthropic.com", row.BaseUrl);
-            Assert.AreEqual("claude-sonnet-4-5", row.Model);
-            Assert.AreEqual(TranslationProviderKind.OpenAiCompatible, row.Kind);
-
-            row.ApiFormat = AiApiFormat.OpenAiResponses;
-            Assert.AreEqual("https://api.openai.com/v1", row.BaseUrl);
-            Assert.AreEqual("gpt-5-mini", row.Model);
-
-            row.ApiFormat = AiApiFormat.OpenAiChat;
             Assert.AreEqual("https://api.deepseek.com", row.BaseUrl);
             Assert.AreEqual("deepseek-flash", row.Model);
+            row.ApiFormat = AiApiFormat.OpenAiResponses;
+            Assert.AreEqual("https://api.deepseek.com", row.BaseUrl);
+            Assert.AreEqual("deepseek-flash", row.Model);
+            row.ApiFormat = AiApiFormat.OpenAiChat;
+            Assert.AreEqual("https://api.deepseek.com", row.BaseUrl);
+
+            // Selecting another model switches the endpoint to that model's actual vendor API.
+            row.Model = "claude-sonnet-4-5";
+            Assert.AreEqual("https://api.anthropic.com", row.BaseUrl);
+            row.Model = "gpt-5-mini";
+            Assert.AreEqual("https://api.openai.com/v1", row.BaseUrl);
+            row.Model = "gemini-3.5-flash-lite";
+            Assert.AreEqual("https://generativelanguage.googleapis.com/v1beta/openai", row.BaseUrl);
+            row.Model = "glm-4.7-flash";
+            Assert.AreEqual("https://open.bigmodel.cn/api/paas/v4", row.BaseUrl);
+            row.Model = "deepseek-chat";
+            Assert.AreEqual("https://api.deepseek.com", row.BaseUrl);
+
+            // Other presets keep their own endpoint for their native model.
+            var responsesRow = LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings.TranslationProviderRow.FromConfig(
+                TranslationProviderPresets.CreateConfig("openai-responses"));
+            responsesRow.ApiFormat = AiApiFormat.AnthropicMessages;
+            Assert.AreEqual("https://api.openai.com/v1", responsesRow.BaseUrl);
+            Assert.AreEqual("gpt-5-mini", responsesRow.Model);
+
+            var claudeRow = LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings.TranslationProviderRow.FromConfig(
+                TranslationProviderPresets.CreateConfig("anthropic-claude"));
+            claudeRow.ApiFormat = AiApiFormat.OpenAiChat;
+            Assert.AreEqual("https://api.anthropic.com", claudeRow.BaseUrl);
+            Assert.AreEqual("claude-sonnet-4-5", claudeRow.Model);
+
+            // Proxy presets keep their gateway endpoint even for namespaced third-party model ids.
+            var proxyRow = LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings.TranslationProviderRow.FromConfig(
+                TranslationProviderPresets.CreateConfig("openrouter-free"));
+            Assert.AreEqual("https://openrouter.ai/api/v1", proxyRow.BaseUrl);
+            proxyRow.Model = "anthropic/claude-sonnet-4-5";
+            Assert.AreEqual("https://openrouter.ai/api/v1", proxyRow.BaseUrl);
         }
 
         [TestMethod]
@@ -418,12 +447,14 @@ namespace LibmpvIptvClient.Tests
             row.ApiFormat = AiApiFormat.AnthropicMessages;
             Assert.AreEqual("", row.BaseUrl, "custom endpoint must be entered by the user");
             StringAssert.Contains(row.BaseUrlHint, "https://api.anthropic.com");
-            Assert.AreEqual("claude-sonnet-4-5", row.Model);
+            Assert.AreEqual("", row.Model, "format switch must not replace the selected model");
 
             row.BaseUrl = "https://my-gateway.example/v1";
             row.ApiFormat = AiApiFormat.OpenAiResponses;
             Assert.AreEqual("https://my-gateway.example/v1", row.BaseUrl);
             StringAssert.Contains(row.BaseUrlHint, "https://api.openai.com/v1");
+            row.Model = "claude-sonnet-4-5";
+            Assert.AreEqual("https://my-gateway.example/v1", row.BaseUrl, "custom provider URL stays user-entered");
         }
 
         [TestMethod]

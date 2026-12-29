@@ -74,7 +74,10 @@ public sealed class TranslationProviderRow : ObservableObject
                 }
                 if (!string.IsNullOrEmpty(_model)) Model = "";
             }
-            ApplyLinkedBaseUrl(value, _apiFormat);
+            if (value == TranslationProviderKind.OpenAiCompatible && !IsCustomProvider && !_suppressLinkage)
+                ApplyModelVendorBaseUrl();
+            else
+                ApplyLinkedBaseUrl(value, _apiFormat);
             foreach (var name in ProviderVisibilityProperties) OnPropertyChanged(name);
             OnPropertyChanged(nameof(BaseUrlHint));
         }
@@ -91,16 +94,10 @@ public sealed class TranslationProviderRow : ObservableObject
             OnPropertyChanged(nameof(ShowsAccountId));
             OnPropertyChanged(nameof(BaseUrlHint));
             if (_kind != TranslationProviderKind.OpenAiCompatible) return;
-            if (!IsCustomProvider)
-            {
-                // Presets: protocol is fixed to "LLM"; choosing a format always links the matching endpoint.
-                var target = ResolveLinkedBaseUrl(next);
-                if (target.Length > 0 && !string.Equals(_baseUrl, target, StringComparison.Ordinal))
-                    BaseUrl = target;
-            }
-            // Custom providers keep the URL the user typed (hint shows the expected endpoint).
-            if (string.IsNullOrWhiteSpace(_model) || IsKnownDefaultModel(_model))
-                Model = ResolveLinkedModel(next);
+            // Presets: the address follows the selected model's vendor endpoint, never the
+            // generic format default. Custom providers keep the URL typed by the user.
+            if (!IsCustomProvider && !_suppressLinkage)
+                ApplyModelVendorBaseUrl();
         }
     }
 
@@ -119,46 +116,65 @@ public sealed class TranslationProviderRow : ObservableObject
             DefaultBaseUrl(TranslationProviderKind.OpenAiCompatible, ApiFormat))
         : "";
 
+    private bool _suppressLinkage;
+
+    /// <summary>
+    /// Resolves the API base address for the currently selected model: a preset's own default
+    /// model keeps the preset endpoint, other models map to their vendor's API endpoint, and
+    /// unknown models fall back to the preset endpoint (or the format default for legacy rows).
+    /// </summary>
     private string ResolveLinkedBaseUrl(AiApiFormat format)
     {
         var preset = TranslationProviderPresets.Find(PresetId);
-        if (preset != null && !IsCustomProvider
-            && preset.Kind == Kind
-            && AiApiFormatAdapter.Normalize(preset.ApiFormat) == AiApiFormatAdapter.Normalize(format)
-            && !string.IsNullOrWhiteSpace(preset.BaseUrl))
-            return preset.BaseUrl.Trim();
+        var model = (_model ?? "").Trim();
+        if (preset != null && !IsCustomProvider)
+        {
+            if (!string.IsNullOrWhiteSpace(preset.BaseUrl)
+                && (model.Length == 0 || string.Equals(model, preset.DefaultModel, StringComparison.OrdinalIgnoreCase)))
+                return preset.BaseUrl.Trim();
+            var vendor = ResolveVendorBaseUrl(model);
+            if (vendor.Length > 0) return vendor;
+            if (!string.IsNullOrWhiteSpace(preset.BaseUrl)) return preset.BaseUrl.Trim();
+        }
         return DefaultBaseUrl(Kind, format);
     }
 
-    private string ResolveLinkedModel(AiApiFormat format)
+    private void ApplyModelVendorBaseUrl()
     {
-        var preset = TranslationProviderPresets.Find(PresetId);
-        if (preset != null && !IsCustomProvider
-            && preset.Kind == Kind
-            && AiApiFormatAdapter.Normalize(preset.ApiFormat) == AiApiFormatAdapter.Normalize(format)
-            && !string.IsNullOrWhiteSpace(preset.DefaultModel))
-            return preset.DefaultModel;
-        return DefaultModelFor(format);
+        var target = ResolveLinkedBaseUrl(_apiFormat);
+        if (target.Length > 0 && !string.Equals(_baseUrl, target, StringComparison.Ordinal))
+            BaseUrl = target;
     }
 
-    private static readonly HashSet<string> KnownDefaultModels = BuildKnownDefaultModels();
-
-    private static HashSet<string> BuildKnownDefaultModels()
+    /// <summary>Maps known model ids to the vendor API base address that actually serves them.</summary>
+    public static string ResolveVendorBaseUrl(string? model)
     {
-        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            "claude-sonnet-4-5", "gpt-5-mini", "gpt-4o", "gpt-4o-mini"
-        };
-        foreach (var preset in TranslationProviderPresets.All)
-        {
-            var model = (preset.DefaultModel ?? "").Trim();
-            if (model.Length > 0) set.Add(model);
-        }
-        return set;
+        var id = (model ?? "").Trim().ToLowerInvariant();
+        if (id.Length == 0) return "";
+        // Namespaced proxy ids (e.g. openrouter "anthropic/claude-…") stay on the preset endpoint.
+        if (id.Contains('/') && !id.StartsWith("openai/", StringComparison.Ordinal)) return "";
+        if (id.StartsWith("claude", StringComparison.Ordinal)) return "https://api.anthropic.com";
+        if (id.StartsWith("gpt-", StringComparison.Ordinal) || id.StartsWith("chatgpt-", StringComparison.Ordinal)
+            || id.StartsWith("o1", StringComparison.Ordinal) || id.StartsWith("o3", StringComparison.Ordinal)
+            || id.StartsWith("o4", StringComparison.Ordinal) || id.StartsWith("codex", StringComparison.Ordinal)
+            || id.StartsWith("text-davinci", StringComparison.Ordinal) || id.StartsWith("openai/", StringComparison.Ordinal))
+            return "https://api.openai.com/v1";
+        if (id.StartsWith("deepseek", StringComparison.Ordinal)) return "https://api.deepseek.com";
+        if (id.StartsWith("gemini", StringComparison.Ordinal)) return "https://generativelanguage.googleapis.com/v1beta/openai";
+        if (id.StartsWith("glm", StringComparison.Ordinal)) return "https://open.bigmodel.cn/api/paas/v4";
+        if (id.StartsWith("qwen", StringComparison.Ordinal) || id.StartsWith("qwq", StringComparison.Ordinal) || id.StartsWith("qvq", StringComparison.Ordinal))
+            return "https://dashscope.aliyuncs.com/compatible-mode/v1";
+        if (id.StartsWith("moonshot", StringComparison.Ordinal) || id.StartsWith("kimi", StringComparison.Ordinal))
+            return "https://api.moonshot.cn/v1";
+        if (id.StartsWith("hunyuan", StringComparison.Ordinal)) return "https://api.hunyuan.cloud.tencent.com/v1";
+        if (id.StartsWith("doubao", StringComparison.Ordinal) || id.StartsWith("ep-", StringComparison.Ordinal))
+            return "https://ark.cn-beijing.volces.com/api/v3";
+        if (id.StartsWith("ernie", StringComparison.Ordinal) || id.StartsWith("wenxin", StringComparison.Ordinal))
+            return "https://qianfan.baidubce.com/v2";
+        if (id.StartsWith("mistral", StringComparison.Ordinal)) return "https://api.mistral.ai/v1";
+        if (id.StartsWith("grok", StringComparison.Ordinal)) return "https://api.x.ai/v1";
+        return "";
     }
-
-    private static bool IsKnownDefaultModel(string? model)
-        => KnownDefaultModels.Contains((model ?? "").Trim());
 
     public static string DefaultBaseUrl(TranslationProviderKind kind, AiApiFormat format)
     {
@@ -227,7 +243,16 @@ public sealed class TranslationProviderRow : ObservableObject
     }
     public bool Enabled { get => _enabled; set => SetProperty(ref _enabled, value); }
     public string BaseUrl { get => _baseUrl; set => SetProperty(ref _baseUrl, value ?? ""); }
-    public string Model { get => _model; set => SetProperty(ref _model, value ?? ""); }
+    public string Model
+    {
+        get => _model;
+        set
+        {
+            if (!SetProperty(ref _model, value ?? "")) return;
+            if (!_suppressLinkage && IsOpenAiCompatible && !IsCustomProvider)
+                ApplyModelVendorBaseUrl();
+        }
+    }
     public string Region { get => _region; set => SetProperty(ref _region, value ?? ""); }
     public string AccountId { get => _accountId; set => SetProperty(ref _accountId, value ?? ""); }
     public string AppId { get => _appId; set => SetProperty(ref _appId, value ?? ""); }
@@ -305,32 +330,30 @@ public sealed class TranslationProviderRow : ObservableObject
 
     public static TranslationProviderRow FromConfig(TranslationProviderConfig config)
     {
-        var row = new TranslationProviderRow
-        {
-            Id = string.IsNullOrWhiteSpace(config.Id) ? Guid.NewGuid().ToString("N") : config.Id,
-            PresetId = config.PresetId ?? "",
-            Name = config.Name ?? "",
-            Kind = config.Kind,
-            ApiFormat = config.Kind == TranslationProviderKind.OpenAiCompatible
-                ? AiApiFormatAdapter.Normalize(config.ApiFormat)
-                : AiApiFormat.OpenAiChat,
-            Enabled = config.Enabled,
-            BaseUrl = config.BaseUrl ?? "",
-            Model = config.Model ?? "",
-            Region = config.Region ?? "",
-            AccountId = config.AccountId ?? "",
-            AppId = config.AppId ?? "",
-            Email = config.Email ?? "",
-            SystemPrompt = config.SystemPrompt ?? "",
-            Streaming = config.Streaming,
-            ExtraHeadersText = FormatHeaders(config.ExtraHeaders),
-            TimeoutMs = config.TimeoutMs,
-            Rpm = config.Rpm,
-            Rpd = config.Rpd,
-            MonthlyCharLimit = config.MonthlyCharLimit,
-            _originalEncryptedApiKey = config.EncryptedApiKey ?? "",
-            _originalEncryptedSecondarySecret = config.EncryptedSecondarySecret ?? ""
-        };
+        var row = new TranslationProviderRow { _suppressLinkage = true };
+        row.Id = string.IsNullOrWhiteSpace(config.Id) ? Guid.NewGuid().ToString("N") : config.Id;
+        row.PresetId = config.PresetId ?? "";
+        row.Name = config.Name ?? "";
+        row.Kind = config.Kind;
+        row.ApiFormat = config.Kind == TranslationProviderKind.OpenAiCompatible
+            ? AiApiFormatAdapter.Normalize(config.ApiFormat)
+            : AiApiFormat.OpenAiChat;
+        row.Enabled = config.Enabled;
+        row.BaseUrl = config.BaseUrl ?? "";
+        row.Model = config.Model ?? "";
+        row.Region = config.Region ?? "";
+        row.AccountId = config.AccountId ?? "";
+        row.AppId = config.AppId ?? "";
+        row.Email = config.Email ?? "";
+        row.SystemPrompt = config.SystemPrompt ?? "";
+        row.Streaming = config.Streaming;
+        row.ExtraHeadersText = FormatHeaders(config.ExtraHeaders);
+        row.TimeoutMs = config.TimeoutMs;
+        row.Rpm = config.Rpm;
+        row.Rpd = config.Rpd;
+        row.MonthlyCharLimit = config.MonthlyCharLimit;
+        row._originalEncryptedApiKey = config.EncryptedApiKey ?? "";
+        row._originalEncryptedSecondarySecret = config.EncryptedSecondarySecret ?? "";
         row._originalApiKey = row._originalEncryptedApiKey.Length == 0
             ? config.ApiKey ?? ""
             : SafeUnprotect(row._originalEncryptedApiKey);
@@ -339,6 +362,7 @@ public sealed class TranslationProviderRow : ObservableObject
             : SafeUnprotect(row._originalEncryptedSecondarySecret);
         row.ApiKey = row._originalApiKey;
         row.SecondarySecret = row._originalSecondarySecret;
+        row._suppressLinkage = false;
         return row;
     }
 
