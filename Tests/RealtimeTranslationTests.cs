@@ -619,6 +619,78 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual(1, fake.Calls);
         }
 
+        [TestMethod]
+        public async Task OpenAiCompatible_NormalAndStreamingModesShareContract()
+        {
+            var seenBodies = new List<string>();
+            var http = new HttpClient(new StubHttpHandler(request =>
+            {
+                var body = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+                seenBodies.Add(body);
+                if (body.Contains("\"stream\":true"))
+                {
+                    var sse = "data: {\"choices\":[{\"delta\":{\"content\":\"你\"}}]}\n\n" +
+                              "data: {\"choices\":[{\"delta\":{\"content\":\"好\"}}]}\n\n" +
+                              "data: [DONE]\n\n";
+                    var content = new StringContent(sse, Encoding.UTF8);
+                    content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/event-stream");
+                    return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+                }
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{\"choices\":[{\"message\":{\"content\":\"你好\"}}]}", Encoding.UTF8, "application/json")
+                };
+            }));
+            var service = new OpenAiCompatibleTranslationService(http);
+            var config = new TranslationProviderConfig
+            {
+                Id = "p1", Name = "Fake", Kind = TranslationProviderKind.OpenAiCompatible,
+                Enabled = true, BaseUrl = "https://example.test/v1", Model = "m", Streaming = true
+            };
+            var request = new TranslationRequest { Text = "hello", SourceLanguage = "en", TargetLanguage = "zh-Hans" };
+
+            var normal = await service.TranslateAsync(request, config, CancellationToken.None);
+            Assert.IsTrue(normal.Success);
+            Assert.AreEqual("你好", normal.Text);
+            StringAssert.Contains(seenBodies[0], "\"stream\":false");
+
+            var chunks = new List<string>();
+            var streamed = await service.TranslateStreamAsync(
+                request, config, text => { chunks.Add(text); return Task.CompletedTask; }, CancellationToken.None);
+            Assert.IsTrue(streamed.Success);
+            Assert.AreEqual("你好", streamed.Text);
+            CollectionAssert.AreEqual(new[] { "你", "你好" }, chunks);
+            StringAssert.Contains(seenBodies[1], "\"stream\":true");
+        }
+
+        [TestMethod]
+        public async Task OpenAiCompatible_StreamingCancellationEndsCleanly()
+        {
+            var sse = "data: {\"choices\":[{\"delta\":{\"content\":\"你\"}}]}\n\ndata: [DONE]\n\n";
+            var http = new HttpClient(new StubHttpHandler(_ =>
+            {
+                var content = new StringContent(sse, Encoding.UTF8);
+                content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/event-stream");
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+            }));
+            var service = new OpenAiCompatibleTranslationService(http);
+            var config = new TranslationProviderConfig
+            {
+                Id = "p1", Name = "Fake", Kind = TranslationProviderKind.OpenAiCompatible,
+                Enabled = true, BaseUrl = "https://example.test/v1", Model = "m", Streaming = true
+            };
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+            var chunks = new List<string>();
+            var result = await service.TranslateStreamAsync(
+                new TranslationRequest { Text = "hello", SourceLanguage = "en", TargetLanguage = "zh-Hans" },
+                config, text => { chunks.Add(text); return Task.CompletedTask; }, cts.Token);
+
+            Assert.IsFalse(result.Success);
+            Assert.AreEqual(TranslationErrorKind.Cancelled, result.ErrorKind);
+            Assert.AreEqual(0, chunks.Count);
+        }
+
         private sealed class StubHttpHandler : HttpMessageHandler
         {
             private readonly Func<HttpRequestMessage, HttpResponseMessage> _handler;
@@ -1669,13 +1741,15 @@ namespace LibmpvIptvClient.Tests
         [TestMethod]
         public async Task Coordinator_StreamingDeltaEmitsTranslationPreview()
         {
-            var fake = new FakeTextService((req, p) =>
-            {
-                req.OnDelta?.Invoke("你");
-                Thread.Sleep(110);
-                req.OnDelta?.Invoke("你好");
-                return TranslationResult.Ok("你好世界。", p.Id, p.Name, 2);
-            });
+            var fake = new FakeTextService(
+                (req, p) => TranslationResult.Ok("你好世界。", p.Id, p.Name, 2),
+                async (req, p, onChunk) =>
+                {
+                    await onChunk("你");
+                    Thread.Sleep(110);
+                    await onChunk("你好");
+                    return TranslationResult.Ok("你好世界。", p.Id, p.Name, 2);
+                });
             var router = new TranslationRouter(usage: new TranslationUsageStore(persist: false), factory: _ => fake);
             var coordinator = new RealtimeSubtitleCoordinator(router);
             var previews = new List<SubtitleDisplay>();
@@ -1740,9 +1814,20 @@ namespace LibmpvIptvClient.Tests
         private sealed class FakeTextService : ITranslationService
         {
             private readonly Func<TranslationRequest, TranslationProviderConfig, TranslationResult> _handler;
-            public FakeTextService(Func<TranslationRequest, TranslationProviderConfig, TranslationResult> handler) => _handler = handler;
+            private readonly Func<TranslationRequest, TranslationProviderConfig, Func<string, Task>, Task<TranslationResult>>? _streamHandler;
+            public FakeTextService(
+                Func<TranslationRequest, TranslationProviderConfig, TranslationResult> handler,
+                Func<TranslationRequest, TranslationProviderConfig, Func<string, Task>, Task<TranslationResult>>? streamHandler = null)
+            {
+                _handler = handler;
+                _streamHandler = streamHandler;
+            }
             public Task<TranslationResult> TranslateAsync(TranslationRequest request, TranslationProviderConfig config, CancellationToken cancellationToken)
                 => Task.FromResult(_handler(request, config));
+            public Task<TranslationResult> TranslateStreamAsync(TranslationRequest request, TranslationProviderConfig config, Func<string, Task> onChunk, CancellationToken cancellationToken)
+                => _streamHandler != null
+                    ? _streamHandler(request, config, onChunk)
+                    : TranslateAsync(request, config, cancellationToken);
             public Task<IReadOnlyList<string>> ListModelsAsync(TranslationProviderConfig config, CancellationToken cancellationToken)
                 => Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
         }

@@ -22,9 +22,50 @@ namespace LibmpvIptvClient.Services.Translation
             _http = http ?? TranslationHttpHelper.CreateClient();
         }
 
-        public async Task<TranslationResult> TranslateAsync(
+        /// <summary>
+        /// Normal (non-streaming) mode. Keeps the original request/response contract: one request
+        /// with stream=false and one complete JSON response. Legacy callers that set
+        /// <see cref="TranslationRequest.OnDelta"/> with streaming enabled are routed through the
+        /// SSE path so existing behaviour stays intact.
+        /// </summary>
+        public Task<TranslationResult> TranslateAsync(
             TranslationRequest request,
             TranslationProviderConfig config,
+            CancellationToken cancellationToken)
+        {
+            if (config.Streaming && request.AllowStreaming && request.OnDelta != null)
+            {
+                var delta = request.OnDelta;
+                return TranslateStreamAsync(request, config, text =>
+                {
+                    try { delta(text); } catch { }
+                    return Task.CompletedTask;
+                }, cancellationToken);
+            }
+            return TranslateCoreAsync(request, config, null, cancellationToken);
+        }
+
+        /// <summary>
+        /// Streaming SSE mode. Sends stream=true and pushes cumulative translated text chunk by
+        /// chunk; the returned <see cref="TranslationResult"/> is identical to the normal mode.
+        /// When streaming is disabled or unsupported the call transparently falls back to a
+        /// single normal request (the router emits the final text as one chunk).
+        /// </summary>
+        public Task<TranslationResult> TranslateStreamAsync(
+            TranslationRequest request,
+            TranslationProviderConfig config,
+            Func<string, Task> onChunk,
+            CancellationToken cancellationToken)
+        {
+            if (onChunk == null || !config.Streaming)
+                return TranslateCoreAsync(request, config, null, cancellationToken);
+            return TranslateCoreAsync(request, config, onChunk, cancellationToken);
+        }
+
+        private async Task<TranslationResult> TranslateCoreAsync(
+            TranslationRequest request,
+            TranslationProviderConfig config,
+            Func<string, Task>? onChunk,
             CancellationToken cancellationToken)
         {
             var providerId = config.Id;
@@ -47,7 +88,7 @@ namespace LibmpvIptvClient.Services.Translation
                 request.Context);
             var userText = TranslationPromptBuilder.BuildUserPrompt(request.Text, request.SourceLanguage);
 
-            var streaming = config.Streaming && request.AllowStreaming && request.OnDelta != null;
+            var streaming = onChunk != null;
             var payload = new
             {
                 model = config.Model.Trim(),
@@ -74,7 +115,7 @@ namespace LibmpvIptvClient.Services.Translation
                     var mediaType = response.Content.Headers.ContentType?.MediaType ?? "";
                     if (mediaType.IndexOf("event-stream", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
-                        var streamed = await ReadStreamedTranslationAsync(response, request.OnDelta, cancellationToken).ConfigureAwait(false);
+                        var streamed = await ReadStreamedTranslationAsync(response, onChunk!, cancellationToken).ConfigureAwait(false);
                         sw.Stop();
                         var streamedText = CleanTranslationOutput(streamed);
                         if (string.IsNullOrWhiteSpace(streamedText))
@@ -87,7 +128,7 @@ namespace LibmpvIptvClient.Services.Translation
                     var plainText = CleanTranslationOutput(ExtractContent(jsonBody));
                     if (string.IsNullOrWhiteSpace(plainText))
                         return TranslationResult.Fail(TranslationErrorKind.InvalidResponse, "Empty translation response.", providerId, providerName);
-                    request.OnDelta?.Invoke(plainText);
+                    await SafeInvokeAsync(onChunk!, plainText).ConfigureAwait(false);
                     return TranslationResult.Ok(plainText, providerId, providerName, (int)sw.ElapsedMilliseconds);
                 }
 
@@ -118,10 +159,14 @@ namespace LibmpvIptvClient.Services.Translation
             }
         }
 
-        /// <summary>Reads SSE chunks from a streaming chat completion and forwards cumulative text.</summary>
+        /// <summary>
+        /// Reads SSE chunks from a streaming chat completion and forwards cumulative text. The
+        /// response/stream are disposed on every exit path ([DONE], server close, cancellation or
+        /// exception) so the HTTP connection is always released.
+        /// </summary>
         private static async Task<string> ReadStreamedTranslationAsync(
             HttpResponseMessage response,
-            Action<string> onDelta,
+            Func<string, Task> onChunk,
             CancellationToken cancellationToken)
         {
             var accumulated = new StringBuilder();
@@ -129,9 +174,9 @@ namespace LibmpvIptvClient.Services.Translation
             using var reader = new StreamReader(stream, Encoding.UTF8);
             while (true)
             {
-                var line = await reader.ReadLineAsync().ConfigureAwait(false);
-                if (line == null) break;
                 cancellationToken.ThrowIfCancellationRequested();
+                var line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+                if (line == null) break;
                 if (line.Length == 0) continue;
                 if (!line.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) continue;
                 var data = line.Substring(5).Trim();
@@ -140,9 +185,14 @@ namespace LibmpvIptvClient.Services.Translation
                 var delta = ExtractStreamDelta(data);
                 if (string.IsNullOrEmpty(delta)) continue;
                 accumulated.Append(delta);
-                try { onDelta(accumulated.ToString()); } catch { }
+                await SafeInvokeAsync(onChunk, accumulated.ToString()).ConfigureAwait(false);
             }
             return accumulated.ToString();
+        }
+
+        private static async Task SafeInvokeAsync(Func<string, Task> callback, string text)
+        {
+            try { await callback(text).ConfigureAwait(false); } catch { }
         }
 
         /// <summary>Extracts delta content from one streaming chat-completion JSON chunk.</summary>

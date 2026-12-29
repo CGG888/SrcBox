@@ -58,10 +58,29 @@ namespace LibmpvIptvClient.Services.Translation
             }
         }
 
-        public async Task<TranslationResult> TranslateAsync(
+        public Task<TranslationResult> TranslateAsync(
             RealtimeTranslationConfig config,
             TranslationRequest request,
             CancellationToken cancellationToken = default)
+            => TranslateCoreAsync(config, request, null, cancellationToken);
+
+        /// <summary>
+        /// Streaming variant of <see cref="TranslateAsync"/>: pushes cumulative translated text
+        /// through <paramref name="onChunk"/> while keeping routing, caching, rate limits, cooldowns
+        /// and error classification identical.
+        /// </summary>
+        public Task<TranslationResult> TranslateStreamAsync(
+            RealtimeTranslationConfig config,
+            TranslationRequest request,
+            Func<string, Task> onChunk,
+            CancellationToken cancellationToken = default)
+            => TranslateCoreAsync(config, request, onChunk, cancellationToken);
+
+        private async Task<TranslationResult> TranslateCoreAsync(
+            RealtimeTranslationConfig config,
+            TranslationRequest request,
+            Func<string, Task>? onChunk,
+            CancellationToken cancellationToken)
         {
             if (request == null || string.IsNullOrWhiteSpace(request.Text))
                 return TranslationResult.Ok("", "", "", 0);
@@ -91,7 +110,11 @@ namespace LibmpvIptvClient.Services.Translation
                 // Cache hits must not consume quota or be blocked by a recent provider failure.
                 var cacheKey = BuildCacheKey(provider.Id, request);
                 if (TryGetCache(cacheKey, out var cached))
+                {
+                    if (onChunk != null && !string.IsNullOrWhiteSpace(cached.Text))
+                        await SafeChunkAsync(onChunk, cached.Text).ConfigureAwait(false);
                     return cached;
+                }
 
                 if (IsCoolingDown(provider.Id, now, out var remaining))
                 {
@@ -124,7 +147,7 @@ namespace LibmpvIptvClient.Services.Translation
                 TranslationResult attempt;
                 try
                 {
-                    attempt = await ExecuteAsync(provider, request, config.TimeoutMs, cancellationToken, recordUsage: true)
+                    attempt = await ExecuteAsync(provider, request, config.TimeoutMs, cancellationToken, recordUsage: true, onChunk)
                         .ConfigureAwait(false);
                 }
                 finally
@@ -146,6 +169,11 @@ namespace LibmpvIptvClient.Services.Translation
             }
 
             return lastFailure ?? TranslationResult.Fail(TranslationErrorKind.Configuration, "No usable translation provider.");
+        }
+
+        private static async Task SafeChunkAsync(Func<string, Task> onChunk, string text)
+        {
+            try { await onChunk(text).ConfigureAwait(false); } catch { }
         }
 
         /// <summary>
@@ -207,7 +235,8 @@ namespace LibmpvIptvClient.Services.Translation
             TranslationRequest request,
             int configTimeoutMs,
             CancellationToken cancellationToken,
-            bool recordUsage)
+            bool recordUsage,
+            Func<string, Task>? onChunk = null)
         {
             var service = _factory(provider.Kind);
             if (service == null)
@@ -220,7 +249,25 @@ namespace LibmpvIptvClient.Services.Translation
             try
             {
                 if (recordUsage) _limiter.Record(provider.Id);
-                var result = await service.TranslateAsync(request, provider, timeoutCts.Token).ConfigureAwait(false);
+                TranslationResult result;
+                if (onChunk == null)
+                {
+                    result = await service.TranslateAsync(request, provider, timeoutCts.Token).ConfigureAwait(false);
+                }
+                else
+                {
+                    var emitted = false;
+                    Func<string, Task> chunk = async text =>
+                    {
+                        emitted = true;
+                        await SafeChunkAsync(onChunk, text).ConfigureAwait(false);
+                    };
+                    result = await service.TranslateStreamAsync(request, provider, chunk, timeoutCts.Token).ConfigureAwait(false);
+                    // Non-streaming adapters (or a provider that ignored stream=true) still produce
+                    // one final chunk so callers can use a single incremental path everywhere.
+                    if (result.Success && !emitted && !string.IsNullOrWhiteSpace(result.Text))
+                        await SafeChunkAsync(onChunk, result.Text).ConfigureAwait(false);
+                }
                 sw.Stop();
                 // The provider adapter only sees the linked timeout token, so a timeout looks like
                 // a cancellation. Convert it back unless the caller itself cancelled the session.

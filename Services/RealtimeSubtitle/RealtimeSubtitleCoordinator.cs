@@ -568,27 +568,27 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 TargetLanguage = target,
                 SystemPrompt = config.CustomSystemPrompt,
                 Glossary = config.Glossary ?? "",
-                Context = context ?? "",
-                AllowStreaming = true
+                Context = context ?? ""
             };
-            request.OnDelta = partial =>
+            Func<string, Task> onChunk = partial =>
             {
-                if (cancellationToken.IsCancellationRequested) return;
+                if (cancellationToken.IsCancellationRequested) return Task.CompletedTask;
                 var text = (partial ?? "").Trim();
-                if (text.Length == 0) return;
+                if (text.Length == 0) return Task.CompletedTask;
                 // Coalesce token deltas so the UI refreshes smoothly instead of per token.
                 var now = Environment.TickCount64;
                 var last = Interlocked.Read(ref lastEmitTicks);
-                if (now - last < 80) return;
-                if (Interlocked.CompareExchange(ref lastEmitTicks, now, last) != last) return;
+                if (now - last < 80) return Task.CompletedTask;
+                if (Interlocked.CompareExchange(ref lastEmitTicks, now, last) != last) return Task.CompletedTask;
                 EmitTranslationPreview(clean, text, source, seq, work.SegmentId, work.AudioStartUtc, work.AudioEndUtc);
+                return Task.CompletedTask;
             };
 
             var startedUtc = _utcNow();
             TranslationResult result;
             try
             {
-                result = await _router.TranslateAsync(config, request, cancellationToken).ConfigureAwait(false);
+                result = await _router.TranslateStreamAsync(config, request, onChunk, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
