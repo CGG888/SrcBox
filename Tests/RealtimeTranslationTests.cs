@@ -1580,6 +1580,23 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void ReadingHoldMs_ScalesWithTextAndStaysWithinBounds()
+        {
+            Assert.AreEqual(RealtimeSubtitleTiming.MinReadingHoldMs, RealtimeSubtitleTiming.ReadingHoldMs(""));
+            Assert.AreEqual(1200 + 2 * 45, RealtimeSubtitleTiming.ReadingHoldMs("Hi."));
+
+            var shortHold = RealtimeSubtitleTiming.ReadingHoldMs("Hello world.");
+            var longHold = RealtimeSubtitleTiming.ReadingHoldMs(new string('a', 100));
+            Assert.IsTrue(longHold > shortHold);
+            Assert.IsTrue(shortHold >= RealtimeSubtitleTiming.MinReadingHoldMs
+                && shortHold <= RealtimeSubtitleTiming.MaxReadingHoldMs);
+            Assert.AreEqual(
+                RealtimeSubtitleTiming.MaxReadingHoldMs,
+                RealtimeSubtitleTiming.ReadingHoldMs(new string('a', 500)));
+            Assert.AreEqual(1200 + 8 * 45, RealtimeSubtitleTiming.ReadingHoldMs("你好世界"));
+        }
+
+        [TestMethod]
         public void AllocateSentenceTimes_SplitsContiguouslyByWeight()
         {
             var start = new DateTime(2026, 12, 29, 0, 0, 0, DateTimeKind.Utc);

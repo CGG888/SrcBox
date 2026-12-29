@@ -48,9 +48,6 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
         private readonly Func<DateTime> _utcNow;
         private readonly RealtimeSubtitleLatencyTracker _latency = new();
 
-        /// <summary>Maximum time a batch waits for an earlier batch before publishing out of order.</summary>
-        public const int PublishWaitTimeoutMs = 2500;
-
         public event Action<SubtitleDisplay>? SubtitleReady;
         public event Action<SubtitleDisplay>? SubtitlePreviewReady;
 
@@ -305,9 +302,37 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             foreach (var item in work)
             {
                 if (cancellationToken.IsCancellationRequested) break;
-                tasks.Add(ProcessSentenceAsync(item, detectedLanguage, config, cancellationToken));
+                tasks.Add(ProcessSentenceSafelyAsync(item, detectedLanguage, config, cancellationToken));
             }
             return tasks;
+        }
+
+        /// <summary>
+        /// Guarantees every sentence produces a card: an unexpected failure becomes a fallback card
+        /// instead of silently dropping that sentence from the sequence.
+        /// </summary>
+        private async Task<SubtitleDisplay?> ProcessSentenceSafelyAsync(
+            SentenceWork work,
+            string detectedLanguage,
+            RealtimeTranslationConfig config,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                return await ProcessSentenceAsync(work, detectedLanguage, config, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return null;
+            }
+            catch (Exception ex)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn("[RealtimeSubtitle] sentence pipeline failed: " + ex.Message);
+                if (cancellationToken.IsCancellationRequested) return null;
+                return MakeFallback(
+                    work.Text, detectedLanguage, config, ex.Message, work.Sequence,
+                    work.AudioStartUtc, work.AudioEndUtc);
+            }
         }
 
         private static async Task<SubtitleDisplay?> AwaitCardAsync(Task<SubtitleDisplay?> task, CancellationToken cancellationToken)
@@ -345,19 +370,9 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             {
                 try
                 {
-                    if (previous.IsCompleted)
-                    {
-                        await previous.ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                        var timeout = Task.Delay(PublishWaitTimeoutMs, timeoutCts.Token);
-                        var completed = await Task.WhenAny(previous, timeout).ConfigureAwait(false);
-                        timeoutCts.Cancel();
-                        if (ReferenceEquals(completed, previous))
-                            await previous.ConfigureAwait(false);
-                    }
+                    // Wait for the earlier batch without a timeout: publishing a later sentence
+                    // first would make the display jump and drop the earlier translation.
+                    await previous.ConfigureAwait(false);
                 }
                 catch { }
                 foreach (var task in tasks)

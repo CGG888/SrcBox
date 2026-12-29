@@ -62,11 +62,10 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 MaxSeconds = Math.Clamp(config.SegmentMaxSeconds, 2, 15),
                 Threshold = VadSegmenter.ThresholdForSensitivity(config.VadSensitivity)
             };
-            // Keep only the newest utterances when recognition falls behind; stale queued audio
-            // must not delay live captions.
-            var queue = Channel.CreateBounded<QueuedAudioSegment>(new BoundedChannelOptions(2)
+            // Never drop recognized speech: every utterance must be transcribed and translated,
+            // even when recognition temporarily falls behind the speaker.
+            var queue = Channel.CreateUnbounded<QueuedAudioSegment>(new UnboundedChannelOptions
             {
-                FullMode = BoundedChannelFullMode.DropOldest,
                 SingleReader = true,
                 SingleWriter = true
             });

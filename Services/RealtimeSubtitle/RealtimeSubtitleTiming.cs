@@ -11,6 +11,21 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
     {
         public const int DefaultStaleThresholdMs = 4000;
 
+        public const int MinReadingHoldMs = 1200;
+        public const int MaxReadingHoldMs = 6000;
+        private const int ReadingHoldBaseMs = 1200;
+        private const int ReadingHoldPerWeightMs = 45;
+
+        /// <summary>
+        /// How long a subtitle card stays on screen before the next queued sentence replaces it.
+        /// Long enough to read the whole sentence; the live display no longer skips ahead of it.
+        /// </summary>
+        public static int ReadingHoldMs(string? text)
+        {
+            var weight = SubtitleTextSegmenter.Weight(text);
+            return Math.Clamp(ReadingHoldBaseMs + weight * ReadingHoldPerWeightMs, MinReadingHoldMs, MaxReadingHoldMs);
+        }
+
         /// <summary>
         /// A card is stale when the speech it describes ended more than the threshold ago.
         /// Cards without an audio timestamp are never treated as stale.

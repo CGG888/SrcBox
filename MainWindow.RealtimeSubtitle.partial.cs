@@ -36,13 +36,10 @@ namespace LibmpvIptvClient
         private long _realtimeSubtitleRenderVersion;
         private DispatcherTimer? _realtimeSubtitleHideTimer;
         private DispatcherTimer? _realtimeSubtitlePaceTimer;
-        private readonly System.Collections.Generic.Queue<SubtitleDisplay> _realtimeSubtitlePending = new();
+        private readonly System.Collections.Generic.List<SubtitleDisplay> _realtimeSubtitlePending = new();
         private DateTime _realtimeSubtitleShownUtc = DateTime.MinValue;
         private HwndSource? _realtimeSubtitlePopupSource;
-        private long _realtimeSubtitleSequence = -1;
-
-        private const int RealtimeSubtitleMinIntervalMs = 450;
-        private const int RealtimeSubtitleMaxPending = 2;
+        private static readonly IntPtr RealtimeSubtitleHwndTopmost = new IntPtr(-1);
 
         internal bool IsRealtimeSubtitleRunning => _realtimeSubtitleRunning;
 
@@ -86,13 +83,24 @@ namespace LibmpvIptvClient
             SizeChanged += (_, _) => ScheduleRealtimeSubtitleMove();
             StateChanged += (_, _) =>
             {
-                if (WindowState == WindowState.Minimized) HideRealtimeSubtitlePopup();
-                else ScheduleRealtimeSubtitleMove();
+                if (WindowState == WindowState.Minimized) HideRealtimeSubtitlePopup(clearPending: false);
+                else
+                {
+                    ScheduleRealtimeSubtitleMove();
+                    RefreshRealtimeSubtitleVisibility();
+                }
             };
-            IsVisibleChanged += (_, _) => ScheduleRealtimeSubtitleMove();
-            // WPF Popup is a separate top-most HWND. Hide it whenever the player loses
-            // activation so captions never float above another application.
-            Deactivated += (_, _) => HideRealtimeSubtitlePopup();
+            IsVisibleChanged += (_, _) =>
+            {
+                ScheduleRealtimeSubtitleMove();
+                RefreshRealtimeSubtitleVisibility();
+            };
+            // Keep captions over the player even when the player is not the active window, but
+            // still hide them when another application actually covers the video area.
+            Deactivated += (_, _) => Dispatcher.BeginInvoke(
+                new Action(RefreshRealtimeSubtitleVisibility),
+                DispatcherPriority.Background);
+            Activated += (_, _) => RefreshRealtimeSubtitleVisibility();
 
             SyncRealtimeSubtitleToggles();
         }
@@ -151,7 +159,10 @@ namespace LibmpvIptvClient
             }
 
             if (_lastRealtimeSubtitleDisplay != null && RealtimeSubtitlePopup.IsOpen)
+            {
                 RenderRealtimeSubtitle(_lastRealtimeSubtitleDisplay, animate: false);
+                if (_realtimeSubtitlePending.Count == 0) RestartRealtimeSubtitleHideTimer();
+            }
             SyncRealtimeSubtitleToggles();
         }
 
@@ -239,7 +250,6 @@ namespace LibmpvIptvClient
             }
             _realtimeSpeechService = service;
             _realtimeSubtitleRunning = true;
-            _realtimeSubtitleSequence = -1;
             UpdateRealtimePauseState();
         }
 
@@ -274,6 +284,7 @@ namespace LibmpvIptvClient
             if (updateRunning)
             {
                 try { _realtimeSubtitleCoordinator?.ClearBatch(); } catch { }
+                _realtimeSubtitlePending.Clear();
                 HideRealtimeSubtitlePopup();
             }
             if (updateRunning) SyncRealtimeSubtitleToggles();
@@ -358,6 +369,7 @@ namespace LibmpvIptvClient
             {
                 if (_shell.IsPaused || _shell.PlaybackMode == PlaybackMode.Stopped)
                 {
+                    _realtimeSubtitlePending.Clear();
                     HideRealtimeSubtitlePopup();
                     try { _realtimeSubtitleCoordinator?.ClearBatch(); } catch { }
                 }
@@ -376,7 +388,11 @@ namespace LibmpvIptvClient
                 || _shell.PlaybackMode == PlaybackMode.Stopped
                 || (_realtimeTranslationConfig.PauseOnMute && _shell.IsMuted);
             try { _realtimeSpeechService.SetPaused(paused); } catch { }
-            if (paused) HideRealtimeSubtitlePopup();
+            if (paused)
+            {
+                _realtimeSubtitlePending.Clear();
+                HideRealtimeSubtitlePopup();
+            }
         }
 
         void ClearRealtimeSubtitles()
@@ -453,80 +469,84 @@ namespace LibmpvIptvClient
             if (!_realtimeSubtitleRunning || _shell.IsPaused) return;
             if (!CanShowRealtimeSubtitlePopup())
             {
-                HideRealtimeSubtitlePopup();
+                HideRealtimeSubtitlePopup(clearPending: false);
                 return;
             }
             if (!display.IsPreview) return;
-            if (display.Sequence < _realtimeSubtitleSequence) return;
-            // A late preview must never overwrite the translated card for the same sentence.
-            if (display.Sequence == _realtimeSubtitleSequence
-                && _lastRealtimeSubtitleDisplay?.Sequence == display.Sequence
-                && !_lastRealtimeSubtitleDisplay.IsPreview) return;
-            if (RealtimeSubtitleTiming.IsStale(display, DateTime.UtcNow)) return;
-            _realtimeSubtitleSequence = display.Sequence;
+            // Previews are only an idle-time convenience. While any card or queued final
+            // translation is on screen, the translated sentences own the display order so
+            // nothing gets skipped just to keep up with the speaker.
+            if (RealtimeSubtitlePopup.IsOpen || _realtimeSubtitlePending.Count > 0) return;
+            if (_lastRealtimeSubtitleDisplay?.Sequence == display.Sequence) return;
 
-            // A preview always reflects the latest speech, so older queued translations are dropped.
-            DiscardPendingOlderThan(display.Sequence);
             try { _realtimeSubtitlePaceTimer?.Stop(); } catch { }
             ShowRealtimeSubtitleNow(display, animate: true);
-            if (_realtimeSubtitlePending.Count > 0)
-                EnsureRealtimeSubtitlePaceTimer(RealtimeSubtitleMinIntervalMs);
-        }
-
-        void DiscardPendingOlderThan(long sequence)
-        {
-            if (_realtimeSubtitlePending.Count == 0) return;
-            var keep = new System.Collections.Generic.List<SubtitleDisplay>();
-            foreach (var item in _realtimeSubtitlePending)
-            {
-                if (item.Sequence > sequence) keep.Add(item);
-            }
-            _realtimeSubtitlePending.Clear();
-            foreach (var item in keep) _realtimeSubtitlePending.Enqueue(item);
         }
 
         void HandleRealtimeSubtitleReadyOnUi(SubtitleDisplay display)
         {
             if (!_realtimeSubtitleRunning) return;
-            if (!CanShowRealtimeSubtitlePopup())
-            {
-                HideRealtimeSubtitlePopup();
-                return;
-            }
-            if (display.Sequence < _realtimeSubtitleSequence) return;
-            if (RealtimeSubtitleTiming.IsStale(display, DateTime.UtcNow)) return;
-            _realtimeSubtitleSequence = display.Sequence;
             if (_shell.IsPaused) return;
+            // Completeness comes first: every translated sentence is queued in sequence
+            // order and displayed for a readable duration instead of being dropped as stale.
             EnqueueRealtimeSubtitle(display);
         }
 
-        /// <summary>Shows sentence cards in order with a short replacement interval instead of flashing past.</summary>
+        /// <summary>Shows every sentence card in order, holding each long enough to read.</summary>
         void EnqueueRealtimeSubtitle(SubtitleDisplay display)
         {
-            if (RealtimeSubtitleTiming.IsStale(display, DateTime.UtcNow)) return;
-
             // Preview -> final translation for the same sentence updates in place immediately.
             if (_lastRealtimeSubtitleDisplay?.Sequence == display.Sequence)
             {
-                DiscardPendingOlderThan(display.Sequence);
-                try { _realtimeSubtitlePaceTimer?.Stop(); } catch { }
-                ShowRealtimeSubtitleNow(display, animate: true);
-                if (_realtimeSubtitlePending.Count > 0)
-                    EnsureRealtimeSubtitlePaceTimer(RealtimeSubtitleMinIntervalMs);
-                return;
-            }
-
-            var elapsed = (DateTime.UtcNow - _realtimeSubtitleShownUtc).TotalMilliseconds;
-            if (_realtimeSubtitlePending.Count == 0 && (!RealtimeSubtitlePopup.IsOpen || elapsed >= RealtimeSubtitleMinIntervalMs))
-            {
                 ShowRealtimeSubtitleNow(display, animate: true);
                 return;
             }
 
-            _realtimeSubtitlePending.Enqueue(display);
-            while (_realtimeSubtitlePending.Count > RealtimeSubtitleMaxPending) _realtimeSubtitlePending.Dequeue();
+            InsertPendingInOrder(display);
             _realtimeSubtitleHideTimer?.Stop();
-            EnsureRealtimeSubtitlePaceTimer(RealtimeSubtitleMinIntervalMs - elapsed);
+
+            if (!CanShowRealtimeSubtitlePopup())
+            {
+                // Keep the sentence queued; it is shown once the video area is visible again.
+                HideRealtimeSubtitlePopup(clearPending: false);
+                return;
+            }
+
+            if (!RealtimeSubtitlePopup.IsOpen)
+            {
+                ShowNextQueuedRealtimeSubtitle();
+                return;
+            }
+
+            var remaining = RemainingRealtimeSubtitleHoldMs();
+            if (remaining <= 0 && _realtimeSubtitlePending.Count > 0
+                && _realtimeSubtitlePending[0].Sequence == display.Sequence)
+            {
+                ShowNextQueuedRealtimeSubtitle();
+                return;
+            }
+
+            EnsureRealtimeSubtitlePaceTimer(remaining);
+        }
+
+        void InsertPendingInOrder(SubtitleDisplay display)
+        {
+            var index = 0;
+            while (index < _realtimeSubtitlePending.Count
+                && _realtimeSubtitlePending[index].Sequence <= display.Sequence)
+                index++;
+            _realtimeSubtitlePending.Insert(index, display);
+        }
+
+        double RemainingRealtimeSubtitleHoldMs()
+        {
+            if (_lastRealtimeSubtitleDisplay == null || !RealtimeSubtitlePopup.IsOpen) return 0;
+            var text = string.IsNullOrWhiteSpace(_lastRealtimeSubtitleDisplay.TranslatedText)
+                ? _lastRealtimeSubtitleDisplay.OriginalText
+                : _lastRealtimeSubtitleDisplay.TranslatedText;
+            var hold = RealtimeSubtitleTiming.ReadingHoldMs(text);
+            var elapsed = (DateTime.UtcNow - _realtimeSubtitleShownUtc).TotalMilliseconds;
+            return Math.Max(0, hold - elapsed);
         }
 
         void ShowNextQueuedRealtimeSubtitle()
@@ -539,20 +559,13 @@ namespace LibmpvIptvClient
             }
             if (!CanShowRealtimeSubtitlePopup())
             {
-                _realtimeSubtitlePending.Clear();
-                HideRealtimeSubtitlePopup();
+                HideRealtimeSubtitlePopup(clearPending: false);
                 return;
             }
-            while (_realtimeSubtitlePending.Count > 0)
-            {
-                var next = _realtimeSubtitlePending.Dequeue();
-                if (RealtimeSubtitleTiming.IsStale(next, DateTime.UtcNow)) continue;
-                ShowRealtimeSubtitleNow(next, animate: true);
-                if (_realtimeSubtitlePending.Count > 0)
-                    EnsureRealtimeSubtitlePaceTimer(RealtimeSubtitleMinIntervalMs);
-                return;
-            }
-            RestartRealtimeSubtitleHideTimer();
+
+            var next = _realtimeSubtitlePending[0];
+            _realtimeSubtitlePending.RemoveAt(0);
+            ShowRealtimeSubtitleNow(next, animate: true);
         }
 
         void ShowRealtimeSubtitleNow(SubtitleDisplay display, bool animate)
@@ -560,6 +573,34 @@ namespace LibmpvIptvClient
             _lastRealtimeSubtitleDisplay = display;
             _realtimeSubtitleShownUtc = DateTime.UtcNow;
             RenderRealtimeSubtitle(display, animate);
+
+            if (_realtimeSubtitlePending.Count > 0)
+            {
+                _realtimeSubtitleHideTimer?.Stop();
+                var text = string.IsNullOrWhiteSpace(display.TranslatedText)
+                    ? display.OriginalText
+                    : display.TranslatedText;
+                EnsureRealtimeSubtitlePaceTimer(RealtimeSubtitleTiming.ReadingHoldMs(text));
+            }
+            else
+            {
+                RestartRealtimeSubtitleHideTimer();
+            }
+        }
+
+        void RefreshRealtimeSubtitleVisibility()
+        {
+            if (!_realtimeSubtitleRunning || _shell.IsPaused) return;
+            if (!CanShowRealtimeSubtitlePopup())
+            {
+                if (RealtimeSubtitlePopup != null && RealtimeSubtitlePopup.IsOpen)
+                    HideRealtimeSubtitlePopup(clearPending: false);
+                return;
+            }
+            // Resume the sequential queue after the player becomes visible/active again.
+            if (_realtimeSubtitlePending.Count > 0
+                && RealtimeSubtitlePopup != null && !RealtimeSubtitlePopup.IsOpen)
+                ShowNextQueuedRealtimeSubtitle();
         }
 
         void EnsureRealtimeSubtitlePaceTimer(double delayMs)
@@ -585,7 +626,7 @@ namespace LibmpvIptvClient
             {
                 if (!CanShowRealtimeSubtitlePopup())
                 {
-                    HideRealtimeSubtitlePopup();
+                    HideRealtimeSubtitlePopup(clearPending: false);
                     return;
                 }
                 var style = _realtimeTranslationConfig.Style ?? new SubtitleStyleConfig();
@@ -655,8 +696,6 @@ namespace LibmpvIptvClient
                     RealtimeSubtitleView.BeginAnimation(UIElement.OpacityProperty, null);
                     RealtimeSubtitleView.Opacity = 1.0;
                 }
-
-                RestartRealtimeSubtitleHideTimer();
             }
             catch (Exception ex)
             {
@@ -687,11 +726,11 @@ namespace LibmpvIptvClient
             RealtimeSubtitleView.BeginAnimation(UIElement.OpacityProperty, animation);
         }
 
-        void HideRealtimeSubtitlePopup()
+        void HideRealtimeSubtitlePopup(bool clearPending = true)
         {
             try { _realtimeSubtitleHideTimer?.Stop(); } catch { }
             try { _realtimeSubtitlePaceTimer?.Stop(); } catch { }
-            _realtimeSubtitlePending.Clear();
+            if (clearPending) _realtimeSubtitlePending.Clear();
             _realtimeSubtitleRenderVersion++;
             try { RealtimeSubtitleView.BeginAnimation(UIElement.OpacityProperty, null); } catch { }
             try { RealtimeSubtitleView.Opacity = 1.0; } catch { }
@@ -741,8 +780,8 @@ namespace LibmpvIptvClient
                 if (wanted != style)
                 {
                     SetWindowLong(handle, GwlExStyle, wanted);
-                    SetWindowPos(handle, IntPtr.Zero, 0, 0, 0, 0,
-                        SwpNoMove | SwpNoSize | SwpNoZOrder | SwpNoActivate | SwpFrameChanged);
+                    SetWindowPos(handle, RealtimeSubtitleHwndTopmost, 0, 0, 0, 0,
+                        SwpNoMove | SwpNoSize | SwpNoActivate | SwpFrameChanged);
                 }
             }
             catch { }
@@ -794,7 +833,6 @@ namespace LibmpvIptvClient
         bool CanShowRealtimeSubtitlePopup()
         {
             if (!IsVisible || WindowState == WindowState.Minimized) return false;
-            if (!IsActive) return false;
             if (VideoArea.ActualWidth <= 0 || VideoArea.ActualHeight <= 0) return false;
             return !IsRealtimeSubtitleCoveredByOtherApp();
         }
@@ -881,8 +919,10 @@ namespace LibmpvIptvClient
                 left = Math.Max(videoLeft, Math.Min(left, Math.Max(videoLeft, videoRight - width)));
                 top = Math.Max(videoTop, Math.Min(top, Math.Max(videoTop, videoBottom - height)));
 
-                SetWindowPos(popupHandle, IntPtr.Zero, left, top, width, height,
-                    SwpNoZOrder | SwpNoActivate);
+                // Re-assert top-most z-order on every move: when the player is not the active
+                // window WPF can leave the popup behind the player surface.
+                SetWindowPos(popupHandle, RealtimeSubtitleHwndTopmost, left, top, width, height,
+                    SwpNoActivate);
             }
             catch (Exception ex)
             {
