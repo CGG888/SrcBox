@@ -1479,6 +1479,7 @@
   <sys:String x:Key="RealtimeTranslation_GroupGlobal">Зарубежные платные</sys:String>
   <sys:String x:Key="RealtimeTranslation_ModelsCached">Загружено {0} моделей из кэша.</sys:String>
   <sys:String x:Key="RealtimeTranslation_ApiFormatHint">Формат API относится только к OpenAI-совместимым провайдерам: Chat Completions (/chat/completions), Anthropic Messages (/v1/messages) или OpenAI Responses (/responses). Azure и MyMemory используют собственные протоколы и формат не требуется.</sys:String>
+  <sys:String x:Key="RealtimeTranslation_PresetHint_Baidu">Получите APPID и секретный ключ в консоли разработчика Baidu Translate: APPID — в AppId, ключ — в API Key.</sys:String>
   <sys:String x:Key="RealtimeTranslation_Glossary">Глоссарий (необязательно, по одному на строку, напр. OpenAI = OpenAI)</sys:String>
   <sys:String x:Key="RealtimeTranslation_GlossaryHint">Глоссарий отправляется с каждым запросом перевода, чтобы имена и термины переводились единообразно; формат строки «источник = перевод» или один термин.</sys:String>
   <sys:String x:Key="RealtimeTranslation_CustomSystemPrompt">Свой системный промпт (необязательно)</sys:String>
@@ -1516,7 +1517,7 @@
   <sys:String x:Key="RealtimeTranslation_Kind_OpenAi">OpenAI-совместимый</sys:String>
   <sys:String x:Key="RealtimeTranslation_Kind_Azure">Azure Translator</sys:String>
   <sys:String x:Key="RealtimeTranslation_Kind_MyMemory">MyMemory</sys:String>
-  <sys:String x:Key="RealtimeTranslation_Kind_Baidu">Baidu Translate (резерв)</sys:String>
+  <sys:String x:Key="RealtimeTranslation_Kind_Baidu">Baidu Translate</sys:String>
   <sys:String x:Key="RealtimeTranslation_Kind_Youdao">Youdao (резерв)</sys:String>
   <sys:String x:Key="RealtimeTranslation_Kind_Tencent">Tencent TMT (резерв)</sys:String>
   <sys:String x:Key="RealtimeTranslation_Kind_Aliyun">Aliyun MT (резерв)</sys:String>

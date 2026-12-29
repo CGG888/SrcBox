@@ -379,6 +379,10 @@ namespace LibmpvIptvClient
                         if (!string.IsNullOrWhiteSpace(p.BaseUrl) && !string.IsNullOrWhiteSpace(p.ResolveApiKey()))
                             return true;
                         break;
+                    case TranslationProviderKind.BaiduTranslate:
+                        if (!string.IsNullOrWhiteSpace(p.AppId) && !string.IsNullOrWhiteSpace(p.ResolveApiKey()))
+                            return true;
+                        break;
                     case TranslationProviderKind.OpenAiCompatible:
                         if (string.IsNullOrWhiteSpace(p.BaseUrl) || string.IsNullOrWhiteSpace(p.Model))
                             break;

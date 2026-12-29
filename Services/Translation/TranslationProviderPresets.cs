@@ -139,8 +139,8 @@ namespace LibmpvIptvClient.Services.Translation
             new()
             {
                 PresetId = "baidu-fanyi", DisplayName = "百度翻译开放平台", Kind = TranslationProviderKind.BaiduTranslate,
-                Group = "reserved", BaseUrl = "https://fanyi-api.baidu.com/api/trans/vip/translate", DefaultModel = "",
-                RequiresKey = true, IsReserved = true, QuotaHint = "RealtimeTranslation_PresetHint_Reserved"
+                Group = "domestic", BaseUrl = "https://fanyi-api.baidu.com/api/trans/vip/translate", DefaultModel = "",
+                RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_Baidu"
             },
             new()
             {
@@ -199,7 +199,8 @@ namespace LibmpvIptvClient.Services.Translation
         public static bool IsKindSupported(TranslationProviderKind kind)
             => kind is TranslationProviderKind.OpenAiCompatible
                 or TranslationProviderKind.AzureTranslator
-                or TranslationProviderKind.MyMemory;
+                or TranslationProviderKind.MyMemory
+                or TranslationProviderKind.BaiduTranslate;
 
         public static TranslationProviderPreset? Find(string? presetId)
         {

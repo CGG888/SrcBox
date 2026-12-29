@@ -98,6 +98,8 @@ public sealed class TranslationProviderRow : ObservableObject
                 return "https://api.cognitive.microsofttranslator.com";
             case TranslationProviderKind.MyMemory:
                 return "https://api.mymemory.translated.net/get";
+            case TranslationProviderKind.BaiduTranslate:
+                return BaiduTranslateService.DefaultEndpoint;
             case TranslationProviderKind.OpenAiCompatible:
                 return AiApiFormatAdapter.Normalize(format) switch
                 {
@@ -183,12 +185,13 @@ public sealed class TranslationProviderRow : ObservableObject
         },
         TranslationProviderKind.AzureTranslator => "Azure Translator",
         TranslationProviderKind.MyMemory => "MyMemory",
+        TranslationProviderKind.BaiduTranslate => "Baidu Translate",
         _ => Kind.ToString() + " (reserved)"
     };
 
     private static readonly string[] ProviderVisibilityProperties =
     {
-        nameof(IsReserved), nameof(IsOpenAiCompatible), nameof(IsAzureTranslator), nameof(IsMyMemory),
+        nameof(IsReserved), nameof(IsOpenAiCompatible), nameof(IsAzureTranslator), nameof(IsMyMemory), nameof(IsBaiduTranslate),
         nameof(IsSupportedKind), nameof(ShowsApiFormat), nameof(ShowsModel), nameof(ShowsStreaming),
         nameof(ShowsSystemPrompt), nameof(ShowsAccountId), nameof(ShowsRegion), nameof(ShowsEmail),
         nameof(ShowsApiKey), nameof(ShowsSecondarySecret), nameof(ShowsAppId), nameof(ShowsExtraHeaders),
@@ -198,7 +201,8 @@ public sealed class TranslationProviderRow : ObservableObject
     public bool IsOpenAiCompatible => Kind == TranslationProviderKind.OpenAiCompatible;
     public bool IsAzureTranslator => Kind == TranslationProviderKind.AzureTranslator;
     public bool IsMyMemory => Kind == TranslationProviderKind.MyMemory;
-    public bool IsSupportedKind => IsOpenAiCompatible || IsAzureTranslator || IsMyMemory;
+    public bool IsBaiduTranslate => Kind == TranslationProviderKind.BaiduTranslate;
+    public bool IsSupportedKind => IsOpenAiCompatible || IsAzureTranslator || IsMyMemory || IsBaiduTranslate;
     /// <summary>Wire format only applies to OpenAI-compatible endpoints; Azure/MyMemory use dedicated protocols.</summary>
     public bool ShowsApiFormat => IsOpenAiCompatible;
     /// <summary>Model selection applies to OpenAI-compatible endpoints only.</summary>
@@ -210,12 +214,12 @@ public sealed class TranslationProviderRow : ObservableObject
     public bool ShowsAccountId => IsOpenAiCompatible && ApiFormat == AiApiFormat.OpenAiChat;
     public bool ShowsRegion => IsAzureTranslator;
     public bool ShowsEmail => IsMyMemory;
-    /// <summary>MyMemory is keyless; OpenAI-compatible and Azure providers require a key.</summary>
-    public bool ShowsApiKey => IsOpenAiCompatible || IsAzureTranslator;
+    /// <summary>MyMemory is keyless; OpenAI-compatible, Azure and Baidu providers require a key.</summary>
+    public bool ShowsApiKey => IsOpenAiCompatible || IsAzureTranslator || IsBaiduTranslate;
     /// <summary>Reserved protocols may need a secondary secret; supported protocols do not.</summary>
     public bool ShowsSecondarySecret => IsReserved;
-    /// <summary>AppId belongs to reserved protocols; supported protocols do not use it.</summary>
-    public bool ShowsAppId => IsReserved;
+    /// <summary>Baidu Translate needs APPID; other reserved protocols may also use AppId.</summary>
+    public bool ShowsAppId => IsBaiduTranslate || IsReserved;
     public bool ShowsExtraHeaders => IsSupportedKind;
 
     public string PresetHint
@@ -479,7 +483,7 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
             new() { Kind = TranslationProviderKind.OpenAiCompatible, Display = Localizer.S("RealtimeTranslation_Kind_OpenAi", "OpenAI-compatible") },
             new() { Kind = TranslationProviderKind.AzureTranslator, Display = Localizer.S("RealtimeTranslation_Kind_Azure", "Azure Translator") },
             new() { Kind = TranslationProviderKind.MyMemory, Display = Localizer.S("RealtimeTranslation_Kind_MyMemory", "MyMemory") },
-            new() { Kind = TranslationProviderKind.BaiduTranslate, Display = Localizer.S("RealtimeTranslation_Kind_Baidu", "Baidu Translate (reserved)") },
+            new() { Kind = TranslationProviderKind.BaiduTranslate, Display = Localizer.S("RealtimeTranslation_Kind_Baidu", "Baidu Translate") },
             new() { Kind = TranslationProviderKind.YoudaoTranslate, Display = Localizer.S("RealtimeTranslation_Kind_Youdao", "Youdao (reserved)") },
             new() { Kind = TranslationProviderKind.TencentTmt, Display = Localizer.S("RealtimeTranslation_Kind_Tencent", "Tencent TMT (reserved)") },
             new() { Kind = TranslationProviderKind.AliyunMt, Display = Localizer.S("RealtimeTranslation_Kind_Aliyun", "Aliyun MT (reserved)") },
@@ -770,11 +774,11 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
                 return string.Format(Localizer.S("RealtimeTranslation_ErrBaseUrlRequired",
                     "Provider “{0}” requires a BaseUrl."), string.IsNullOrWhiteSpace(p.Name) ? "OpenAI" : p.Name);
             }
-            if (p.Kind == TranslationProviderKind.AzureTranslator && p.Enabled &&
+            if ((p.Kind == TranslationProviderKind.AzureTranslator || p.Kind == TranslationProviderKind.BaiduTranslate) && p.Enabled &&
                 string.IsNullOrWhiteSpace(p.BaseUrl))
             {
                 return string.Format(Localizer.S("RealtimeTranslation_ErrBaseUrlRequired",
-                    "Provider “{0}” requires a BaseUrl."), string.IsNullOrWhiteSpace(p.Name) ? "Azure" : p.Name);
+                    "Provider “{0}” requires a BaseUrl."), string.IsNullOrWhiteSpace(p.Name) ? p.Kind.ToString() : p.Name);
             }
         }
         return null;

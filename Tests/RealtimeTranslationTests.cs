@@ -260,17 +260,18 @@ namespace LibmpvIptvClient.Tests
             Assert.IsTrue(TranslationProviderPresets.ByGroup("free").Any(p => p.PresetId == "cloudflare-workers-ai"));
             Assert.IsTrue(TranslationProviderPresets.ByGroup("free").Any(p => p.PresetId == "azure-translator-f0"));
             Assert.IsTrue(TranslationProviderPresets.ByGroup("free").Any(p => p.PresetId == "mymemory"));
-            Assert.IsTrue(TranslationProviderPresets.ByGroup("domestic").Count() >= 7);
-            Assert.IsTrue(TranslationProviderPresets.ByGroup("reserved").Count() >= 6);
+            Assert.IsTrue(TranslationProviderPresets.ByGroup("domestic").Any(p => p.PresetId == "baidu-fanyi"));
+            Assert.IsTrue(TranslationProviderPresets.ByGroup("domestic").Count() >= 8);
+            Assert.IsTrue(TranslationProviderPresets.ByGroup("reserved").Count() >= 5);
         }
 
         [TestMethod]
-        public void SupportedKinds_AreOnlyOpenAiAzureMyMemory()
+        public void SupportedKinds_IncludeOpenAiAzureMyMemoryAndBaidu()
         {
             Assert.IsTrue(TranslationProviderPresets.IsKindSupported(TranslationProviderKind.OpenAiCompatible));
             Assert.IsTrue(TranslationProviderPresets.IsKindSupported(TranslationProviderKind.AzureTranslator));
             Assert.IsTrue(TranslationProviderPresets.IsKindSupported(TranslationProviderKind.MyMemory));
-            Assert.IsFalse(TranslationProviderPresets.IsKindSupported(TranslationProviderKind.BaiduTranslate));
+            Assert.IsTrue(TranslationProviderPresets.IsKindSupported(TranslationProviderKind.BaiduTranslate));
             Assert.IsFalse(TranslationProviderPresets.IsKindSupported(TranslationProviderKind.YoudaoTranslate));
             Assert.IsFalse(TranslationProviderPresets.IsKindSupported(TranslationProviderKind.TencentTmt));
             Assert.IsFalse(TranslationProviderPresets.IsKindSupported(TranslationProviderKind.AliyunMt));

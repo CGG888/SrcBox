@@ -1477,6 +1477,7 @@
   <sys:String x:Key="RealtimeTranslation_GroupGlobal">Global Paid</sys:String>
   <sys:String x:Key="RealtimeTranslation_ModelsCached">Loaded {0} cached model(s).</sys:String>
   <sys:String x:Key="RealtimeTranslation_ApiFormatHint">API format applies to OpenAI-compatible providers only: Chat Completions (/chat/completions), Anthropic Messages (/v1/messages) or OpenAI Responses (/responses). Azure and MyMemory use their dedicated protocols and need no format.</sys:String>
+  <sys:String x:Key="RealtimeTranslation_PresetHint_Baidu">Get APPID and secret key from the Baidu Translate developer console: put APPID in AppId and the secret key in API Key.</sys:String>
   <sys:String x:Key="RealtimeTranslation_Glossary">Glossary (optional, one per line, e.g. OpenAI = OpenAI)</sys:String>
   <sys:String x:Key="RealtimeTranslation_GlossaryHint">The glossary is sent with each translation request to keep names and terms consistent; use "source = target" per line or a single term.</sys:String>
   <sys:String x:Key="RealtimeTranslation_CustomSystemPrompt">Custom system prompt (optional)</sys:String>
@@ -1514,7 +1515,7 @@
   <sys:String x:Key="RealtimeTranslation_Kind_OpenAi">OpenAI-compatible</sys:String>
   <sys:String x:Key="RealtimeTranslation_Kind_Azure">Azure Translator</sys:String>
   <sys:String x:Key="RealtimeTranslation_Kind_MyMemory">MyMemory</sys:String>
-  <sys:String x:Key="RealtimeTranslation_Kind_Baidu">Baidu Translate (reserved)</sys:String>
+  <sys:String x:Key="RealtimeTranslation_Kind_Baidu">Baidu Translate</sys:String>
   <sys:String x:Key="RealtimeTranslation_Kind_Youdao">Youdao (reserved)</sys:String>
   <sys:String x:Key="RealtimeTranslation_Kind_Tencent">Tencent TMT (reserved)</sys:String>
   <sys:String x:Key="RealtimeTranslation_Kind_Aliyun">Aliyun MT (reserved)</sys:String>

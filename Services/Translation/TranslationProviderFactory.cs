@@ -25,6 +25,7 @@ namespace LibmpvIptvClient.Services.Translation
                 TranslationProviderKind.OpenAiCompatible => new OpenAiCompatibleTranslationService(_http),
                 TranslationProviderKind.AzureTranslator => new AzureTranslatorService(_http),
                 TranslationProviderKind.MyMemory => new MyMemoryTranslationService(_http),
+                TranslationProviderKind.BaiduTranslate => new BaiduTranslateService(_http),
                 _ => throw new NotSupportedException(kind.ToString())
             };
             _instances[kind] = service;
@@ -43,6 +44,11 @@ namespace LibmpvIptvClient.Services.Translation
                 return "Model is required.";
             if (config.Kind is TranslationProviderKind.AzureTranslator && string.IsNullOrWhiteSpace(config.ResolveApiKey()))
                 return "API key is required.";
+            if (config.Kind == TranslationProviderKind.BaiduTranslate)
+            {
+                if (string.IsNullOrWhiteSpace(config.AppId)) return "Baidu APPID (AppId) is required.";
+                if (string.IsNullOrWhiteSpace(config.ResolveApiKey())) return "Baidu secret key (API Key) is required.";
+            }
             return null;
         }
     }
