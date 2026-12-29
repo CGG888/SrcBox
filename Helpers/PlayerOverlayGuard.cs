@@ -21,12 +21,42 @@ namespace LibmpvIptvClient.Helpers
         [DllImport("user32.dll")]
         private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
 
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetTopWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsIconic(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out int pvAttribute, int cbAttribute);
+
         [StructLayout(LayoutKind.Sequential)]
         private struct POINT
         {
             public int X;
             public int Y;
         }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RECT
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        private const uint GW_HWNDNEXT = 2;
+        private const int DWMWA_CLOAKED = 14;
 
         /// <summary>
         /// True when another process currently owns the foreground window. Cursor hot zones
@@ -77,6 +107,69 @@ namespace LibmpvIptvClient.Helpers
             {
             }
             return false;
+        }
+
+        /// <summary>
+        /// True when a window of another process sits above the player and overlaps the given
+        /// screen rectangle (device pixels). Windows stacked below the player never count, and
+        /// the player's own popups are ignored, so a caption stays visible when an unrelated
+        /// window only covers another part of the video.
+        /// </summary>
+        public static bool IsRectangleCoveredByOtherProcess(Window owner, Rect screenRect)
+        {
+            if (owner == null) return false;
+            if (screenRect.Width <= 0 || screenRect.Height <= 0) return false;
+            try
+            {
+                if (!owner.IsVisible || owner.WindowState == WindowState.Minimized) return false;
+                var ownerHwnd = new WindowInteropHelper(owner).Handle;
+                if (ownerHwnd == IntPtr.Zero) return false;
+                var ownProcessId = (uint)Environment.ProcessId;
+                var rectArea = screenRect.Width * screenRect.Height;
+                var centerX = screenRect.Left + screenRect.Width / 2;
+                var centerY = screenRect.Top + screenRect.Height / 2;
+                var hwnd = GetTopWindow(IntPtr.Zero);
+                var guard = 0;
+                while (hwnd != IntPtr.Zero && guard++ < 512)
+                {
+                    if (hwnd == ownerHwnd) break;
+                    var next = GetWindow(hwnd, GW_HWNDNEXT);
+                    if (!IsWindowVisible(hwnd) || IsIconic(hwnd)) { hwnd = next; continue; }
+                    GetWindowThreadProcessId(hwnd, out var processId);
+                    if (processId == 0 || processId == ownProcessId) { hwnd = next; continue; }
+                    if (IsCloaked(hwnd)) { hwnd = next; continue; }
+                    if (GetWindowRect(hwnd, out var r))
+                    {
+                        var left = Math.Max(screenRect.Left, r.Left);
+                        var top = Math.Max(screenRect.Top, r.Top);
+                        var right = Math.Min(screenRect.Right, r.Right);
+                        var bottom = Math.Min(screenRect.Bottom, r.Bottom);
+                        if (right > left && bottom > top)
+                        {
+                            var overlap = (double)(right - left) * (bottom - top);
+                            var coversCenter = centerX >= r.Left && centerX < r.Right && centerY >= r.Top && centerY < r.Bottom;
+                            if (coversCenter || overlap >= rectArea * 0.15) return true;
+                        }
+                    }
+                    hwnd = next;
+                }
+            }
+            catch
+            {
+            }
+            return false;
+        }
+
+        private static bool IsCloaked(IntPtr hwnd)
+        {
+            try
+            {
+                return DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, out var cloaked, sizeof(int)) == 0 && cloaked != 0;
+            }
+            catch
+            {
+                return false;
+            }
         }
     }
 }

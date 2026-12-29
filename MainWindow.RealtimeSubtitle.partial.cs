@@ -37,6 +37,7 @@ namespace LibmpvIptvClient
         private long _realtimeSubtitleRenderVersion;
         private DispatcherTimer? _realtimeSubtitleHideTimer;
         private DispatcherTimer? _realtimeSubtitlePaceTimer;
+        private DispatcherTimer? _realtimeSubtitleVisibilityTimer;
         private readonly System.Collections.Generic.List<SubtitleDisplay> _realtimeSubtitlePending = new();
         private DateTime _realtimeSubtitleShownUtc = DateTime.MinValue;
         private int _realtimeSubtitlePageIndex;
@@ -82,6 +83,10 @@ namespace LibmpvIptvClient
                 _realtimeSubtitlePaceTimer?.Stop();
                 AdvanceRealtimeSubtitle();
             };
+            // Re-checks whether queued captions can be shown again: the coverage guard has no
+            // window event when another app stops overlapping the subtitle strip.
+            _realtimeSubtitleVisibilityTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+            _realtimeSubtitleVisibilityTimer.Tick += (_, _) => RefreshRealtimeSubtitleVisibility();
 
             _shell.PropertyChanged += OnRealtimeSubtitleShellPropertyChanged;
             _shell.ChannelPlaybackActions.PlaybackStarting += OnRealtimeSubtitlePlaybackStarting;
@@ -129,6 +134,8 @@ namespace LibmpvIptvClient
             _realtimeSubtitleHideTimer = null;
             try { _realtimeSubtitlePaceTimer?.Stop(); } catch { }
             _realtimeSubtitlePaceTimer = null;
+            try { _realtimeSubtitleVisibilityTimer?.Stop(); } catch { }
+            _realtimeSubtitleVisibilityTimer = null;
             _realtimeSubtitlePending.Clear();
             HideRealtimeSubtitlePopup();
             try
@@ -693,30 +700,61 @@ namespace LibmpvIptvClient
             _lastRealtimeSubtitleDisplay = display;
             _realtimeSubtitlePageIndex = 0;
             _realtimeSubtitleShownUtc = DateTime.UtcNow;
+            try { _realtimeSubtitleVisibilityTimer?.Stop(); } catch { }
             RenderRealtimeSubtitle(display, animate);
             ScheduleRealtimeSubtitleHold();
         }
 
         void RefreshRealtimeSubtitleVisibility()
         {
-            if (!_realtimeSubtitleRunning || _shell.IsPaused) return;
+            if (!_realtimeSubtitleRunning || _shell.IsPaused)
+            {
+                try { _realtimeSubtitleVisibilityTimer?.Stop(); } catch { }
+                return;
+            }
             if (!CanShowRealtimeSubtitlePopup())
             {
                 if (RealtimeSubtitlePopup != null && RealtimeSubtitlePopup.IsOpen)
                     HideRealtimeSubtitlePopup(clearPending: false);
+                else
+                    EnsureRealtimeSubtitleVisibilityRetry();
                 return;
             }
             // Resume the sequential queue after the player becomes visible/active again.
-            if (RealtimeSubtitlePopup == null || RealtimeSubtitlePopup.IsOpen) return;
+            if (RealtimeSubtitlePopup == null || RealtimeSubtitlePopup.IsOpen)
+            {
+                try { _realtimeSubtitleVisibilityTimer?.Stop(); } catch { }
+                return;
+            }
             if (_realtimeSubtitlePending.Count > 0)
             {
+                try { _realtimeSubtitleVisibilityTimer?.Stop(); } catch { }
                 ShowNextQueuedRealtimeSubtitle();
                 return;
             }
             // A temporary hide keeps the current card so it can be restored instead of
             // disappearing until the next sentence arrives.
             if (_lastRealtimeSubtitleDisplay != null)
+            {
+                try { _realtimeSubtitleVisibilityTimer?.Stop(); } catch { }
                 ShowRealtimeSubtitleNow(_lastRealtimeSubtitleDisplay, animate: false);
+                return;
+            }
+            try { _realtimeSubtitleVisibilityTimer?.Stop(); } catch { }
+        }
+
+        /// <summary>Keeps polling the coverage guard while captions are waiting to be shown.</summary>
+        void EnsureRealtimeSubtitleVisibilityRetry()
+        {
+            var timer = _realtimeSubtitleVisibilityTimer;
+            if (timer == null) return;
+            if (!_realtimeSubtitleRunning || _shell.IsPaused
+                || (_realtimeSubtitlePending.Count == 0 && _lastRealtimeSubtitleDisplay == null))
+            {
+                try { timer.Stop(); } catch { }
+                return;
+            }
+            if (!timer.IsEnabled) timer.Start();
         }
 
         void EnsureRealtimeSubtitlePaceTimer(double delayMs)
@@ -857,6 +895,11 @@ namespace LibmpvIptvClient
             {
                 _realtimeSubtitlePending.Clear();
                 _lastRealtimeSubtitleDisplay = null;
+                try { _realtimeSubtitleVisibilityTimer?.Stop(); } catch { }
+            }
+            else
+            {
+                EnsureRealtimeSubtitleVisibilityRetry();
             }
             _realtimeSubtitlePageIndex = 0;
             _realtimeSubtitleCurrentHoldMs = 0;
@@ -966,8 +1009,9 @@ namespace LibmpvIptvClient
         }
 
         /// <summary>
-        /// The caption lives in a WPF Popup (always a top-most native window). Only show it while
-        /// the player owns the video area so it cannot float above another application.
+        /// The caption lives in a WPF Popup (always a top-most native window). Only hide it while
+        /// another application actually covers the subtitle strip; windows covering other parts of
+        /// the video (for example a chat window beside the caption) must not suppress subtitles.
         /// </summary>
         bool IsRealtimeSubtitleCoveredByOtherApp()
         {
@@ -976,13 +1020,26 @@ namespace LibmpvIptvClient
                 var width = VideoArea.ActualWidth;
                 var height = VideoArea.ActualHeight;
                 if (width <= 0 || height <= 0 || !VideoArea.IsVisible) return false;
-                return Helpers.PlayerOverlayGuard.IsAnyPointCoveredByOtherProcess(
-                    this,
-                    VideoArea.PointToScreen(new System.Windows.Point(width * 0.5, height * 0.5)),
-                    VideoArea.PointToScreen(new System.Windows.Point(width * 0.25, height * 0.25)),
-                    VideoArea.PointToScreen(new System.Windows.Point(width * 0.75, height * 0.25)),
-                    VideoArea.PointToScreen(new System.Windows.Point(width * 0.25, height * 0.75)),
-                    VideoArea.PointToScreen(new System.Windows.Point(width * 0.75, height * 0.75)));
+
+                var style = _realtimeTranslationConfig.Style ?? new SubtitleStyleConfig();
+                var isTop = string.Equals(style.Position, "Top", StringComparison.OrdinalIgnoreCase);
+                var margin = isTop ? Math.Clamp(style.TopMargin, 0, 240) : Math.Clamp(style.BottomMargin, 0, 400);
+                var hostHeight = RealtimeSubtitleHost != null ? RealtimeSubtitleHost.Height : 0;
+                if (double.IsNaN(hostHeight) || hostHeight <= 1)
+                    hostHeight = Math.Max(60, style.FontSize * 2.4);
+                var bandTop = isTop ? margin : height - margin - hostHeight;
+                bandTop = Math.Clamp(bandTop, 0, Math.Max(0, height - hostHeight));
+
+                var dpi = VisualTreeHelper.GetDpi(VideoArea);
+                var scaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
+                var scaleY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
+                var topLeft = VideoArea.PointToScreen(new System.Windows.Point(0, bandTop));
+                var rect = new Rect(
+                    topLeft.X,
+                    topLeft.Y,
+                    width * scaleX,
+                    hostHeight * scaleY);
+                return Helpers.PlayerOverlayGuard.IsRectangleCoveredByOtherProcess(this, rect);
             }
             catch
             {

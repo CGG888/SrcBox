@@ -120,10 +120,12 @@ namespace LibmpvIptvClient.Tests
         public void OverlayGuard_IgnoresMissingOwnerOrPoints()
         {
             Assert.IsFalse(PlayerOverlayGuard.IsAnyPointCoveredByOtherProcess(null!, new Point(10, 10)));
+            Assert.IsFalse(PlayerOverlayGuard.IsRectangleCoveredByOtherProcess(null!, new Rect(0, 0, 100, 40)));
             RunOnStaThread(() =>
             {
                 var window = new Window();
                 Assert.IsFalse(PlayerOverlayGuard.IsAnyPointCoveredByOtherProcess(window));
+                Assert.IsFalse(PlayerOverlayGuard.IsRectangleCoveredByOtherProcess(window, Rect.Empty));
             });
         }
 

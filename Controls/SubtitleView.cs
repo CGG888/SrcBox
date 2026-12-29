@@ -412,8 +412,5 @@ namespace LibmpvIptvClient.Controls
             };
             return new Typeface(family, italic ? FontStyles.Italic : FontStyles.Normal, weight, FontStretches.Normal);
         }
-
-        /// <summary>Text shown inside the subtitle card for the settings preview sample.</summary>
-        public static string PreviewSampleTranslated => Localizer.S("RealtimeTranslation_PreviewSample", "实时翻译字幕预览 Live Preview");
     }
 }
