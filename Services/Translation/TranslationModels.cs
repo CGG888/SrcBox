@@ -112,25 +112,31 @@ namespace LibmpvIptvClient.Services.Translation
             ("vi", "RealtimeTranslation_Lang_vi")
         };
 
+        /// <summary>
+        /// Source languages offered by the local SenseVoice model only. Other languages stay in
+        /// <see cref="TargetLanguages"/> because any source can be translated into them.
+        /// </summary>
         public static readonly (string Code, string DisplayKey)[] SourceLanguages =
         {
             ("auto", "RealtimeTranslation_Lang_auto"),
             ("zh", "RealtimeTranslation_Lang_zh_Hans"),
-            ("zh-Hant", "RealtimeTranslation_Lang_zh_Hant"),
             ("yue", "RealtimeTranslation_Lang_yue"),
             ("en", "RealtimeTranslation_Lang_en"),
             ("ja", "RealtimeTranslation_Lang_ja"),
-            ("ko", "RealtimeTranslation_Lang_ko"),
-            ("ru", "RealtimeTranslation_Lang_ru"),
-            ("fr", "RealtimeTranslation_Lang_fr"),
-            ("de", "RealtimeTranslation_Lang_de"),
-            ("es", "RealtimeTranslation_Lang_es"),
-            ("pt", "RealtimeTranslation_Lang_pt"),
-            ("it", "RealtimeTranslation_Lang_it"),
-            ("ar", "RealtimeTranslation_Lang_ar"),
-            ("th", "RealtimeTranslation_Lang_th"),
-            ("vi", "RealtimeTranslation_Lang_vi")
+            ("ko", "RealtimeTranslation_Lang_ko")
         };
+
+        /// <summary>True when the code is a source language the local speech model can recognize.</summary>
+        public static bool IsSupportedSource(string? code)
+        {
+            if (string.IsNullOrWhiteSpace(code)) return false;
+            foreach (var item in SourceLanguages)
+            {
+                if (string.Equals(item.Code, code.Trim(), StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
 
         public static string TargetDisplayName(string code)
         {

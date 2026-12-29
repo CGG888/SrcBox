@@ -279,8 +279,28 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual("ja", TranslationLanguageMap.NormalizeSourceFromAsr("ja-JP"));
             Assert.AreEqual("zh-Hant", TranslationLanguageMap.NormalizeSourceFromAsr("zh-TW"));
             Assert.AreEqual("auto", TranslationLanguageMap.NormalizeSourceFromAsr("xx"));
-            Assert.IsTrue(TranslationLanguageMap.SourceLanguages.Any(x => x.Code == "fr"));
-            Assert.IsTrue(TranslationLanguageMap.SourceLanguages.Any(x => x.Code == "zh-Hant"));
+            CollectionAssert.AreEqual(
+                new[] { "auto", "zh", "yue", "en", "ja", "ko" },
+                TranslationLanguageMap.SourceLanguages.Select(x => x.Code).ToArray(),
+                "Only languages the local SenseVoice model recognizes belong in the source list.");
+            Assert.IsFalse(TranslationLanguageMap.SourceLanguages.Any(x => x.Code == "fr"));
+            Assert.IsFalse(TranslationLanguageMap.SourceLanguages.Any(x => x.Code == "zh-Hant"));
+        }
+
+        [TestMethod]
+        public void Normalize_UnsupportedSourceLanguageFallsBackToAuto()
+        {
+            var cfg = new RealtimeTranslationConfig { SourceLanguage = "fr" };
+            cfg.Normalize();
+            Assert.AreEqual("auto", cfg.SourceLanguage);
+
+            cfg.SourceLanguage = "zh-Hant";
+            cfg.Normalize();
+            Assert.AreEqual("auto", cfg.SourceLanguage);
+
+            cfg.SourceLanguage = "yue";
+            cfg.Normalize();
+            Assert.AreEqual("yue", cfg.SourceLanguage);
         }
     }
 
@@ -379,6 +399,90 @@ namespace LibmpvIptvClient.Tests
             var again = await router.TranslateAsync(cfg, new TranslationRequest { Text = "next", SourceLanguage = "en", TargetLanguage = "zh-Hans" });
             Assert.IsFalse(again.Success);
             Assert.AreEqual(2, fake.Calls, "Cooling-down providers must be skipped until cooldown expires.");
+        }
+
+        [TestMethod]
+        public async Task Timeout_IsClassifiedAsTimeoutNotCancelled()
+        {
+            var cfg = new RealtimeTranslationConfig
+            {
+                TimeoutMs = 1000,
+                Providers = new List<TranslationProviderConfig>
+                {
+                    new() { Id = "slow", Name = "Slow", Kind = TranslationProviderKind.OpenAiCompatible, Enabled = true, BaseUrl = "http://x", Model = "m" }
+                }
+            };
+
+            var service = new HangingTranslationService();
+            var router = new TranslationRouter(usage: new TranslationUsageStore(persist: false), factory: _ => service);
+            var result = await router.TranslateAsync(cfg,
+                new TranslationRequest { Text = "hello", SourceLanguage = "en", TargetLanguage = "zh-Hans" });
+
+            Assert.IsFalse(result.Success);
+            Assert.AreEqual(TranslationErrorKind.Timeout, result.ErrorKind);
+        }
+
+        [TestMethod]
+        public async Task ConcurrentRequests_AreBoundedPerProvider()
+        {
+            var service = new CountingTranslationService();
+            var router = new TranslationRouter(usage: new TranslationUsageStore(persist: false), factory: _ => service);
+            var cfg = new RealtimeTranslationConfig
+            {
+                Providers = new List<TranslationProviderConfig>
+                {
+                    new() { Id = "p1", Name = "Slow", Kind = TranslationProviderKind.OpenAiCompatible, Enabled = true, BaseUrl = "http://x", Model = "m" }
+                }
+            };
+
+            var tasks = Enumerable.Range(0, 4)
+                .Select(i => router.TranslateAsync(cfg, new TranslationRequest { Text = "sentence " + i, SourceLanguage = "en", TargetLanguage = "zh-Hans" }))
+                .ToList();
+            await Task.Delay(100);
+            Assert.AreEqual(3, service.Started, "Only three requests may run at once for one provider.");
+
+            service.ReleaseAll();
+            var results = await Task.WhenAll(tasks);
+            Assert.IsTrue(results.All(r => r.Success));
+            Assert.AreEqual(4, service.Started);
+        }
+
+        private sealed class HangingTranslationService : ITranslationService
+        {
+            public async Task<TranslationResult> TranslateAsync(TranslationRequest request, TranslationProviderConfig config, CancellationToken cancellationToken)
+            {
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, cancellationToken);
+                    return TranslationResult.Ok("never", config.Id, config.Name, 0);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Real adapters classify against the token they received (the linked timeout token).
+                    return TranslationResult.Fail(TranslationErrorKind.Cancelled, "Cancelled", config.Id, config.Name);
+                }
+            }
+
+            public Task<IReadOnlyList<string>> ListModelsAsync(TranslationProviderConfig config, CancellationToken cancellationToken)
+                => Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
+        }
+
+        private sealed class CountingTranslationService : ITranslationService
+        {
+            private readonly TaskCompletionSource<bool> _gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            private int _started;
+            public int Started => Volatile.Read(ref _started);
+            public void ReleaseAll() => _gate.TrySetResult(true);
+
+            public async Task<TranslationResult> TranslateAsync(TranslationRequest request, TranslationProviderConfig config, CancellationToken cancellationToken)
+            {
+                Interlocked.Increment(ref _started);
+                await _gate.Task.ConfigureAwait(false);
+                return TranslationResult.Ok("translated " + request.Text, config.Id, config.Name, 1);
+            }
+
+            public Task<IReadOnlyList<string>> ListModelsAsync(TranslationProviderConfig config, CancellationToken cancellationToken)
+                => Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
         }
 
         [TestMethod]

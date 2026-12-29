@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -27,7 +28,12 @@ namespace LibmpvIptvClient.Services.Translation
         private readonly object _cacheGate = new();
         private readonly Dictionary<string, CacheEntry> _cache = new();
         private readonly Dictionary<string, DateTime> _cooldowns = new();
+        private readonly ConcurrentDictionary<string, SemaphoreSlim> _providerSlots = new();
         private const int MaxCacheEntries = 512;
+        // Live speech can produce many short sentences faster than a slow provider answers.
+        // Bounding per-provider requests keeps the provider from queueing or timing out; the
+        // subtitle coordinator already displays results in sequence order.
+        private const int MaxConcurrentRequestsPerProvider = 3;
 
         /// <summary>Process-wide router sharing usage accounting, cooldowns and the LRU cache.</summary>
         public static TranslationRouter Shared { get; } = new TranslationRouter();
@@ -105,8 +111,26 @@ namespace LibmpvIptvClient.Services.Translation
                     continue;
                 }
 
-                var attempt = await ExecuteAsync(provider, request, config.TimeoutMs, cancellationToken, recordUsage: true)
-                    .ConfigureAwait(false);
+                var slot = GetProviderSlot(provider.Id);
+                try
+                {
+                    await slot.WaitAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return TranslationResult.Fail(TranslationErrorKind.Cancelled, "Cancelled", provider.Id, provider.Name);
+                }
+
+                TranslationResult attempt;
+                try
+                {
+                    attempt = await ExecuteAsync(provider, request, config.TimeoutMs, cancellationToken, recordUsage: true)
+                        .ConfigureAwait(false);
+                }
+                finally
+                {
+                    slot.Release();
+                }
                 if (attempt.Success)
                 {
                     ClearCooldown(provider.Id);
@@ -198,6 +222,14 @@ namespace LibmpvIptvClient.Services.Translation
                 if (recordUsage) _limiter.Record(provider.Id);
                 var result = await service.TranslateAsync(request, provider, timeoutCts.Token).ConfigureAwait(false);
                 sw.Stop();
+                // The provider adapter only sees the linked timeout token, so a timeout looks like
+                // a cancellation. Convert it back unless the caller itself cancelled the session.
+                if (result.ErrorKind == TranslationErrorKind.Cancelled
+                    && !cancellationToken.IsCancellationRequested
+                    && timeoutCts.IsCancellationRequested)
+                {
+                    result = TranslationResult.Fail(TranslationErrorKind.Timeout, "Request timed out.", provider.Id, provider.Name);
+                }
                 if (result.LatencyMs <= 0) result.LatencyMs = (int)sw.ElapsedMilliseconds;
                 if (result.Success && TranslationOutputValidator.IsUntranslated(request, result.Text))
                 {
@@ -222,6 +254,10 @@ namespace LibmpvIptvClient.Services.Translation
                 return failed;
             }
         }
+
+        private SemaphoreSlim GetProviderSlot(string? providerId)
+            => _providerSlots.GetOrAdd(providerId ?? "", _ =>
+                new SemaphoreSlim(MaxConcurrentRequestsPerProvider, MaxConcurrentRequestsPerProvider));
 
         private static string BuildCacheKey(string providerId, TranslationRequest request)
             => providerId + "\u001f" + request.SourceLanguage + "\u001f" + request.TargetLanguage + "\u001f" + request.Text.Trim();
@@ -283,9 +319,9 @@ namespace LibmpvIptvClient.Services.Translation
                     ? Math.Clamp(failure.RetryAfterSeconds, 5, 3600)
                     : 600,
                 TranslationErrorKind.RateLimited => failure.RetryAfterSeconds > 0 ? Math.Clamp(failure.RetryAfterSeconds, 5, 3600) : 60,
-                TranslationErrorKind.Timeout => 20,
-                TranslationErrorKind.Network => 20,
-                TranslationErrorKind.Server => 30,
+                TranslationErrorKind.Timeout => 5,
+                TranslationErrorKind.Network => 10,
+                TranslationErrorKind.Server => 10,
                 _ => 15
             };
             lock (_cacheGate)

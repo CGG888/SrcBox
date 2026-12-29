@@ -772,6 +772,8 @@ namespace LibmpvIptvClient
         public void Normalize()
         {
             SourceLanguage = TranslationLanguageMap.NormalizeSourceFromAsr(SourceLanguage);
+            if (!TranslationLanguageMap.IsSupportedSource(SourceLanguage))
+                SourceLanguage = "auto";
             TargetLanguage = string.IsNullOrWhiteSpace(TargetLanguage) ? "zh-Hans" : TargetLanguage;
             VadSensitivity = VadSensitivity is "low" or "high" ? VadSensitivity : "normal";
             SegmentSilenceMs = Math.Clamp(SegmentSilenceMs, 250, 2000);
