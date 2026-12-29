@@ -44,7 +44,19 @@ public sealed class TranslationProviderRow : ObservableObject
     private string _originalEncryptedSecondarySecret = "";
 
     public string Id { get => _id; set => SetProperty(ref _id, value ?? ""); }
-    public string PresetId { get => _presetId; set => SetProperty(ref _presetId, value ?? ""); }
+    public string PresetId
+    {
+        get => _presetId;
+        set
+        {
+            if (!SetProperty(ref _presetId, value ?? "")) return;
+            OnPropertyChanged(nameof(IsCustomProvider));
+            OnPropertyChanged(nameof(CanChangeKind));
+            OnPropertyChanged(nameof(ShowsBaseUrlHint));
+            OnPropertyChanged(nameof(BaseUrlHint));
+            OnPropertyChanged(nameof(KindLabel));
+        }
+    }
     public string Name { get => _name; set => SetProperty(ref _name, value ?? ""); }
     public TranslationProviderKind Kind
     {
@@ -64,6 +76,7 @@ public sealed class TranslationProviderRow : ObservableObject
             }
             ApplyLinkedBaseUrl(value, _apiFormat);
             foreach (var name in ProviderVisibilityProperties) OnPropertyChanged(name);
+            OnPropertyChanged(nameof(BaseUrlHint));
         }
     }
     public AiApiFormat ApiFormat
@@ -76,19 +89,76 @@ public sealed class TranslationProviderRow : ObservableObject
             if (!SetProperty(ref _apiFormat, next)) return;
             OnPropertyChanged(nameof(KindLabel));
             OnPropertyChanged(nameof(ShowsAccountId));
+            OnPropertyChanged(nameof(BaseUrlHint));
             if (_kind != TranslationProviderKind.OpenAiCompatible) return;
-            // Keep a custom/gateway URL, but replace empty or known default URLs with the
-            // matching endpoint default so the address follows the selected format.
-            ApplyLinkedBaseUrl(_kind, next);
+            if (!IsCustomProvider)
+            {
+                // Presets: protocol is fixed to "LLM"; choosing a format always links the matching endpoint.
+                var target = ResolveLinkedBaseUrl(next);
+                if (target.Length > 0 && !string.Equals(_baseUrl, target, StringComparison.Ordinal))
+                    BaseUrl = target;
+            }
+            // Custom providers keep the URL the user typed (hint shows the expected endpoint).
             if (string.IsNullOrWhiteSpace(_model) || IsKnownDefaultModel(_model))
-                Model = DefaultModelFor(next);
+                Model = ResolveLinkedModel(next);
         }
     }
 
-    private static readonly string[] KnownFormatDefaultModels = { "claude-sonnet-4-5", "gpt-5-mini" };
+    /// <summary>Custom OpenAI-compatible provider: endpoint must be entered by the user.</summary>
+    public bool IsCustomProvider => string.Equals(PresetId, TranslationProviderPresets.CustomOpenAiPresetId, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Presets and custom LLM rows keep the protocol category fixed; only legacy rows without a preset can change it.</summary>
+    public bool CanChangeKind => string.IsNullOrWhiteSpace(PresetId);
+
+    /// <summary>Hint shown under the URL field for custom providers so the expected endpoint is clear.</summary>
+    public bool ShowsBaseUrlHint => IsCustomProvider && IsOpenAiCompatible;
+
+    public string BaseUrlHint => ShowsBaseUrlHint
+        ? string.Format(
+            Localizer.S("RealtimeTranslation_BaseUrlFormatHint", "Custom endpoint: enter the URL matching the selected API format (e.g. {0})"),
+            DefaultBaseUrl(TranslationProviderKind.OpenAiCompatible, ApiFormat))
+        : "";
+
+    private string ResolveLinkedBaseUrl(AiApiFormat format)
+    {
+        var preset = TranslationProviderPresets.Find(PresetId);
+        if (preset != null && !IsCustomProvider
+            && preset.Kind == Kind
+            && AiApiFormatAdapter.Normalize(preset.ApiFormat) == AiApiFormatAdapter.Normalize(format)
+            && !string.IsNullOrWhiteSpace(preset.BaseUrl))
+            return preset.BaseUrl.Trim();
+        return DefaultBaseUrl(Kind, format);
+    }
+
+    private string ResolveLinkedModel(AiApiFormat format)
+    {
+        var preset = TranslationProviderPresets.Find(PresetId);
+        if (preset != null && !IsCustomProvider
+            && preset.Kind == Kind
+            && AiApiFormatAdapter.Normalize(preset.ApiFormat) == AiApiFormatAdapter.Normalize(format)
+            && !string.IsNullOrWhiteSpace(preset.DefaultModel))
+            return preset.DefaultModel;
+        return DefaultModelFor(format);
+    }
+
+    private static readonly HashSet<string> KnownDefaultModels = BuildKnownDefaultModels();
+
+    private static HashSet<string> BuildKnownDefaultModels()
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "claude-sonnet-4-5", "gpt-5-mini", "gpt-4o", "gpt-4o-mini"
+        };
+        foreach (var preset in TranslationProviderPresets.All)
+        {
+            var model = (preset.DefaultModel ?? "").Trim();
+            if (model.Length > 0) set.Add(model);
+        }
+        return set;
+    }
 
     private static bool IsKnownDefaultModel(string? model)
-        => KnownFormatDefaultModels.Any(m => string.Equals(m, (model ?? "").Trim(), StringComparison.OrdinalIgnoreCase));
+        => KnownDefaultModels.Contains((model ?? "").Trim());
 
     public static string DefaultBaseUrl(TranslationProviderKind kind, AiApiFormat format)
     {
@@ -177,12 +247,13 @@ public sealed class TranslationProviderRow : ObservableObject
 
     public string KindLabel => Kind switch
     {
-        TranslationProviderKind.OpenAiCompatible => ApiFormat switch
-        {
-            AiApiFormat.AnthropicMessages => "OpenAI-compatible · Anthropic Messages",
-            AiApiFormat.OpenAiResponses => "OpenAI-compatible · OpenAI Responses",
-            _ => "OpenAI-compatible · OpenAI Chat Completions"
-        },
+        TranslationProviderKind.OpenAiCompatible =>
+            Localizer.S("RealtimeTranslation_Kind_OpenAi", "大模型") + " · " + ApiFormat switch
+            {
+                AiApiFormat.AnthropicMessages => Localizer.S("RealtimeTranslation_ApiFormat_AnthropicMessages", "Anthropic Messages"),
+                AiApiFormat.OpenAiResponses => Localizer.S("RealtimeTranslation_ApiFormat_OpenAiResponses", "OpenAI Responses"),
+                _ => Localizer.S("RealtimeTranslation_ApiFormat_OpenAiChat", "OpenAI Chat Completions")
+            },
         TranslationProviderKind.AzureTranslator => "Azure Translator",
         TranslationProviderKind.MyMemory => "MyMemory",
         TranslationProviderKind.BaiduTranslate => "Baidu Translate",
@@ -195,7 +266,7 @@ public sealed class TranslationProviderRow : ObservableObject
         nameof(IsSupportedKind), nameof(ShowsApiFormat), nameof(ShowsModel), nameof(ShowsStreaming),
         nameof(ShowsSystemPrompt), nameof(ShowsAccountId), nameof(ShowsRegion), nameof(ShowsEmail),
         nameof(ShowsApiKey), nameof(ShowsSecondarySecret), nameof(ShowsAppId), nameof(ShowsExtraHeaders),
-        nameof(KindLabel)
+        nameof(ShowsBaseUrlHint), nameof(BaseUrlHint), nameof(KindLabel)
     };
 
     public bool IsOpenAiCompatible => Kind == TranslationProviderKind.OpenAiCompatible;

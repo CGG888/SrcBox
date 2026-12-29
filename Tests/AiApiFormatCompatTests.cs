@@ -368,14 +368,66 @@ namespace LibmpvIptvClient.Tests
             }
             Assert.IsNotNull(root);
             var xaml = System.IO.File.ReadAllText(System.IO.Path.Combine(root, "Controls", "RealtimeTranslationSettingsView.xaml"));
-            foreach (var prop in new[] { "ShowsApiFormat", "ShowsModel", "ShowsApiKey", "ShowsSecondarySecret", "ShowsStreaming", "ShowsRegion", "ShowsAccountId", "ShowsAppId", "ShowsEmail", "ShowsSystemPrompt", "ShowsExtraHeaders" })
+            foreach (var prop in new[] { "ShowsApiFormat", "ShowsModel", "ShowsApiKey", "ShowsSecondarySecret", "ShowsStreaming", "ShowsRegion", "ShowsAccountId", "ShowsAppId", "ShowsEmail", "ShowsSystemPrompt", "ShowsExtraHeaders", "ShowsBaseUrlHint" })
                 StringAssert.Contains(xaml, $"{{Binding {prop}, Converter={{StaticResource RtBoolToVisibility}}}}");
             StringAssert.Contains(xaml, "RealtimeTranslation_ApiFormatHint");
+            StringAssert.Contains(xaml, "IsEnabled=\"{Binding CanChangeKind}\"");
+            StringAssert.Contains(xaml, "Text=\"{Binding BaseUrlHint}\"");
+            var strings = System.IO.File.ReadAllText(System.IO.Path.Combine(root, "Resources", "Strings.zh-CN.xaml"));
+            StringAssert.Contains(strings, "RealtimeTranslation_BaseUrlFormatHint");
         }
 
 
         [TestMethod]
-        public void ProviderRow_LinkedBaseUrlAndModelFollowProtocolAndFormat()
+        public void PresetRow_LinksBaseUrlAndModelWhenFormatChanges()
+        {
+            var preset = TranslationProviderPresets.CreateConfig("deepseek");
+            var row = LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings.TranslationProviderRow.FromConfig(preset);
+            Assert.IsTrue(row.IsOpenAiCompatible);
+            Assert.IsFalse(row.IsCustomProvider);
+            Assert.IsFalse(row.CanChangeKind, "preset protocol category stays fixed to LLM");
+            Assert.AreEqual("https://api.deepseek.com", row.BaseUrl);
+            Assert.AreEqual("deepseek-flash", row.Model);
+
+            row.ApiFormat = AiApiFormat.AnthropicMessages;
+            Assert.AreEqual("https://api.anthropic.com", row.BaseUrl);
+            Assert.AreEqual("claude-sonnet-4-5", row.Model);
+            Assert.AreEqual(TranslationProviderKind.OpenAiCompatible, row.Kind);
+
+            row.ApiFormat = AiApiFormat.OpenAiResponses;
+            Assert.AreEqual("https://api.openai.com/v1", row.BaseUrl);
+            Assert.AreEqual("gpt-5-mini", row.Model);
+
+            row.ApiFormat = AiApiFormat.OpenAiChat;
+            Assert.AreEqual("https://api.deepseek.com", row.BaseUrl);
+            Assert.AreEqual("deepseek-flash", row.Model);
+        }
+
+        [TestMethod]
+        public void CustomRow_KeepsUserEnteredBaseUrlWhenFormatChanges()
+        {
+            var custom = TranslationProviderPresets.CreateConfig(TranslationProviderPresets.CustomOpenAiPresetId);
+            var row = LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings.TranslationProviderRow.FromConfig(custom);
+            Assert.IsTrue(row.IsCustomProvider);
+            Assert.IsFalse(row.CanChangeKind, "custom provider protocol category is also fixed to LLM");
+            Assert.AreEqual(TranslationProviderKind.OpenAiCompatible, row.Kind);
+            Assert.AreEqual("", row.BaseUrl);
+            Assert.IsTrue(row.ShowsBaseUrlHint);
+            StringAssert.Contains(row.BaseUrlHint, "https://api.openai.com/v1");
+
+            row.ApiFormat = AiApiFormat.AnthropicMessages;
+            Assert.AreEqual("", row.BaseUrl, "custom endpoint must be entered by the user");
+            StringAssert.Contains(row.BaseUrlHint, "https://api.anthropic.com");
+            Assert.AreEqual("claude-sonnet-4-5", row.Model);
+
+            row.BaseUrl = "https://my-gateway.example/v1";
+            row.ApiFormat = AiApiFormat.OpenAiResponses;
+            Assert.AreEqual("https://my-gateway.example/v1", row.BaseUrl);
+            StringAssert.Contains(row.BaseUrlHint, "https://api.openai.com/v1");
+        }
+
+        [TestMethod]
+        public void LegacyRowWithoutPreset_KeepsProtocolLinkage()
         {
             var row = new LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings.TranslationProviderRow
             {
@@ -383,26 +435,11 @@ namespace LibmpvIptvClient.Tests
                 ApiFormat = AiApiFormat.OpenAiChat,
                 BaseUrl = "https://api.openai.com/v1"
             };
+            Assert.IsTrue(row.CanChangeKind);
 
             row.ApiFormat = AiApiFormat.AnthropicMessages;
             Assert.AreEqual("https://api.anthropic.com", row.BaseUrl);
-            Assert.AreEqual("claude-sonnet-4-5", row.Model);
 
-            row.ApiFormat = AiApiFormat.OpenAiResponses;
-            Assert.AreEqual("https://api.openai.com/v1", row.BaseUrl);
-            Assert.AreEqual("gpt-5-mini", row.Model);
-
-            // A custom/gateway URL and custom model must not be overwritten by format switches.
-            row.BaseUrl = "https://my-gateway.example/v1";
-            row.Model = "my-custom-model";
-            row.ApiFormat = AiApiFormat.AnthropicMessages;
-            Assert.AreEqual("https://my-gateway.example/v1", row.BaseUrl);
-            Assert.AreEqual("my-custom-model", row.Model);
-
-            // Dedicated protocols update their own endpoint and clear OpenAI-only state.
-            row.ApiFormat = AiApiFormat.OpenAiChat;
-            row.BaseUrl = "https://api.openai.com/v1";
-            row.Model = "gpt-5-mini";
             row.Kind = TranslationProviderKind.AzureTranslator;
             Assert.AreEqual("https://api.cognitive.microsofttranslator.com", row.BaseUrl);
             Assert.AreEqual(AiApiFormat.OpenAiChat, row.ApiFormat);
@@ -412,10 +449,6 @@ namespace LibmpvIptvClient.Tests
             row.Kind = TranslationProviderKind.MyMemory;
             Assert.AreEqual("https://api.mymemory.translated.net/get", row.BaseUrl);
             Assert.IsFalse(row.ShowsApiKey);
-
-            row.Kind = TranslationProviderKind.OpenAiCompatible;
-            Assert.AreEqual("https://api.openai.com/v1", row.BaseUrl);
-            Assert.IsTrue(row.ShowsApiFormat);
         }
 
         [TestMethod]

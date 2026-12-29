@@ -426,7 +426,7 @@
                     <ColumnDefinition Width="*"/>
                   </Grid.ColumnDefinitions>
                   <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="{DynamicResource RealtimeTranslation_ProviderKind}"/>
-                  <ComboBox Grid.Column="1" Style="{StaticResource RtCombo}"
+                  <ComboBox Grid.Column="1" Style="{StaticResource RtCombo}" IsEnabled="{Binding CanChangeKind}"
                             ItemsSource="{Binding DataContext.KindOptions, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
                             DisplayMemberPath="Display" SelectedValuePath="Kind" SelectedValue="{Binding Kind, Mode=TwoWay}"/>
                 </Grid>
@@ -445,14 +445,18 @@
                            Visibility="{Binding ShowsApiFormat, Converter={StaticResource RtBoolToVisibility}}" Margin="0,0,0,8"/>
                 <TextBlock Style="{StaticResource RtHint}" Text="{Binding PresetHint}" Margin="0,0,0,8"/>
 
-                <Grid Margin="0,0,0,8">
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="112"/>
-                    <ColumnDefinition Width="*"/>
-                  </Grid.ColumnDefinitions>
-                  <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="{DynamicResource RealtimeTranslation_BaseUrl}"/>
-                  <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Text="{Binding BaseUrl, UpdateSourceTrigger=PropertyChanged}"/>
-                </Grid>
+                <StackPanel Margin="0,0,0,8">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="112"/>
+                      <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="{DynamicResource RealtimeTranslation_BaseUrl}"/>
+                    <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Text="{Binding BaseUrl, UpdateSourceTrigger=PropertyChanged}"/>
+                  </Grid>
+                  <TextBlock Style="{StaticResource RtHint}" Text="{Binding BaseUrlHint}" Margin="112,3,0,0" TextWrapping="Wrap"
+                             Visibility="{Binding ShowsBaseUrlHint, Converter={StaticResource RtBoolToVisibility}}"/>
+                </StackPanel>
 
                 <Grid Margin="0,0,0,8" Visibility="{Binding ShowsModel, Converter={StaticResource RtBoolToVisibility}}">
                   <Grid.ColumnDefinitions>

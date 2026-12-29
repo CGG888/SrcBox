@@ -1478,6 +1478,7 @@
   <sys:String x:Key="RealtimeTranslation_ModelsCached">已載入快取模型 {0} 個</sys:String>
   <sys:String x:Key="RealtimeTranslation_ApiFormatHint">僅 OpenAI 相容協定需要選擇介面格式：Chat Completions（/chat/completions）、Anthropic Messages（/v1/messages）、OpenAI Responses（/responses）。Azure 與 MyMemory 使用各自專用協定，無需選擇格式。</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_Baidu">在百度翻譯開放平台「開發者資訊」取得 APPID 與密鑰：APPID 填入 AppId，密鑰填入 API Key。</sys:String>
+  <sys:String x:Key="RealtimeTranslation_BaseUrlFormatHint">自訂介面：請填寫與所選介面格式相符的介面位址（例如 {0}）</sys:String>
   <sys:String x:Key="RealtimeTranslation_Glossary">術語表（選填，每行一條，如 OpenAI = OpenAI）</sys:String>
   <sys:String x:Key="RealtimeTranslation_GlossaryHint">術語表會隨原文一起傳送給翻譯模型，用於統一人物、專有名詞和譯名；每行可寫「原文 = 譯文」或單一術語。</sys:String>
   <sys:String x:Key="RealtimeTranslation_CustomSystemPrompt">自訂系統提示詞（選填）</sys:String>
@@ -1512,7 +1513,7 @@
   <sys:String x:Key="RealtimeTranslation_GroupLocal">本地模型</sys:String>
   <sys:String x:Key="RealtimeTranslation_GroupDomestic">國內付費</sys:String>
   <sys:String x:Key="RealtimeTranslation_GroupReserved">專用協定（預留）</sys:String>
-  <sys:String x:Key="RealtimeTranslation_Kind_OpenAi">OpenAI 相容</sys:String>
+  <sys:String x:Key="RealtimeTranslation_Kind_OpenAi">大模型</sys:String>
   <sys:String x:Key="RealtimeTranslation_Kind_Azure">Azure Translator</sys:String>
   <sys:String x:Key="RealtimeTranslation_Kind_MyMemory">MyMemory</sys:String>
   <sys:String x:Key="RealtimeTranslation_Kind_Baidu">百度翻譯</sys:String>
