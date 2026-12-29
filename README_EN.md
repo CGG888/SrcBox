@@ -95,15 +95,17 @@ After enabling VOD and adding your own lawful AppleCMS APIs (JSON / XML) under S
 - **Speed & skipping**: VOD supports 0.5x–5.0x speed; intro/outro skipping can be toggled, markers set/cleared from the speed menu and saved per series
 - **Consent & safe defaults**: VOD is off by default and enabling it requires acknowledging the risk notice. After enabling, the default is "Open site page in browser"; built-in direct playback (mpv m3u8 extraction) is an explicit opt-in, and auto-next episode / showing primary-site latest on empty search are off by default. Collection sites are configured by users; this project does not bundle, provide or recommend any site. RSS collection sites are not supported yet
 
-## Recent Updates (v1.1.33-beta.1 Pre-release)
+## Recent Updates (v1.1.33-beta.2 Pre-release)
 
 - 🎙️ **Realtime speech subtitles (Beta focus)** - New realtime subtitles: WASAPI loopback captures channel audio → local offline SenseVoice model transcribes (zh/yue/en/ja/ko) → translated to the target language and overlaid on video; original text grows incrementally with speech and translations stream chunk by chunk over SSE for OpenAI-compatible providers
+- 🀄 **Baidu Translate support** - Integrates the Baidu Translate Open Platform general text translation API with APPID + secret MD5 signing, language mapping, long-text chunking and error code classification; the Baidu preset exposes APPID and Secret Key fields
+- 🤖 **DeepSeek dual formats & multi-API compatibility** - Separates `base_url (Anthropic)` and `base_url (OpenAI)`, matches API format and read-only endpoint per model, supports OpenAI Chat Completions, Anthropic Messages and OpenAI Responses, and caches fetched model lists locally across restarts
 - 🌐 **Translation setup & consistency** - The Subtitles settings tab downloads the speech model and manages translation providers and subtitle styles; supports a glossary, recent-sentence context and non-speech filtering (music/applause, etc.). Developer testing used the official DeepSeek API; the app bundles no API keys
 - 📖 **Subtitle display polish** - Long source/translation text pages automatically without truncation and keeps a stable height across page flips; low-volume adaptive VAD avoids missed speech; visibility checks only the caption strip and recover automatically after occlusion; card/page changes use slide-and-fade transitions
 - 🐞 **Stability fixes** - Fixed subtitles not appearing at all when low volume produced no VAD segments, long text truncated with an ellipsis, flashing between preview and final cards, and stale captions after channel switches
 - 📦 **Carried over from v1.1.32 stable** - VOD poster cache and paged lists, web player episode/source/quality selection and intro/outro skipping, per-source catch-up tags and source-switch state fixes remain unchanged
 
-[v1.1.33-beta.1 release notes →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.33-beta.1) | [v1.1.32 stable →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.32) | [View All Updates →](https://github.com/CGG888/SrcBox/releases)
+[v1.1.33-beta.2 release notes →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.33-beta.2) | [v1.1.33-beta.1 →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.33-beta.1) | [v1.1.32 stable →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.32) | [View All Updates →](https://github.com/CGG888/SrcBox/releases)
 
 ## Architecture
 

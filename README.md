@@ -95,15 +95,17 @@
 - **倍速与跳过**：点播支持 0.5x–5.0x 倍速；可在倍速菜单中开关「跳过片头片尾」、设为片头/设为片尾或清除，按剧集保存
 - **风险须知与默认行为**：点播默认关闭，启用前必须阅读并确认风险须知；启用后默认使用「浏览器打开站点播放页」，内置直链播放（mpv 解析 m3u8）需用户主动选择，自动连播与空搜索展示主站最新资源默认关闭；采集站由用户自行配置，本项目不内置、不提供、不推荐任何采集站。RSS 采集站暂不支持
 
-## 最近更新 (v1.1.33-beta.1 预发行)
+## 最近更新 (v1.1.33-beta.2 预发行)
 
 - 🎙️ **实时语音字幕（Beta 重点测试）** - 新增实时字幕：WASAPI 回环采集频道声音 → 本地离线 SenseVoice 模型转写（中/粤/英/日/韩）→ 翻译为目标语言并叠加显示；原文按语音增量增长，译文支持 OpenAI 兼容接口 SSE 流式逐块显示
+- 🀄 **百度翻译接入** - 支持百度翻译开放平台通用文本翻译接口：APPID + 密钥 MD5 签名、语种映射、长文本分块与错误码分类；设置页「百度翻译」预设可直接配置 APPID 与密钥
+- 🤖 **DeepSeek 双格式与多接口兼容** - 区分 `base_url (Anthropic)` 与 `base_url (OpenAI)`，预设按模型自动匹配接口格式并联动只读地址；兼容 OpenAI Chat Completions、Anthropic Messages、OpenAI Responses 三种格式；模型列表本地缓存，重启直接读取
 - 🌐 **翻译配置与连贯性** - 「设置 → 字幕」可下载语音模型、管理翻译 Provider 与字幕样式；支持术语表、最近句对上下文、非语音（音乐/掌声等）过滤；开发者测试使用 DeepSeek 官方 API，应用不内置任何 API Key
 - 📖 **字幕显示优化** - 长原文/译文自动分页不截断，卡片内翻页高度稳定；低音量自适应 VAD 避免漏识别；其他窗口遮挡时仅按字幕条区域判定并自动恢复；换卡/翻页加入淡入上移动画
 - 🐞 **稳定性修复** - 修复低音量下无语音分段导致字幕完全不显示、长句被省略号截断、预览与译文切换闪空、频道切换后旧字幕残留等问题
 - 📦 **沿用 v1.1.32 稳定版** - 点播海报缓存与列表分页、Web 播放器选集/线路/清晰度/跳过片头尾、按源回看标签与切源状态修复等能力保持不变
 
-[v1.1.33-beta.1 更新说明 →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.33-beta.1) ｜ [v1.1.32 稳定版 →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.32) ｜ [查看全部更新 →](https://github.com/CGG888/SrcBox/releases)
+[v1.1.33-beta.2 更新说明 →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.33-beta.2) ｜ [v1.1.33-beta.1 →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.33-beta.1) ｜ [v1.1.32 稳定版 →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.32) ｜ [查看全部更新 →](https://github.com/CGG888/SrcBox/releases)
 
 ## 技术架构
 

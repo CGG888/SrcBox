@@ -90,16 +90,42 @@ jobs:
         id: version_compare
         shell: pwsh
         run: |
-          function Parse-Version($v) {
-            $v = $v -replace '^v', ''
-            return [version]($v -replace '-.*', '')
+          function Parse-SemVer($v) {
+            $s = ($v -replace '^v', '').Trim()
+            $parts = $s -split '-', 2
+            $pre = if ($parts.Count -gt 1) { $parts[1] } else { '' }
+            return @{ Core = [version]$parts[0]; Pre = $pre }
           }
-          $newVer = Parse-Version "${{ steps.version.outputs.csproj_version }}"
-          $latestVer = if ("${{ steps.latest_release.outputs.latest_tag }}") { Parse-Version "${{ steps.latest_release.outputs.latest_tag }}" } else { [version]"0.0.0" }
-          Write-Host "New version: $newVer"
-          Write-Host "Latest version: $latestVer"
-          if ($newVer -le $latestVer) {
-            Write-Host "##[error]New version $newVer is not newer than latest $latestVer"
+          function Compare-PreRelease($a, $b) {
+            if ($a -eq $b) { return 0 }
+            if ($a -eq '') { return 1 }
+            if ($b -eq '') { return -1 }
+            $pa = $a -split '\.'
+            $pb = $b -split '\.'
+            $count = [Math]::Max($pa.Count, $pb.Count)
+            for ($i = 0; $i -lt $count; $i++) {
+              if ($i -ge $pa.Count) { return -1 }
+              if ($i -ge $pb.Count) { return 1 }
+              $na = 0; $nb = 0
+              $ia = [int]::TryParse($pa[$i], [ref]$na)
+              $ib = [int]::TryParse($pb[$i], [ref]$nb)
+              if ($ia -and $ib) {
+                if ($na -ne $nb) { return [Math]::Sign($na - $nb) }
+              } else {
+                $c = [string]::Compare($pa[$i], $pb[$i], [StringComparison]::OrdinalIgnoreCase)
+                if ($c -ne 0) { return [Math]::Sign($c) }
+              }
+            }
+            return 0
+          }
+          $newVer = Parse-SemVer "${{ steps.version.outputs.csproj_version }}"
+          $latestTag = "${{ steps.latest_release.outputs.latest_tag }}"
+          $latestVer = if ($latestTag) { Parse-SemVer $latestTag } else { @{ Core = [version]"0.0.0"; Pre = '' } }
+          $cmp = if ($newVer.Core -gt $latestVer.Core) { 1 } elseif ($newVer.Core -lt $latestVer.Core) { -1 } else { Compare-PreRelease $newVer.Pre $latestVer.Pre }
+          Write-Host "New version: ${{ steps.version.outputs.csproj_version }} (core=$($newVer.Core), pre=$($newVer.Pre))"
+          Write-Host "Latest version: $latestTag (core=$($latestVer.Core), pre=$($latestVer.Pre))"
+          if ($cmp -le 0) {
+            Write-Host "##[error]New version ${{ steps.version.outputs.csproj_version }} is not newer than latest $latestTag"
             exit 1
           }
           Write-Host "Version check passed"
