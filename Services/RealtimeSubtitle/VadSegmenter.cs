@@ -149,11 +149,8 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             }
 
             _segment.Clear();
-            _inSilenceAfterSegment = true;
             _inSpeech = false;
             _silenceSamples = 0;
         }
-
-        private bool _inSilenceAfterSegment;
     }
 }
