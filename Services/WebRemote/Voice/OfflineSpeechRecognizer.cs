@@ -22,8 +22,12 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
     {
         public string Text { get; init; } = "";
         public string Language { get; init; } = "";
+        /// <summary>SenseVoice audio event token (Speech, BGM, Applause, Laughter, ...).</summary>
+        public string Event { get; init; } = "";
         public string RawText { get; init; } = "";
         public bool IsEmpty => string.IsNullOrWhiteSpace(Text);
+        /// <summary>False for music / applause / laughter segments that should not become subtitles.</summary>
+        public bool IsSpeechEvent => string.IsNullOrEmpty(Event) || Event == "Speech";
     }
 
     public sealed class OfflineSpeechRecognizer : IDisposable
@@ -42,6 +46,8 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
         private static int _warmGeneration;
         private static readonly System.Text.RegularExpressions.Regex TranscriptTag =
             new System.Text.RegularExpressions.Regex(@"<\|[^|>]*\|>", System.Text.RegularExpressions.RegexOptions.Compiled);
+        private static readonly System.Text.RegularExpressions.Regex EventTag =
+            new System.Text.RegularExpressions.Regex(@"<\|(Speech|BGM|Applause|Laughter|Cry|Sneeze|Cough)\|>", System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         private static readonly System.Text.RegularExpressions.Regex TranscriptSpace =
             new System.Text.RegularExpressions.Regex(@"\s+", System.Text.RegularExpressions.RegexOptions.Compiled);
 
@@ -157,6 +163,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                 {
                     Text = CleanTranscript(raw),
                     Language = ExtractLanguage(raw),
+                    Event = ExtractEvent(raw),
                     RawText = raw
                 };
             }
@@ -174,6 +181,26 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
             if (string.IsNullOrWhiteSpace(raw)) return "";
             var match = LanguageTag.Match(raw);
             return match.Success ? match.Groups[1].Value.ToLowerInvariant() : "";
+        }
+
+        /// <summary>Extracts the SenseVoice audio event token such as &lt;|Speech|&gt; or &lt;|BGM|&gt;.</summary>
+        public static string ExtractEvent(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return "";
+            var match = EventTag.Match(raw);
+            if (!match.Success) return "";
+            var value = match.Groups[1].Value.ToLowerInvariant();
+            return value switch
+            {
+                "speech" => "Speech",
+                "bgm" => "BGM",
+                "applause" => "Applause",
+                "laughter" => "Laughter",
+                "cry" => "Cry",
+                "sneeze" => "Sneeze",
+                "cough" => "Cough",
+                _ => ""
+            };
         }
 
         /// <summary>

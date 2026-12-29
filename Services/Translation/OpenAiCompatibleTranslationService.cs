@@ -41,7 +41,9 @@ namespace LibmpvIptvClient.Services.Translation
             var systemPrompt = TranslationPromptBuilder.BuildSystemPrompt(
                 request.TargetLanguage,
                 string.IsNullOrWhiteSpace(request.SystemPrompt) ? config.SystemPrompt : request.SystemPrompt,
-                request.SourceLanguage);
+                request.SourceLanguage,
+                request.Glossary,
+                request.Context);
             var userText = TranslationPromptBuilder.BuildUserPrompt(request.Text, request.SourceLanguage);
 
             var payload = new

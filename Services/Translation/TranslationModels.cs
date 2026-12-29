@@ -43,6 +43,10 @@ namespace LibmpvIptvClient.Services.Translation
         public string SourceLanguage { get; set; } = "auto";
         public string TargetLanguage { get; set; } = "zh-Hans";
         public string SystemPrompt { get; set; } = "";
+        /// <summary>Optional glossary text injected into the system prompt for term consistency.</summary>
+        public string Glossary { get; set; } = "";
+        /// <summary>Recent finalized sentence pairs for pronoun/term continuity.</summary>
+        public string Context { get; set; } = "";
     }
 
     public sealed class TranslationResult

@@ -1471,6 +1471,8 @@
   <sys:String x:Key="RealtimeTranslation_Email">Email</sys:String>
   <sys:String x:Key="RealtimeTranslation_TimeoutMs">Таймаут (мс)</sys:String>
   <sys:String x:Key="RealtimeTranslation_MonthlyChars">Лимит символов/мес</sys:String>
+  <sys:String x:Key="RealtimeTranslation_Glossary">Глоссарий (необязательно, по одному на строку, напр. OpenAI = OpenAI)</sys:String>
+  <sys:String x:Key="RealtimeTranslation_GlossaryHint">Глоссарий отправляется с каждым запросом перевода, чтобы имена и термины переводились единообразно; формат строки «источник = перевод» или один термин.</sys:String>
   <sys:String x:Key="RealtimeTranslation_CustomSystemPrompt">Свой системный промпт (необязательно)</sys:String>
   <sys:String x:Key="RealtimeTranslation_ExtraHeaders">Доп. заголовки (Key: Value на строку)</sys:String>
   <sys:String x:Key="RealtimeTranslation_AddPreset">Добавить пресет</sys:String>

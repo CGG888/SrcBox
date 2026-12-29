@@ -260,7 +260,8 @@ namespace LibmpvIptvClient.Services.Translation
                 new SemaphoreSlim(MaxConcurrentRequestsPerProvider, MaxConcurrentRequestsPerProvider));
 
         private static string BuildCacheKey(string providerId, TranslationRequest request)
-            => providerId + "\u001f" + request.SourceLanguage + "\u001f" + request.TargetLanguage + "\u001f" + request.Text.Trim();
+            => providerId + "\u001f" + request.SourceLanguage + "\u001f" + request.TargetLanguage + "\u001f" + request.Text.Trim()
+                + "\u001f" + (request.Glossary ?? "").Trim() + "\u001f" + (request.Context ?? "").Trim();
 
         private bool TryGetCache(string key, out TranslationResult result)
         {

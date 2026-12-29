@@ -1468,6 +1468,8 @@
   <sys:String x:Key="RealtimeTranslation_Email">邮箱</sys:String>
   <sys:String x:Key="RealtimeTranslation_TimeoutMs">超时(ms)</sys:String>
   <sys:String x:Key="RealtimeTranslation_MonthlyChars">月字符上限</sys:String>
+  <sys:String x:Key="RealtimeTranslation_Glossary">术语表（可选，每行一条，如 OpenAI = OpenAI）</sys:String>
+  <sys:String x:Key="RealtimeTranslation_GlossaryHint">术语表会随原文一起发送给翻译模型，用于统一人名、专有名词和译名；每行可写“原文 = 译文”或单个术语。</sys:String>
   <sys:String x:Key="RealtimeTranslation_CustomSystemPrompt">自定义系统提示词（可选）</sys:String>
   <sys:String x:Key="RealtimeTranslation_ExtraHeaders">附加请求头（每行 Key: Value）</sys:String>
   <sys:String x:Key="RealtimeTranslation_AddPreset">添加预设</sys:String>

@@ -1469,6 +1469,8 @@
   <sys:String x:Key="RealtimeTranslation_Email">Email</sys:String>
   <sys:String x:Key="RealtimeTranslation_TimeoutMs">Timeout (ms)</sys:String>
   <sys:String x:Key="RealtimeTranslation_MonthlyChars">Monthly char limit</sys:String>
+  <sys:String x:Key="RealtimeTranslation_Glossary">Glossary (optional, one per line, e.g. OpenAI = OpenAI)</sys:String>
+  <sys:String x:Key="RealtimeTranslation_GlossaryHint">The glossary is sent with each translation request to keep names and terms consistent; use "source = target" per line or a single term.</sys:String>
   <sys:String x:Key="RealtimeTranslation_CustomSystemPrompt">Custom system prompt (optional)</sys:String>
   <sys:String x:Key="RealtimeTranslation_ExtraHeaders">Extra headers (one Key: Value per line)</sys:String>
   <sys:String x:Key="RealtimeTranslation_AddPreset">Add preset</sys:String>

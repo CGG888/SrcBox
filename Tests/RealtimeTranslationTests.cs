@@ -1397,6 +1397,28 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void PromptBuilder_InjectsGlossaryAndContext()
+        {
+            var system = TranslationPromptBuilder.BuildSystemPrompt(
+                "zh-Hans", "", "en", "OpenAI = OpenAI\nFermi = 费米", "Hello world. => 你好世界。");
+            StringAssert.Contains(system, "Glossary");
+            StringAssert.Contains(system, "Fermi = 费米");
+            StringAssert.Contains(system, "Recent sentences for context");
+            StringAssert.Contains(system, "Hello world. => 你好世界。");
+        }
+
+        [TestMethod]
+        public void SpeechEventTag_DistinguishesSpeechFromMusic()
+        {
+            Assert.AreEqual("Speech", OfflineSpeechRecognizer.ExtractEvent("<|en|><|NEUTRAL|><|Speech|><|woitn|> hello"));
+            Assert.AreEqual("BGM", OfflineSpeechRecognizer.ExtractEvent("<|zh|><|NEUTRAL|><|BGM|><|woitn|> music"));
+            Assert.AreEqual("", OfflineSpeechRecognizer.ExtractEvent("plain text"));
+            Assert.IsTrue(new SpeechRecognitionDetail { Text = "hello", Event = "Speech" }.IsSpeechEvent);
+            Assert.IsTrue(new SpeechRecognitionDetail { Text = "hello" }.IsSpeechEvent);
+            Assert.IsFalse(new SpeechRecognitionDetail { Text = "music", Event = "BGM" }.IsSpeechEvent);
+        }
+
+        [TestMethod]
         public void CleanTranslationOutput_StripsFencesLabelsAndQuotes()
         {
             Assert.AreEqual("Hello", OpenAiCompatibleTranslationService.CleanTranslationOutput("```\n译文：Hello\n```"));
@@ -1609,6 +1631,29 @@ namespace LibmpvIptvClient.Tests
             Assert.IsNotNull(fallback);
             Assert.IsTrue(fallback!.Sequence > same!.Sequence,
                 "Fallback cards must share the instance sequence counter or the window drops them.");
+        }
+
+        [TestMethod]
+        public async Task Coordinator_PassesPreviousTranslationAsContext()
+        {
+            var requests = new List<TranslationRequest>();
+            var fake = new FakeTextService((req, p) =>
+            {
+                requests.Add(req);
+                return TranslationResult.Ok("译文" + requests.Count, p.Id, p.Name, 2);
+            });
+            var router = new TranslationRouter(usage: new TranslationUsageStore(persist: false), factory: _ => fake);
+            var coordinator = new RealtimeSubtitleCoordinator(router);
+            var cfg = CoordinatorConfig();
+            cfg.Glossary = "Fermi = 费米";
+            await coordinator.ProcessSegmentCardsAsync("Hello world.", "en", cfg);
+            await coordinator.ProcessSegmentCardsAsync("How are you?", "en", cfg);
+
+            Assert.AreEqual(2, requests.Count);
+            Assert.AreEqual("Fermi = 费米", requests[0].Glossary);
+            Assert.AreEqual("", requests[0].Context);
+            StringAssert.Contains(requests[1].Context, "Hello world. => 译文1");
+            Assert.AreEqual("Fermi = 费米", requests[1].Glossary);
         }
 
         [TestMethod]

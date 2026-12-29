@@ -358,6 +358,8 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
     public double BatchWindowMs { get => _batchWindowMs; set => SetProperty(ref _batchWindowMs, value); }
     public double TimeoutMs { get => _timeoutMs; set => SetProperty(ref _timeoutMs, value); }
     public string CustomSystemPrompt { get => _customSystemPrompt; set => SetProperty(ref _customSystemPrompt, value ?? ""); }
+    private string _glossary = "";
+    public string Glossary { get => _glossary; set => SetProperty(ref _glossary, value ?? ""); }
 
     // ---- Style properties (all raise StyleChanged for the live preview) ----
     public string FontFamilyName { get => _fontFamilyName; set => SetStyleProperty(ref _fontFamilyName, value ?? "Microsoft YaHei UI"); }
@@ -461,6 +463,7 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
         BatchWindowMs = source.BatchWindowMs;
         TimeoutMs = source.TimeoutMs;
         CustomSystemPrompt = source.CustomSystemPrompt;
+        Glossary = source.Glossary;
 
         var style = source.Style;
         FontFamilyName = style.FontFamily;
@@ -533,6 +536,7 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
             BatchWindowMs = (int)Math.Round(Math.Clamp(BatchWindowMs, 0, 3000)),
             TimeoutMs = (int)Math.Round(Math.Clamp(TimeoutMs, 1000, 30000)),
             CustomSystemPrompt = (CustomSystemPrompt ?? "").Trim(),
+            Glossary = (Glossary ?? "").Trim(),
             Style = style,
             Providers = Providers.Select(p => p.BuildConfig()).ToList()
         };

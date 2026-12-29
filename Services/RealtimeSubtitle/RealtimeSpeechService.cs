@@ -218,6 +218,11 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                                 .ConfigureAwait(false);
                             if (ct.IsCancellationRequested || Volatile.Read(ref _runId) != runId) continue;
                             if (string.IsNullOrWhiteSpace(detail.Text)) continue;
+                            if (!detail.IsSpeechEvent)
+                            {
+                                Logger.Info($"[RealtimeSubtitle] skip non-speech event={detail.Event} chars={detail.Text.Length}");
+                                continue;
+                            }
                             Logger.Info(
                                 $"[RealtimeSubtitle] asr lang={(string.IsNullOrWhiteSpace(detail.Language) ? "unknown" : detail.Language)} " +
                                 $"chars={detail.Text.Length}");
@@ -262,7 +267,9 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             var lastLength = 0;
             while (!ct.IsCancellationRequested)
             {
-                try { await Task.Delay(500, ct).ConfigureAwait(false); }
+                // Short utterances refresh faster; long ones back off slightly to save CPU.
+                var delayMs = lastLength > 0 && lastLength < AudioLoopbackCapture.TargetSampleRate * 3 ? 400 : 550;
+                try { await Task.Delay(delayMs, ct).ConfigureAwait(false); }
                 catch (OperationCanceledException) { return; }
                 if (ct.IsCancellationRequested || Volatile.Read(ref _runId) != runId) return;
                 if (_paused) continue;
@@ -296,6 +303,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                         .ConfigureAwait(false);
                     if (ct.IsCancellationRequested || Volatile.Read(ref _runId) != runId) return;
                     if (string.IsNullOrWhiteSpace(detail.Text)) continue;
+                    if (!detail.IsSpeechEvent) continue;
                     var startUtc = timelineOrigin.AddSeconds(segmentId / (double)AudioLoopbackCapture.TargetSampleRate);
                     var endUtc = timelineOrigin.AddSeconds((segmentId + snapshot.Length) / (double)AudioLoopbackCapture.TargetSampleRate);
                     PartialRecognized?.Invoke(new SpeechSegmentResult

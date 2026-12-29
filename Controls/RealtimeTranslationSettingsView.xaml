@@ -341,6 +341,10 @@
         <StackPanel>
           <TextBlock Style="{StaticResource RtSectionTitle}" Text="{DynamicResource RealtimeTranslation_SectionApi}"/>
 
+          <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_Glossary}" Margin="0,2,0,4"/>
+          <TextBox Style="{StaticResource RtTextBox}" Text="{Binding Glossary, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="True" Height="54" VerticalScrollBarVisibility="Auto" Margin="0,0,0,4"/>
+          <TextBlock Style="{StaticResource RtHint}" Text="{DynamicResource RealtimeTranslation_GlossaryHint}" Margin="0,0,0,8"/>
+
           <WrapPanel Orientation="Horizontal" Margin="0,0,0,6">
             <Button Style="{StaticResource RtButton}" Content="{DynamicResource RealtimeTranslation_AddPreset}" Click="BtnAddPreset_Click" Margin="0,0,6,6"/>
             <Button Style="{StaticResource RtButton}" Content="{DynamicResource RealtimeTranslation_AddCustom}" Click="BtnAddCustom_Click" Margin="0,0,6,6"/>

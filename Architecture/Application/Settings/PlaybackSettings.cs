@@ -768,6 +768,8 @@ namespace LibmpvIptvClient
         public SubtitleStyleConfig Style { get; set; } = new SubtitleStyleConfig();
         public List<TranslationProviderConfig> Providers { get; set; } = TranslationProviderPresets.CreateDefaultProviders().ToList();
         public string CustomSystemPrompt { get; set; } = "";
+        /// <summary>Optional glossary, one entry per line ("source term = target term" or a plain term).</summary>
+        public string Glossary { get; set; } = "";
 
         public void Normalize()
         {
@@ -794,6 +796,7 @@ namespace LibmpvIptvClient
                 p.MonthlyCharLimit = Math.Max(0, p.MonthlyCharLimit);
             }
             CustomSystemPrompt ??= "";
+            Glossary ??= "";
         }
 
         public RealtimeTranslationConfig Clone()
@@ -813,6 +816,7 @@ namespace LibmpvIptvClient
                 PauseOnMute = PauseOnMute,
                 Style = (Style ?? new SubtitleStyleConfig()).Clone(),
                 CustomSystemPrompt = CustomSystemPrompt ?? "",
+                Glossary = Glossary ?? "",
                 Providers = new List<TranslationProviderConfig>()
             };
             if (Providers != null)
@@ -843,6 +847,7 @@ namespace LibmpvIptvClient
             Style = copy.Style;
             Providers = copy.Providers;
             CustomSystemPrompt = copy.CustomSystemPrompt;
+            Glossary = copy.Glossary;
         }
     }
 

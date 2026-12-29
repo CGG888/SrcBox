@@ -48,6 +48,9 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
         private Task _publishTail = Task.CompletedTask;
         private long _sequence;
         private long _lastFinalSegmentId;
+        private readonly object _contextGate = new();
+        private readonly List<string> _contextHistory = new();
+        private const int MaxContextEntries = 3;
         private readonly Func<DateTime> _utcNow;
         private readonly RealtimeSubtitleLatencyTracker _latency = new();
 
@@ -100,6 +103,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 _batchCts = null;
                 _lastFinalSegmentId = 0;
             }
+            lock (_contextGate) { _contextHistory.Clear(); }
             try { old?.Cancel(); } catch { }
             try { old?.Dispose(); } catch { }
         }
@@ -119,6 +123,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 _batchStartUtc = default;
                 _batchEndUtc = default;
             }
+            lock (_contextGate) { _contextHistory.Clear(); }
             try { batch?.Cancel(); } catch { }
             try { old?.Cancel(); } catch { }
             try { old?.Dispose(); } catch { }
@@ -268,6 +273,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 if (clean.Length == 0) return;
                 var activeConfig = (config ?? CurrentConfig()).Clone();
                 activeConfig.Normalize();
+                var context = CurrentContextSnapshot();
                 var sentences = SubtitleTextSegmenter.SplitSentences(clean);
                 if (sentences.Count == 0) sentences.Add(clean);
                 var work = CreateSentenceWork(sentences, audioStartUtc, audioEndUtc, segmentId);
@@ -279,7 +285,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
 
                 // Start every sentence together so one slow request no longer delays the rest;
                 // PublishBatchAsync emits cards in global submission order across batches.
-                var tasks = StartSentenceTranslations(work, detectedLanguage, activeConfig, ct);
+                var tasks = StartSentenceTranslations(work, detectedLanguage, activeConfig, ct, context);
                 await PublishBatchAsync(tasks, ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException) { }
@@ -352,13 +358,14 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             List<SentenceWork> work,
             string detectedLanguage,
             RealtimeTranslationConfig config,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            string context = "")
         {
             var tasks = new List<Task<SubtitleDisplay?>>(work.Count);
             foreach (var item in work)
             {
                 if (cancellationToken.IsCancellationRequested) break;
-                tasks.Add(ProcessSentenceSafelyAsync(item, detectedLanguage, config, cancellationToken));
+                tasks.Add(ProcessSentenceSafelyAsync(item, detectedLanguage, config, cancellationToken, context));
             }
             return tasks;
         }
@@ -371,11 +378,12 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             SentenceWork work,
             string detectedLanguage,
             RealtimeTranslationConfig config,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            string context = "")
         {
             try
             {
-                return await ProcessSentenceAsync(work, detectedLanguage, config, cancellationToken).ConfigureAwait(false);
+                return await ProcessSentenceAsync(work, detectedLanguage, config, cancellationToken, context).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -484,8 +492,9 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             var sentences = SubtitleTextSegmenter.SplitSentences(clean);
             if (sentences.Count == 0) sentences.Add(clean);
             var work = CreateSentenceWork(sentences, default, default);
+            var context = CurrentContextSnapshot();
 
-            var tasks = StartSentenceTranslations(work, detectedLanguage, config, cancellationToken);
+            var tasks = StartSentenceTranslations(work, detectedLanguage, config, cancellationToken, context);
             foreach (var task in tasks)
             {
                 var card = await AwaitCardAsync(task, cancellationToken).ConfigureAwait(false);
@@ -498,7 +507,8 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             SentenceWork work,
             string detectedLanguage,
             RealtimeTranslationConfig config,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            string context = "")
         {
             var clean = work.Text;
             var source = config.SourceLanguage;
@@ -530,7 +540,9 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 Text = clean,
                 SourceLanguage = source,
                 TargetLanguage = target,
-                SystemPrompt = config.CustomSystemPrompt
+                SystemPrompt = config.CustomSystemPrompt,
+                Glossary = config.Glossary ?? "",
+                Context = context ?? ""
             };
 
             var startedUtc = _utcNow();
@@ -551,6 +563,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
 
             if (result.Success && !string.IsNullOrWhiteSpace(result.Text))
             {
+                AppendContext(clean, result.Text);
                 return new SubtitleDisplay
                 {
                     OriginalText = clean,
@@ -571,6 +584,29 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 $"[RealtimeSubtitle] translation failed kind={result.ErrorKind} provider={result.ProviderName} " +
                 $"source={source} target={target} msg={result.ErrorMessage}");
             return MakeFallback(clean, source, config, result.ErrorMessage, seq, work.AudioStartUtc, work.AudioEndUtc, translationMs, work.SegmentId);
+        }
+
+        private string CurrentContextSnapshot()
+        {
+            lock (_contextGate)
+            {
+                return _contextHistory.Count == 0 ? "" : string.Join("\n", _contextHistory);
+            }
+        }
+
+        /// <summary>Keeps the last few finalized sentence pairs so translations stay coherent.</summary>
+        private void AppendContext(string source, string translation)
+        {
+            var src = (source ?? "").Trim();
+            var dst = (translation ?? "").Trim();
+            if (src.Length == 0 || dst.Length == 0) return;
+            if (src.Length > 160) src = src.Substring(0, 160);
+            if (dst.Length > 160) dst = dst.Substring(0, 160);
+            lock (_contextGate)
+            {
+                _contextHistory.Add(src + " => " + dst);
+                while (_contextHistory.Count > MaxContextEntries) _contextHistory.RemoveAt(0);
+            }
         }
 
         private RealtimeTranslationConfig CurrentConfig()
