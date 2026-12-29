@@ -2030,6 +2030,75 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public async Task ModelCache_PersistsAcrossRestartAndSurvivesFetchFailure()
+        {
+            var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "srcbox-models-" + Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(dir);
+            var cachePath = System.IO.Path.Combine(dir, TranslationModelCacheStore.FileName);
+            try
+            {
+                var service = new MutableModelService { Models = new[] { "model-a", "model-b" } };
+                var router = new TranslationRouter(usage: new TranslationUsageStore(persist: false), factory: _ => service);
+                var cfg = new RealtimeTranslationConfig
+                {
+                    Providers = new List<TranslationProviderConfig>
+                    {
+                        new() { Id = "p1", Name = "P", Kind = TranslationProviderKind.OpenAiCompatible, Enabled = true, BaseUrl = "https://example.test/v1", Model = "model-a" }
+                    }
+                };
+                cfg.Normalize();
+                var first = new LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings.SettingsRealtimeTranslationViewModel(router, new TranslationModelCacheStore(cachePath));
+                first.LoadFrom(cfg);
+                await first.DiscoverModelsAsync();
+                Assert.AreEqual(1, service.ListCalls);
+                CollectionAssert.AreEquivalent(new[] { "model-a", "model-b" }, first.Models.ToList());
+                Assert.IsTrue(System.IO.File.Exists(cachePath));
+
+                // Simulated app restart: fresh VM/store loads the saved list without calling the API.
+                var restarted = new LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings.SettingsRealtimeTranslationViewModel(router, new TranslationModelCacheStore(cachePath));
+                restarted.LoadFrom(cfg);
+                CollectionAssert.AreEquivalent(new[] { "model-a", "model-b" }, restarted.Models.ToList());
+                Assert.AreEqual(1, service.ListCalls, "Opening the settings page must not request the API again.");
+
+                // Explicit refresh overwrites the saved list.
+                service.Models = new[] { "model-c" };
+                await restarted.DiscoverModelsAsync();
+                Assert.AreEqual(2, service.ListCalls);
+                CollectionAssert.AreEqual(new[] { "model-c" }, restarted.Models.ToList());
+                Assert.AreEqual("model-c", new TranslationModelCacheStore(cachePath).Get(
+                    TranslationModelCacheStore.BuildKey("p1", "https://example.test/v1", AiApiFormat.OpenAiChat, TranslationProviderKind.OpenAiCompatible)).Single());
+
+                // Failed refresh keeps the cached list intact.
+                service.Fail = true;
+                await restarted.DiscoverModelsAsync();
+                Assert.AreEqual(3, service.ListCalls);
+                CollectionAssert.AreEqual(new[] { "model-c" }, restarted.Models.ToList());
+                var reloaded = new LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings.SettingsRealtimeTranslationViewModel(router, new TranslationModelCacheStore(cachePath));
+                reloaded.LoadFrom(cfg);
+                CollectionAssert.AreEqual(new[] { "model-c" }, reloaded.Models.ToList());
+            }
+            finally
+            {
+                try { System.IO.Directory.Delete(dir, true); } catch { }
+            }
+        }
+
+        private sealed class MutableModelService : ITranslationService
+        {
+            public IReadOnlyList<string> Models { get; set; } = Array.Empty<string>();
+            public bool Fail { get; set; }
+            public int ListCalls { get; private set; }
+            public Task<TranslationResult> TranslateAsync(TranslationRequest request, TranslationProviderConfig config, CancellationToken cancellationToken)
+                => Task.FromResult(TranslationResult.Ok("ok", config.Id, config.Name, 1));
+            public Task<IReadOnlyList<string>> ListModelsAsync(TranslationProviderConfig config, CancellationToken cancellationToken)
+            {
+                ListCalls++;
+                if (Fail) throw new InvalidOperationException("network down");
+                return Task.FromResult(Models);
+            }
+        }
+
+        [TestMethod]
         public async Task DiscoverModels_OnlyFreeFilterHidesNonFreeModels()
         {
             var fake = new FakeModelService { Models = new[] { "glm-4-plus", "glm-4.7-flash-free", "openrouter/free", "model:0" } };

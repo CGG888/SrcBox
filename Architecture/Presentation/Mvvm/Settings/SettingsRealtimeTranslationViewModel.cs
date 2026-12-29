@@ -313,9 +313,12 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
     public event EventHandler? StyleChanged;
     public event EventHandler? SelectedProviderChanged;
 
-    public SettingsRealtimeTranslationViewModel(TranslationRouter? router = null)
+    private readonly TranslationModelCacheStore _modelCache;
+
+    public SettingsRealtimeTranslationViewModel(TranslationRouter? router = null, TranslationModelCacheStore? modelCache = null)
     {
         _router = router ?? TranslationRouter.Shared;
+        _modelCache = modelCache ?? new TranslationModelCacheStore();
         SourceLanguageOptions = TranslationLanguageMap.SourceLanguages
             .Select(x => new RealtimeSettingsChoice { Code = x.Code, Display = TranslationLanguageMap.SourceDisplayName(x.Code) }).ToList();
         TargetLanguageOptions = TranslationLanguageMap.TargetLanguages
@@ -442,8 +445,8 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
             Models.Clear();
             if (value != null && !string.IsNullOrEmpty(keepModel) && string.IsNullOrEmpty(value.Model))
                 value.Model = keepModel;
+            LoadCachedModels(value);
             OnPropertyChanged(nameof(HasModels));
-            ModelStatus = "";
             TestStatus = "";
             RefreshUsage();
             SelectedProviderChanged?.Invoke(this, EventArgs.Empty);
@@ -762,17 +765,24 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
         try
         {
             var models = await _router.ListModelsAsync(row.BuildLiveConfig(), cancellationToken).ConfigureAwait(true);
-            _allModels.Clear();
-            _allModels.AddRange(models);
-            if (_allModels.Count == 0)
+            if (models.Count == 0)
             {
-                Models.Clear();
-                OnPropertyChanged(nameof(HasModels));
+                // Empty response is treated like a failed refresh: keep any cached list intact.
+                if (_allModels.Count > 0)
+                    ApplyModelFilter();
+                else
+                {
+                    Models.Clear();
+                    OnPropertyChanged(nameof(HasModels));
+                }
                 ModelStatus = Localizer.S("RealtimeTranslation_ModelsEmpty", "No models returned; enter the model id manually.");
             }
             else
             {
+                _allModels.Clear();
+                _allModels.AddRange(models);
                 ApplyModelFilter();
+                _modelCache.Set(CacheKeyFor(row), models);
             }
         }
         catch (OperationCanceledException)
@@ -787,6 +797,22 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
         {
             IsDiscoveringModels = false;
         }
+    }
+
+    private static string CacheKeyFor(TranslationProviderRow row)
+        => TranslationModelCacheStore.BuildKey(row.Id, row.BaseUrl, row.ApiFormat, row.Kind);
+
+    /// <summary>Restores previously fetched model ids for the selected provider without a request.</summary>
+    private void LoadCachedModels(TranslationProviderRow? row)
+    {
+        if (row == null) return;
+        var cached = _modelCache.Get(CacheKeyFor(row));
+        if (cached.Count == 0) return;
+        _allModels.Clear();
+        _allModels.AddRange(cached);
+        ApplyModelFilter();
+        ModelStatus = string.Format(
+            Localizer.S("RealtimeTranslation_ModelsCached", "Loaded {0} cached model(s)."), Models.Count);
     }
 
     private void ApplyModelFilter()

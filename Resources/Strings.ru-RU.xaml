@@ -1477,6 +1477,7 @@
   <sys:String x:Key="RealtimeTranslation_ApiFormat_AnthropicMessages">Anthropic Messages</sys:String>
   <sys:String x:Key="RealtimeTranslation_ApiFormat_OpenAiResponses">OpenAI Responses</sys:String>
   <sys:String x:Key="RealtimeTranslation_GroupGlobal">Зарубежные платные</sys:String>
+  <sys:String x:Key="RealtimeTranslation_ModelsCached">Загружено {0} моделей из кэша.</sys:String>
   <sys:String x:Key="RealtimeTranslation_Glossary">Глоссарий (необязательно, по одному на строку, напр. OpenAI = OpenAI)</sys:String>
   <sys:String x:Key="RealtimeTranslation_GlossaryHint">Глоссарий отправляется с каждым запросом перевода, чтобы имена и термины переводились единообразно; формат строки «источник = перевод» или один термин.</sys:String>
   <sys:String x:Key="RealtimeTranslation_CustomSystemPrompt">Свой системный промпт (необязательно)</sys:String>
