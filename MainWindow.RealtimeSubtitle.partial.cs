@@ -565,7 +565,9 @@ namespace LibmpvIptvClient
             if (RealtimeSubtitlePopup.IsOpen && _realtimeSubtitlePending.Count == 0
                 && display.SegmentId != 0 && _lastRealtimeSubtitleDisplay != null
                 && _lastRealtimeSubtitleDisplay.IsPreview
-                && _lastRealtimeSubtitleDisplay.SegmentId == display.SegmentId)
+                && _lastRealtimeSubtitleDisplay.SegmentId == display.SegmentId
+                && (_lastRealtimeSubtitleDisplay.Sequence == 0 || display.Sequence == 0
+                    || _lastRealtimeSubtitleDisplay.Sequence == display.Sequence))
             {
                 _lastRealtimeSubtitleDisplay = display;
                 RenderRealtimeSubtitle(display, animate: false);

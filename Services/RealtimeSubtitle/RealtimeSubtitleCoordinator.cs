@@ -326,6 +326,31 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             return work;
         }
 
+        private void EmitTranslationPreview(string original, string partialTranslation, string detectedLanguage, long sequence, long segmentId, DateTime audioStartUtc, DateTime audioEndUtc)
+        {
+            var text = (partialTranslation ?? "").Trim();
+            if (text.Length == 0) return;
+            var display = new SubtitleDisplay
+            {
+                OriginalText = original,
+                TranslatedText = text,
+                IsPreview = true,
+                IsFallback = false,
+                StatusText = "",
+                DetectedLanguage = detectedLanguage,
+                ProviderName = "",
+                Sequence = sequence,
+                SegmentId = segmentId,
+                AudioStartUtc = audioStartUtc,
+                AudioEndUtc = audioEndUtc
+            };
+            try { SubtitlePreviewReady?.Invoke(display); }
+            catch (Exception ex)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn("[RealtimeSubtitle] streaming preview handler failed: " + ex.Message);
+            }
+        }
+
         private void EmitPreview(string text, string detectedLanguage, long sequence, DateTime audioStartUtc, DateTime audioEndUtc, long segmentId = 0)
         {
             if (audioEndUtc != default)
@@ -535,6 +560,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 };
             }
 
+            var lastEmitTicks = 0L;
             var request = new TranslationRequest
             {
                 Text = clean,
@@ -542,7 +568,20 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 TargetLanguage = target,
                 SystemPrompt = config.CustomSystemPrompt,
                 Glossary = config.Glossary ?? "",
-                Context = context ?? ""
+                Context = context ?? "",
+                AllowStreaming = true
+            };
+            request.OnDelta = partial =>
+            {
+                if (cancellationToken.IsCancellationRequested) return;
+                var text = (partial ?? "").Trim();
+                if (text.Length == 0) return;
+                // Coalesce token deltas so the UI refreshes smoothly instead of per token.
+                var now = Environment.TickCount64;
+                var last = Interlocked.Read(ref lastEmitTicks);
+                if (now - last < 80) return;
+                if (Interlocked.CompareExchange(ref lastEmitTicks, now, last) != last) return;
+                EmitTranslationPreview(clean, text, source, seq, work.SegmentId, work.AudioStartUtc, work.AudioEndUtc);
             };
 
             var startedUtc = _utcNow();

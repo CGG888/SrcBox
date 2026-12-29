@@ -466,6 +466,7 @@
 
                 <Expander Header="{DynamicResource RealtimeTranslation_AdvancedSettings}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,4,0,0">
                   <StackPanel Margin="0,8,0,0">
+                    <CheckBox Content="{DynamicResource RealtimeTranslation_Streaming}" IsChecked="{Binding Streaming}" Margin="0,0,0,8"/>
                     <Grid Margin="0,0,0,8">
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="112"/>

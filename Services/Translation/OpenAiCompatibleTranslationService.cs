@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -46,6 +47,7 @@ namespace LibmpvIptvClient.Services.Translation
                 request.Context);
             var userText = TranslationPromptBuilder.BuildUserPrompt(request.Text, request.SourceLanguage);
 
+            var streaming = config.Streaming && request.AllowStreaming && request.OnDelta != null;
             var payload = new
             {
                 model = config.Model.Trim(),
@@ -54,7 +56,7 @@ namespace LibmpvIptvClient.Services.Translation
                     new { role = "system", content = systemPrompt },
                     new { role = "user", content = userText }
                 },
-                stream = false
+                stream = streaming
             };
 
             var sw = Stopwatch.StartNew();
@@ -66,6 +68,29 @@ namespace LibmpvIptvClient.Services.Translation
                 TranslationHttpHelper.AddExtraHeaders(httpRequest, config);
 
                 using var response = await _http.SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+
+                if (streaming && response.IsSuccessStatusCode)
+                {
+                    var mediaType = response.Content.Headers.ContentType?.MediaType ?? "";
+                    if (mediaType.IndexOf("event-stream", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        var streamed = await ReadStreamedTranslationAsync(response, request.OnDelta, cancellationToken).ConfigureAwait(false);
+                        sw.Stop();
+                        var streamedText = CleanTranslationOutput(streamed);
+                        if (string.IsNullOrWhiteSpace(streamedText))
+                            return TranslationResult.Fail(TranslationErrorKind.InvalidResponse, "Empty translation response.", providerId, providerName);
+                        return TranslationResult.Ok(streamedText, providerId, providerName, (int)sw.ElapsedMilliseconds);
+                    }
+                    // Endpoint ignored stream=true and answered with a normal JSON body.
+                    var jsonBody = await TranslationHttpHelper.ReadBodyAsync(response, cancellationToken).ConfigureAwait(false);
+                    sw.Stop();
+                    var plainText = CleanTranslationOutput(ExtractContent(jsonBody));
+                    if (string.IsNullOrWhiteSpace(plainText))
+                        return TranslationResult.Fail(TranslationErrorKind.InvalidResponse, "Empty translation response.", providerId, providerName);
+                    request.OnDelta?.Invoke(plainText);
+                    return TranslationResult.Ok(plainText, providerId, providerName, (int)sw.ElapsedMilliseconds);
+                }
+
                 var body = await TranslationHttpHelper.ReadBodyAsync(response, cancellationToken).ConfigureAwait(false);
                 sw.Stop();
 
@@ -91,6 +116,67 @@ namespace LibmpvIptvClient.Services.Translation
                 failed.LatencyMs = (int)sw.ElapsedMilliseconds;
                 return failed;
             }
+        }
+
+        /// <summary>Reads SSE chunks from a streaming chat completion and forwards cumulative text.</summary>
+        private static async Task<string> ReadStreamedTranslationAsync(
+            HttpResponseMessage response,
+            Action<string> onDelta,
+            CancellationToken cancellationToken)
+        {
+            var accumulated = new StringBuilder();
+            using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            while (true)
+            {
+                var line = await reader.ReadLineAsync().ConfigureAwait(false);
+                if (line == null) break;
+                cancellationToken.ThrowIfCancellationRequested();
+                if (line.Length == 0) continue;
+                if (!line.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) continue;
+                var data = line.Substring(5).Trim();
+                if (data.Length == 0) continue;
+                if (data == "[DONE]") break;
+                var delta = ExtractStreamDelta(data);
+                if (string.IsNullOrEmpty(delta)) continue;
+                accumulated.Append(delta);
+                try { onDelta(accumulated.ToString()); } catch { }
+            }
+            return accumulated.ToString();
+        }
+
+        /// <summary>Extracts delta content from one streaming chat-completion JSON chunk.</summary>
+        public static string ExtractStreamDelta(string json)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return "";
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                var root = doc.RootElement;
+                if (!root.TryGetProperty("choices", out var choices) || choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0)
+                    return "";
+                var first = choices[0];
+                if (first.TryGetProperty("delta", out var delta) && delta.ValueKind == JsonValueKind.Object
+                    && delta.TryGetProperty("content", out var content))
+                {
+                    if (content.ValueKind == JsonValueKind.String) return content.GetString() ?? "";
+                    if (content.ValueKind == JsonValueKind.Array)
+                    {
+                        var sb = new StringBuilder();
+                        foreach (var part in content.EnumerateArray())
+                        {
+                            if (part.ValueKind == JsonValueKind.String) sb.Append(part.GetString());
+                            else if (part.ValueKind == JsonValueKind.Object && part.TryGetProperty("text", out var text) && text.ValueKind == JsonValueKind.String)
+                                sb.Append(text.GetString());
+                        }
+                        return sb.ToString();
+                    }
+                }
+                if (first.TryGetProperty("text", out var legacy) && legacy.ValueKind == JsonValueKind.String)
+                    return legacy.GetString() ?? "";
+            }
+            catch { }
+            return "";
         }
 
         /// <summary>

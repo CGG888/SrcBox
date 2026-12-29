@@ -1408,6 +1408,16 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void StreamDelta_ExtractsStringAndArrayContent()
+        {
+            Assert.AreEqual("你好", OpenAiCompatibleTranslationService.ExtractStreamDelta(
+                "{\"choices\":[{\"delta\":{\"content\":\"你好\"}}]}"));
+            Assert.AreEqual("世界", OpenAiCompatibleTranslationService.ExtractStreamDelta(
+                "{\"choices\":[{\"delta\":{\"content\":[{\"text\":\"世界\"}]}}]}"));
+            Assert.AreEqual("", OpenAiCompatibleTranslationService.ExtractStreamDelta("[DONE]"));
+        }
+
+        [TestMethod]
         public void SpeechEventTag_DistinguishesSpeechFromMusic()
         {
             Assert.AreEqual("Speech", OfflineSpeechRecognizer.ExtractEvent("<|en|><|NEUTRAL|><|Speech|><|woitn|> hello"));
@@ -1654,6 +1664,34 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual("", requests[0].Context);
             StringAssert.Contains(requests[1].Context, "Hello world. => 译文1");
             Assert.AreEqual("Fermi = 费米", requests[1].Glossary);
+        }
+
+        [TestMethod]
+        public async Task Coordinator_StreamingDeltaEmitsTranslationPreview()
+        {
+            var fake = new FakeTextService((req, p) =>
+            {
+                req.OnDelta?.Invoke("你");
+                Thread.Sleep(110);
+                req.OnDelta?.Invoke("你好");
+                return TranslationResult.Ok("你好世界。", p.Id, p.Name, 2);
+            });
+            var router = new TranslationRouter(usage: new TranslationUsageStore(persist: false), factory: _ => fake);
+            var coordinator = new RealtimeSubtitleCoordinator(router);
+            var previews = new List<SubtitleDisplay>();
+            coordinator.SubtitlePreviewReady += d => previews.Add(d);
+            var cfg = CoordinatorConfig();
+            cfg.BatchWindowMs = 0;
+            coordinator.UpdateConfig(cfg);
+            coordinator.StartSession();
+            var tcs = new TaskCompletionSource<SubtitleDisplay>(TaskCreationOptions.RunContinuationsAsynchronously);
+            coordinator.SubtitleReady += d => tcs.TrySetResult(d);
+            coordinator.Submit(new SpeechSegmentResult { Text = "Hello world.", DetectedLanguage = "en", SegmentId = 7 });
+            await tcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            coordinator.StopSession();
+
+            Assert.IsTrue(previews.Any(p => p.IsPreview && p.SegmentId == 7 && p.TranslatedText == "你"));
+            Assert.IsTrue(previews.Any(p => p.IsPreview && p.SegmentId == 7 && p.TranslatedText == "你好"));
         }
 
         [TestMethod]

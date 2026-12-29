@@ -47,6 +47,10 @@ namespace LibmpvIptvClient.Services.Translation
         public string Glossary { get; set; } = "";
         /// <summary>Recent finalized sentence pairs for pronoun/term continuity.</summary>
         public string Context { get; set; } = "";
+        /// <summary>When true and the provider supports it, the service streams partial translations.</summary>
+        public bool AllowStreaming { get; set; }
+        /// <summary>Receives the cumulative translated text while a streaming request is in flight.</summary>
+        public Action<string>? OnDelta { get; set; }
     }
 
     public sealed class TranslationResult

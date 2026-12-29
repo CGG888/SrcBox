@@ -1017,7 +1017,8 @@ namespace LibmpvIptvClient
         public string EncryptedSecondarySecret { get; set; } = "";
 
         public string SystemPrompt { get; set; } = "";
-        public bool Streaming { get; set; } = false;
+        /// <summary>Prefer SSE streaming for providers that support it (OpenAI-compatible chat endpoints).</summary>
+        public bool Streaming { get; set; } = true;
         public Dictionary<string, string> ExtraHeaders { get; set; } = new Dictionary<string, string>();
 
         public int TimeoutMs { get; set; } = 0;

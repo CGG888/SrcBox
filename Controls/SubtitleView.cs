@@ -229,11 +229,22 @@ namespace LibmpvIptvClient.Controls
             }
             _pageReadingTexts = readingTexts;
 
+            // Reserve the tallest page height of this card so page flips never make the popup jump.
+            var maxTranslatedLines = translatedPages.Count == 0 ? 0 : translatedPages.Max(page => page.Count);
+            var maxOriginalLines = originalPages.Count == 0 ? 0 : originalPages.Max(page => page.Count);
+
             var translatedPage = _pageIndex < translatedPages.Count ? translatedPages[_pageIndex] : new List<string>();
             layout.TranslatedLines = translatedPage
                 .Select(line => BuildLine(line, translatedTypeface, _style.FontSize, translatedColor))
                 .ToList();
             var translatedTextHeight = layout.TranslatedLines.Sum(ft => ft.Height * _style.LineSpacing);
+            if (layout.TranslatedLines.Count < maxTranslatedLines)
+            {
+                var lineHeight = layout.TranslatedLines.Count > 0
+                    ? layout.TranslatedLines[0].Height
+                    : BuildLine("Ag", translatedTypeface, _style.FontSize, translatedColor).Height;
+                translatedTextHeight += (maxTranslatedLines - layout.TranslatedLines.Count) * lineHeight * _style.LineSpacing;
+            }
             layout.TranslatedBlockHeight = translatedTextHeight + paddingV * 2;
 
             if (_showOriginal)
@@ -244,6 +255,13 @@ namespace LibmpvIptvClient.Controls
                     .Select(line => BuildLine(line, originalTypeface, originalSize, originalColor))
                     .ToList();
                 var originalTextHeight = layout.OriginalLines.Sum(ft => ft.Height * _style.OriginalLineSpacing);
+                if (layout.OriginalLines.Count < maxOriginalLines)
+                {
+                    var originalLineHeight = layout.OriginalLines.Count > 0
+                        ? layout.OriginalLines[0].Height
+                        : BuildLine("Ag", originalTypeface, originalSize, originalColor).Height;
+                    originalTextHeight += (maxOriginalLines - layout.OriginalLines.Count) * originalLineHeight * _style.OriginalLineSpacing;
+                }
                 layout.OriginalBlockHeight = originalTextHeight + originalPaddingV * 2;
                 layout.Gap = Math.Clamp(_style.OriginalGap, 0, 40);
             }
@@ -326,11 +344,16 @@ namespace LibmpvIptvClient.Controls
                 bool backgroundEnabled,
                 Color backgroundColor,
                 double backgroundOpacity,
-                double cornerRadius)
+                double cornerRadius,
+                double reservedHeight)
             {
-                if (lines.Count == 0) return;
+                if (lines.Count == 0)
+                {
+                    y += Math.Max(0, reservedHeight);
+                    return;
+                }
                 var textHeight = lines.Sum(ft => ft.Height * lineSpacing);
-                var blockHeight = textHeight + paddingV * 2;
+                var blockHeight = Math.Max(textHeight + paddingV * 2, reservedHeight);
 
                 if (backgroundEnabled)
                 {
@@ -388,7 +411,8 @@ namespace LibmpvIptvClient.Controls
                 layout.TranslatedTextWidth,
                 translatedColor,
                 _style.OutlineEnabled, translatedOutline, _style.OutlineThickness,
-                _style.BackgroundEnabled, translatedBackground, _style.BackgroundOpacity, _style.CornerRadius);
+                _style.BackgroundEnabled, translatedBackground, _style.BackgroundOpacity, _style.CornerRadius,
+                layout.TranslatedBlockHeight);
 
             void DrawOriginal() => DrawBlock(
                 layout.OriginalLines,
@@ -397,7 +421,7 @@ namespace LibmpvIptvClient.Controls
                 originalColor,
                 _style.OriginalOutlineEnabled, originalOutline, _style.OriginalOutlineThickness,
                 _style.OriginalBackgroundEnabled, originalBackground, _style.OriginalBackgroundOpacity,
-                _style.OriginalBackgroundCornerRadius);
+                _style.OriginalBackgroundCornerRadius, layout.OriginalBlockHeight);
 
             if (layout.OriginalLines.Count > 0 && layout.OriginalAbove)
             {
