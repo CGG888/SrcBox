@@ -156,7 +156,24 @@ namespace LibmpvIptvClient.Services.Translation
                 return Array.Empty<string>();
             var service = _factory(provider.Kind);
             if (service == null) return Array.Empty<string>();
-            return await service.ListModelsAsync(provider, cancellationToken).ConfigureAwait(false);
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutCts.CancelAfter(12000);
+            try
+            {
+                return await service.ListModelsAsync(provider, timeoutCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw new InvalidOperationException("Timed out while fetching the model list.");
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is not InvalidOperationException)
+            {
+                throw new InvalidOperationException(ex.Message);
+            }
         }
 
         private async Task<TranslationResult> ExecuteAsync(
@@ -180,6 +197,15 @@ namespace LibmpvIptvClient.Services.Translation
                 var result = await service.TranslateAsync(request, provider, timeoutCts.Token).ConfigureAwait(false);
                 sw.Stop();
                 if (result.LatencyMs <= 0) result.LatencyMs = (int)sw.ElapsedMilliseconds;
+                if (result.Success && TranslationOutputValidator.IsUntranslated(request, result.Text))
+                {
+                    result = TranslationResult.Fail(
+                        TranslationErrorKind.Untranslated,
+                        "Provider returned the source text unchanged.",
+                        provider.Id,
+                        provider.Name);
+                    result.LatencyMs = (int)sw.ElapsedMilliseconds;
+                }
                 if (recordUsage)
                     _usage.RecordRequest(provider.Id, request.Text?.Length ?? 0, result.Success);
                 return result;
@@ -243,6 +269,8 @@ namespace LibmpvIptvClient.Services.Translation
 
         private void ApplyCooldown(TranslationProviderConfig provider, TranslationResult failure)
         {
+            // An echoed source text is a per-request quality miss, not a reason to lock out the provider.
+            if (failure.ErrorKind == TranslationErrorKind.Untranslated) return;
             var seconds = failure.ErrorKind switch
             {
                 TranslationErrorKind.Auth => 600,

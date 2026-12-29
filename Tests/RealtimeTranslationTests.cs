@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using LibmpvIptvClient;
+using LibmpvIptvClient.Helpers;
 using LibmpvIptvClient.Services.RealtimeSubtitle;
 using LibmpvIptvClient.Services.Translation;
 using LibmpvIptvClient.Services.WebRemote.Voice;
@@ -178,7 +179,7 @@ namespace LibmpvIptvClient.Tests
         {
             Assert.AreEqual("zh-CN", TranslationLanguageMap.ToMyMemory("zh-Hans"));
             Assert.AreEqual("zh-TW", TranslationLanguageMap.ToMyMemory("zh-Hant"));
-            Assert.AreEqual("", TranslationLanguageMap.ToMyMemory("auto"));
+            Assert.AreEqual("Autodetect", TranslationLanguageMap.ToMyMemory("auto"));
             Assert.AreEqual("zh", TranslationLanguageMap.NormalizeSourceFromAsr("zh"));
             Assert.AreEqual("zh-Hant", TranslationLanguageMap.NormalizeSourceFromAsr("zh-Hant"));
             Assert.AreEqual("yue", TranslationLanguageMap.NormalizeSourceFromAsr("yue"));
@@ -508,6 +509,369 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual("en", OfflineSpeechRecognizer.ExtractLanguage("<|EN|>hello"));
             Assert.AreEqual("", OfflineSpeechRecognizer.ExtractLanguage("plain text"));
             Assert.AreEqual("", OfflineSpeechRecognizer.ExtractLanguage(null));
+        }
+    }
+
+    [TestClass]
+    public class TranslationQualityTests
+    {
+        [TestMethod]
+        public void OutputValidator_FlagsEchoedSentences()
+        {
+            var req = new TranslationRequest { Text = "Hello world, how are you?", SourceLanguage = "en", TargetLanguage = "zh-Hans" };
+            Assert.IsTrue(TranslationOutputValidator.IsUntranslated(req, "Hello world, how are you?"));
+            Assert.IsTrue(TranslationOutputValidator.IsUntranslated(req, "hello world how are you"));
+            Assert.IsFalse(TranslationOutputValidator.IsUntranslated(req, "你好世界，你好吗？"));
+        }
+
+        [TestMethod]
+        public void OutputValidator_AllowsShortNamesAcronymsAndNumbers()
+        {
+            var ok = new TranslationRequest { Text = "OK", TargetLanguage = "zh-Hans" };
+            Assert.IsFalse(TranslationOutputValidator.IsUntranslated(ok, "OK"));
+            var iphone = new TranslationRequest { Text = "iPhone 15", TargetLanguage = "zh-Hans" };
+            Assert.IsFalse(TranslationOutputValidator.IsUntranslated(iphone, "iPhone 15"));
+            var chinese = new TranslationRequest { Text = "今天天气不错。", TargetLanguage = "en" };
+            Assert.IsTrue(TranslationOutputValidator.IsUntranslated(chinese, "今天天气不错。"));
+            var withDigit = new TranslationRequest { Text = "I have 2 apples", TargetLanguage = "zh-Hans" };
+            Assert.IsTrue(TranslationOutputValidator.IsUntranslated(withDigit, "I have 2 apples"));
+            var chineseWithDigit = new TranslationRequest { Text = "今天有2个苹果", TargetLanguage = "en" };
+            Assert.IsTrue(TranslationOutputValidator.IsUntranslated(chineseWithDigit, "今天有2个苹果"));
+        }
+
+        [TestMethod]
+        public void PromptBuilder_KeepsUserPromptPureAndSetsLanguages()
+        {
+            var system = TranslationPromptBuilder.BuildSystemPrompt("zh-Hans", "", "en");
+            StringAssert.Contains(system, "Simplified Chinese");
+            StringAssert.Contains(system, "English");
+            StringAssert.Contains(system, "Never copy");
+            Assert.AreEqual("Hello world", TranslationPromptBuilder.BuildUserPrompt("Hello world", "en"));
+        }
+
+        [TestMethod]
+        public void CleanTranslationOutput_StripsFencesLabelsAndQuotes()
+        {
+            Assert.AreEqual("Hello", OpenAiCompatibleTranslationService.CleanTranslationOutput("```\n译文：Hello\n```"));
+            Assert.AreEqual("Hello", OpenAiCompatibleTranslationService.CleanTranslationOutput("\"Hello\""));
+            Assert.AreEqual("Hello", OpenAiCompatibleTranslationService.CleanTranslationOutput("Translation: Hello"));
+        }
+
+        [TestMethod]
+        public void ParseModelList_HandlesOpenAiGeminiAndCloudflareShapes()
+        {
+            var openAi = OpenAiCompatibleTranslationService.ParseModelList(
+                "{\"data\":[{\"id\":\"gpt-4o-mini\"},{\"id\":\"glm-4-flash\"}]}");
+            CollectionAssert.AreEqual(new[] { "gpt-4o-mini", "glm-4-flash" }, openAi);
+            var gemini = OpenAiCompatibleTranslationService.ParseModelList(
+                "{\"models\":[{\"name\":\"models/gemini-2.0-flash-lite\"}]}");
+            CollectionAssert.AreEqual(new[] { "gemini-2.0-flash-lite" }, gemini);
+            var cloudflare = OpenAiCompatibleTranslationService.ParseModelList(
+                "{\"success\":true,\"result\":[{\"name\":\"@cf/meta/llama-3-8b-instruct\"}]}");
+            CollectionAssert.AreEqual(new[] { "@cf/meta/llama-3-8b-instruct" }, cloudflare);
+        }
+
+        [TestMethod]
+        public void ExtractContent_DoesNotReturnReasoningOnlyOutput()
+        {
+            Assert.AreEqual("", OpenAiCompatibleTranslationService.ExtractContent(
+                "{\"choices\":[{\"message\":{\"content\":\"\",\"reasoning_content\":\"thinking...\"}}]}"));
+            Assert.AreEqual("你好", OpenAiCompatibleTranslationService.ExtractContent(
+                "{\"choices\":[{\"message\":{\"content\":\"你好\"}}]}"));
+        }
+    }
+
+    [TestClass]
+    public class TranslationRouterQualityTests
+    {
+        private sealed class FakeTranslationService : ITranslationService
+        {
+            public Func<TranslationRequest, TranslationProviderConfig, TranslationResult> Handler { get; set; }
+                = (_, _) => TranslationResult.Ok("ok", "id", "name", 1);
+            public int Calls { get; private set; }
+
+            public Task<TranslationResult> TranslateAsync(TranslationRequest request, TranslationProviderConfig config, CancellationToken cancellationToken)
+            {
+                Calls++;
+                return Task.FromResult(Handler(request, config));
+            }
+
+            public Task<IReadOnlyList<string>> ListModelsAsync(TranslationProviderConfig config, CancellationToken cancellationToken)
+                => Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
+        }
+
+        private static RealtimeTranslationConfig TwoProviders()
+        {
+            var cfg = new RealtimeTranslationConfig
+            {
+                Providers = new List<TranslationProviderConfig>
+                {
+                    new() { Id = "p1", Name = "Echo", Kind = TranslationProviderKind.OpenAiCompatible, Enabled = true, BaseUrl = "http://one", Model = "m1" },
+                    new() { Id = "p2", Name = "Good", Kind = TranslationProviderKind.MyMemory, Enabled = true }
+                }
+            };
+            cfg.Normalize();
+            return cfg;
+        }
+
+        [TestMethod]
+        public async Task EchoingProvider_FallsBackToNextProvider()
+        {
+            var fake = new FakeTranslationService();
+            var router = new TranslationRouter(usage: new TranslationUsageStore(persist: false), factory: _ => fake);
+            fake.Handler = (req, p) => p.Id == "p1"
+                ? TranslationResult.Ok(req.Text, p.Id, p.Name, 2)
+                : TranslationResult.Ok("你好世界", p.Id, p.Name, 3);
+
+            var result = await router.TranslateAsync(TwoProviders(),
+                new TranslationRequest { Text = "Hello world", SourceLanguage = "en", TargetLanguage = "zh-Hans" });
+
+            Assert.IsTrue(result.Success);
+            Assert.AreEqual("p2", result.ProviderId);
+            Assert.AreEqual("你好世界", result.Text);
+        }
+
+        [TestMethod]
+        public async Task AllProvidersEchoing_ReturnsUntranslatedWithoutCooldown()
+        {
+            var fake = new FakeTranslationService
+            {
+                Handler = (req, p) => TranslationResult.Ok(req.Text, p.Id, p.Name, 2)
+            };
+            var router = new TranslationRouter(usage: new TranslationUsageStore(persist: false), factory: _ => fake);
+            var cfg = TwoProviders();
+            var request = new TranslationRequest { Text = "Hello world", SourceLanguage = "en", TargetLanguage = "zh-Hans" };
+
+            var first = await router.TranslateAsync(cfg, request);
+            Assert.IsFalse(first.Success);
+            Assert.AreEqual(TranslationErrorKind.Untranslated, first.ErrorKind);
+            Assert.AreEqual(2, fake.Calls);
+
+            var second = await router.TranslateAsync(cfg, new TranslationRequest { Text = "Another sentence", SourceLanguage = "en", TargetLanguage = "zh-Hans" });
+            Assert.IsFalse(second.Success);
+            Assert.AreEqual(4, fake.Calls, "Echoed text must not put providers into a long cooldown.");
+        }
+    }
+
+    [TestClass]
+    public class SubtitleTextSegmentationTests
+    {
+        [TestMethod]
+        public void NormalizeTranscript_RemovesSpacesBetweenCjkCharacters()
+        {
+            Assert.AreEqual("你好世界。", SubtitleTextSegmenter.NormalizeTranscript(" 你 好 世 界 。 "));
+            Assert.AreEqual("hello world", SubtitleTextSegmenter.NormalizeTranscript("hello   world"));
+        }
+
+        [TestMethod]
+        public void SplitSentences_SplitsStrongPunctuationAndMergesFiller()
+        {
+            var sentences = SubtitleTextSegmenter.SplitSentences("嗯。今天天气不错！我们去公园吧？");
+            Assert.AreEqual(2, sentences.Count);
+            Assert.AreEqual("嗯。今天天气不错！", sentences[0]);
+            Assert.AreEqual("我们去公园吧？", sentences[1]);
+        }
+
+        [TestMethod]
+        public void SplitSentences_KeepsDecimalsAndAbbreviationsTogether()
+        {
+            var sentences = SubtitleTextSegmenter.SplitSentences("Version 3.14 is out. Dr. Smith agrees.");
+            Assert.AreEqual(2, sentences.Count);
+            Assert.AreEqual("Version 3.14 is out.", sentences[0]);
+            Assert.AreEqual("Dr. Smith agrees.", sentences[1]);
+        }
+
+        [TestMethod]
+        public void SplitSentences_BreaksLongSentenceAtSoftPunctuation()
+        {
+            var text = "今天天气非常不错，我们打算一起去公园散步，顺便买点水果和零食，然后晚上回家做饭吃，最后一起看电影。";
+            var sentences = SubtitleTextSegmenter.SplitSentences(text);
+            Assert.IsTrue(sentences.Count >= 2);
+            Assert.IsTrue(sentences.All(s => SubtitleTextSegmenter.Weight(s) <= SubtitleTextSegmenter.MaxSentenceWeight));
+        }
+
+        [TestMethod]
+        public void JoinSegments_JoinsCjkWithoutSpacesAndLatinWithSpaces()
+        {
+            Assert.AreEqual("你好世界", SubtitleTextSegmenter.JoinSegments(new[] { "你好", "世界" }));
+            Assert.AreEqual("hello world", SubtitleTextSegmenter.JoinSegments(new[] { "hello", "world" }));
+            Assert.AreEqual("你好。Hello", SubtitleTextSegmenter.JoinSegments(new[] { "你好。", "Hello" }));
+        }
+
+        [TestMethod]
+        public async Task Coordinator_PublishesOneCardPerSentenceInOrder()
+        {
+            var fake = new FakeTextService((req, p) =>
+                TranslationResult.Ok(req.Text.Contains("Hello") ? "你好世界。" : "你好吗？", p.Id, p.Name, 2));
+            var router = new TranslationRouter(usage: new TranslationUsageStore(persist: false), factory: _ => fake);
+            var coordinator = new RealtimeSubtitleCoordinator(router);
+            var cards = await coordinator.ProcessSegmentCardsAsync("Hello world. How are you?", "en",
+                CoordinatorConfig());
+
+            Assert.AreEqual(2, cards.Count);
+            Assert.AreEqual("Hello world.", cards[0].OriginalText);
+            Assert.AreEqual("你好世界。", cards[0].TranslatedText);
+            Assert.AreEqual("How are you?", cards[1].OriginalText);
+            Assert.AreEqual("你好吗？", cards[1].TranslatedText);
+            Assert.IsTrue(cards[0].Sequence < cards[1].Sequence);
+        }
+
+        [TestMethod]
+        public async Task Coordinator_FallbackSequenceRemainsMonotonic()
+        {
+            var fake = new FakeTextService((_, _) => TranslationResult.Fail(TranslationErrorKind.Network, "offline"));
+            var router = new TranslationRouter(usage: new TranslationUsageStore(persist: false), factory: _ => fake);
+            var coordinator = new RealtimeSubtitleCoordinator(router);
+            var cfg = CoordinatorConfig();
+
+            var same = await coordinator.ProcessSegmentAsync("你好世界", "zh", cfg);
+            var fallback = await coordinator.ProcessSegmentAsync("hello", "en", cfg);
+            Assert.IsNotNull(same);
+            Assert.IsNotNull(fallback);
+            Assert.IsTrue(fallback!.Sequence > same!.Sequence,
+                "Fallback cards must share the instance sequence counter or the window drops them.");
+        }
+
+        private sealed class FakeTextService : ITranslationService
+        {
+            private readonly Func<TranslationRequest, TranslationProviderConfig, TranslationResult> _handler;
+            public FakeTextService(Func<TranslationRequest, TranslationProviderConfig, TranslationResult> handler) => _handler = handler;
+            public Task<TranslationResult> TranslateAsync(TranslationRequest request, TranslationProviderConfig config, CancellationToken cancellationToken)
+                => Task.FromResult(_handler(request, config));
+            public Task<IReadOnlyList<string>> ListModelsAsync(TranslationProviderConfig config, CancellationToken cancellationToken)
+                => Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
+        }
+
+        private static RealtimeTranslationConfig CoordinatorConfig()
+        {
+            var cfg = new RealtimeTranslationConfig
+            {
+                SourceLanguage = "auto",
+                TargetLanguage = "zh-Hans",
+                Providers = new List<TranslationProviderConfig>
+                {
+                    new() { Id = "p1", Name = "Fake", Kind = TranslationProviderKind.OpenAiCompatible, Enabled = true, BaseUrl = "http://x", Model = "m" }
+                }
+            };
+            cfg.Normalize();
+            return cfg;
+        }
+    }
+
+    [TestClass]
+    public class VadPauseSplitTests
+    {
+        private static short[] Signal(int toneMs, int silenceMs)
+        {
+            var toneSamples = toneMs * VadSegmenter.SampleRate / 1000;
+            var silenceSamples = silenceMs * VadSegmenter.SampleRate / 1000;
+            var data = new short[toneSamples + silenceSamples];
+            for (var i = 0; i < toneSamples; i++)
+                data[i] = (short)((i % 2 == 0) ? 3000 : -3000);
+            return data;
+        }
+
+        [TestMethod]
+        public void MaxLength_SplitsAtQuietPauseAndKeepsAllAudio()
+        {
+            var vad = new VadSegmenter { MaxSeconds = 2, SilenceMs = 2000 };
+            var output = new List<short[]>();
+            var first = Signal(1200, 0);
+            var pause = new short[VadSegmenter.SampleRate * 140 / 1000];
+            var second = Signal(1200, 0);
+            var all = first.Concat(pause).Concat(second).ToArray();
+
+            // Feed in 40 ms chunks like the capture callback.
+            var chunk = VadSegmenter.SampleRate * 40 / 1000;
+            for (var offset = 0; offset < all.Length; offset += chunk)
+            {
+                var count = Math.Min(chunk, all.Length - offset);
+                var part = new short[count];
+                Array.Copy(all, offset, part, 0, count);
+                vad.Push(part, output);
+            }
+            vad.Flush(output);
+
+            Assert.AreEqual(2, output.Count);
+            var firstMs = output[0].Length * 1000.0 / VadSegmenter.SampleRate;
+            Assert.IsTrue(firstMs >= 1000 && firstMs <= 1500, $"First segment should end at the pause, got {firstMs:0} ms.");
+            var totalMs = output.Sum(s => s.Length) * 1000.0 / VadSegmenter.SampleRate;
+            Assert.IsTrue(totalMs >= 2400 && totalMs <= 2620, $"Audio was lost across split: {totalMs:0} ms.");
+            Assert.IsTrue(output.All(s => s.Length <= VadSegmenter.SampleRate * 2));
+        }
+    }
+
+    [TestClass]
+    public class SubtitleLineBreakerTests
+    {
+        private static double Measure(string text) => text.Length * 10.0;
+
+        [TestMethod]
+        public void Wrap_KeepsLatinWordsIntactAndBalanced()
+        {
+            var lines = SubtitleLineBreaker.Wrap("hello wonderful world", 2, 150, Measure);
+            Assert.AreEqual(2, lines.Count);
+            Assert.IsTrue(lines.All(l => Measure(l) <= 150));
+            Assert.AreEqual("hello wonderful world", string.Join(" ", lines));
+            Assert.IsTrue(lines.Any(l => l.Contains("wonderful")), "A word must never be split.");
+        }
+
+        [TestMethod]
+        public void Wrap_NeverStartsWithCjkClosingPunctuation()
+        {
+            var lines = SubtitleLineBreaker.Wrap("你好，世界。今天天气不错！", 2, 60, Measure);
+            Assert.IsTrue(lines.Count >= 1);
+            foreach (var line in lines)
+                Assert.IsFalse(line.StartsWith("，") || line.StartsWith("。") || line.StartsWith("！"), line);
+        }
+
+        [TestMethod]
+        public void Wrap_TruncatesAtUnitBoundaryWithEllipsis()
+        {
+            var lines = SubtitleLineBreaker.Wrap("one two three four five six seven", 2, 60, Measure);
+            Assert.AreEqual(2, lines.Count);
+            Assert.IsTrue(lines[1].EndsWith("…"));
+            Assert.IsTrue(lines.All(l => Measure(l) <= 70));
+        }
+    }
+
+    [TestClass]
+    public class SettingsRealtimeModelDiscoveryTests
+    {
+        private sealed class FakeModelService : ITranslationService
+        {
+            public IReadOnlyList<string> Models { get; set; } = Array.Empty<string>();
+            public Task<TranslationResult> TranslateAsync(TranslationRequest request, TranslationProviderConfig config, CancellationToken cancellationToken)
+                => Task.FromResult(TranslationResult.Ok("ok", config.Id, config.Name, 1));
+            public Task<IReadOnlyList<string>> ListModelsAsync(TranslationProviderConfig config, CancellationToken cancellationToken)
+                => Task.FromResult(Models);
+        }
+
+        [TestMethod]
+        public async Task DiscoverModels_PopulatesListEvenWhenFilterWouldHideAll()
+        {
+            var fake = new FakeModelService { Models = new[] { "glm-4-plus", "qwen-max", "deepseek-chat" } };
+            var usage = new TranslationUsageStore(persist: false);
+            var router = new TranslationRouter(usage: usage, factory: _ => fake);
+            var vm = new LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings.SettingsRealtimeTranslationViewModel(router);
+            var cfg = new RealtimeTranslationConfig
+            {
+                Providers = new List<TranslationProviderConfig>
+                {
+                    new() { Id = "p1", Name = "Zhipu", Kind = TranslationProviderKind.OpenAiCompatible, Enabled = true, BaseUrl = "https://open.bigmodel.cn/api/paas/v4", Model = "glm-4-plus" }
+                }
+            };
+            cfg.Normalize();
+            vm.LoadFrom(cfg);
+
+            Assert.IsFalse(vm.OnlyFreeModels);
+            await vm.DiscoverModelsAsync();
+            Assert.AreEqual(3, vm.Models.Count);
+            Assert.IsTrue(vm.Models.Contains("glm-4-plus"));
+
+            vm.OnlyFreeModels = true;
+            Assert.AreEqual(3, vm.Models.Count, "Fallback to all models prevents an empty dropdown.");
+            Assert.AreEqual("glm-4-plus", vm.SelectedProvider!.Model);
         }
     }
 }

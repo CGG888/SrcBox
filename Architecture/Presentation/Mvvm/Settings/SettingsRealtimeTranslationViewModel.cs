@@ -243,7 +243,7 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
     private int _targetLanguageIndex;
     private int _subtitleModeIndex;
     private int _vadSensitivityIndex = 1;
-    private double _segmentSilenceMs = 500;
+    private double _segmentSilenceMs = 600;
     private double _segmentMaxSeconds = 6;
     private double _batchWindowMs;
     private double _timeoutMs = 8000;
@@ -277,7 +277,7 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
     private string _originalColor = "#E0E0E0";
 
     private TranslationProviderRow? _selectedProvider;
-    private bool _onlyFreeModels = true;
+    private bool _onlyFreeModels;
     private string _testText = "Hello, how are you?";
     private string _testStatus = "";
     private string _modelStatus = "";
@@ -385,10 +385,14 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
         set
         {
             if (_selectedProvider == value) return;
+            var keepModel = value?.Model;
             _selectedProvider = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(HasSelectedProvider));
+            _allModels.Clear();
             Models.Clear();
+            if (value != null && !string.IsNullOrEmpty(keepModel) && string.IsNullOrEmpty(value.Model))
+                value.Model = keepModel;
             OnPropertyChanged(nameof(HasModels));
             ModelStatus = "";
             TestStatus = "";
@@ -665,9 +669,13 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
             _allModels.Clear();
             _allModels.AddRange(models);
             ApplyModelFilter();
-            ModelStatus = models.Count == 0
+            ModelStatus = _allModels.Count == 0
                 ? Localizer.S("RealtimeTranslation_ModelsEmpty", "No models returned; enter the model id manually.")
                 : string.Format(Localizer.S("RealtimeTranslation_ModelsLoaded", "Loaded {0} model(s)."), Models.Count);
+        }
+        catch (OperationCanceledException)
+        {
+            ModelStatus = Localizer.S("RealtimeTranslation_ModelsFailed", "Failed to fetch models: ") + "Cancelled";
         }
         catch (Exception ex)
         {
@@ -681,18 +689,31 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
 
     private void ApplyModelFilter()
     {
+        var selected = SelectedProvider;
+        var keepModel = selected?.Model ?? "";
         Models.Clear();
         foreach (var model in _allModels)
         {
-            if (!OnlyFreeModels || model.Contains("free", StringComparison.OrdinalIgnoreCase))
+            if (!OnlyFreeModels || IsFreeModelName(model))
                 Models.Add(model);
         }
+        // A strict "free" filter must never leave the dropdown empty when models were returned.
+        if (Models.Count == 0 && _allModels.Count > 0)
+        {
+            foreach (var model in _allModels) Models.Add(model);
+        }
         OnPropertyChanged(nameof(HasModels));
+        if (selected != null && keepModel.Length > 0 && !string.Equals(selected.Model, keepModel, StringComparison.Ordinal))
+            selected.Model = keepModel;
         if (_allModels.Count > 0)
         {
             ModelStatus = string.Format(Localizer.S("RealtimeTranslation_ModelsLoaded", "Loaded {0} model(s)."), Models.Count);
         }
     }
+
+    private static bool IsFreeModelName(string model)
+        => model.Contains("free", StringComparison.OrdinalIgnoreCase)
+           || model.Contains(":0", StringComparison.OrdinalIgnoreCase);
 
     public void RefreshUsage()
     {

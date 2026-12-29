@@ -30,7 +30,7 @@ namespace LibmpvIptvClient.Services.Translation
             var providerName = config.Name;
             var source = TranslationLanguageMap.ToMyMemory(request.SourceLanguage);
             if (string.IsNullOrWhiteSpace(source))
-                return TranslationResult.Fail(TranslationErrorKind.Configuration, "MyMemory requires an explicit source language (not Auto).", providerId, providerName);
+                return TranslationResult.Fail(TranslationErrorKind.Configuration, "MyMemory requires a source language.", providerId, providerName);
             var target = TranslationLanguageMap.ToMyMemory(request.TargetLanguage);
             if (string.IsNullOrWhiteSpace(target))
                 return TranslationResult.Fail(TranslationErrorKind.Configuration, "Target language is not supported.", providerId, providerName);
@@ -84,6 +84,8 @@ namespace LibmpvIptvClient.Services.Translation
                         sw.Stop();
                         var message = TranslationHttpHelper.TryReadJsonError(body) ?? $"MyMemory status {status}";
                         var kind = status == 429 ? TranslationErrorKind.RateLimited
+                            : status == 403 && (message.Contains("MYMEMORY WARNING", StringComparison.OrdinalIgnoreCase)
+                                || message.Contains("FREE TRANSLATIONS", StringComparison.OrdinalIgnoreCase)) ? TranslationErrorKind.Quota
                             : status is 401 or 403 ? TranslationErrorKind.Auth
                             : status is 400 or 413 ? TranslationErrorKind.InvalidResponse
                             : TranslationErrorKind.Server;
@@ -108,6 +110,12 @@ namespace LibmpvIptvClient.Services.Translation
                     }
 
                     var piece = WebUtility.HtmlDecode(translatedEl.GetString() ?? "");
+                    if (piece.Contains("MYMEMORY WARNING", StringComparison.OrdinalIgnoreCase) ||
+                        piece.Contains("USED ALL AVAILABLE FREE TRANSLATIONS", StringComparison.OrdinalIgnoreCase))
+                    {
+                        sw.Stop();
+                        return TranslationResult.Fail(TranslationErrorKind.Quota, "MyMemory daily quota exceeded.", providerId, providerName);
+                    }
                     if (i > 0 && translated.Length > 0 && piece.Length > 0)
                         translated.Append(' ');
                     translated.Append(piece);

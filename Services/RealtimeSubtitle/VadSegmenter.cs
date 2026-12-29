@@ -5,8 +5,9 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
 {
     /// <summary>
     /// Energy-based voice activity detector for 16 kHz mono audio. Frames are 20 ms; a segment ends
-    /// after the configured trailing silence or at the maximum length, and very short noise bursts
-    /// are discarded.
+    /// after the configured trailing silence or at the maximum length. When the maximum length is
+    /// reached the segment is cut at the quietest nearby frame (a natural pause) instead of an
+    /// arbitrary point in the middle of a word, and the remaining audio starts the next segment.
     /// </summary>
     public sealed class VadSegmenter
     {
@@ -15,13 +16,14 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
         public const int FrameSamples = SampleRate * FrameMs / 1000; // 320
 
         private readonly short[] _frame = new short[FrameSamples];
+        private readonly List<float> _frameRms = new();
         private int _frameCount;
         private readonly List<short> _segment = new();
         private bool _inSpeech;
         private int _silenceSamples;
         private double _noiseFloor = 0.006;
 
-        public int SilenceMs { get; set; } = 500;
+        public int SilenceMs { get; set; } = 600;
         public int MaxSeconds { get; set; } = 6;
         public double Threshold { get; set; } = 0.02;
         public int MinSpeechMs { get; set; } = 240;
@@ -37,6 +39,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
         {
             _frameCount = 0;
             _segment.Clear();
+            _frameRms.Clear();
             _inSpeech = false;
             _silenceSamples = 0;
             _noiseFloor = 0.006;
@@ -97,10 +100,12 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 }
                 _inSpeech = true;
                 _segment.Clear();
+                _frameRms.Clear();
                 _silenceSamples = 0;
             }
 
             _segment.AddRange(_frame);
+            _frameRms.Add((float)rms);
 
             if (speech)
             {
@@ -119,7 +124,70 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             var maxSamples = Math.Max(SampleRate, MaxSeconds * SampleRate);
             if (!finalFrame && _segment.Count >= maxSamples)
             {
+                EmitMaxLengthSplit(output, maxSamples);
+            }
+        }
+
+        /// <summary>
+        /// Reaches the maximum segment length. Picks the quietest frame in the last 1.5 s as the
+        /// split point so the cut lands in a breath/pause between words; if speech is continuous,
+        /// cuts shortly before the hard limit and keeps the tail for the next segment.
+        /// </summary>
+        private void EmitMaxLengthSplit(IList<short[]> output, int maxSamples)
+        {
+            var totalFrames = Math.Min(_frameRms.Count, _segment.Count / FrameSamples);
+            var maxFrames = Math.Max(1, maxSamples / FrameSamples);
+            if (totalFrames <= 1)
+            {
                 FinalizeSegment(output, trimTrailingSilence: false);
+                return;
+            }
+
+            var minKeepFrames = Math.Min(maxFrames / 2, Math.Max(1, 300 / FrameMs));
+            var minSpeechFrames = Math.Max(1, MinSpeechMs / FrameMs);
+            var searchEnd = Math.Max(minSpeechFrames, maxFrames - minKeepFrames);
+            searchEnd = Math.Min(searchEnd, totalFrames - 1);
+            var lookbackFrames = Math.Min(maxFrames / 2, 1500 / FrameMs);
+            var searchStart = Math.Max(minSpeechFrames, maxFrames - lookbackFrames);
+            searchStart = Math.Min(searchStart, searchEnd);
+
+            var avgRms = 0.0;
+            for (var i = searchStart; i <= searchEnd; i++) avgRms += _frameRms[i];
+            avgRms /= Math.Max(1, searchEnd - searchStart + 1);
+
+            var cutFrame = -1;
+            var bestRms = double.MaxValue;
+            for (var i = searchStart; i <= searchEnd; i++)
+            {
+                var value = _frameRms[i];
+                if (value > avgRms * 0.55 && value > 0.012) continue;
+                if (value <= bestRms + 1e-6)
+                {
+                    bestRms = Math.Min(bestRms, value);
+                    cutFrame = i;
+                }
+            }
+            if (cutFrame <= 0)
+                cutFrame = Math.Min(totalFrames - 1, Math.Max(1, maxFrames - minKeepFrames));
+
+            var cutSamples = cutFrame * FrameSamples;
+            if (cutSamples < SampleRate * MinSpeechMs / 1000 || cutSamples >= _segment.Count)
+            {
+                FinalizeSegment(output, trimTrailingSilence: false);
+                return;
+            }
+
+            var segment = new short[cutSamples];
+            _segment.CopyTo(0, segment, 0, cutSamples);
+            output.Add(segment);
+
+            _segment.RemoveRange(0, cutSamples);
+            _frameRms.RemoveRange(0, Math.Min(cutFrame, _frameRms.Count));
+            _silenceSamples = Math.Min(_silenceSamples, _segment.Count);
+            if (_segment.Count == 0)
+            {
+                _inSpeech = false;
+                _silenceSamples = 0;
             }
         }
 
@@ -128,6 +196,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             if (!_inSpeech)
             {
                 _segment.Clear();
+                _frameRms.Clear();
                 _silenceSamples = 0;
                 return;
             }
@@ -149,6 +218,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             }
 
             _segment.Clear();
+            _frameRms.Clear();
             _inSpeech = false;
             _silenceSamples = 0;
         }

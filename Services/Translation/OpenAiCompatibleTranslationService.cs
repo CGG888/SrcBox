@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
@@ -32,10 +33,15 @@ namespace LibmpvIptvClient.Services.Translation
             if (string.IsNullOrWhiteSpace(config.Model))
                 return TranslationResult.Fail(TranslationErrorKind.Configuration, "Model is required.", providerId, providerName);
 
-            var url = BuildEndpoint(config.BaseUrl, "chat/completions");
+            var resolvedBase = ResolveBaseUrl(config);
+            if (resolvedBase == null)
+                return TranslationResult.Fail(TranslationErrorKind.Configuration, "Account ID is required for this provider.", providerId, providerName);
+
+            var url = BuildEndpoint(resolvedBase, "chat/completions");
             var systemPrompt = TranslationPromptBuilder.BuildSystemPrompt(
                 request.TargetLanguage,
-                string.IsNullOrWhiteSpace(request.SystemPrompt) ? config.SystemPrompt : request.SystemPrompt);
+                string.IsNullOrWhiteSpace(request.SystemPrompt) ? config.SystemPrompt : request.SystemPrompt,
+                request.SourceLanguage);
             var userText = TranslationPromptBuilder.BuildUserPrompt(request.Text, request.SourceLanguage);
 
             var payload = new
@@ -55,9 +61,7 @@ namespace LibmpvIptvClient.Services.Translation
             {
                 using var httpRequest = new HttpRequestMessage(HttpMethod.Post, url);
                 httpRequest.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-                var apiKey = ResolveKey(config);
-                if (!string.IsNullOrWhiteSpace(apiKey))
-                    httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
+                ApplyAuth(httpRequest, config);
                 TranslationHttpHelper.AddExtraHeaders(httpRequest, config);
 
                 using var response = await _http.SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
@@ -73,7 +77,7 @@ namespace LibmpvIptvClient.Services.Translation
                     return failed;
                 }
 
-                var text = ExtractContent(body);
+                var text = CleanTranslationOutput(ExtractContent(body));
                 if (string.IsNullOrWhiteSpace(text))
                     return TranslationResult.Fail(TranslationErrorKind.InvalidResponse, "Empty translation response.", providerId, providerName);
 
@@ -88,49 +92,181 @@ namespace LibmpvIptvClient.Services.Translation
             }
         }
 
+        /// <summary>
+        /// Returns candidate model list URLs. Handles OpenAI-compatible, Gemini native and Cloudflare
+        /// Workers AI endpoints because their discovery APIs differ.
+        /// </summary>
         public async Task<IReadOnlyList<string>> ListModelsAsync(TranslationProviderConfig config, CancellationToken cancellationToken)
         {
-            var result = new List<string>();
-            if (string.IsNullOrWhiteSpace(config.BaseUrl)) return result;
+            if (string.IsNullOrWhiteSpace(config.BaseUrl))
+                throw new InvalidOperationException("BaseUrl is required.");
 
-            var url = BuildEndpoint(config.BaseUrl, "models");
+            var resolvedBase = ResolveBaseUrl(config);
+            if (resolvedBase == null)
+                throw new InvalidOperationException("Account ID is required for this provider.");
+
+            var errors = new List<string>();
+
+            // Cloudflare Workers AI exposes model search outside its OpenAI-compatible /ai/v1 path.
+            if (resolvedBase.IndexOf("api.cloudflare.com", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                resolvedBase.IndexOf("/ai/v1", StringComparison.OrdinalIgnoreCase) is var cfIdx && cfIdx > 0)
+            {
+                var searchUrl = resolvedBase.Substring(0, cfIdx) + "/ai/models/search?per_page=200";
+                try
+                {
+                    var models = await FetchModelsAsync(searchUrl, config, parseGeminiNative: false, cancellationToken).ConfigureAwait(false);
+                    if (models.Count > 0) return models;
+                }
+                catch (Exception ex)
+                {
+                    errors.Add(ex.Message);
+                }
+            }
+
+            var candidates = new List<string> { BuildEndpoint(resolvedBase, "models") };
+            if (resolvedBase.IndexOf("generativelanguage.googleapis.com", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                // Native Gemini model listing is reliable even when /openai/models is unavailable.
+                var version = resolvedBase.IndexOf("/v1beta", StringComparison.OrdinalIgnoreCase) >= 0 ? "v1beta" : "v1";
+                var key = ResolveKey(config);
+                var native = $"https://generativelanguage.googleapis.com/{version}/models";
+                if (!string.IsNullOrWhiteSpace(key)) native += "?key=" + Uri.EscapeDataString(key);
+                candidates.Insert(0, native);
+            }
+            else if (resolvedBase.IndexOf("/v1", StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                // Custom servers often forget the /v1 suffix; try it as a fallback.
+                candidates.Add(BuildEndpoint(resolvedBase + "/v1", "models"));
+            }
+
+            foreach (var url in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    var models = await FetchModelsAsync(url, config, parseGeminiNative: false, cancellationToken).ConfigureAwait(false);
+                    if (models.Count > 0) return models;
+                }
+                catch (Exception ex)
+                {
+                    errors.Add(ex.Message);
+                }
+            }
+
+            if (errors.Count > 0) throw new InvalidOperationException(errors[^1]);
+            return Array.Empty<string>();
+        }
+
+        private async Task<IReadOnlyList<string>> FetchModelsAsync(
+            string url,
+            TranslationProviderConfig config,
+            bool parseGeminiNative,
+            CancellationToken cancellationToken)
+        {
+            using var httpRequest = new HttpRequestMessage(HttpMethod.Get, url);
+            // Do not send OpenAI auth headers to native Gemini URLs that already carry ?key=.
+            if (!url.Contains("?key=", StringComparison.OrdinalIgnoreCase))
+                ApplyAuth(httpRequest, config);
+            TranslationHttpHelper.AddExtraHeaders(httpRequest, config);
+
+            using var response = await _http.SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+            var body = await TranslationHttpHelper.ReadBodyAsync(response, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                var failure = TranslationHttpHelper.ClassifyHttpFailure(
+                    (int)response.StatusCode, body, config.Id, config.Name,
+                    TranslationHttpHelper.ParseRetryAfter(response));
+                throw new InvalidOperationException(failure.ErrorMessage);
+            }
+
+            var models = ParseModelList(body);
+            models.Sort(StringComparer.OrdinalIgnoreCase);
+            _ = parseGeminiNative;
+            return models;
+        }
+
+        /// <summary>Parses OpenAI, Gemini and Cloudflare model list payloads.</summary>
+        public static List<string> ParseModelList(string body)
+        {
+            var result = new List<string>();
+            if (string.IsNullOrWhiteSpace(body)) return result;
             try
             {
-                using var httpRequest = new HttpRequestMessage(HttpMethod.Get, url);
-                var apiKey = ResolveKey(config);
-                if (!string.IsNullOrWhiteSpace(apiKey))
-                    httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
-                TranslationHttpHelper.AddExtraHeaders(httpRequest, config);
-
-                using var response = await _http.SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode) return result;
-                var body = await TranslationHttpHelper.ReadBodyAsync(response, cancellationToken).ConfigureAwait(false);
                 using var doc = JsonDocument.Parse(body);
-                if (!doc.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
-                    return result;
-                foreach (var item in data.EnumerateArray())
+                var root = doc.RootElement;
+                if (root.ValueKind == JsonValueKind.Array)
                 {
-                    if (item.ValueKind == JsonValueKind.Object &&
-                        item.TryGetProperty("id", out var idElement) &&
-                        idElement.ValueKind == JsonValueKind.String)
-                    {
-                        var id = idElement.GetString();
-                        if (!string.IsNullOrWhiteSpace(id)) result.Add(id!);
-                    }
+                    CollectModelArray(root, result);
+                    return result.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                 }
-                result.Sort(StringComparer.OrdinalIgnoreCase);
+                if (root.ValueKind != JsonValueKind.Object) return result;
+
+                if (root.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array)
+                    CollectModelArray(data, result);
+                if (root.TryGetProperty("models", out var models) && models.ValueKind == JsonValueKind.Array)
+                    CollectModelArray(models, result);
+                if (result.Count == 0 && root.TryGetProperty("result", out var cf) && cf.ValueKind == JsonValueKind.Array)
+                    CollectModelArray(cf, result);
             }
-            catch
+            catch (JsonException)
             {
-                // Model discovery is a convenience; callers fall back to manual input.
+                // Caller surfaces an empty list/error.
             }
-            return result;
+            return result.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        private static void CollectModelArray(JsonElement array, List<string> output)
+        {
+            foreach (var item in array.EnumerateArray())
+            {
+                string? id = null;
+                if (item.ValueKind == JsonValueKind.String)
+                {
+                    id = item.GetString();
+                }
+                else if (item.ValueKind == JsonValueKind.Object)
+                {
+                    if (item.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.String)
+                        id = idEl.GetString();
+                    else if (item.TryGetProperty("name", out var nameEl) && nameEl.ValueKind == JsonValueKind.String)
+                        id = nameEl.GetString();
+                    else if (item.TryGetProperty("model", out var modelEl) && modelEl.ValueKind == JsonValueKind.String)
+                        id = modelEl.GetString();
+                }
+                if (string.IsNullOrWhiteSpace(id)) continue;
+                id = id!.Trim();
+                if (id.StartsWith("models/", StringComparison.OrdinalIgnoreCase))
+                    id = id.Substring("models/".Length);
+                if (id.Length > 0 && !output.Contains(id, StringComparer.OrdinalIgnoreCase))
+                    output.Add(id);
+            }
+        }
+
+        private static string? ResolveBaseUrl(TranslationProviderConfig config)
+        {
+            var baseUrl = (config.BaseUrl ?? "").Trim();
+            if (baseUrl.Length == 0) return null;
+            if (baseUrl.Contains("{account_id}", StringComparison.OrdinalIgnoreCase))
+            {
+                var account = (config.AccountId ?? "").Trim();
+                if (account.Length == 0) return null;
+                baseUrl = baseUrl.Replace("{account_id}", Uri.EscapeDataString(account), StringComparison.OrdinalIgnoreCase);
+            }
+            return baseUrl;
+        }
+
+        private static void ApplyAuth(HttpRequestMessage request, TranslationProviderConfig config)
+        {
+            var apiKey = ResolveKey(config);
+            if (!string.IsNullOrWhiteSpace(apiKey))
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
         }
 
         private static string BuildEndpoint(string baseUrl, string suffix)
         {
             var trimmed = baseUrl.Trim().TrimEnd('/');
-            if (trimmed.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase) && suffix == "chat/completions")
+            if (trimmed.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase))
+                trimmed = trimmed.Substring(0, trimmed.Length - "/chat/completions".Length);
+            if (trimmed.EndsWith("/models", StringComparison.OrdinalIgnoreCase) && suffix == "models")
                 return trimmed;
             return trimmed + "/" + suffix;
         }
@@ -149,6 +285,50 @@ namespace LibmpvIptvClient.Services.Translation
             return key ?? "";
         }
 
+        /// <summary>Strips wrapping quotes/code fences and echoed prompt metadata from model output.</summary>
+        public static string CleanTranslationOutput(string? raw)
+        {
+            var text = (raw ?? "").Trim();
+            if (text.Length == 0) return "";
+            // Remove markdown code fences some models wrap translations in.
+            if (text.StartsWith("```", StringComparison.Ordinal))
+            {
+                var firstNewline = text.IndexOf('\n');
+                if (firstNewline >= 0) text = text.Substring(firstNewline + 1);
+                if (text.EndsWith("```", StringComparison.Ordinal))
+                    text = text.Substring(0, text.Length - 3);
+                text = text.Trim();
+            }
+            // Drop a leaked language header line if a model echoed the old prompt format.
+            if (text.StartsWith("[source language:", StringComparison.OrdinalIgnoreCase))
+            {
+                var nl = text.IndexOf('\n');
+                if (nl >= 0) text = text.Substring(nl + 1).Trim();
+            }
+            // Remove labels some chat models prepend to the answer.
+            foreach (var label in new[] { "Translation:", "Translated:", "译文：", "译文:", "翻译：", "翻译:" })
+            {
+                if (text.StartsWith(label, StringComparison.OrdinalIgnoreCase))
+                {
+                    text = text.Substring(label.Length).Trim();
+                    break;
+                }
+            }
+            text = StripMatchingPair(text, '"', '"');
+            text = StripMatchingPair(text, '\'', '\'');
+            text = StripMatchingPair(text, '“', '”');
+            text = StripMatchingPair(text, '「', '」');
+            text = StripMatchingPair(text, '『', '』');
+            return text.Trim();
+        }
+
+        private static string StripMatchingPair(string text, char open, char close)
+        {
+            if (text.Length >= 2 && text[0] == open && text[text.Length - 1] == close)
+                return text.Substring(1, text.Length - 2).Trim();
+            return text;
+        }
+
         public static string ExtractContent(string body)
         {
             using var doc = JsonDocument.Parse(body);
@@ -156,26 +336,28 @@ namespace LibmpvIptvClient.Services.Translation
             if (!root.TryGetProperty("choices", out var choices) || choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0)
                 return "";
             var first = choices[0];
-            if (!first.TryGetProperty("message", out var message) || message.ValueKind != JsonValueKind.Object)
-                return "";
-            if (message.TryGetProperty("content", out var content))
+            if (first.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.Object)
             {
-                if (content.ValueKind == JsonValueKind.String) return content.GetString() ?? "";
-                if (content.ValueKind == JsonValueKind.Array)
+                if (message.TryGetProperty("content", out var content))
                 {
-                    // Some compatible endpoints return content parts.
-                    var sb = new StringBuilder();
-                    foreach (var part in content.EnumerateArray())
+                    if (content.ValueKind == JsonValueKind.String) return content.GetString() ?? "";
+                    if (content.ValueKind == JsonValueKind.Array)
                     {
-                        if (part.ValueKind == JsonValueKind.Object &&
-                            part.TryGetProperty("text", out var t) && t.ValueKind == JsonValueKind.String)
-                            sb.Append(t.GetString());
+                        // Some compatible endpoints return content parts.
+                        var sb = new StringBuilder();
+                        foreach (var part in content.EnumerateArray())
+                        {
+                            if (part.ValueKind == JsonValueKind.Object &&
+                                part.TryGetProperty("text", out var t) && t.ValueKind == JsonValueKind.String)
+                                sb.Append(t.GetString());
+                        }
+                        return sb.ToString();
                     }
-                    return sb.ToString();
                 }
             }
-            if (message.TryGetProperty("reasoning_content", out var reasoning) && reasoning.ValueKind == JsonValueKind.String)
-                return reasoning.GetString() ?? "";
+            // Legacy completions shape.
+            if (first.TryGetProperty("text", out var legacy) && legacy.ValueKind == JsonValueKind.String)
+                return legacy.GetString() ?? "";
             return "";
         }
     }

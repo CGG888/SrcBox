@@ -1521,4 +1521,5 @@
   <sys:String x:Key="RealtimeTranslation_PresetHint_Reserved">Спец. адаптер зарезервирован и пока недоступен</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_DeepL">DeepL API зарезервирован на будущее</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_Custom">Свой OpenAI-совместимый сервер: любые BaseUrl/модель/ключ</sys:String>
+  <sys:String x:Key="RealtimeTranslation_AdvancedSettings">Дополнительно</sys:String>
 </ResourceDictionary>

@@ -33,7 +33,8 @@ namespace LibmpvIptvClient.Services.Translation
         Server,
         Unsupported,
         InvalidResponse,
-        Cancelled
+        Cancelled,
+        Untranslated
     }
 
     public sealed class TranslationRequest
@@ -195,7 +196,7 @@ namespace LibmpvIptvClient.Services.Translation
             "zh-Hant" => "zh-TW",
             "zh" => "zh-CN",
             "yue" => "zh-TW",
-            "auto" => "",
+            "auto" => "Autodetect",
             _ => code ?? ""
         };
 

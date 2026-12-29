@@ -147,7 +147,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             {
                 if (!ReferenceEquals(_batchCts, myBatch)) return;
                 _batchCts = null;
-                text = string.Join(" ", _batchTexts);
+                text = SubtitleTextSegmenter.JoinSegments(_batchTexts);
                 language = _batchLanguage;
                 _batchTexts.Clear();
                 _batchLanguage = "";
@@ -159,40 +159,75 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
         {
             try
             {
-                var result = await ProcessSegmentAsync(text, detectedLanguage, config, ct).ConfigureAwait(false);
-                if (result != null && !ct.IsCancellationRequested)
-                    SubtitleReady?.Invoke(result);
+                var cards = await ProcessSegmentCardsAsync(text, detectedLanguage, config, ct).ConfigureAwait(false);
+                foreach (var card in cards)
+                {
+                    if (ct.IsCancellationRequested) break;
+                    SubtitleReady?.Invoke(card);
+                }
             }
             catch (OperationCanceledException) { }
             catch (Exception ex)
             {
                 LibmpvIptvClient.Diagnostics.Logger.Warn("[RealtimeSubtitle] translate pipeline failed: " + ex.Message);
                 if (ct.IsCancellationRequested) return;
-                var fallback = MakeFallback(text, detectedLanguage, config, "");
+                var fallback = MakeFallback(SubtitleTextSegmenter.NormalizeTranscript(text), detectedLanguage, config, "");
                 SubtitleReady?.Invoke(fallback);
             }
         }
 
-        /// <summary>Translates one segment (or batch) and returns the display card; never throws for provider errors.</summary>
+        /// <summary>Translates one segment (or batch) and returns the last display card; never throws for provider errors.</summary>
         public async Task<SubtitleDisplay?> ProcessSegmentAsync(
             string text,
             string detectedLanguage,
             RealtimeTranslationConfig? configOverride = null,
             CancellationToken cancellationToken = default)
         {
-            var clean = (text ?? "").Trim();
-            if (clean.Length == 0) return null;
+            var cards = await ProcessSegmentCardsAsync(text, detectedLanguage, configOverride, cancellationToken).ConfigureAwait(false);
+            return cards.Count == 0 ? null : cards[^1];
+        }
+
+        /// <summary>
+        /// Splits the recognized segment into sentence cards first so every subtitle line follows
+        /// spoken punctuation boundaries instead of arbitrary cut points.
+        /// </summary>
+        public async Task<List<SubtitleDisplay>> ProcessSegmentCardsAsync(
+            string text,
+            string detectedLanguage,
+            RealtimeTranslationConfig? configOverride = null,
+            CancellationToken cancellationToken = default)
+        {
+            var clean = SubtitleTextSegmenter.NormalizeTranscript(text);
+            var cards = new List<SubtitleDisplay>();
+            if (clean.Length == 0) return cards;
 
             var config = (configOverride ?? CurrentConfig()).Clone();
             config.Normalize();
+            var sentences = SubtitleTextSegmenter.SplitSentences(clean);
+            if (sentences.Count == 0) sentences.Add(clean);
+
+            foreach (var sentence in sentences)
+            {
+                if (cancellationToken.IsCancellationRequested) break;
+                var card = await ProcessSentenceAsync(sentence, detectedLanguage, config, cancellationToken).ConfigureAwait(false);
+                if (card != null) cards.Add(card);
+            }
+            return cards;
+        }
+
+        private async Task<SubtitleDisplay?> ProcessSentenceAsync(
+            string clean,
+            string detectedLanguage,
+            RealtimeTranslationConfig config,
+            CancellationToken cancellationToken)
+        {
             var source = config.SourceLanguage;
             if (string.IsNullOrWhiteSpace(source) || source == "auto")
                 source = ResolveSourceLanguage(detectedLanguage, clean);
 
             var target = config.TargetLanguage;
-            var sameLanguage = IsSameLanguage(source, target);
             var seq = Interlocked.Increment(ref _sequence);
-            if (sameLanguage)
+            if (IsSameLanguage(source, target))
             {
                 return new SubtitleDisplay
                 {
@@ -250,7 +285,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             lock (_gate) { return _config.Clone(); }
         }
 
-        private static SubtitleDisplay MakeFallback(string text, string language, RealtimeTranslationConfig config, string error)
+        private SubtitleDisplay MakeFallback(string text, string language, RealtimeTranslationConfig config, string error)
         {
             return new SubtitleDisplay
             {
@@ -262,13 +297,11 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                     : Localizer.S("RealtimeTranslation_TranslateFailedBadge", "未翻译"),
                 DetectedLanguage = language,
                 ProviderName = "",
-                Sequence = Interlocked.Increment(ref _staticSequence)
+                Sequence = Interlocked.Increment(ref _sequence)
             };
         }
 
-        private static long _staticSequence;
-
-        private static bool IsSameLanguage(string source, string target)
+        public static bool IsSameLanguage(string source, string target)
         {
             static string Normalize(string? code)
             {
@@ -276,7 +309,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 return code switch
                 {
                     "zh" or "zh-cn" or "zh-hans" or "zh-hans-cn" => "zh-hans",
-                    "zh-tw" or "zh-hk" or "zh-hant" or "yue" => "zh-hant",
+                    "zh-tw" or "zh-hk" or "zh-hant" => "zh-hant",
                     _ => code
                 };
             }

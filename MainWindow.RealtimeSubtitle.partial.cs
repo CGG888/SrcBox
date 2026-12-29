@@ -35,6 +35,9 @@ namespace LibmpvIptvClient
         private SubtitleDisplay? _lastRealtimeSubtitleDisplay;
         private long _realtimeSubtitleRenderVersion;
         private DispatcherTimer? _realtimeSubtitleHideTimer;
+        private DispatcherTimer? _realtimeSubtitlePaceTimer;
+        private readonly System.Collections.Generic.Queue<SubtitleDisplay> _realtimeSubtitlePending = new();
+        private DateTime _realtimeSubtitleShownUtc = DateTime.MinValue;
         private HwndSource? _realtimeSubtitlePopupSource;
         private long _realtimeSubtitleSequence = -1;
 
@@ -56,7 +59,18 @@ namespace LibmpvIptvClient
             _realtimeSubtitleHideTimer.Tick += (_, _) =>
             {
                 _realtimeSubtitleHideTimer?.Stop();
+                if (_realtimeSubtitlePending.Count > 0)
+                {
+                    ShowNextQueuedRealtimeSubtitle();
+                    return;
+                }
                 BeginRealtimeSubtitleFadeOut();
+            };
+            _realtimeSubtitlePaceTimer = new DispatcherTimer();
+            _realtimeSubtitlePaceTimer.Tick += (_, _) =>
+            {
+                _realtimeSubtitlePaceTimer?.Stop();
+                ShowNextQueuedRealtimeSubtitle();
             };
 
             _shell.PropertyChanged += OnRealtimeSubtitleShellPropertyChanged;
@@ -84,6 +98,9 @@ namespace LibmpvIptvClient
             _realtimeSubtitleCoordinator = null;
             try { _realtimeSubtitleHideTimer?.Stop(); } catch { }
             _realtimeSubtitleHideTimer = null;
+            try { _realtimeSubtitlePaceTimer?.Stop(); } catch { }
+            _realtimeSubtitlePaceTimer = null;
+            _realtimeSubtitlePending.Clear();
             HideRealtimeSubtitlePopup();
             try
             {
@@ -337,6 +354,7 @@ namespace LibmpvIptvClient
         void ClearRealtimeSubtitles()
         {
             _lastRealtimeSubtitleDisplay = null;
+            _realtimeSubtitlePending.Clear();
             try { _realtimeSubtitleCoordinator?.ClearBatch(); } catch { }
             HideRealtimeSubtitlePopup();
         }
@@ -377,12 +395,73 @@ namespace LibmpvIptvClient
                     if (!_realtimeSubtitleRunning) return;
                     if (display.Sequence < _realtimeSubtitleSequence) return;
                     _realtimeSubtitleSequence = display.Sequence;
-                    _lastRealtimeSubtitleDisplay = display;
                     if (_shell.IsPaused) return;
-                    RenderRealtimeSubtitle(display, animate: true);
+                    EnqueueRealtimeSubtitle(display);
                 }), DispatcherPriority.Normal);
             }
             catch { }
+        }
+
+        /// <summary>Shows sentence cards in order with a short reading time instead of flashing past.</summary>
+        void EnqueueRealtimeSubtitle(SubtitleDisplay display)
+        {
+            var minInterval = GetRealtimeSubtitleMinIntervalMs(display);
+            var elapsed = (DateTime.UtcNow - _realtimeSubtitleShownUtc).TotalMilliseconds;
+            if (_realtimeSubtitlePending.Count == 0 && (!RealtimeSubtitlePopup.IsOpen || elapsed >= minInterval))
+            {
+                ShowRealtimeSubtitleNow(display, animate: true);
+                return;
+            }
+
+            _realtimeSubtitlePending.Enqueue(display);
+            while (_realtimeSubtitlePending.Count > 2) _realtimeSubtitlePending.Dequeue();
+            _realtimeSubtitleHideTimer?.Stop();
+            EnsureRealtimeSubtitlePaceTimer(minInterval - elapsed);
+        }
+
+        void ShowNextQueuedRealtimeSubtitle()
+        {
+            if (_realtimeSubtitlePending.Count == 0) return;
+            if (!_realtimeSubtitleRunning || _shell.IsPaused)
+            {
+                _realtimeSubtitlePending.Clear();
+                return;
+            }
+            var next = _realtimeSubtitlePending.Dequeue();
+            ShowRealtimeSubtitleNow(next, animate: true);
+            if (_realtimeSubtitlePending.Count > 0)
+                EnsureRealtimeSubtitlePaceTimer(GetRealtimeSubtitleMinIntervalMs(next));
+        }
+
+        void ShowRealtimeSubtitleNow(SubtitleDisplay display, bool animate)
+        {
+            _lastRealtimeSubtitleDisplay = display;
+            _realtimeSubtitleShownUtc = DateTime.UtcNow;
+            RenderRealtimeSubtitle(display, animate);
+        }
+
+        void EnsureRealtimeSubtitlePaceTimer(double delayMs)
+        {
+            if (_realtimeSubtitlePaceTimer == null) return;
+            _realtimeSubtitlePaceTimer.Stop();
+            _realtimeSubtitlePaceTimer.Interval = TimeSpan.FromMilliseconds(Math.Clamp(delayMs, 20, 5000));
+            _realtimeSubtitlePaceTimer.Start();
+        }
+
+        int GetRealtimeSubtitleMinIntervalMs(SubtitleDisplay display)
+        {
+            var style = _realtimeTranslationConfig.Style ?? new SubtitleStyleConfig();
+            var text = display?.TranslatedText ?? "";
+            var units = 0;
+            foreach (var ch in text)
+            {
+                if (char.IsWhiteSpace(ch)) continue;
+                if (ch >= 0x2E80) units += 2;
+                else units += 1;
+            }
+            var estimate = 650 + units * 28;
+            var cap = Math.Max(800, Math.Min(2800, style.HoldMs));
+            return (int)Math.Clamp(estimate, 800, cap);
         }
 
         void RenderRealtimeSubtitle(SubtitleDisplay display, bool animate)
@@ -392,15 +471,19 @@ namespace LibmpvIptvClient
                 var style = _realtimeTranslationConfig.Style ?? new SubtitleStyleConfig();
                 style.Normalize();
                 var bilingual = string.Equals(style.SubtitleMode, "Bilingual", StringComparison.OrdinalIgnoreCase);
-                var showOriginal = bilingual && !display.IsFallback && !string.IsNullOrWhiteSpace(display.OriginalText);
+                var sameText = string.Equals(
+                    (display.OriginalText ?? "").Trim(),
+                    (display.TranslatedText ?? "").Trim(),
+                    StringComparison.OrdinalIgnoreCase);
+                var showOriginal = bilingual && !sameText && !display.IsFallback && !string.IsNullOrWhiteSpace(display.OriginalText);
                 var badge = style.ShowStatusBadge && display.IsFallback
                     ? (string.IsNullOrWhiteSpace(display.StatusText)
                         ? Localizer.S("RealtimeTranslation_FallbackBadge", "原文")
                         : display.StatusText)
                     : "";
 
-                var videoWidth = Math.Max(120, VideoArea.ActualWidth);
-                var hostWidth = Math.Max(80, videoWidth * Math.Clamp(style.MaxWidthPercent, 30, 100) / 100.0);
+                // The view applies MaxWidthPercent itself so alignment and background stay accurate.
+                var hostWidth = Math.Max(120, VideoArea.ActualWidth);
                 RealtimeSubtitleHost.Width = hostWidth;
                 RealtimeSubtitleView.Apply(
                     style,
@@ -486,6 +569,8 @@ namespace LibmpvIptvClient
         void HideRealtimeSubtitlePopup()
         {
             try { _realtimeSubtitleHideTimer?.Stop(); } catch { }
+            try { _realtimeSubtitlePaceTimer?.Stop(); } catch { }
+            _realtimeSubtitlePending.Clear();
             _realtimeSubtitleRenderVersion++;
             try { RealtimeSubtitleView.BeginAnimation(UIElement.OpacityProperty, null); } catch { }
             try { RealtimeSubtitleView.Opacity = 1.0; } catch { }
@@ -565,6 +650,14 @@ namespace LibmpvIptvClient
 
                 var style = _realtimeTranslationConfig.Style ?? new SubtitleStyleConfig();
                 var dpi = VisualTreeHelper.GetDpi(VideoArea);
+                var targetWidth = Math.Max(120, VideoArea.ActualWidth);
+                if (Math.Abs(RealtimeSubtitleHost.Width - targetWidth) > 0.5)
+                {
+                    RealtimeSubtitleHost.Width = targetWidth;
+                    RealtimeSubtitleHost.UpdateLayout();
+                    RealtimeSubtitleView.Measure(new System.Windows.Size(targetWidth, double.PositiveInfinity));
+                    RealtimeSubtitleHost.Height = Math.Max(1, RealtimeSubtitleView.DesiredSize.Height);
+                }
                 var topLeft = VideoArea.PointToScreen(new System.Windows.Point(0, 0));
                 var bottomRight = VideoArea.PointToScreen(new System.Windows.Point(VideoArea.ActualWidth, VideoArea.ActualHeight));
                 var videoLeft = (int)Math.Round(Math.Min(topLeft.X, bottomRight.X));
@@ -586,12 +679,8 @@ namespace LibmpvIptvClient
                 if (width <= 0) width = Math.Max(80, (int)Math.Round(RealtimeSubtitleHost.Width * dpi.DpiScaleX));
                 if (height <= 0) height = 40;
 
-                int left = style.HorizontalAlignment switch
-                {
-                    "Left" => videoLeft,
-                    "Right" => videoRight - width,
-                    _ => videoLeft + (videoRight - videoLeft - width) / 2
-                };
+                // Horizontal alignment is rendered inside the full-width subtitle view.
+                var left = videoLeft;
                 int top = string.Equals(style.Position, "Top", StringComparison.OrdinalIgnoreCase)
                     ? videoTop + (int)Math.Round(Math.Clamp(style.TopMargin, 0, 240) * dpi.DpiScaleY)
                     : videoBottom - height - (int)Math.Round(Math.Clamp(style.BottomMargin, 0, 400) * dpi.DpiScaleY);

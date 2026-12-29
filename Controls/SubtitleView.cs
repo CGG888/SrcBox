@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 using LibmpvIptvClient.Helpers;
@@ -13,6 +15,7 @@ namespace LibmpvIptvClient.Controls
     /// <summary>
     /// Renders one subtitle card with an outlined font (WPF TextBlock has no native outline),
     /// optional background strip, bilingual original/translation lines and optional status badge.
+    /// Line breaks follow punctuation / word boundaries through <see cref="SubtitleLineBreaker"/>.
     /// Used both by the settings live preview and the top-most subtitle Popup.
     /// </summary>
     public sealed class SubtitleView : FrameworkElement
@@ -64,14 +67,16 @@ namespace LibmpvIptvClient.Controls
 
         private sealed class Layout
         {
-            public FormattedText? Translated;
-            public FormattedText? Original;
+            public List<FormattedText> TranslatedLines = new();
+            public List<FormattedText> OriginalLines = new();
             public FormattedText? Badge;
             public double ContentWidth;
             public double TextWidth;
             public double TotalHeight;
             public double BadgeHeight;
             public double Gap;
+            public double TranslatedHeight;
+            public double OriginalHeight;
             public bool OriginalAbove;
         }
 
@@ -79,12 +84,28 @@ namespace LibmpvIptvClient.Controls
         {
             var width = double.IsInfinity(availableWidth) || availableWidth <= 0 ? 640 : availableWidth;
             var maxContentWidth = Math.Max(40, width * Math.Clamp(_style.MaxWidthPercent, 30, 100) / 100.0);
+            maxContentWidth = Math.Min(maxContentWidth, width);
             var paddingH = Math.Clamp(_style.PaddingHorizontal, 0, 40);
             var paddingV = Math.Clamp(_style.PaddingVertical, 0, 30);
             var wrapWidth = Math.Max(20, maxContentWidth - paddingH * 2);
             var typeface = CreateTypeface();
+            var boldTypeface = new Typeface(typeface.FontFamily, typeface.Style,
+                _style.FontWeight == "Normal" ? FontWeights.Normal : FontWeights.SemiBold, typeface.Stretch);
 
-            FormattedText Build(string text, double fontSize, bool bold, Color color)
+            double Measure(string text, double fontSize, bool bold)
+            {
+                var probe = new FormattedText(
+                    text ?? "",
+                    CultureInfo.CurrentUICulture,
+                    System.Windows.FlowDirection.LeftToRight,
+                    bold ? boldTypeface : typeface,
+                    Math.Max(6, fontSize),
+                    System.Windows.Media.Brushes.Transparent,
+                    pixelsPerDip);
+                return probe.WidthIncludingTrailingWhitespace;
+            }
+
+            FormattedText BuildLine(string text, double fontSize, bool bold, Color color)
             {
                 var brush = new SolidColorBrush(color);
                 brush.Freeze();
@@ -92,20 +113,22 @@ namespace LibmpvIptvClient.Controls
                     text ?? "",
                     CultureInfo.CurrentUICulture,
                     System.Windows.FlowDirection.LeftToRight,
-                    bold ? new Typeface(typeface.FontFamily, typeface.Style, FontWeights.SemiBold, typeface.Stretch) : typeface,
+                    bold ? boldTypeface : typeface,
                     Math.Max(6, fontSize),
                     brush,
-                    pixelsPerDip);
-                ft.MaxTextWidth = wrapWidth;
-                if (_style.MaxLines > 0) ft.MaxLineCount = _style.MaxLines;
-                ft.Trimming = TextTrimming.CharacterEllipsis;
-                ft.TextAlignment = _style.HorizontalAlignment switch
+                    pixelsPerDip)
                 {
-                    "Left" => TextAlignment.Left,
-                    "Right" => TextAlignment.Right,
-                    _ => TextAlignment.Center
+                    MaxTextWidth = 1_000_000,
+                    TextAlignment = TextAlignment.Left
                 };
                 return ft;
+            }
+
+            List<FormattedText> BuildLines(string text, double fontSize, bool bold, Color color)
+            {
+                var lines = SubtitleLineBreaker.Wrap(text, _style.MaxLines, wrapWidth, s => Measure(s, fontSize, bold));
+                if (lines.Count == 0 && !string.IsNullOrWhiteSpace(text)) lines.Add(text.Trim());
+                return lines.Select(line => BuildLine(line, fontSize, bold, color)).ToList();
             }
 
             var layout = new Layout
@@ -115,11 +138,17 @@ namespace LibmpvIptvClient.Controls
                 OriginalAbove = _style.OriginalPosition == "Above"
             };
 
-            layout.Translated = Build(_translatedText, _style.FontSize, _style.FontWeight != "Normal", SubtitleColorUtil.ToMediaColor(_style.TextColor));
+            var translatedColor = SubtitleColorUtil.ToMediaColor(_style.TextColor);
+            var translatedBold = _style.FontWeight != "Normal";
+            layout.TranslatedLines = BuildLines(_translatedText, _style.FontSize, translatedBold, translatedColor);
+            layout.TranslatedHeight = layout.TranslatedLines.Sum(ft => ft.Height);
+
             if (_showOriginal)
             {
                 var originalSize = Math.Max(8, _style.FontSize * Math.Clamp(_style.OriginalFontScale, 0.5, 1.0));
-                layout.Original = Build(_originalText, originalSize, _style.FontWeight != "Normal", SubtitleColorUtil.ToMediaColor(_style.OriginalColor));
+                var originalColor = SubtitleColorUtil.ToMediaColor(_style.OriginalColor);
+                layout.OriginalLines = BuildLines(_originalText, originalSize, translatedBold, originalColor);
+                layout.OriginalHeight = layout.OriginalLines.Sum(ft => ft.Height);
                 layout.Gap = Math.Max(2, _style.FontSize * 0.2);
             }
 
@@ -147,8 +176,8 @@ namespace LibmpvIptvClient.Controls
                 layout.BadgeHeight = badge.Height + 2;
             }
 
-            var content = paddingV * 2 + layout.Translated.Height;
-            if (layout.Original != null) content += layout.Gap + layout.Original.Height;
+            var content = paddingV * 2 + layout.TranslatedHeight;
+            if (layout.OriginalLines.Count > 0) content += layout.Gap + layout.OriginalHeight;
             content += layout.BadgeHeight;
             layout.TotalHeight = Math.Max(1, content);
             return layout;
@@ -198,9 +227,17 @@ namespace LibmpvIptvClient.Controls
                 y += layout.BadgeHeight;
             }
 
+            double AlignLineX(double lineWidth) => _style.HorizontalAlignment switch
+            {
+                "Left" => textX,
+                "Right" => textX + Math.Max(0, layout.TextWidth - lineWidth),
+                _ => textX + Math.Max(0, (layout.TextWidth - lineWidth) / 2)
+            };
+
             void DrawFormatted(FormattedText ft, Color fillColor)
             {
-                var origin = new Point(textX, y);
+                var lineX = AlignLineX(ft.WidthIncludingTrailingWhitespace);
+                var origin = new Point(lineX, y);
                 var geometry = ft.BuildGeometry(origin);
                 if (_style.OutlineEnabled && _style.OutlineThickness > 0.01)
                 {
@@ -217,21 +254,21 @@ namespace LibmpvIptvClient.Controls
                 var fill = new SolidColorBrush(fillColor);
                 fill.Freeze();
                 dc.DrawGeometry(fill, null, geometry);
+                y += ft.Height;
             }
 
             var translatedColor = SubtitleColorUtil.ToMediaColor(_style.TextColor);
             var originalColor = SubtitleColorUtil.ToMediaColor(_style.OriginalColor);
-            if (layout.Original != null && layout.OriginalAbove)
+            if (layout.OriginalLines.Count > 0 && layout.OriginalAbove)
             {
-                DrawFormatted(layout.Original, originalColor);
-                y += layout.Original.Height + layout.Gap;
+                foreach (var line in layout.OriginalLines) DrawFormatted(line, originalColor);
+                y += layout.Gap;
             }
-            DrawFormatted(layout.Translated, translatedColor);
-            y += layout.Translated.Height;
-            if (layout.Original != null && !layout.OriginalAbove)
+            foreach (var line in layout.TranslatedLines) DrawFormatted(line, translatedColor);
+            if (layout.OriginalLines.Count > 0 && !layout.OriginalAbove)
             {
                 y += layout.Gap;
-                DrawFormatted(layout.Original, originalColor);
+                foreach (var line in layout.OriginalLines) DrawFormatted(line, originalColor);
             }
         }
 

@@ -1519,4 +1519,5 @@
   <sys:String x:Key="RealtimeTranslation_PresetHint_Reserved">專用協定轉接器預留，目前版本暫不可用</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_DeepL">DeepL API 預留，後續版本支援</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_Custom">自訂 OpenAI 相容介面，可填任意 BaseUrl/模型/Key</sys:String>
+  <sys:String x:Key="RealtimeTranslation_AdvancedSettings">進階設定</sys:String>
 </ResourceDictionary>

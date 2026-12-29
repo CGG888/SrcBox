@@ -118,7 +118,8 @@ namespace LibmpvIptvClient.Services.Translation
             {
                 using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false), Encoding.UTF8);
                 var body = await reader.ReadToEndAsync(ct).ConfigureAwait(false);
-                return Truncate(body, 4096);
+                // Model catalogues (OpenRouter, Gemini, Cloudflare) can be several hundred KB.
+                return Truncate(body, 2_000_000);
             }
             catch
             {

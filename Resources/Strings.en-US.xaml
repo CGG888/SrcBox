@@ -1519,4 +1519,5 @@
   <sys:String x:Key="RealtimeTranslation_PresetHint_Reserved">Dedicated protocol adapter reserved; not available yet</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_DeepL">DeepL API reserved for a later release</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_Custom">Custom OpenAI-compatible endpoint with any BaseUrl/model/key</sys:String>
+  <sys:String x:Key="RealtimeTranslation_AdvancedSettings">Advanced settings</sys:String>
 </ResourceDictionary>

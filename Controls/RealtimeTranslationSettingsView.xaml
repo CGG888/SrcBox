@@ -14,7 +14,11 @@
       <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
       <Setter Property="FontSize" Value="12"/>
-      <Setter Property="Margin" Value="0,0,8,0"/>
+      <Setter Property="Margin" Value="0,0,6,0"/>
+    </Style>
+    <Style x:Key="RtFieldLabel" TargetType="TextBlock" BasedOn="{StaticResource RtLabel}">
+      <Setter Property="Width" Value="66"/>
+      <Setter Property="Margin" Value="0,0,6,0"/>
     </Style>
     <Style x:Key="RtHint" TargetType="TextBlock">
       <Setter Property="FontSize" Value="11"/>
@@ -42,56 +46,69 @@
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Cursor" Value="Hand"/>
     </Style>
+    <Style x:Key="RtTextBox" TargetType="TextBox">
+      <Setter Property="Height" Value="26"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Padding" Value="6,0"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
     <Style x:Key="RtValue" TargetType="TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
       <Setter Property="FontSize" Value="11"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
-      <Setter Property="Margin" Value="6,0,0,0"/>
-      <Setter Property="MinWidth" Value="34"/>
+      <Setter Property="Margin" Value="4,0,8,0"/>
+      <Setter Property="MinWidth" Value="32"/>
     </Style>
     <Style x:Key="RtCombo" TargetType="ComboBox">
       <Setter Property="Height" Value="26"/>
       <Setter Property="FontSize" Value="12"/>
       <Setter Property="VerticalContentAlignment" Value="Center"/>
-      <Setter Property="MinWidth" Value="130"/>
+      <Setter Property="MinWidth" Value="80"/>
     </Style>
     <Style x:Key="RtSlider" TargetType="Slider">
-      <Setter Property="Width" Value="150"/>
+      <Setter Property="Width" Value="130"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
       <Setter Property="IsSnapToTickEnabled" Value="False"/>
+    </Style>
+    <Style x:Key="RtRow" TargetType="WrapPanel">
+      <Setter Property="Orientation" Value="Horizontal"/>
+      <Setter Property="Margin" Value="0,0,0,8"/>
     </Style>
   </UserControl.Resources>
 
   <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
-    <StackPanel Margin="16,8,24,16" MaxWidth="1120" HorizontalAlignment="Left">
+    <StackPanel Margin="16,8,20,16">
 
       <!-- ① Basic -->
       <Border Style="{StaticResource RtCard}">
         <StackPanel>
           <TextBlock Style="{StaticResource RtSectionTitle}" Text="{DynamicResource RealtimeTranslation_SectionBasic}"/>
-          <WrapPanel Orientation="Horizontal">
+          <WrapPanel Orientation="Horizontal" Margin="0,0,0,4">
             <CheckBox Content="{DynamicResource RealtimeTranslation_Enabled}" IsChecked="{Binding Enabled}" Margin="0,0,20,8"/>
             <CheckBox Content="{DynamicResource RealtimeTranslation_AutoStart}" IsChecked="{Binding AutoStartOnPlay}" Margin="0,0,20,8"/>
             <CheckBox Content="{DynamicResource RealtimeTranslation_FallbackToOriginal}" IsChecked="{Binding FallbackToOriginal}" Margin="0,0,20,8"/>
             <CheckBox Content="{DynamicResource RealtimeTranslation_PauseOnMute}" IsChecked="{Binding PauseOnMute}" Margin="0,0,20,8"/>
           </WrapPanel>
-          <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
-            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_SourceLanguage}"/>
-            <ComboBox Style="{StaticResource RtCombo}" ItemsSource="{Binding SourceLanguageOptions}" DisplayMemberPath="Display" SelectedIndex="{Binding SourceLanguageIndex}" Margin="0,0,18,0"/>
-            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_TargetLanguage}"/>
-            <ComboBox Style="{StaticResource RtCombo}" ItemsSource="{Binding TargetLanguageOptions}" DisplayMemberPath="Display" SelectedIndex="{Binding TargetLanguageIndex}" Margin="0,0,18,0"/>
+          <WrapPanel Style="{StaticResource RtRow}">
+            <TextBlock Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_SourceLanguage}"/>
+            <ComboBox Style="{StaticResource RtCombo}" Width="150" ItemsSource="{Binding SourceLanguageOptions}" DisplayMemberPath="Display" SelectedIndex="{Binding SourceLanguageIndex}" Margin="0,0,18,0"/>
+            <TextBlock Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_TargetLanguage}"/>
+            <ComboBox Style="{StaticResource RtCombo}" Width="150" ItemsSource="{Binding TargetLanguageOptions}" DisplayMemberPath="Display" SelectedIndex="{Binding TargetLanguageIndex}"/>
           </WrapPanel>
-          <WrapPanel Orientation="Horizontal" Margin="0,8,0,0">
-            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_SubtitleMode}"/>
-            <ComboBox Style="{StaticResource RtCombo}" SelectedIndex="{Binding SubtitleModeIndex}" Margin="0,0,18,0">
+          <WrapPanel Style="{StaticResource RtRow}">
+            <TextBlock Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_SubtitleMode}"/>
+            <ComboBox Style="{StaticResource RtCombo}" Width="140" SelectedIndex="{Binding SubtitleModeIndex}" Margin="0,0,18,0">
               <ComboBoxItem Content="{DynamicResource RealtimeTranslation_ModeTranslated}"/>
               <ComboBoxItem Content="{DynamicResource RealtimeTranslation_ModeBilingual}"/>
             </ComboBox>
-            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_OriginalPosition}"/>
-            <ComboBox Style="{StaticResource RtCombo}" SelectedIndex="{Binding OriginalPositionIndex}">
+            <TextBlock Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_OriginalPosition}"/>
+            <ComboBox Style="{StaticResource RtCombo}" Width="120" SelectedIndex="{Binding OriginalPositionIndex}" Margin="0,0,18,0">
               <ComboBoxItem Content="{DynamicResource RealtimeTranslation_OriginalAbove}"/>
               <ComboBoxItem Content="{DynamicResource RealtimeTranslation_OriginalBelow}"/>
             </ComboBox>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_Timeout}"/>
+            <Slider Style="{StaticResource RtSlider}" Width="120" Minimum="1000" Maximum="30000" TickFrequency="500" Value="{Binding TimeoutMs}"/>
+            <TextBlock Style="{StaticResource RtValue}" Text="{Binding TimeoutMs, StringFormat={}{0:0} ms}"/>
           </WrapPanel>
         </StackPanel>
       </Border>
@@ -100,13 +117,13 @@
       <Border Style="{StaticResource RtCard}">
         <StackPanel>
           <TextBlock Style="{StaticResource RtSectionTitle}" Text="{DynamicResource RealtimeTranslation_SectionAsr}"/>
-          <WrapPanel Orientation="Horizontal" Margin="0,0,0,8">
+          <WrapPanel Style="{StaticResource RtRow}">
             <TextBlock x:Name="TxtAsrModelStatus" Style="{StaticResource RtHint}" VerticalAlignment="Center" Margin="0,0,12,0"/>
             <Button x:Name="BtnModelDownload" Style="{StaticResource RtButton}" Content="{DynamicResource RealtimeTranslation_DownloadModel}" Click="BtnModelDownload_Click"/>
           </WrapPanel>
-          <WrapPanel Orientation="Horizontal" Margin="0,0,0,4">
-            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_VadSensitivity}"/>
-            <ComboBox Style="{StaticResource RtCombo}" SelectedIndex="{Binding VadSensitivityIndex}" Margin="0,0,18,0">
+          <WrapPanel Style="{StaticResource RtRow}">
+            <TextBlock Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_VadSensitivity}"/>
+            <ComboBox Style="{StaticResource RtCombo}" Width="96" SelectedIndex="{Binding VadSensitivityIndex}" Margin="0,0,18,0">
               <ComboBoxItem Content="{DynamicResource RealtimeTranslation_VadLow}"/>
               <ComboBoxItem Content="{DynamicResource RealtimeTranslation_VadNormal}"/>
               <ComboBoxItem Content="{DynamicResource RealtimeTranslation_VadHigh}"/>
@@ -114,19 +131,16 @@
             <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_SegmentSilence}"/>
             <Slider Style="{StaticResource RtSlider}" Minimum="250" Maximum="2000" TickFrequency="50" Value="{Binding SegmentSilenceMs}"/>
             <TextBlock Style="{StaticResource RtValue}" Text="{Binding SegmentSilenceMs, StringFormat={}{0:0} ms}"/>
-            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_SegmentMax}" Margin="18,0,8,0"/>
+          </WrapPanel>
+          <WrapPanel Style="{StaticResource RtRow}">
+            <TextBlock Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_SegmentMax}"/>
             <Slider Style="{StaticResource RtSlider}" Minimum="2" Maximum="15" TickFrequency="1" Value="{Binding SegmentMaxSeconds}"/>
             <TextBlock Style="{StaticResource RtValue}" Text="{Binding SegmentMaxSeconds, StringFormat={}{0:0} s}"/>
-          </WrapPanel>
-          <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
-            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_BatchWindow}"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_BatchWindow}" Margin="12,0,6,0"/>
             <Slider Style="{StaticResource RtSlider}" Minimum="0" Maximum="3000" TickFrequency="100" Value="{Binding BatchWindowMs}"/>
             <TextBlock Style="{StaticResource RtValue}" Text="{Binding BatchWindowMs, StringFormat={}{0:0} ms}"/>
-            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_Timeout}" Margin="18,0,8,0"/>
-            <Slider Style="{StaticResource RtSlider}" Minimum="1000" Maximum="30000" TickFrequency="500" Value="{Binding TimeoutMs}"/>
-            <TextBlock Style="{StaticResource RtValue}" Text="{Binding TimeoutMs, StringFormat={}{0:0} ms}"/>
           </WrapPanel>
-          <TextBlock Style="{StaticResource RtHint}" Margin="0,8,0,0" Text="{DynamicResource RealtimeTranslation_AsrLanguagesHint}"/>
+          <TextBlock Style="{StaticResource RtHint}" Margin="0,2,0,0" Text="{DynamicResource RealtimeTranslation_AsrLanguagesHint}"/>
         </StackPanel>
       </Border>
 
@@ -134,126 +148,127 @@
       <Border Style="{StaticResource RtCard}">
         <StackPanel>
           <TextBlock Style="{StaticResource RtSectionTitle}" Text="{DynamicResource RealtimeTranslation_SectionStyle}"/>
-          <Grid>
+
+          <!-- Live preview -->
+          <Border Background="#15171C" CornerRadius="8" Height="180" Padding="0" ClipToBounds="True" BorderBrush="#2B303B" BorderThickness="1" Margin="0,0,0,10">
+            <Grid>
+              <TextBlock Text="{DynamicResource RealtimeTranslation_PreviewLabel}" Foreground="#7A8599" FontSize="10" Margin="8,6,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"/>
+              <controls:SubtitleView x:Name="PreviewSubtitle" HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="0,14,0,0"/>
+            </Grid>
+          </Border>
+          <Grid Margin="0,0,0,10">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*"/>
-              <ColumnDefinition Width="300"/>
+              <ColumnDefinition Width="12"/>
+              <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0" Margin="0,0,16,0">
-
-              <WrapPanel Orientation="Horizontal" Margin="0,0,0,6">
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_FontFamily}"/>
-                <ComboBox x:Name="CbFontFamily" Style="{StaticResource RtCombo}" Width="190" IsEditable="True"
-                          ItemsSource="{Binding FontFamilies}" Text="{Binding FontFamilyName, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,16,0"/>
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_FontSize}"/>
-                <Slider Style="{StaticResource RtSlider}" Minimum="16" Maximum="72" TickFrequency="1" Value="{Binding FontSize}"/>
-                <TextBlock Style="{StaticResource RtValue}" Text="{Binding FontSize, StringFormat={}{0:0}}"/>
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_FontWeight}" Margin="14,0,8,0"/>
-                <ComboBox Style="{StaticResource RtCombo}" MinWidth="90" SelectedIndex="{Binding FontWeightIndex}">
-                  <ComboBoxItem Content="{DynamicResource RealtimeTranslation_WeightNormal}"/>
-                  <ComboBoxItem Content="{DynamicResource RealtimeTranslation_WeightSemiBold}"/>
-                  <ComboBoxItem Content="{DynamicResource RealtimeTranslation_WeightBold}"/>
-                </ComboBox>
-                <CheckBox Content="{DynamicResource RealtimeTranslation_Italic}" IsChecked="{Binding FontItalic}" Margin="12,0,0,0" VerticalAlignment="Center"/>
-              </WrapPanel>
-
-              <WrapPanel Orientation="Horizontal" Margin="0,0,0,6">
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_TextColor}"/>
-                <controls:ColorField Width="126" Hex="{Binding TextColor, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,16,0"/>
-                <CheckBox Content="{DynamicResource RealtimeTranslation_Outline}" IsChecked="{Binding OutlineEnabled}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_OutlineColor}"/>
-                <controls:ColorField Width="126" Hex="{Binding OutlineColor, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0"/>
-                <Slider Style="{StaticResource RtSlider}" Width="100" Minimum="0" Maximum="6" TickFrequency="0.5" Value="{Binding OutlineThickness}"/>
-                <TextBlock Style="{StaticResource RtValue}" Text="{Binding OutlineThickness, StringFormat={}{0:0.0}}"/>
-              </WrapPanel>
-
-              <WrapPanel Orientation="Horizontal" Margin="0,0,0,6">
-                <CheckBox Content="{DynamicResource RealtimeTranslation_Background}" IsChecked="{Binding BackgroundEnabled}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_BackgroundColor}"/>
-                <controls:ColorField Width="126" Hex="{Binding BackgroundColor, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,12,0"/>
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_Opacity}"/>
-                <Slider Style="{StaticResource RtSlider}" Width="110" Minimum="0" Maximum="1" TickFrequency="0.05" Value="{Binding BackgroundOpacity}"/>
-                <TextBlock Style="{StaticResource RtValue}" Text="{Binding BackgroundOpacity, StringFormat={}{0:0.00}}"/>
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_CornerRadius}" Margin="12,0,8,0"/>
-                <Slider Style="{StaticResource RtSlider}" Width="90" Minimum="0" Maximum="24" TickFrequency="1" Value="{Binding CornerRadius}"/>
-                <TextBlock Style="{StaticResource RtValue}" Text="{Binding CornerRadius, StringFormat={}{0:0}}"/>
-              </WrapPanel>
-
-              <WrapPanel Orientation="Horizontal" Margin="0,0,0,6">
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_PaddingH}"/>
-                <Slider Style="{StaticResource RtSlider}" Width="100" Minimum="0" Maximum="40" TickFrequency="1" Value="{Binding PaddingHorizontal}"/>
-                <TextBlock Style="{StaticResource RtValue}" Text="{Binding PaddingHorizontal, StringFormat={}{0:0}}"/>
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_PaddingV}" Margin="12,0,8,0"/>
-                <Slider Style="{StaticResource RtSlider}" Width="100" Minimum="0" Maximum="30" TickFrequency="1" Value="{Binding PaddingVertical}"/>
-                <TextBlock Style="{StaticResource RtValue}" Text="{Binding PaddingVertical, StringFormat={}{0:0}}"/>
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_Hold}" Margin="12,0,8,0"/>
-                <Slider Style="{StaticResource RtSlider}" Width="120" Minimum="500" Maximum="10000" TickFrequency="500" Value="{Binding HoldMs}"/>
-                <TextBlock Style="{StaticResource RtValue}" Text="{Binding HoldMs, StringFormat={}{0:0} ms}"/>
-              </WrapPanel>
-
-              <WrapPanel Orientation="Horizontal" Margin="0,0,0,6">
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_Align}"/>
-                <ComboBox Style="{StaticResource RtCombo}" MinWidth="86" SelectedIndex="{Binding HorizontalAlignmentIndex}" Margin="0,0,14,0">
-                  <ComboBoxItem Content="{DynamicResource RealtimeTranslation_AlignLeft}"/>
-                  <ComboBoxItem Content="{DynamicResource RealtimeTranslation_AlignCenter}"/>
-                  <ComboBoxItem Content="{DynamicResource RealtimeTranslation_AlignRight}"/>
-                </ComboBox>
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_Position}"/>
-                <ComboBox Style="{StaticResource RtCombo}" MinWidth="86" SelectedIndex="{Binding PositionIndex}" Margin="0,0,14,0">
-                  <ComboBoxItem Content="{DynamicResource RealtimeTranslation_PositionBottom}"/>
-                  <ComboBoxItem Content="{DynamicResource RealtimeTranslation_PositionTop}"/>
-                </ComboBox>
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_MaxWidth}"/>
-                <Slider Style="{StaticResource RtSlider}" Width="100" Minimum="30" Maximum="100" TickFrequency="5" Value="{Binding MaxWidthPercent}"/>
-                <TextBlock Style="{StaticResource RtValue}" Text="{Binding MaxWidthPercent, StringFormat={}{0:0}%}"/>
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_MaxLines}" Margin="12,0,8,0"/>
-                <ComboBox Style="{StaticResource RtCombo}" MinWidth="58" SelectedIndex="{Binding MaxLinesIndex}">
-                  <ComboBoxItem Content="1"/>
-                  <ComboBoxItem Content="2"/>
-                  <ComboBoxItem Content="3"/>
-                  <ComboBoxItem Content="4"/>
-                </ComboBox>
-              </WrapPanel>
-
-              <WrapPanel Orientation="Horizontal" Margin="0,0,0,6">
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_BottomMargin}"/>
-                <Slider Style="{StaticResource RtSlider}" Width="120" Minimum="0" Maximum="400" TickFrequency="4" Value="{Binding BottomMargin}"/>
-                <TextBlock Style="{StaticResource RtValue}" Text="{Binding BottomMargin, StringFormat={}{0:0}}"/>
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_TopMargin}" Margin="12,0,8,0"/>
-                <Slider Style="{StaticResource RtSlider}" Width="110" Minimum="0" Maximum="240" TickFrequency="4" Value="{Binding TopMargin}"/>
-                <TextBlock Style="{StaticResource RtValue}" Text="{Binding TopMargin, StringFormat={}{0:0}}"/>
-                <CheckBox Content="{DynamicResource RealtimeTranslation_FadeAnimation}" IsChecked="{Binding FadeAnimation}" VerticalAlignment="Center" Margin="12,0,0,0"/>
-                <CheckBox Content="{DynamicResource RealtimeTranslation_StatusBadge}" IsChecked="{Binding ShowStatusBadge}" VerticalAlignment="Center" Margin="10,0,0,0"/>
-              </WrapPanel>
-
-              <WrapPanel Orientation="Horizontal" Margin="0,0,0,6">
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_OriginalFontScale}"/>
-                <Slider Style="{StaticResource RtSlider}" Width="110" Minimum="0.5" Maximum="1" TickFrequency="0.05" Value="{Binding OriginalFontScale}"/>
-                <TextBlock Style="{StaticResource RtValue}" Text="{Binding OriginalFontScale, StringFormat={}{0:0.00}}"/>
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_OriginalColor}" Margin="12,0,8,0"/>
-                <controls:ColorField Width="126" Hex="{Binding OriginalColor, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
-              </WrapPanel>
-
-              <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                <Button Style="{StaticResource RtButton}" Content="{DynamicResource RealtimeTranslation_ResetStyle}" Click="BtnResetStyle_Click"/>
-                <CheckBox Content="{DynamicResource RealtimeTranslation_PreviewFallback}" IsChecked="{Binding PreviewFallback}" VerticalAlignment="Center" Margin="10,0,0,0"/>
-              </StackPanel>
+            <StackPanel Grid.Column="0">
+              <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_PreviewTranslated}" Margin="0,0,0,4"/>
+              <TextBox Text="{Binding PreviewTranslatedText, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="36" MaxHeight="60" VerticalScrollBarVisibility="Auto"/>
             </StackPanel>
-
-            <!-- Live preview -->
-            <StackPanel Grid.Column="1">
-              <Border Background="#15171C" CornerRadius="8" Height="200" Padding="0" ClipToBounds="True" BorderBrush="#2B303B" BorderThickness="1">
-                <Grid>
-                  <TextBlock Text="{DynamicResource RealtimeTranslation_PreviewLabel}" Foreground="#7A8599" FontSize="10" Margin="8,6,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"/>
-                  <controls:SubtitleView x:Name="PreviewSubtitle" HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="0,14,0,0"/>
-                </Grid>
-              </Border>
-              <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_PreviewTranslated}" Margin="0,10,0,4"/>
-              <TextBox Text="{Binding PreviewTranslatedText, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="40" MaxHeight="70" VerticalScrollBarVisibility="Auto"/>
-              <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_PreviewOriginal}" Margin="0,8,0,4"/>
-              <TextBox Text="{Binding PreviewOriginalText, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="34" MaxHeight="60" VerticalScrollBarVisibility="Auto"/>
+            <StackPanel Grid.Column="2">
+              <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_PreviewOriginal}" Margin="0,0,0,4"/>
+              <TextBox Text="{Binding PreviewOriginalText, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="36" MaxHeight="60" VerticalScrollBarVisibility="Auto"/>
             </StackPanel>
           </Grid>
+
+          <WrapPanel Style="{StaticResource RtRow}">
+            <TextBlock Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_FontFamily}"/>
+            <ComboBox x:Name="CbFontFamily" Style="{StaticResource RtCombo}" Width="180" IsEditable="True"
+                      ItemsSource="{Binding FontFamilies}" Text="{Binding FontFamilyName, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,14,0"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_FontSize}"/>
+            <Slider Style="{StaticResource RtSlider}" Width="120" Minimum="16" Maximum="72" TickFrequency="1" Value="{Binding FontSize}"/>
+            <TextBlock Style="{StaticResource RtValue}" Text="{Binding FontSize, StringFormat={}{0:0}}"/>
+          </WrapPanel>
+
+          <WrapPanel Style="{StaticResource RtRow}">
+            <TextBlock Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_FontWeight}"/>
+            <ComboBox Style="{StaticResource RtCombo}" Width="90" SelectedIndex="{Binding FontWeightIndex}" Margin="0,0,14,0">
+              <ComboBoxItem Content="{DynamicResource RealtimeTranslation_WeightNormal}"/>
+              <ComboBoxItem Content="{DynamicResource RealtimeTranslation_WeightSemiBold}"/>
+              <ComboBoxItem Content="{DynamicResource RealtimeTranslation_WeightBold}"/>
+            </ComboBox>
+            <CheckBox Content="{DynamicResource RealtimeTranslation_Italic}" IsChecked="{Binding FontItalic}" Margin="0,0,18,0" VerticalAlignment="Center"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_TextColor}"/>
+            <controls:ColorField Width="126" Hex="{Binding TextColor, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+          </WrapPanel>
+
+          <WrapPanel Style="{StaticResource RtRow}">
+            <CheckBox Content="{DynamicResource RealtimeTranslation_Outline}" IsChecked="{Binding OutlineEnabled}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_OutlineColor}"/>
+            <controls:ColorField Width="126" Hex="{Binding OutlineColor, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,12,0"/>
+            <Slider Style="{StaticResource RtSlider}" Width="100" Minimum="0" Maximum="6" TickFrequency="0.5" Value="{Binding OutlineThickness}"/>
+            <TextBlock Style="{StaticResource RtValue}" Text="{Binding OutlineThickness, StringFormat={}{0:0.0}}"/>
+          </WrapPanel>
+
+          <WrapPanel Style="{StaticResource RtRow}">
+            <CheckBox Content="{DynamicResource RealtimeTranslation_Background}" IsChecked="{Binding BackgroundEnabled}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_BackgroundColor}"/>
+            <controls:ColorField Width="126" Hex="{Binding BackgroundColor, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,12,0"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_Opacity}"/>
+            <Slider Style="{StaticResource RtSlider}" Width="110" Minimum="0" Maximum="1" TickFrequency="0.05" Value="{Binding BackgroundOpacity}"/>
+            <TextBlock Style="{StaticResource RtValue}" Text="{Binding BackgroundOpacity, StringFormat={}{0:0.00}}"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_CornerRadius}"/>
+            <Slider Style="{StaticResource RtSlider}" Width="90" Minimum="0" Maximum="24" TickFrequency="1" Value="{Binding CornerRadius}"/>
+            <TextBlock Style="{StaticResource RtValue}" Text="{Binding CornerRadius, StringFormat={}{0:0}}"/>
+          </WrapPanel>
+
+          <WrapPanel Style="{StaticResource RtRow}">
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_PaddingH}"/>
+            <Slider Style="{StaticResource RtSlider}" Width="100" Minimum="0" Maximum="40" TickFrequency="1" Value="{Binding PaddingHorizontal}"/>
+            <TextBlock Style="{StaticResource RtValue}" Text="{Binding PaddingHorizontal, StringFormat={}{0:0}}"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_PaddingV}" Margin="10,0,6,0"/>
+            <Slider Style="{StaticResource RtSlider}" Width="100" Minimum="0" Maximum="30" TickFrequency="1" Value="{Binding PaddingVertical}"/>
+            <TextBlock Style="{StaticResource RtValue}" Text="{Binding PaddingVertical, StringFormat={}{0:0}}"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_Hold}" Margin="10,0,6,0"/>
+            <Slider Style="{StaticResource RtSlider}" Width="110" Minimum="500" Maximum="10000" TickFrequency="500" Value="{Binding HoldMs}"/>
+            <TextBlock Style="{StaticResource RtValue}" Text="{Binding HoldMs, StringFormat={}{0:0} ms}"/>
+          </WrapPanel>
+
+          <WrapPanel Style="{StaticResource RtRow}">
+            <TextBlock Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_Align}"/>
+            <ComboBox Style="{StaticResource RtCombo}" Width="86" SelectedIndex="{Binding HorizontalAlignmentIndex}" Margin="0,0,14,0">
+              <ComboBoxItem Content="{DynamicResource RealtimeTranslation_AlignLeft}"/>
+              <ComboBoxItem Content="{DynamicResource RealtimeTranslation_AlignCenter}"/>
+              <ComboBoxItem Content="{DynamicResource RealtimeTranslation_AlignRight}"/>
+            </ComboBox>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_Position}"/>
+            <ComboBox Style="{StaticResource RtCombo}" Width="86" SelectedIndex="{Binding PositionIndex}" Margin="0,0,14,0">
+              <ComboBoxItem Content="{DynamicResource RealtimeTranslation_PositionBottom}"/>
+              <ComboBoxItem Content="{DynamicResource RealtimeTranslation_PositionTop}"/>
+            </ComboBox>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_MaxWidth}"/>
+            <Slider Style="{StaticResource RtSlider}" Width="100" Minimum="30" Maximum="100" TickFrequency="5" Value="{Binding MaxWidthPercent}"/>
+            <TextBlock Style="{StaticResource RtValue}" Text="{Binding MaxWidthPercent, StringFormat={}{0:0}%}"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_MaxLines}"/>
+            <ComboBox Style="{StaticResource RtCombo}" Width="54" SelectedIndex="{Binding MaxLinesIndex}">
+              <ComboBoxItem Content="1"/>
+              <ComboBoxItem Content="2"/>
+              <ComboBoxItem Content="3"/>
+              <ComboBoxItem Content="4"/>
+            </ComboBox>
+          </WrapPanel>
+
+          <WrapPanel Style="{StaticResource RtRow}">
+            <TextBlock Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_BottomMargin}"/>
+            <Slider Style="{StaticResource RtSlider}" Width="100" Minimum="0" Maximum="400" TickFrequency="4" Value="{Binding BottomMargin}"/>
+            <TextBlock Style="{StaticResource RtValue}" Text="{Binding BottomMargin, StringFormat={}{0:0}}"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_TopMargin}" Margin="10,0,6,0"/>
+            <Slider Style="{StaticResource RtSlider}" Width="100" Minimum="0" Maximum="240" TickFrequency="4" Value="{Binding TopMargin}"/>
+            <TextBlock Style="{StaticResource RtValue}" Text="{Binding TopMargin, StringFormat={}{0:0}}"/>
+            <CheckBox Content="{DynamicResource RealtimeTranslation_FadeAnimation}" IsChecked="{Binding FadeAnimation}" VerticalAlignment="Center" Margin="10,0,12,0"/>
+            <CheckBox Content="{DynamicResource RealtimeTranslation_StatusBadge}" IsChecked="{Binding ShowStatusBadge}" VerticalAlignment="Center"/>
+          </WrapPanel>
+
+          <WrapPanel Style="{StaticResource RtRow}">
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_OriginalFontScale}"/>
+            <Slider Style="{StaticResource RtSlider}" Width="110" Minimum="0.5" Maximum="1" TickFrequency="0.05" Value="{Binding OriginalFontScale}"/>
+            <TextBlock Style="{StaticResource RtValue}" Text="{Binding OriginalFontScale, StringFormat={}{0:0.00}}"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_OriginalColor}" Margin="10,0,6,0"/>
+            <controls:ColorField Width="126" Hex="{Binding OriginalColor, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,14,0"/>
+            <Button Style="{StaticResource RtButton}" Content="{DynamicResource RealtimeTranslation_ResetStyle}" Click="BtnResetStyle_Click"/>
+            <CheckBox Content="{DynamicResource RealtimeTranslation_PreviewFallback}" IsChecked="{Binding PreviewFallback}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+          </WrapPanel>
         </StackPanel>
       </Border>
 
@@ -261,121 +276,146 @@
       <Border Style="{StaticResource RtCard}">
         <StackPanel>
           <TextBlock Style="{StaticResource RtSectionTitle}" Text="{DynamicResource RealtimeTranslation_SectionApi}"/>
+
+          <WrapPanel Orientation="Horizontal" Margin="0,0,0,10">
+            <Button Style="{StaticResource RtButton}" Content="{DynamicResource RealtimeTranslation_AddPreset}" Click="BtnAddPreset_Click"/>
+            <Button Style="{StaticResource RtButton}" Content="{DynamicResource RealtimeTranslation_AddCustom}" Click="BtnAddCustom_Click"/>
+            <Button Style="{StaticResource RtButton}" Content="{DynamicResource RealtimeTranslation_TestProvider}" Click="BtnTestProvider_Click"/>
+            <Button Style="{StaticResource RtButton}" Content="↑" Width="34" Click="BtnMoveUp_Click"/>
+            <Button Style="{StaticResource RtButton}" Content="↓" Width="34" Click="BtnMoveDown_Click"/>
+            <Button Style="{StaticResource RtButton}" Content="{DynamicResource RealtimeTranslation_RemoveProvider}" Click="BtnRemoveProvider_Click"/>
+          </WrapPanel>
+
           <Grid>
             <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="236"/>
+              <ColumnDefinition Width="12"/>
               <ColumnDefinition Width="*"/>
-              <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <ListBox Grid.Column="0" x:Name="LstProviders" Height="150" ItemsSource="{Binding Providers}"
+
+            <ListBox Grid.Column="0" x:Name="LstProviders" Height="420" ItemsSource="{Binding Providers}"
                      SelectedItem="{Binding SelectedProvider, Mode=TwoWay}"
                      Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
                      BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1">
               <ListBox.ItemTemplate>
                 <DataTemplate>
-                  <Grid Margin="2,3">
+                  <Grid Margin="2,4">
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="24"/>
                       <ColumnDefinition Width="*"/>
-                      <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <CheckBox Grid.Column="0" IsChecked="{Binding Enabled}" VerticalAlignment="Center"/>
                     <StackPanel Grid.Column="1" Margin="4,0,0,0">
-                      <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" FontSize="12"/>
-                      <TextBlock Text="{Binding BaseUrl}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock Text="{Binding KindLabel}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock Text="{Binding BaseUrl}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
-                    <TextBlock Grid.Column="2" Text="{Binding KindLabel}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center" Margin="8,0,4,0"/>
                   </Grid>
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
-            <StackPanel Grid.Column="1" Margin="10,0,0,0" Width="132">
-              <Button Style="{StaticResource RtButton}" Content="{DynamicResource RealtimeTranslation_AddPreset}" Click="BtnAddPreset_Click" Margin="0,0,0,6"/>
-              <Button Style="{StaticResource RtButton}" Content="{DynamicResource RealtimeTranslation_AddCustom}" Click="BtnAddCustom_Click" Margin="0,0,0,6"/>
-              <Button Style="{StaticResource RtButton}" Content="{DynamicResource RealtimeTranslation_TestProvider}" Click="BtnTestProvider_Click" Margin="0,0,0,6"/>
-              <Button Style="{StaticResource RtButton}" Content="{DynamicResource RealtimeTranslation_DiscoverModels}" Click="BtnDiscoverModels_Click" Margin="0,0,0,6"/>
-              <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                <Button Style="{StaticResource RtButton}" Width="48" Content="↑" Click="BtnMoveUp_Click" Margin="0,0,4,0"/>
-                <Button Style="{StaticResource RtButton}" Width="48" Content="↓" Click="BtnMoveDown_Click" Margin="0,0,0,0"/>
+
+            <Border Grid.Column="2" x:Name="ProviderEditPanel" Padding="12" CornerRadius="6"
+                    Background="{DynamicResource InputBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1"
+                    DataContext="{Binding SelectedProvider}">
+              <StackPanel>
+                <WrapPanel Style="{StaticResource RtRow}">
+                  <TextBlock Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_ProviderName}" Width="52"/>
+                  <TextBox Style="{StaticResource RtTextBox}" Width="150" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,12,0"/>
+                  <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_ProviderKind}"/>
+                  <ComboBox Style="{StaticResource RtCombo}" Width="160"
+                            ItemsSource="{Binding DataContext.KindOptions, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                            DisplayMemberPath="Display" SelectedValuePath="Kind" SelectedValue="{Binding Kind, Mode=TwoWay}"/>
+                </WrapPanel>
+                <TextBlock Style="{StaticResource RtHint}" Text="{Binding PresetHint}" Margin="0,-2,0,8"/>
+
+                <Grid Margin="0,0,0,8">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_BaseUrl}" Width="52"/>
+                  <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Text="{Binding BaseUrl, UpdateSourceTrigger=PropertyChanged}"/>
+                </Grid>
+
+                <Grid Margin="0,0,0,4">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_Model}" Width="52"/>
+                  <ComboBox Grid.Column="1" Style="{StaticResource RtCombo}" IsEditable="True"
+                            ItemsSource="{Binding DataContext.Models, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                            Text="{Binding Model, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0"/>
+                  <Button Grid.Column="2" Style="{StaticResource RtButton}" Margin="0" Content="{DynamicResource RealtimeTranslation_DiscoverModels}" Click="BtnDiscoverModels_Click"/>
+                </Grid>
+                <CheckBox Content="{DynamicResource RealtimeTranslation_OnlyFreeModels}"
+                          IsChecked="{Binding DataContext.OnlyFreeModels, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                          Margin="52,0,0,4" FontSize="11"/>
+                <TextBlock Style="{StaticResource RtHint}" Text="{Binding DataContext.ModelStatus, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}" Margin="52,0,0,8"/>
+
+                <WrapPanel Style="{StaticResource RtRow}">
+                  <TextBlock Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_ApiKey}" Width="52"/>
+                  <PasswordBox x:Name="PbApiKey" Width="180" Height="26" Margin="0,0,12,0" PasswordChanged="PbApiKey_PasswordChanged"/>
+                  <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_SecondarySecret}"/>
+                  <PasswordBox x:Name="PbSecondarySecret" Width="140" Height="26" PasswordChanged="PbSecondarySecret_PasswordChanged"/>
+                </WrapPanel>
+
+                <Expander Header="{DynamicResource RealtimeTranslation_AdvancedSettings}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,4,0,0">
+                  <StackPanel Margin="0,8,0,0">
+                    <Grid Margin="0,0,0,8">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_Region}" Width="52"/>
+                      <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Text="{Binding Region, UpdateSourceTrigger=PropertyChanged}"/>
+                      <TextBlock Grid.Column="2"/>
+                      <TextBlock Grid.Column="3" Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_AccountId}" Width="64"/>
+                      <TextBox Grid.Column="4" Style="{StaticResource RtTextBox}" Text="{Binding AccountId, UpdateSourceTrigger=PropertyChanged}"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,8">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_AppId}" Width="52"/>
+                      <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Text="{Binding AppId, UpdateSourceTrigger=PropertyChanged}"/>
+                      <TextBlock Grid.Column="2"/>
+                      <TextBlock Grid.Column="3" Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_Email}" Width="52"/>
+                      <TextBox Grid.Column="4" Style="{StaticResource RtTextBox}" Text="{Binding Email, UpdateSourceTrigger=PropertyChanged}"/>
+                    </Grid>
+                    <WrapPanel Style="{StaticResource RtRow}">
+                      <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_TimeoutMs}"/>
+                      <TextBox Style="{StaticResource RtTextBox}" Width="64" Text="{Binding TimeoutMs, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0"/>
+                      <TextBlock Style="{StaticResource RtLabel}" Text="RPM"/>
+                      <TextBox Style="{StaticResource RtTextBox}" Width="56" Text="{Binding Rpm, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0"/>
+                      <TextBlock Style="{StaticResource RtLabel}" Text="RPD"/>
+                      <TextBox Style="{StaticResource RtTextBox}" Width="64" Text="{Binding Rpd, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0"/>
+                      <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_MonthlyChars}"/>
+                      <TextBox Style="{StaticResource RtTextBox}" Width="90" Text="{Binding MonthlyCharLimit, UpdateSourceTrigger=PropertyChanged}"/>
+                    </WrapPanel>
+                    <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_CustomSystemPrompt}" Margin="0,0,0,4"/>
+                    <TextBox Text="{Binding SystemPrompt, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="True" Height="48" VerticalScrollBarVisibility="Auto" Margin="0,0,0,8"/>
+                    <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_ExtraHeaders}" Margin="0,0,0,4"/>
+                    <TextBox Text="{Binding ExtraHeadersText, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="True" Height="48" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="11"/>
+                  </StackPanel>
+                </Expander>
               </StackPanel>
-              <Button Style="{StaticResource RtButton}" Content="{DynamicResource RealtimeTranslation_RemoveProvider}" Click="BtnRemoveProvider_Click"/>
-            </StackPanel>
+            </Border>
           </Grid>
 
-          <TextBlock Style="{StaticResource RtHint}" Margin="0,6,0,0" Text="{DynamicResource RealtimeTranslation_ProviderOrderHint}"/>
-
-          <Border x:Name="ProviderEditPanel" Margin="0,12,0,0" Padding="12" CornerRadius="6"
-                  Background="{DynamicResource InputBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1"
-                  DataContext="{Binding SelectedProvider}">
-            <StackPanel>
-              <WrapPanel Orientation="Horizontal" Margin="0,0,0,6">
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_ProviderName}"/>
-                <TextBox Width="160" Height="26" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,14,0"/>
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_ProviderKind}"/>
-                <ComboBox Style="{StaticResource RtCombo}" Width="170"
-                          ItemsSource="{Binding DataContext.KindOptions, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
-                          DisplayMemberPath="Display" SelectedValuePath="Kind" SelectedValue="{Binding Kind, Mode=TwoWay}"/>
-                <TextBlock Style="{StaticResource RtHint}" Text="{Binding PresetHint}" Margin="12,0,0,0" VerticalAlignment="Center" MaxWidth="300"/>
-              </WrapPanel>
-
-              <Grid Margin="0,0,0,6">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto"/>
-                  <ColumnDefinition Width="*"/>
-                  <ColumnDefinition Width="Auto"/>
-                  <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_BaseUrl}"/>
-                <TextBox Grid.Column="1" Height="26" Text="{Binding BaseUrl, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,14,0"/>
-                <TextBlock Grid.Column="2" Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_Model}"/>
-                <ComboBox Grid.Column="3" Style="{StaticResource RtCombo}" Width="210" IsEditable="True"
-                          ItemsSource="{Binding DataContext.Models, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
-                          Text="{Binding Model, UpdateSourceTrigger=PropertyChanged}"/>
-              </Grid>
-
-              <WrapPanel Orientation="Horizontal" Margin="0,0,0,6">
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_ApiKey}"/>
-                <PasswordBox x:Name="PbApiKey" Width="190" Height="26" Margin="0,0,14,0" PasswordChanged="PbApiKey_PasswordChanged"/>
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_SecondarySecret}"/>
-                <PasswordBox x:Name="PbSecondarySecret" Width="150" Height="26" Margin="0,0,14,0" PasswordChanged="PbSecondarySecret_PasswordChanged"/>
-                <CheckBox Content="{DynamicResource RealtimeTranslation_OnlyFreeModels}" IsChecked="{Binding DataContext.OnlyFreeModels, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}" VerticalAlignment="Center"/>
-              </WrapPanel>
-
-              <WrapPanel Orientation="Horizontal" Margin="0,0,0,6">
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_Region}"/>
-                <TextBox Width="110" Height="26" Text="{Binding Region, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,12,0"/>
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_AccountId}"/>
-                <TextBox Width="140" Height="26" Text="{Binding AccountId, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,12,0"/>
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_AppId}"/>
-                <TextBox Width="120" Height="26" Text="{Binding AppId, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,12,0"/>
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_Email}"/>
-                <TextBox Width="160" Height="26" Text="{Binding Email, UpdateSourceTrigger=PropertyChanged}"/>
-              </WrapPanel>
-
-              <WrapPanel Orientation="Horizontal" Margin="0,0,0,6">
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_TimeoutMs}"/>
-                <TextBox Width="70" Height="26" Text="{Binding TimeoutMs, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,12,0"/>
-                <TextBlock Style="{StaticResource RtLabel}" Text="RPM"/>
-                <TextBox Width="64" Height="26" Text="{Binding Rpm, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,12,0"/>
-                <TextBlock Style="{StaticResource RtLabel}" Text="RPD"/>
-                <TextBox Width="72" Height="26" Text="{Binding Rpd, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,12,0"/>
-                <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_MonthlyChars}"/>
-                <TextBox Width="100" Height="26" Text="{Binding MonthlyCharLimit, UpdateSourceTrigger=PropertyChanged}"/>
-              </WrapPanel>
-
-              <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_CustomSystemPrompt}" Margin="0,0,0,4"/>
-              <TextBox Height="46" Text="{Binding SystemPrompt, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" Margin="0,0,0,6"/>
-
-              <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_ExtraHeaders}" Margin="0,0,0,4"/>
-              <TextBox Height="44" Text="{Binding ExtraHeadersText, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="11"/>
-            </StackPanel>
-          </Border>
-
-          <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-            <TextBlock x:Name="TxtTestStatus" Style="{StaticResource RtHint}" Text="{Binding TestStatus}" Margin="0,0,16,0" MaxWidth="520"/>
-            <TextBlock Style="{StaticResource RtHint}" Text="{Binding ModelStatus}"/>
-          </StackPanel>
+          <TextBlock Style="{StaticResource RtHint}" Margin="0,8,0,0" Text="{DynamicResource RealtimeTranslation_ProviderOrderHint}"/>
+          <TextBlock x:Name="TxtTestStatus" Style="{StaticResource RtHint}" Text="{Binding TestStatus}" Margin="0,6,0,0"/>
           <WrapPanel Orientation="Horizontal" Margin="0,6,0,0">
-            <TextBlock Style="{StaticResource RtHint}" Text="{Binding UsageSummary}" Margin="0,0,12,0"/>
+            <TextBlock Style="{StaticResource RtHint}" Text="{Binding UsageSummary}" Margin="0,0,12,0" VerticalAlignment="Center"/>
             <Button Style="{StaticResource RtButton}" Content="{DynamicResource RealtimeTranslation_ResetUsage}" Click="BtnResetUsage_Click"/>
           </WrapPanel>
           <TextBlock Style="{StaticResource RtHint}" Margin="0,6,0,0" Text="{DynamicResource RealtimeTranslation_PrivacyHint}"/>
