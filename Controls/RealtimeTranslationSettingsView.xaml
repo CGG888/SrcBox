@@ -429,6 +429,17 @@
                             ItemsSource="{Binding DataContext.KindOptions, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
                             DisplayMemberPath="Display" SelectedValuePath="Kind" SelectedValue="{Binding Kind, Mode=TwoWay}"/>
                 </Grid>
+
+                <Grid Margin="0,0,0,8">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="112"/>
+                    <ColumnDefinition Width="*"/>
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="{DynamicResource RealtimeTranslation_ApiFormat}"/>
+                  <ComboBox Grid.Column="1" Style="{StaticResource RtCombo}"
+                            ItemsSource="{Binding DataContext.ApiFormatOptions, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                            DisplayMemberPath="Display" SelectedValuePath="Format" SelectedValue="{Binding ApiFormat, Mode=TwoWay}"/>
+                </Grid>
                 <TextBlock Style="{StaticResource RtHint}" Text="{Binding PresetHint}" Margin="0,0,0,8"/>
 
                 <Grid Margin="0,0,0,8">

@@ -1470,6 +1470,11 @@
   <sys:String x:Key="RealtimeTranslation_TimeoutMs">Timeout (ms)</sys:String>
   <sys:String x:Key="RealtimeTranslation_MonthlyChars">Monthly char limit</sys:String>
   <sys:String x:Key="RealtimeTranslation_Streaming">Streaming output (show translation as it arrives)</sys:String>
+  <sys:String x:Key="RealtimeTranslation_ApiFormat">API format</sys:String>
+  <sys:String x:Key="RealtimeTranslation_ApiFormat_OpenAiChat">OpenAI Chat Completions</sys:String>
+  <sys:String x:Key="RealtimeTranslation_ApiFormat_AnthropicMessages">Anthropic Messages</sys:String>
+  <sys:String x:Key="RealtimeTranslation_ApiFormat_OpenAiResponses">OpenAI Responses</sys:String>
+  <sys:String x:Key="RealtimeTranslation_GroupGlobal">Global Paid</sys:String>
   <sys:String x:Key="RealtimeTranslation_Glossary">Glossary (optional, one per line, e.g. OpenAI = OpenAI)</sys:String>
   <sys:String x:Key="RealtimeTranslation_GlossaryHint">The glossary is sent with each translation request to keep names and terms consistent; use "source = target" per line or a single term.</sys:String>
   <sys:String x:Key="RealtimeTranslation_CustomSystemPrompt">Custom system prompt (optional)</sys:String>

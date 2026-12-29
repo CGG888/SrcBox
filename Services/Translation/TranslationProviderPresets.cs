@@ -176,6 +176,20 @@ namespace LibmpvIptvClient.Services.Translation
             // ---- Custom ----
             new()
             {
+                PresetId = "anthropic-claude", DisplayName = "Anthropic Claude (Messages API)", Kind = TranslationProviderKind.OpenAiCompatible,
+                ApiFormat = AiApiFormat.AnthropicMessages,
+                Group = "global", BaseUrl = "https://api.anthropic.com", DefaultModel = "claude-sonnet-4-5",
+                RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_Paid"
+            },
+            new()
+            {
+                PresetId = "openai-responses", DisplayName = "OpenAI Responses API", Kind = TranslationProviderKind.OpenAiCompatible,
+                ApiFormat = AiApiFormat.OpenAiResponses,
+                Group = "global", BaseUrl = "https://api.openai.com/v1", DefaultModel = "gpt-5-mini",
+                RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_Paid"
+            },
+            new()
+            {
                 PresetId = CustomOpenAiPresetId, DisplayName = "Custom OpenAI-compatible", Kind = TranslationProviderKind.OpenAiCompatible,
                 Group = "custom", BaseUrl = "", DefaultModel = "",
                 RequiresKey = false, QuotaHint = "RealtimeTranslation_PresetHint_Custom"
@@ -275,6 +289,7 @@ namespace LibmpvIptvClient.Services.Translation
                 PresetId = preset.PresetId,
                 Name = preset.DisplayName,
                 Kind = preset.Kind,
+                ApiFormat = preset.ApiFormat,
                 Enabled = !preset.IsReserved,
                 BaseUrl = preset.BaseUrl,
                 Model = preset.DefaultModel

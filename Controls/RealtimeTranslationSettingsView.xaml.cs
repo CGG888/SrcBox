@@ -140,6 +140,7 @@ namespace LibmpvIptvClient.Controls
             AddPresetGroup(menu, "free", Localizer.S("RealtimeTranslation_GroupFree", "Free / Trial"));
             AddPresetGroup(menu, "local", Localizer.S("RealtimeTranslation_GroupLocal", "Local"));
             AddPresetGroup(menu, "domestic", Localizer.S("RealtimeTranslation_GroupDomestic", "Domestic Paid"));
+            AddPresetGroup(menu, "global", Localizer.S("RealtimeTranslation_GroupGlobal", "Global Paid"));
             AddPresetGroup(menu, "reserved", Localizer.S("RealtimeTranslation_GroupReserved", "Dedicated Protocols (Reserved)"));
             menu.PlacementTarget = sender as UIElement;
             menu.Placement = PlacementMode.Bottom;

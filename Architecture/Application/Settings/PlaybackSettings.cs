@@ -799,6 +799,7 @@ namespace LibmpvIptvClient
             {
                 if (p == null) continue;
                 if (string.IsNullOrWhiteSpace(p.Id)) p.Id = Guid.NewGuid().ToString("N");
+                p.ApiFormat = AiApiFormatAdapter.Normalize(p.ApiFormat);
                 p.TimeoutMs = Math.Clamp(p.TimeoutMs, 0, 30000);
                 p.Rpm = Math.Clamp(p.Rpm, 0, 100000);
                 p.Rpd = Math.Clamp(p.Rpd, 0, 10000000);
@@ -1009,6 +1010,8 @@ namespace LibmpvIptvClient
         public string PresetId { get; set; } = TranslationProviderPresets.CustomOpenAiPresetId;
         public string Name { get; set; } = "";
         public TranslationProviderKind Kind { get; set; } = TranslationProviderKind.OpenAiCompatible;
+        /// <summary>Wire format used by OpenAI-compatible providers: Chat Completions, Anthropic Messages or Responses.</summary>
+        public AiApiFormat ApiFormat { get; set; } = AiApiFormat.OpenAiChat;
         public bool Enabled { get; set; } = true;
 
         public string BaseUrl { get; set; } = "";

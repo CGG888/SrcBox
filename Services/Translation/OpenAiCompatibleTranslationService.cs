@@ -79,7 +79,8 @@ namespace LibmpvIptvClient.Services.Translation
             if (resolvedBase == null)
                 return TranslationResult.Fail(TranslationErrorKind.Configuration, "Account ID is required for this provider.", providerId, providerName);
 
-            var url = BuildEndpoint(resolvedBase, "chat/completions");
+            var format = AiApiFormatAdapter.Normalize(config.ApiFormat);
+            var url = AiApiFormatAdapter.BuildEndpoint(resolvedBase, format);
             var systemPrompt = TranslationPromptBuilder.BuildSystemPrompt(
                 request.TargetLanguage,
                 string.IsNullOrWhiteSpace(request.SystemPrompt) ? config.SystemPrompt : request.SystemPrompt,
@@ -89,23 +90,21 @@ namespace LibmpvIptvClient.Services.Translation
             var userText = TranslationPromptBuilder.BuildUserPrompt(request.Text, request.SourceLanguage);
 
             var streaming = onChunk != null;
-            var payload = new
+            var canonical = new AiChatRequest
             {
-                model = config.Model.Trim(),
-                messages = new[]
-                {
-                    new { role = "system", content = systemPrompt },
-                    new { role = "user", content = userText }
-                },
-                stream = streaming
+                Model = config.Model.Trim(),
+                System = systemPrompt,
+                Messages = new List<AiMessage> { new() { Role = "user", Content = userText } },
+                Stream = streaming
             };
+            var payloadJson = AiApiFormatAdapter.BuildRequestBody(format, canonical);
 
             var sw = Stopwatch.StartNew();
             try
             {
                 using var httpRequest = new HttpRequestMessage(HttpMethod.Post, url);
-                httpRequest.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-                ApplyAuth(httpRequest, config);
+                httpRequest.Content = new StringContent(payloadJson, Encoding.UTF8, "application/json");
+                ApplyAuth(httpRequest, config, format);
                 TranslationHttpHelper.AddExtraHeaders(httpRequest, config);
 
                 using var response = await _http.SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
@@ -115,7 +114,7 @@ namespace LibmpvIptvClient.Services.Translation
                     var mediaType = response.Content.Headers.ContentType?.MediaType ?? "";
                     if (mediaType.IndexOf("event-stream", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
-                        var streamed = await ReadStreamedTranslationAsync(response, onChunk!, cancellationToken).ConfigureAwait(false);
+                        var streamed = await ReadStreamedTranslationAsync(response, onChunk!, format, cancellationToken).ConfigureAwait(false);
                         sw.Stop();
                         var streamedText = CleanTranslationOutput(streamed);
                         if (string.IsNullOrWhiteSpace(streamedText))
@@ -125,7 +124,7 @@ namespace LibmpvIptvClient.Services.Translation
                     // Endpoint ignored stream=true and answered with a normal JSON body.
                     var jsonBody = await TranslationHttpHelper.ReadBodyAsync(response, cancellationToken).ConfigureAwait(false);
                     sw.Stop();
-                    var plainText = CleanTranslationOutput(ExtractContent(jsonBody));
+                    var plainText = CleanTranslationOutput(AiApiFormatAdapter.ParseResponse(format, jsonBody).Text);
                     if (string.IsNullOrWhiteSpace(plainText))
                         return TranslationResult.Fail(TranslationErrorKind.InvalidResponse, "Empty translation response.", providerId, providerName);
                     await SafeInvokeAsync(onChunk!, plainText).ConfigureAwait(false);
@@ -144,7 +143,7 @@ namespace LibmpvIptvClient.Services.Translation
                     return failed;
                 }
 
-                var text = CleanTranslationOutput(ExtractContent(body));
+                var text = CleanTranslationOutput(AiApiFormatAdapter.ParseResponse(format, body).Text);
                 if (string.IsNullOrWhiteSpace(text))
                     return TranslationResult.Fail(TranslationErrorKind.InvalidResponse, "Empty translation response.", providerId, providerName);
 
@@ -167,6 +166,7 @@ namespace LibmpvIptvClient.Services.Translation
         private static async Task<string> ReadStreamedTranslationAsync(
             HttpResponseMessage response,
             Func<string, Task> onChunk,
+            AiApiFormat format,
             CancellationToken cancellationToken)
         {
             var accumulated = new StringBuilder();
@@ -181,11 +181,16 @@ namespace LibmpvIptvClient.Services.Translation
                 if (!line.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) continue;
                 var data = line.Substring(5).Trim();
                 if (data.Length == 0) continue;
-                if (data == "[DONE]") break;
-                var delta = ExtractStreamDelta(data);
-                if (string.IsNullOrEmpty(delta)) continue;
-                accumulated.Append(delta);
-                await SafeInvokeAsync(onChunk, accumulated.ToString()).ConfigureAwait(false);
+                var chunk = AiApiFormatAdapter.ParseStreamData(format, data);
+                if (chunk == null) continue;
+                if (!string.IsNullOrEmpty(chunk.ErrorMessage))
+                    throw new InvalidOperationException(chunk.ErrorMessage);
+                if (!string.IsNullOrEmpty(chunk.DeltaText))
+                {
+                    accumulated.Append(chunk.DeltaText);
+                    await SafeInvokeAsync(onChunk, accumulated.ToString()).ConfigureAwait(false);
+                }
+                if (chunk.Done) break;
             }
             return accumulated.ToString();
         }
@@ -241,8 +246,15 @@ namespace LibmpvIptvClient.Services.Translation
             var resolvedBase = ResolveBaseUrl(config);
             if (resolvedBase == null)
                 throw new InvalidOperationException("Account ID is required for this provider.");
+            var format = AiApiFormatAdapter.Normalize(config.ApiFormat);
 
             var errors = new List<string>();
+            if (format != AiApiFormat.OpenAiChat)
+            {
+                var models = await FetchModelsAsync(
+                    AiApiFormatAdapter.BuildModelsEndpoint(resolvedBase, format), config, format, cancellationToken).ConfigureAwait(false);
+                return models;
+            }
 
             // Cloudflare Workers AI exposes model search outside its OpenAI-compatible /ai/v1 path.
             if (resolvedBase.IndexOf("api.cloudflare.com", StringComparison.OrdinalIgnoreCase) >= 0 &&
@@ -251,7 +263,7 @@ namespace LibmpvIptvClient.Services.Translation
                 var searchUrl = resolvedBase.Substring(0, cfIdx) + "/ai/models/search?per_page=200";
                 try
                 {
-                    var models = await FetchModelsAsync(searchUrl, config, cancellationToken).ConfigureAwait(false);
+                    var models = await FetchModelsAsync(searchUrl, config, format, cancellationToken).ConfigureAwait(false);
                     if (models.Count > 0) return models;
                 }
                 catch (Exception ex)
@@ -280,7 +292,7 @@ namespace LibmpvIptvClient.Services.Translation
             {
                 try
                 {
-                    var models = await FetchModelsAsync(url, config, cancellationToken).ConfigureAwait(false);
+                    var models = await FetchModelsAsync(url, config, format, cancellationToken).ConfigureAwait(false);
                     if (models.Count > 0) return models;
                 }
                 catch (Exception ex)
@@ -296,12 +308,13 @@ namespace LibmpvIptvClient.Services.Translation
         private async Task<IReadOnlyList<string>> FetchModelsAsync(
             string url,
             TranslationProviderConfig config,
+            AiApiFormat format,
             CancellationToken cancellationToken)
         {
             using var httpRequest = new HttpRequestMessage(HttpMethod.Get, url);
             // Do not send OpenAI auth headers to native Gemini URLs that already carry ?key=.
             if (!url.Contains("?key=", StringComparison.OrdinalIgnoreCase))
-                ApplyAuth(httpRequest, config);
+                ApplyAuth(httpRequest, config, format);
             TranslationHttpHelper.AddExtraHeaders(httpRequest, config);
 
             using var response = await _http.SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
@@ -438,11 +451,9 @@ namespace LibmpvIptvClient.Services.Translation
             return baseUrl;
         }
 
-        private static void ApplyAuth(HttpRequestMessage request, TranslationProviderConfig config)
+        private static void ApplyAuth(HttpRequestMessage request, TranslationProviderConfig config, AiApiFormat format = AiApiFormat.OpenAiChat)
         {
-            var apiKey = ResolveKey(config);
-            if (!string.IsNullOrWhiteSpace(apiKey))
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
+            AiApiFormatAdapter.ApplyAuthHeaders(request, format, ResolveKey(config));
         }
 
         private static string BuildEndpoint(string baseUrl, string suffix)

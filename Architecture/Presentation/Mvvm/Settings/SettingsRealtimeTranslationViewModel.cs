@@ -21,6 +21,7 @@ public sealed class TranslationProviderRow : ObservableObject
     private string _presetId = "";
     private string _name = "";
     private TranslationProviderKind _kind = TranslationProviderKind.OpenAiCompatible;
+    private AiApiFormat _apiFormat = AiApiFormat.OpenAiChat;
     private bool _enabled = true;
     private string _baseUrl = "";
     private string _model = "";
@@ -46,6 +47,7 @@ public sealed class TranslationProviderRow : ObservableObject
     public string PresetId { get => _presetId; set => SetProperty(ref _presetId, value ?? ""); }
     public string Name { get => _name; set => SetProperty(ref _name, value ?? ""); }
     public TranslationProviderKind Kind { get => _kind; set { if (SetProperty(ref _kind, value)) { OnPropertyChanged(nameof(IsReserved)); OnPropertyChanged(nameof(KindLabel)); } } }
+    public AiApiFormat ApiFormat { get => _apiFormat; set => SetProperty(ref _apiFormat, AiApiFormatAdapter.Normalize(value)); }
     public bool Enabled { get => _enabled; set => SetProperty(ref _enabled, value); }
     public string BaseUrl { get => _baseUrl; set => SetProperty(ref _baseUrl, value ?? ""); }
     public string Model { get => _model; set => SetProperty(ref _model, value ?? ""); }
@@ -92,6 +94,7 @@ public sealed class TranslationProviderRow : ObservableObject
             PresetId = config.PresetId ?? "",
             Name = config.Name ?? "",
             Kind = config.Kind,
+            ApiFormat = AiApiFormatAdapter.Normalize(config.ApiFormat),
             Enabled = config.Enabled,
             BaseUrl = config.BaseUrl ?? "",
             Model = config.Model ?? "",
@@ -128,6 +131,7 @@ public sealed class TranslationProviderRow : ObservableObject
             PresetId = PresetId,
             Name = (Name ?? "").Trim(),
             Kind = Kind,
+            ApiFormat = AiApiFormatAdapter.Normalize(ApiFormat),
             Enabled = Enabled,
             BaseUrl = (BaseUrl ?? "").Trim(),
             Model = (Model ?? "").Trim(),
@@ -221,6 +225,12 @@ public sealed class TranslationKindOption
     public string Display { get; init; } = "";
 }
 
+public sealed class TranslationApiFormatOption
+{
+    public AiApiFormat Format { get; init; }
+    public string Display { get; init; } = "";
+}
+
 /// <summary>
 /// View model for the 实时字幕 settings tab. It owns a detached copy of <see cref="RealtimeTranslationConfig"/>
 /// and converts it back on save; API keys are re-encrypted with DPAPI only when edited.
@@ -311,6 +321,12 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
         TargetLanguageOptions = TranslationLanguageMap.TargetLanguages
             .Select(x => new RealtimeSettingsChoice { Code = x.Code, Display = TranslationLanguageMap.TargetDisplayName(x.Code) }).ToList();
         FontFamilies = LoadFontFamilies();
+        ApiFormatOptions = new List<TranslationApiFormatOption>
+        {
+            new() { Format = AiApiFormat.OpenAiChat, Display = Localizer.S("RealtimeTranslation_ApiFormat_OpenAiChat", "OpenAI Chat Completions") },
+            new() { Format = AiApiFormat.AnthropicMessages, Display = Localizer.S("RealtimeTranslation_ApiFormat_AnthropicMessages", "Anthropic Messages") },
+            new() { Format = AiApiFormat.OpenAiResponses, Display = Localizer.S("RealtimeTranslation_ApiFormat_OpenAiResponses", "OpenAI Responses") }
+        };
         KindOptions = new List<TranslationKindOption>
         {
             new() { Kind = TranslationProviderKind.OpenAiCompatible, Display = Localizer.S("RealtimeTranslation_Kind_OpenAi", "OpenAI-compatible") },
@@ -338,6 +354,7 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
     public IReadOnlyList<RealtimeSettingsChoice> SourceLanguageOptions { get; }
     public IReadOnlyList<RealtimeSettingsChoice> TargetLanguageOptions { get; }
     public IReadOnlyList<TranslationKindOption> KindOptions { get; }
+    public IReadOnlyList<TranslationApiFormatOption> ApiFormatOptions { get; }
     public ObservableCollection<string> FontFamilies { get; }
     public ObservableCollection<TranslationProviderRow> Providers { get; } = new();
     public ObservableCollection<string> Models { get; } = new();

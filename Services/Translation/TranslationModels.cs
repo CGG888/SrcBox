@@ -92,7 +92,8 @@ namespace LibmpvIptvClient.Services.Translation
         public string PresetId { get; init; } = "";
         public string DisplayName { get; init; } = "";
         public TranslationProviderKind Kind { get; init; }
-        public string Group { get; init; } = "free"; // free / domestic / reserved / local / custom
+        public AiApiFormat ApiFormat { get; init; } = AiApiFormat.OpenAiChat;
+        public string Group { get; init; } = "free"; // free / domestic / global / reserved / local / custom
         public string BaseUrl { get; init; } = "";
         public string DefaultModel { get; init; } = "";
         public bool RequiresKey { get; init; }
