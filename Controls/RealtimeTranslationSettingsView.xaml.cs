@@ -1,0 +1,222 @@
+using System;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings;
+using LibmpvIptvClient.Helpers;
+using LibmpvIptvClient.Services.Translation;
+using LibmpvIptvClient.Services.WebRemote.Voice;
+using UserControl = System.Windows.Controls.UserControl;
+
+namespace LibmpvIptvClient.Controls
+{
+    /// <summary>
+    /// Settings tab for real-time speech translation subtitles: basic options, local ASR model,
+    /// subtitle style editor with live preview, and translation provider management.
+    /// </summary>
+    public partial class RealtimeTranslationSettingsView : UserControl
+    {
+        private readonly SettingsRealtimeTranslationViewModel _viewModel = new();
+        private bool _syncingSecrets;
+
+        public RealtimeTranslationSettingsView()
+        {
+            InitializeComponent();
+            DataContext = _viewModel;
+            _viewModel.StyleChanged += (_, _) => UpdatePreview();
+            _viewModel.SelectedProviderChanged += (_, _) =>
+            {
+                UpdateProviderPanel();
+                SyncSecretBoxes();
+            };
+            Loaded += (_, _) =>
+            {
+                SyncSecretBoxes();
+                UpdatePreview();
+                UpdateProviderPanel();
+                UpdateAsrStatus();
+            };
+        }
+
+        public SettingsRealtimeTranslationViewModel ViewModel => _viewModel;
+
+        public void LoadSettings(RealtimeTranslationConfig? settings)
+        {
+            _viewModel.LoadFrom(settings);
+            SyncSecretBoxes();
+            UpdatePreview();
+            UpdateProviderPanel();
+            UpdateAsrStatus();
+        }
+
+        public RealtimeTranslationConfig BuildSaveConfig() => _viewModel.BuildSaveConfig();
+
+        /// <summary>Returns a validation error for the current draft, or null when it can be saved.</summary>
+        public string? ValidateSettings() => _viewModel.Validate();
+
+        public void RefreshModelStatus() => UpdateAsrStatus();
+
+        private void UpdatePreview()
+        {
+            var style = _viewModel.BuildStyle();
+            var bilingual = _viewModel.SubtitleModeIndex == 1;
+            var badge = _viewModel.PreviewFallback
+                ? Localizer.S("RealtimeTranslation_FallbackBadge", "原文")
+                : "";
+            PreviewSubtitle.Apply(
+                style,
+                _viewModel.PreviewTranslatedText,
+                _viewModel.PreviewOriginalText,
+                bilingual,
+                _viewModel.PreviewFallback,
+                badge);
+        }
+
+        private void UpdateProviderPanel()
+        {
+            ProviderEditPanel.Visibility = _viewModel.SelectedProvider != null ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void UpdateAsrStatus()
+        {
+            try
+            {
+                var installed = VoiceModelStore.IsInstalled(null);
+                TxtAsrModelStatus.Text = installed
+                    ? string.Format(
+                        Localizer.S("RealtimeTranslation_ModelInstalled", "Installed ({0} MB)"), VoiceModelStore.TotalMegabytes)
+                    : string.Format(
+                        Localizer.S("RealtimeTranslation_ModelMissing", "Not installed (about {0} MB)"), VoiceModelStore.TotalMegabytes);
+                BtnModelDownload.Content = installed
+                    ? Localizer.S("RealtimeTranslation_ModelInstalledButton", "Model installed ✓")
+                    : Localizer.S("RealtimeTranslation_DownloadModel", "Download model");
+            }
+            catch (Exception ex)
+            {
+                TxtAsrModelStatus.Text = ex.Message;
+            }
+        }
+
+        private void SyncSecretBoxes()
+        {
+            _syncingSecrets = true;
+            try
+            {
+                var row = _viewModel.SelectedProvider;
+                PbApiKey.Password = row?.ApiKey ?? "";
+                PbSecondarySecret.Password = row?.SecondarySecret ?? "";
+            }
+            finally
+            {
+                _syncingSecrets = false;
+            }
+        }
+
+        private void PbApiKey_PasswordChanged(object sender, RoutedEventArgs e)
+        {
+            if (_syncingSecrets) return;
+            if (_viewModel.SelectedProvider is { } row) row.ApiKey = PbApiKey.Password;
+        }
+
+        private void PbSecondarySecret_PasswordChanged(object sender, RoutedEventArgs e)
+        {
+            if (_syncingSecrets) return;
+            if (_viewModel.SelectedProvider is { } row) row.SecondarySecret = PbSecondarySecret.Password;
+        }
+
+        private void BtnAddPreset_Click(object sender, RoutedEventArgs e)
+        {
+            var menu = new ContextMenu();
+            AddPresetGroup(menu, "free", Localizer.S("RealtimeTranslation_GroupFree", "Free / Trial"));
+            AddPresetGroup(menu, "local", Localizer.S("RealtimeTranslation_GroupLocal", "Local"));
+            AddPresetGroup(menu, "domestic", Localizer.S("RealtimeTranslation_GroupDomestic", "Domestic Paid"));
+            AddPresetGroup(menu, "reserved", Localizer.S("RealtimeTranslation_GroupReserved", "Dedicated Protocols (Reserved)"));
+            menu.PlacementTarget = sender as UIElement;
+            menu.Placement = PlacementMode.Bottom;
+            menu.IsOpen = true;
+        }
+
+        private void AddPresetGroup(ContextMenu menu, string group, string header)
+        {
+            var presets = TranslationProviderPresets.ByGroup(group).ToList();
+            if (presets.Count == 0) return;
+            var groupItem = new MenuItem { Header = header };
+            foreach (var preset in presets)
+            {
+                var item = new MenuItem { Header = preset.DisplayName };
+                var presetId = preset.PresetId;
+                item.Click += (_, _) => _viewModel.AddPreset(presetId);
+                groupItem.Items.Add(item);
+            }
+            menu.Items.Add(groupItem);
+        }
+
+        private void BtnAddCustom_Click(object sender, RoutedEventArgs e) =>
+            _viewModel.AddPreset(TranslationProviderPresets.CustomOpenAiPresetId);
+
+        private void BtnMoveUp_Click(object sender, RoutedEventArgs e) => _viewModel.MoveSelected(-1);
+
+        private void BtnMoveDown_Click(object sender, RoutedEventArgs e) => _viewModel.MoveSelected(1);
+
+        private void BtnRemoveProvider_Click(object sender, RoutedEventArgs e)
+        {
+            if (_viewModel.SelectedProvider == null) return;
+            _viewModel.RemoveSelected();
+            SyncSecretBoxes();
+        }
+
+        private async void BtnTestProvider_Click(object sender, RoutedEventArgs e)
+        {
+            try { await _viewModel.TestSelectedAsync(); }
+            catch { }
+        }
+
+        private async void BtnDiscoverModels_Click(object sender, RoutedEventArgs e)
+        {
+            try { await _viewModel.DiscoverModelsAsync(); }
+            catch { }
+        }
+
+        private void BtnResetUsage_Click(object sender, RoutedEventArgs e) => _viewModel.ResetSelectedUsage();
+
+        private void BtnResetStyle_Click(object sender, RoutedEventArgs e) => _viewModel.ResetStyleToDefaults();
+
+        private void BtnModelDownload_Click(object sender, RoutedEventArgs e)
+        {
+            if (VoiceModelStore.IsInstalled(null))
+            {
+                try
+                {
+                    ModernMessageBox.Show(Window.GetWindow(this),
+                        Localizer.S("RealtimeTranslation_ModelAlreadyInstalled", "The offline speech model is already installed."),
+                        Localizer.S("Common_Tips", "Tips"),
+                        MessageBoxButton.OK);
+                }
+                catch { }
+                return;
+            }
+
+            try
+            {
+                var dialog = new VoiceModelDownloadWindow { Owner = Window.GetWindow(this) };
+                dialog.ShowDialog();
+                UpdateAsrStatus();
+                if (dialog.Failure != null)
+                {
+                    ModernMessageBox.Show(Window.GetWindow(this), dialog.Failure,
+                        Localizer.S("Common_Tips", "Tips"), MessageBoxButton.OK);
+                }
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    ModernMessageBox.Show(Window.GetWindow(this), ex.Message,
+                        Localizer.S("Common_Tips", "Tips"), MessageBoxButton.OK);
+                }
+                catch { }
+            }
+        }
+    }
+}

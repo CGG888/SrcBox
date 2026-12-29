@@ -1,0 +1,318 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using LibmpvIptvClient.Helpers;
+using LibmpvIptvClient.Services.Translation;
+
+namespace LibmpvIptvClient.Services.RealtimeSubtitle
+{
+    public sealed class SubtitleDisplay
+    {
+        public string OriginalText { get; init; } = "";
+        public string TranslatedText { get; init; } = "";
+        public bool IsFallback { get; init; }
+        public string StatusText { get; init; } = "";
+        public string DetectedLanguage { get; init; } = "";
+        public string ProviderName { get; init; } = "";
+        public long Sequence { get; init; }
+    }
+
+    /// <summary>
+    /// Turns recognized speech segments into display-ready subtitle cards: resolves the source
+    /// language, applies optional batching, calls the translation router and falls back to the
+    /// original text when all providers fail.
+    /// </summary>
+    public sealed class RealtimeSubtitleCoordinator : IDisposable
+    {
+        private readonly TranslationRouter _router;
+        private readonly object _gate = new();
+        private RealtimeTranslationConfig _config = new();
+        private CancellationTokenSource? _sessionCts;
+        private CancellationTokenSource? _batchCts;
+        private readonly List<string> _batchTexts = new();
+        private string _batchLanguage = "";
+        private long _sequence;
+
+        public event Action<SubtitleDisplay>? SubtitleReady;
+
+        public RealtimeSubtitleCoordinator(TranslationRouter? router = null)
+        {
+            _router = router ?? TranslationRouter.Shared;
+            _config.Normalize();
+        }
+
+        public TranslationRouter Router => _router;
+
+        public void UpdateConfig(RealtimeTranslationConfig config)
+        {
+            var copy = (config ?? new RealtimeTranslationConfig()).Clone();
+            copy.Normalize();
+            lock (_gate) { _config = copy; }
+        }
+
+        public void StartSession()
+        {
+            CancellationTokenSource? old;
+            lock (_gate)
+            {
+                old = _sessionCts;
+                _sessionCts = new CancellationTokenSource();
+                _batchTexts.Clear();
+                _batchLanguage = "";
+                _batchCts?.Cancel();
+                _batchCts = null;
+            }
+            try { old?.Cancel(); } catch { }
+            try { old?.Dispose(); } catch { }
+        }
+
+        public void StopSession()
+        {
+            CancellationTokenSource? old;
+            CancellationTokenSource? batch;
+            lock (_gate)
+            {
+                old = _sessionCts;
+                _sessionCts = null;
+                batch = _batchCts;
+                _batchCts = null;
+                _batchTexts.Clear();
+                _batchLanguage = "";
+            }
+            try { batch?.Cancel(); } catch { }
+            try { old?.Cancel(); } catch { }
+            try { old?.Dispose(); } catch { }
+            try { batch?.Dispose(); } catch { }
+        }
+
+        public void ClearBatch()
+        {
+            lock (_gate)
+            {
+                _batchTexts.Clear();
+                _batchLanguage = "";
+                try { _batchCts?.Cancel(); } catch { }
+                _batchCts = null;
+            }
+        }
+
+        /// <summary>Entry point for live speech segments; respects the configured batching window.</summary>
+        public void Submit(SpeechSegmentResult segment)
+        {
+            if (segment == null || string.IsNullOrWhiteSpace(segment.Text)) return;
+            RealtimeTranslationConfig config;
+            CancellationToken sessionToken;
+            lock (_gate)
+            {
+                config = _config.Clone();
+                sessionToken = _sessionCts?.Token ?? CancellationToken.None;
+            }
+
+            if (config.BatchWindowMs <= 0)
+            {
+                _ = ProcessAndPublishAsync(segment.Text, segment.DetectedLanguage, config, sessionToken);
+                return;
+            }
+
+            CancellationTokenSource myBatch;
+            lock (_gate)
+            {
+                _batchTexts.Add(segment.Text.Trim());
+                if (string.IsNullOrWhiteSpace(_batchLanguage) && !string.IsNullOrWhiteSpace(segment.DetectedLanguage))
+                    _batchLanguage = segment.DetectedLanguage;
+                try { _batchCts?.Cancel(); } catch { }
+                myBatch = CancellationTokenSource.CreateLinkedTokenSource(sessionToken);
+                _batchCts = myBatch;
+            }
+            _ = DelayedBatchAsync(config, myBatch);
+        }
+
+        private async Task DelayedBatchAsync(RealtimeTranslationConfig config, CancellationTokenSource myBatch)
+        {
+            try
+            {
+                await Task.Delay(Math.Clamp(config.BatchWindowMs, 50, 3000), myBatch.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            string text;
+            string language;
+            lock (_gate)
+            {
+                if (!ReferenceEquals(_batchCts, myBatch)) return;
+                _batchCts = null;
+                text = string.Join(" ", _batchTexts);
+                language = _batchLanguage;
+                _batchTexts.Clear();
+                _batchLanguage = "";
+            }
+            await ProcessAndPublishAsync(text, language, config, myBatch.Token).ConfigureAwait(false);
+        }
+
+        private async Task ProcessAndPublishAsync(string text, string detectedLanguage, RealtimeTranslationConfig config, CancellationToken ct)
+        {
+            try
+            {
+                var result = await ProcessSegmentAsync(text, detectedLanguage, config, ct).ConfigureAwait(false);
+                if (result != null && !ct.IsCancellationRequested)
+                    SubtitleReady?.Invoke(result);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn("[RealtimeSubtitle] translate pipeline failed: " + ex.Message);
+                if (ct.IsCancellationRequested) return;
+                var fallback = MakeFallback(text, detectedLanguage, config, "");
+                SubtitleReady?.Invoke(fallback);
+            }
+        }
+
+        /// <summary>Translates one segment (or batch) and returns the display card; never throws for provider errors.</summary>
+        public async Task<SubtitleDisplay?> ProcessSegmentAsync(
+            string text,
+            string detectedLanguage,
+            RealtimeTranslationConfig? configOverride = null,
+            CancellationToken cancellationToken = default)
+        {
+            var clean = (text ?? "").Trim();
+            if (clean.Length == 0) return null;
+
+            var config = (configOverride ?? CurrentConfig()).Clone();
+            config.Normalize();
+            var source = config.SourceLanguage;
+            if (string.IsNullOrWhiteSpace(source) || source == "auto")
+                source = ResolveSourceLanguage(detectedLanguage, clean);
+
+            var target = config.TargetLanguage;
+            var sameLanguage = IsSameLanguage(source, target);
+            var seq = Interlocked.Increment(ref _sequence);
+            if (sameLanguage)
+            {
+                return new SubtitleDisplay
+                {
+                    OriginalText = clean,
+                    TranslatedText = clean,
+                    IsFallback = false,
+                    StatusText = "",
+                    DetectedLanguage = source,
+                    ProviderName = "",
+                    Sequence = seq
+                };
+            }
+
+            var request = new TranslationRequest
+            {
+                Text = clean,
+                SourceLanguage = source,
+                TargetLanguage = target,
+                SystemPrompt = config.CustomSystemPrompt
+            };
+
+            TranslationResult result;
+            try
+            {
+                result = await _router.TranslateAsync(config, request, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                result = TranslationResult.Fail(TranslationErrorKind.Network, ex.Message);
+            }
+
+            if (result.Success && !string.IsNullOrWhiteSpace(result.Text))
+            {
+                return new SubtitleDisplay
+                {
+                    OriginalText = clean,
+                    TranslatedText = result.Text,
+                    IsFallback = false,
+                    StatusText = "",
+                    DetectedLanguage = string.IsNullOrWhiteSpace(result.DetectedLanguage) ? source : result.DetectedLanguage,
+                    ProviderName = result.ProviderName,
+                    Sequence = seq
+                };
+            }
+
+            return MakeFallback(clean, source, config, result.ErrorMessage);
+        }
+
+        private RealtimeTranslationConfig CurrentConfig()
+        {
+            lock (_gate) { return _config.Clone(); }
+        }
+
+        private static SubtitleDisplay MakeFallback(string text, string language, RealtimeTranslationConfig config, string error)
+        {
+            return new SubtitleDisplay
+            {
+                OriginalText = text,
+                TranslatedText = text,
+                IsFallback = true,
+                StatusText = config.FallbackToOriginal
+                    ? Localizer.S("RealtimeTranslation_FallbackBadge", "原文")
+                    : Localizer.S("RealtimeTranslation_TranslateFailedBadge", "未翻译"),
+                DetectedLanguage = language,
+                ProviderName = "",
+                Sequence = Interlocked.Increment(ref _staticSequence)
+            };
+        }
+
+        private static long _staticSequence;
+
+        private static bool IsSameLanguage(string source, string target)
+        {
+            static string Normalize(string? code)
+            {
+                code = (code ?? "").Trim().ToLowerInvariant();
+                return code switch
+                {
+                    "zh" or "zh-cn" or "zh-hans" or "zh-hans-cn" => "zh-hans",
+                    "zh-tw" or "zh-hk" or "zh-hant" or "yue" => "zh-hant",
+                    _ => code
+                };
+            }
+            var s = Normalize(source);
+            var t = Normalize(target);
+            if (s == "auto" || s.Length == 0) return false;
+            return s == t;
+        }
+
+        /// <summary>Uses ASR language when available; for missing tags applies a conservative script guess.</summary>
+        public static string ResolveSourceLanguage(string? detectedLanguage, string text)
+        {
+            var detected = TranslationLanguageMap.NormalizeSourceFromAsr(detectedLanguage);
+            if (detected != "auto") return detected;
+
+            if (string.IsNullOrWhiteSpace(text)) return "auto";
+            int cjk = 0, kana = 0, hangul = 0, cyrillic = 0, latin = 0;
+            foreach (var ch in text)
+            {
+                if (ch >= 0x3040 && ch <= 0x30FF) kana++;
+                else if (ch >= 0xAC00 && ch <= 0xD7AF) hangul++;
+                else if (ch >= 0x4E00 && ch <= 0x9FFF) cjk++;
+                else if (ch >= 0x0400 && ch <= 0x04FF) cyrillic++;
+                else if (char.IsLetter(ch) && ch <= 0x024F) latin++;
+            }
+            if (kana > 0) return "ja";
+            if (hangul > 0) return "ko";
+            if (cjk > 0 && cjk >= latin) return "zh";
+            if (cyrillic > 0) return "ru";
+            if (latin > 0) return "en";
+            return "en";
+        }
+
+        public void Dispose()
+        {
+            StopSession();
+        }
+    }
+}

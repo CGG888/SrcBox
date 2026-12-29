@@ -1225,6 +1225,16 @@
             </Button>
         </Popup>
 
+        <!-- Real-time translated subtitles. Top-most, input-transparent Popup so it floats above
+             the WinForms video surface; render/position is managed in MainWindow.RealtimeSubtitle.partial.cs. -->
+        <Popup x:Name="RealtimeSubtitlePopup" Placement="Relative" PlacementTarget="{Binding ElementName=VideoArea}"
+               HorizontalOffset="0" VerticalOffset="0" StaysOpen="True" AllowsTransparency="True"
+               Focusable="False" IsHitTestVisible="False" IsOpen="False">
+            <Grid x:Name="RealtimeSubtitleHost" Background="Transparent" IsHitTestVisible="False">
+                <controls:SubtitleView x:Name="RealtimeSubtitleView" IsHitTestVisible="False"/>
+            </Grid>
+        </Popup>
+
         <!-- Browse mode: rotating live previews replace the player surface while active. -->
         <browse:BrowseGridView x:Name="BrowseGrid" Visibility="Collapsed" Panel.ZIndex="20"/>
         </Grid>
@@ -1946,6 +1956,11 @@
                     <!-- 右侧：工具 -->
                     <StackPanel Grid.Column="2" Orientation="Horizontal">
                         <!-- FCC/UDP removed from here -->
+                        <ToggleButton x:Name="BtnRealtimeSubtitle" Style="{StaticResource BarToggle}" Click="BtnRealtimeSubtitle_Click" ToolTip="{DynamicResource Overlay_RealtimeSubtitle}">
+                            <Viewbox Width="14" Height="14" Stretch="Uniform">
+                                <Path Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.2" Data="M2,3 H14 V13 H2 Z M4.5,7 H7 M9,7 H11.5 M4.5,10 H7 M9,10 H11.5"/>
+                            </Viewbox>
+                        </ToggleButton>
                         <ToggleButton x:Name="BtnSources" Style="{StaticResource BarToggle}" Click="BtnSources_Click" ToolTip="{DynamicResource Overlay_SwitchSource}">
                             <ContentControl x:Name="BtnSourcesIcon"/>
                         </ToggleButton>

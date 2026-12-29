@@ -1,0 +1,255 @@
+using System;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Media;
+using LibmpvIptvClient.Helpers;
+using Color = System.Windows.Media.Color;
+using FontFamily = System.Windows.Media.FontFamily;
+using Pen = System.Windows.Media.Pen;
+using Point = System.Windows.Point;
+
+namespace LibmpvIptvClient.Controls
+{
+    /// <summary>
+    /// Renders one subtitle card with an outlined font (WPF TextBlock has no native outline),
+    /// optional background strip, bilingual original/translation lines and optional status badge.
+    /// Used both by the settings live preview and the top-most subtitle Popup.
+    /// </summary>
+    public sealed class SubtitleView : FrameworkElement
+    {
+        private SubtitleStyleConfig _style = new SubtitleStyleConfig();
+        private string _translatedText = "";
+        private string _originalText = "";
+        private string _statusText = "";
+        private bool _showOriginal;
+        private bool _isFallback;
+
+        public SubtitleStyleConfig SubtitleStyle => _style;
+        public string TranslatedText => _translatedText;
+        public string OriginalText => _originalText;
+        public string StatusText => _statusText;
+        public bool ShowOriginal => _showOriginal;
+        public bool IsFallback => _isFallback;
+
+        public void Apply(
+            SubtitleStyleConfig? style,
+            string? translatedText,
+            string? originalText = null,
+            bool showOriginal = false,
+            bool isFallback = false,
+            string? statusText = null)
+        {
+            var nextStyle = (style ?? new SubtitleStyleConfig()).Clone();
+            nextStyle.Normalize();
+            _style = nextStyle;
+            _translatedText = translatedText ?? "";
+            _originalText = originalText ?? "";
+            _showOriginal = showOriginal && !string.IsNullOrWhiteSpace(_originalText);
+            _isFallback = isFallback;
+            _statusText = statusText ?? "";
+            InvalidateMeasure();
+            InvalidateVisual();
+        }
+
+        public void SetText(string? translatedText, string? originalText = null, bool showOriginal = false, bool isFallback = false, string? statusText = null)
+        {
+            _translatedText = translatedText ?? "";
+            _originalText = originalText ?? "";
+            _showOriginal = showOriginal && !string.IsNullOrWhiteSpace(_originalText);
+            _isFallback = isFallback;
+            _statusText = statusText ?? "";
+            InvalidateMeasure();
+            InvalidateVisual();
+        }
+
+        private sealed class Layout
+        {
+            public FormattedText? Translated;
+            public FormattedText? Original;
+            public FormattedText? Badge;
+            public double ContentWidth;
+            public double TextWidth;
+            public double TotalHeight;
+            public double BadgeHeight;
+            public double Gap;
+            public bool OriginalAbove;
+        }
+
+        private Layout BuildLayout(double availableWidth, double pixelsPerDip)
+        {
+            var width = double.IsInfinity(availableWidth) || availableWidth <= 0 ? 640 : availableWidth;
+            var maxContentWidth = Math.Max(40, width * Math.Clamp(_style.MaxWidthPercent, 30, 100) / 100.0);
+            var paddingH = Math.Clamp(_style.PaddingHorizontal, 0, 40);
+            var paddingV = Math.Clamp(_style.PaddingVertical, 0, 30);
+            var wrapWidth = Math.Max(20, maxContentWidth - paddingH * 2);
+            var typeface = CreateTypeface();
+
+            FormattedText Build(string text, double fontSize, bool bold, Color color)
+            {
+                var brush = new SolidColorBrush(color);
+                brush.Freeze();
+                var ft = new FormattedText(
+                    text ?? "",
+                    CultureInfo.CurrentUICulture,
+                    System.Windows.FlowDirection.LeftToRight,
+                    bold ? new Typeface(typeface.FontFamily, typeface.Style, FontWeights.SemiBold, typeface.Stretch) : typeface,
+                    Math.Max(6, fontSize),
+                    brush,
+                    pixelsPerDip);
+                ft.MaxTextWidth = wrapWidth;
+                if (_style.MaxLines > 0) ft.MaxLineCount = _style.MaxLines;
+                ft.Trimming = TextTrimming.CharacterEllipsis;
+                ft.TextAlignment = _style.HorizontalAlignment switch
+                {
+                    "Left" => TextAlignment.Left,
+                    "Right" => TextAlignment.Right,
+                    _ => TextAlignment.Center
+                };
+                return ft;
+            }
+
+            var layout = new Layout
+            {
+                ContentWidth = maxContentWidth,
+                TextWidth = wrapWidth,
+                OriginalAbove = _style.OriginalPosition == "Above"
+            };
+
+            layout.Translated = Build(_translatedText, _style.FontSize, _style.FontWeight != "Normal", SubtitleColorUtil.ToMediaColor(_style.TextColor));
+            if (_showOriginal)
+            {
+                var originalSize = Math.Max(8, _style.FontSize * Math.Clamp(_style.OriginalFontScale, 0.5, 1.0));
+                layout.Original = Build(_originalText, originalSize, _style.FontWeight != "Normal", SubtitleColorUtil.ToMediaColor(_style.OriginalColor));
+                layout.Gap = Math.Max(2, _style.FontSize * 0.2);
+            }
+
+            var showBadge = _style.ShowStatusBadge && !string.IsNullOrWhiteSpace(_statusText);
+            if (showBadge)
+            {
+                var badgeSize = Math.Max(10, _style.FontSize * 0.4);
+                var badgeBrush = new SolidColorBrush(SubtitleColorUtil.ToMediaColor("#FFD666"));
+                badgeBrush.Freeze();
+                var badge = new FormattedText(
+                    _statusText,
+                    CultureInfo.CurrentUICulture,
+                    System.Windows.FlowDirection.LeftToRight,
+                    new Typeface(typeface.FontFamily, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal),
+                    badgeSize,
+                    badgeBrush,
+                    pixelsPerDip)
+                {
+                    MaxTextWidth = wrapWidth,
+                    MaxLineCount = 1,
+                    TextAlignment = TextAlignment.Left,
+                    Trimming = TextTrimming.CharacterEllipsis
+                };
+                layout.Badge = badge;
+                layout.BadgeHeight = badge.Height + 2;
+            }
+
+            var content = paddingV * 2 + layout.Translated.Height;
+            if (layout.Original != null) content += layout.Gap + layout.Original.Height;
+            content += layout.BadgeHeight;
+            layout.TotalHeight = Math.Max(1, content);
+            return layout;
+        }
+
+        protected override System.Windows.Size MeasureOverride(System.Windows.Size availableSize)
+        {
+            var dpi = 1.0;
+            try { dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip; } catch { }
+            var width = double.IsInfinity(availableSize.Width) ? 640 : Math.Max(40, availableSize.Width);
+            var layout = BuildLayout(width, dpi <= 0 ? 1.0 : dpi);
+            return new System.Windows.Size(width, layout.TotalHeight);
+        }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            base.OnRender(dc);
+            if (ActualWidth <= 0 || ActualHeight <= 0) return;
+            var dpi = 1.0;
+            try { dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip; } catch { }
+            var layout = BuildLayout(ActualWidth, dpi <= 0 ? 1.0 : dpi);
+            var x0 = _style.HorizontalAlignment switch
+            {
+                "Left" => 0,
+                "Right" => Math.Max(0, ActualWidth - layout.ContentWidth),
+                _ => Math.Max(0, (ActualWidth - layout.ContentWidth) / 2)
+            };
+
+            if (_style.BackgroundEnabled)
+            {
+                var rgb = SubtitleColorUtil.ToMediaColor(_style.BackgroundColor);
+                var alpha = (byte)Math.Round(Math.Clamp(_style.BackgroundOpacity, 0, 1) * 255);
+                var brush = new SolidColorBrush(Color.FromArgb(alpha, rgb.R, rgb.G, rgb.B));
+                brush.Freeze();
+                dc.DrawRoundedRectangle(brush, null,
+                    new Rect(x0, 0, layout.ContentWidth, ActualHeight),
+                    Math.Clamp(_style.CornerRadius, 0, 24),
+                    Math.Clamp(_style.CornerRadius, 0, 24));
+            }
+
+            var textX = x0 + Math.Clamp(_style.PaddingHorizontal, 0, 40);
+            var y = Math.Clamp(_style.PaddingVertical, 0, 30);
+
+            if (layout.Badge != null)
+            {
+                dc.DrawText(layout.Badge, new Point(textX, y));
+                y += layout.BadgeHeight;
+            }
+
+            void DrawFormatted(FormattedText ft, Color fillColor)
+            {
+                var origin = new Point(textX, y);
+                var geometry = ft.BuildGeometry(origin);
+                if (_style.OutlineEnabled && _style.OutlineThickness > 0.01)
+                {
+                    var outlineColor = SubtitleColorUtil.ToMediaColor(_style.OutlineColor);
+                    var pen = new Pen(new SolidColorBrush(outlineColor), Math.Clamp(_style.OutlineThickness, 0, 6))
+                    {
+                        LineJoin = PenLineJoin.Round,
+                        StartLineCap = PenLineCap.Round,
+                        EndLineCap = PenLineCap.Round
+                    };
+                    pen.Freeze();
+                    dc.DrawGeometry(null, pen, geometry);
+                }
+                var fill = new SolidColorBrush(fillColor);
+                fill.Freeze();
+                dc.DrawGeometry(fill, null, geometry);
+            }
+
+            var translatedColor = SubtitleColorUtil.ToMediaColor(_style.TextColor);
+            var originalColor = SubtitleColorUtil.ToMediaColor(_style.OriginalColor);
+            if (layout.Original != null && layout.OriginalAbove)
+            {
+                DrawFormatted(layout.Original, originalColor);
+                y += layout.Original.Height + layout.Gap;
+            }
+            DrawFormatted(layout.Translated, translatedColor);
+            y += layout.Translated.Height;
+            if (layout.Original != null && !layout.OriginalAbove)
+            {
+                y += layout.Gap;
+                DrawFormatted(layout.Original, originalColor);
+            }
+        }
+
+        private Typeface CreateTypeface()
+        {
+            FontFamily family;
+            try { family = new FontFamily(string.IsNullOrWhiteSpace(_style.FontFamily) ? "Microsoft YaHei UI" : _style.FontFamily); }
+            catch { family = new FontFamily("Microsoft YaHei UI"); }
+            var weight = _style.FontWeight switch
+            {
+                "Bold" => FontWeights.Bold,
+                "SemiBold" => FontWeights.SemiBold,
+                _ => FontWeights.Normal
+            };
+            return new Typeface(family, _style.Italic ? FontStyles.Italic : FontStyles.Normal, weight, FontStretches.Normal);
+        }
+
+        /// <summary>Text shown inside the subtitle card for the settings preview sample.</summary>
+        public static string PreviewSampleTranslated => Localizer.S("RealtimeTranslation_PreviewSample", "实时翻译字幕预览 Live Preview");
+    }
+}

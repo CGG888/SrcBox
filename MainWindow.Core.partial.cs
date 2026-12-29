@@ -93,6 +93,7 @@ namespace LibmpvIptvClient
             _shell.PropertyChanged += OnShellPropertyChanged;
             InitPauseResumeGuard();
             InitPausePlayOverlay();
+            InitRealtimeSubtitle();
             _shell.RequestClose += () => Close();
             _shell.EpgLoaded += OnEpgLoaded;
             Loaded += OnLoaded;

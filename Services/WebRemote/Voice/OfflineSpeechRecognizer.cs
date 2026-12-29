@@ -12,8 +12,19 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
     /// Runs the downloaded model in-process. Loading it costs seconds, so the engine is created on first
     /// use and kept warm; one short utterance then costs far less than the round trip that brought it here.
     /// </summary>
+    /// <summary>Transcript plus the SenseVoice language control token extracted from the raw output.</summary>
+    public sealed class SpeechRecognitionDetail
+    {
+        public string Text { get; init; } = "";
+        public string Language { get; init; } = "";
+        public string RawText { get; init; } = "";
+        public bool IsEmpty => string.IsNullOrWhiteSpace(Text);
+    }
+
     public sealed class OfflineSpeechRecognizer : IDisposable
     {
+        private static readonly System.Text.RegularExpressions.Regex LanguageTag =
+            new System.Text.RegularExpressions.Regex(@"<\|(zh|en|ja|ko|yue)\|>", System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         private static readonly object SharedGate = new object();
         private static OfflineSpeechRecognizer? _shared;
         private static string _sharedDirectory = "";
@@ -92,12 +103,15 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
         }
 
         /// <summary>Recognises one utterance of 16 kHz mono samples; empty text means nothing was said.</summary>
-        public string Transcribe(VoiceAudioClip clip)
+        public string Transcribe(VoiceAudioClip clip) => TranscribeDetailed(clip).Text;
+
+        /// <summary>Same as <see cref="Transcribe"/> but also keeps the language token from SenseVoice output.</summary>
+        public SpeechRecognitionDetail TranscribeDetailed(VoiceAudioClip clip)
         {
             if (clip == null) throw new ArgumentNullException(nameof(clip));
 
             var samples = ToFloats(clip.Samples);
-            if (samples.Length == 0) return "";
+            if (samples.Length == 0) return new SpeechRecognitionDetail();
 
             lock (_gate)
             {
@@ -107,7 +121,13 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                 {
                     stream.AddSamples(samples);
                     var results = recognizer.GetResults(new List<OfflineStream> { stream });
-                    return results.Count == 0 ? "" : CleanTranscript(results[0].Text);
+                    var raw = results.Count == 0 ? "" : results[0].Text ?? "";
+                    return new SpeechRecognitionDetail
+                    {
+                        Text = CleanTranscript(raw),
+                        Language = ExtractLanguage(raw),
+                        RawText = raw
+                    };
                 }
                 finally
                 {
@@ -115,6 +135,20 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                     try { recognizer.DisposeOfflineStream(stream); } catch { }
                 }
             }
+        }
+
+        public Task<SpeechRecognitionDetail> TranscribeDetailedAsync(VoiceAudioClip clip, CancellationToken cancellationToken = default)
+        {
+            if (clip == null) throw new ArgumentNullException(nameof(clip));
+            return Task.Run(() => TranscribeDetailed(clip), cancellationToken);
+        }
+
+        /// <summary>Extracts the SenseVoice language control token such as &lt;|zh|&gt; / &lt;|en|&gt;.</summary>
+        public static string ExtractLanguage(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return "";
+            var match = LanguageTag.Match(raw);
+            return match.Success ? match.Groups[1].Value.ToLowerInvariant() : "";
         }
 
         /// <summary>

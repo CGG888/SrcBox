@@ -807,6 +807,10 @@ namespace LibmpvIptvClient
                 CbEpg.IsChecked = !(CbEpg.IsChecked == true);
                 CbEpg_Click(CbEpg, new RoutedEventArgs());
             };
+            _shell.ShortcutActions.RequestToggleRealtimeSubtitle += () =>
+            {
+                SetRealtimeSubtitleEnabled(!_realtimeSubtitleRunning);
+            };
             _shell.ShortcutActions.RequestOpenFile += () => _shell.MenuActions.OpenFile();
             _shell.ShortcutActions.RequestOpenUrl += () => _shell.MenuActions.OpenUrl();
             _shell.ShortcutActions.RequestAddM3uFile += () => _shell.MenuActions.AddM3uFile();
@@ -996,7 +1000,9 @@ namespace LibmpvIptvClient
                                 },
                             OpenUpdateFlow: () => OpenSettings(0, triggerUpdateCheck: true),
                             OpenBrowse: OpenBrowse,
-                            OpenMultiScreen: (count) => OpenMultiScreen(count)
+                            OpenMultiScreen: (count) => OpenMultiScreen(count),
+                            RealtimeSubtitleToggled: (val) => SetRealtimeSubtitleEnabled(val),
+                            IsRealtimeSubtitleVisible: () => _realtimeSubtitleRunning
                         ));
                             try { _shell.WindowStateActions.TopOverlay.Height = 28; } catch { }
                             try { _shell.WindowStateActions.TopOverlay.Show(); } catch { }

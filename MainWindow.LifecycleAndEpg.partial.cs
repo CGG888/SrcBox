@@ -508,6 +508,7 @@ namespace LibmpvIptvClient
         {
             try
             {
+                try { CloseRealtimeSubtitle(); } catch { }
                 try { SaveVodProgressOnExit(); } catch { }
                 try { StopBrowseBlocking(); } catch { }
                 SaveWindowGeometry();
@@ -986,6 +987,10 @@ namespace LibmpvIptvClient
         List<Source> BuildSourcesForChannel(Channel ch)
         {
             return _shell.SourceLoader.BuildSourcesForChannel(ch, _shell.Channels);
+        }
+        void BtnRealtimeSubtitle_Click(object sender, RoutedEventArgs e)
+        {
+            SetRealtimeSubtitleEnabled(BtnRealtimeSubtitle.IsChecked == true);
         }
         void BtnSources_Click(object sender, RoutedEventArgs e)
         {

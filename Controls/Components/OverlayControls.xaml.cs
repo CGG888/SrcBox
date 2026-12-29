@@ -32,6 +32,7 @@ namespace LibmpvIptvClient
         public bool IsAnyMenuOpen => IsSourcesMenuOpen || IsRatioMenuOpen;
         public string CurrentAspect { get; set; } = "default";
         public event Action<bool>? TimeshiftToggled;
+    public event Action<bool>? RealtimeSubtitleToggled;
         /// <summary>Raised when a programme segment is clicked; the host resolves the intent at click time.</summary>
         public event Action<TimelineProgramme>? ProgrammeSelected;
         /// <summary>Raised when a time on the ruler is clicked; the host turns it into a timeshift jump.</summary>
@@ -371,6 +372,8 @@ namespace LibmpvIptvClient
         }
         
         public void SetEpgVisible(bool visible) { CbEpg.IsChecked = visible; }
+    public void SetRealtimeSubtitle(bool on) { try { CbRealtimeSubtitle.IsChecked = on; } catch { } }
+    void CbRealtimeSubtitle_Checked(object sender, RoutedEventArgs e) => RealtimeSubtitleToggled?.Invoke(CbRealtimeSubtitle.IsChecked == true);
         // void CbFcc_Checked(object sender, RoutedEventArgs e) => FccChanged?.Invoke(CbFcc.IsChecked == true); // Removed
         // void CbUdp_Checked(object sender, RoutedEventArgs e) => UdpChanged?.Invoke(CbUdp.IsChecked == true); // Removed
         

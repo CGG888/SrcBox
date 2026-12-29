@@ -42,7 +42,9 @@ namespace LibmpvIptvClient.Helpers
             bool isTopmostChecked = false,
             Action? clearCloseMode = null,
             Action<string>? decoderChanged = null,
-            Action<int>? openMultiScreen = null)
+            Action<int>? openMultiScreen = null,
+            Action<bool>? toggleRealtimeSubtitle = null,
+            bool isRealtimeSubtitleChecked = false)
         {
             var cm = new ContextMenu();
 
@@ -131,6 +133,16 @@ namespace LibmpvIptvClient.Helpers
             };
             Wire(miDrawer, toggleDrawer);
             miChannel.Items.Add(miDrawer);
+
+            var miRealtimeSubtitle = new MenuItem
+            {
+                Header = Localizer.S("Menu_RealtimeSubtitle", "实时字幕"),
+                InputGestureText = "Ctrl+Shift+T",
+                IsCheckable = true,
+                IsChecked = isRealtimeSubtitleChecked
+            };
+            Wire(miRealtimeSubtitle, toggleRealtimeSubtitle);
+            miChannel.Items.Add(miRealtimeSubtitle);
 
             cm.Items.Add(miChannel);
 

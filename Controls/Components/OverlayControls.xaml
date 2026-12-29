@@ -157,6 +157,11 @@
             <!-- 右侧：工具 -->
             <StackPanel Grid.Column="2" Orientation="Horizontal">
                 <!-- FCC/UDP removed from here -->
+                <ToggleButton x:Name="CbRealtimeSubtitle" Style="{StaticResource OverlayToggle}" ToolTip="{DynamicResource Overlay_RealtimeSubtitle}" Click="CbRealtimeSubtitle_Checked">
+                    <Viewbox Width="14" Height="14" Stretch="Uniform">
+                        <Path Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.2" Data="M2,3 H14 V13 H2 Z M4.5,7 H7 M9,7 H11.5 M4.5,10 H7 M9,10 H11.5"/>
+                    </Viewbox>
+                </ToggleButton>
                 <Button x:Name="BtnSources" Style="{StaticResource OverlayIconButton}" ToolTip="{DynamicResource Overlay_SwitchSource}" Click="BtnSourceMenu_Click">
                     <ContentControl x:Name="BtnSourcesIcon"/>
                 </Button>

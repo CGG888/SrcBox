@@ -363,7 +363,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                         return true;
                     }
                     return false;
-                }
+                },
+                RealtimeSubtitleToggled: (on) => _window.SetRealtimeSubtitleEnabled(on)
             ));
 
             // The EPG timeline card click is not part of the shared binding context. Both bars resolve the

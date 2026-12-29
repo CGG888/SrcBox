@@ -19,6 +19,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
     ToggleFullscreen,
     ToggleDrawer,
     ToggleEpg,
+    ToggleRealtimeSubtitle,
     OpenDebug,
     PreviousProgram,
     NextProgram,
@@ -47,6 +48,7 @@ public sealed class MainWindowShortcutActionsViewModel : ViewModelBase
     public event System.Action? RequestDebugWindow;
     public event System.Action? RequestToggleDrawer;
     public event System.Action? RequestToggleEpg;
+    public event System.Action? RequestToggleRealtimeSubtitle;
     public event System.Action? RequestOpenFile;
     public event System.Action? RequestOpenUrl;
     public event System.Action? RequestAddM3uFile;
@@ -112,6 +114,7 @@ public sealed class MainWindowShortcutActionsViewModel : ViewModelBase
             Key.D6 => isCtrlPressed ? MainWindowShortcutAction.OpenMultiScreen6 : MainWindowShortcutAction.None,
             Key.D9 => isCtrlPressed ? MainWindowShortcutAction.OpenMultiScreen9 : MainWindowShortcutAction.None,
             Key.F => isCtrlPressed ? MainWindowShortcutAction.SearchVod : MainWindowShortcutAction.None,
+            Key.T => isCtrlPressed && isShiftPressed ? MainWindowShortcutAction.ToggleRealtimeSubtitle : MainWindowShortcutAction.None,
             _ => MainWindowShortcutAction.None
         };
     }
@@ -170,6 +173,9 @@ public sealed class MainWindowShortcutActionsViewModel : ViewModelBase
                 break;
             case MainWindowShortcutAction.ToggleEpg:
                 RequestToggleEpg?.Invoke();
+                break;
+            case MainWindowShortcutAction.ToggleRealtimeSubtitle:
+                RequestToggleRealtimeSubtitle?.Invoke();
                 break;
             case MainWindowShortcutAction.OpenDebug:
                 RequestDebugWindow?.Invoke();

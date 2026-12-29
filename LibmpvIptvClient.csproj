@@ -28,6 +28,7 @@
     <PackageReference Include="Microsoft.Xaml.Behaviors.Wpf" Version="1.1.122" />
     <PackageReference Include="Fleck" Version="1.2.0" />
     <PackageReference Include="ModernWpfUI" Version="0.9.6" />
+    <PackageReference Include="NAudio" Version="2.2.1" />
     <PackageReference Include="QRCoder" Version="1.8.0" />
     <!-- Pure-managed image codec: AppleCMS posters (e.g. 宸ㄩ噺's CDN) are often .webp, which WIC
          cannot decode on a stock Windows install. ImageSharp 2.x is Apache-2.0 and ships no native

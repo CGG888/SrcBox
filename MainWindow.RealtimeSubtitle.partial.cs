@@ -1,0 +1,612 @@
+using System;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+using LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
+using LibmpvIptvClient.Controls;
+using LibmpvIptvClient.Helpers;
+using LibmpvIptvClient.Models;
+using LibmpvIptvClient.Services;
+using LibmpvIptvClient.Services.RealtimeSubtitle;
+using LibmpvIptvClient.Services.Translation;
+using LibmpvIptvClient.Services.WebRemote.Voice;
+using Color = System.Windows.Media.Color;
+
+namespace LibmpvIptvClient
+{
+    /// <summary>
+    /// Real-time speech translation subtitles: owns the capture/ASR pipeline, the translation
+    /// coordinator and the top-most Popup that renders the subtitle card above the WinForms video
+    /// surface. Public state is <see cref="IsRealtimeSubtitleRunning"/>; the settings config remains
+    /// the single persisted source (<see cref="RealtimeTranslationConfig.Enabled"/>).
+    /// </summary>
+    public partial class MainWindow
+    {
+        private RealtimeSubtitleCoordinator? _realtimeSubtitleCoordinator;
+        private RealtimeSpeechService? _realtimeSpeechService;
+        private RealtimeTranslationConfig _realtimeTranslationConfig = new();
+        private bool _realtimeSubtitleHooked;
+        private bool _realtimeSubtitleRunning;
+        private bool _realtimeSubtitleMoveScheduled;
+        private SubtitleDisplay? _lastRealtimeSubtitleDisplay;
+        private long _realtimeSubtitleRenderVersion;
+        private DispatcherTimer? _realtimeSubtitleHideTimer;
+        private HwndSource? _realtimeSubtitlePopupSource;
+        private long _realtimeSubtitleSequence = -1;
+
+        internal bool IsRealtimeSubtitleRunning => _realtimeSubtitleRunning;
+
+        void InitRealtimeSubtitle()
+        {
+            if (_realtimeSubtitleHooked) return;
+            _realtimeSubtitleHooked = true;
+
+            _realtimeTranslationConfig = (AppSettings.Current.RealtimeTranslation ?? new RealtimeTranslationConfig()).Clone();
+            _realtimeTranslationConfig.Normalize();
+
+            _realtimeSubtitleCoordinator = new RealtimeSubtitleCoordinator(TranslationRouter.Shared);
+            _realtimeSubtitleCoordinator.UpdateConfig(_realtimeTranslationConfig);
+            _realtimeSubtitleCoordinator.SubtitleReady += OnRealtimeSubtitleReady;
+
+            _realtimeSubtitleHideTimer = new DispatcherTimer();
+            _realtimeSubtitleHideTimer.Tick += (_, _) =>
+            {
+                _realtimeSubtitleHideTimer?.Stop();
+                BeginRealtimeSubtitleFadeOut();
+            };
+
+            _shell.PropertyChanged += OnRealtimeSubtitleShellPropertyChanged;
+            _shell.ChannelPlaybackActions.PlaybackStarting += OnRealtimeSubtitlePlaybackStarting;
+
+            try { RealtimeSubtitlePopup.PlacementTarget = VideoArea; } catch { }
+            VideoArea.SizeChanged += (_, _) => ScheduleRealtimeSubtitleMove();
+            LocationChanged += (_, _) => ScheduleRealtimeSubtitleMove();
+            SizeChanged += (_, _) => ScheduleRealtimeSubtitleMove();
+            StateChanged += (_, _) => ScheduleRealtimeSubtitleMove();
+            IsVisibleChanged += (_, _) => ScheduleRealtimeSubtitleMove();
+
+            SyncRealtimeSubtitleToggles();
+        }
+
+        void CloseRealtimeSubtitle()
+        {
+            if (!_realtimeSubtitleHooked) return;
+            _realtimeSubtitleHooked = false;
+            try { _shell.PropertyChanged -= OnRealtimeSubtitleShellPropertyChanged; } catch { }
+            try { _shell.ChannelPlaybackActions.PlaybackStarting -= OnRealtimeSubtitlePlaybackStarting; } catch { }
+            try { if (_realtimeSubtitleCoordinator != null) _realtimeSubtitleCoordinator.SubtitleReady -= OnRealtimeSubtitleReady; } catch { }
+            StopRealtimeSpeechPipeline(updateRunning: false);
+            try { _realtimeSubtitleCoordinator?.Dispose(); } catch { }
+            _realtimeSubtitleCoordinator = null;
+            try { _realtimeSubtitleHideTimer?.Stop(); } catch { }
+            _realtimeSubtitleHideTimer = null;
+            HideRealtimeSubtitlePopup();
+            try
+            {
+                if (_realtimeSubtitlePopupSource != null)
+                    _realtimeSubtitlePopupSource.RemoveHook(RealtimeSubtitlePopupWindowProc);
+            }
+            catch { }
+            _realtimeSubtitlePopupSource = null;
+        }
+
+        /// <summary>Called after the settings dialog saves so style, provider and toggles update live.</summary>
+        internal void ApplyRealtimeTranslationSettings()
+        {
+            if (!_realtimeSubtitleHooked) return;
+            var incoming = (AppSettings.Current.RealtimeTranslation ?? new RealtimeTranslationConfig()).Clone();
+            incoming.Normalize();
+
+            var wasRunning = _realtimeSubtitleRunning;
+            var wantEnabled = incoming.Enabled;
+
+            _realtimeTranslationConfig = incoming;
+            _realtimeSubtitleCoordinator?.UpdateConfig(_realtimeTranslationConfig);
+
+            if (!wantEnabled)
+            {
+                StopRealtimeSpeechPipeline(updateRunning: true);
+            }
+            else if (wasRunning)
+            {
+                // Segmentation/timeout/provider changes need a fresh service; keep captions alive.
+                RestartRealtimeSpeechPipeline();
+            }
+            else
+            {
+                TryStartRealtimeSpeechPipeline(fromSettings: true);
+            }
+
+            if (_lastRealtimeSubtitleDisplay != null && RealtimeSubtitlePopup.IsOpen)
+                RenderRealtimeSubtitle(_lastRealtimeSubtitleDisplay, animate: false);
+            SyncRealtimeSubtitleToggles();
+        }
+
+        internal void SetRealtimeSubtitleEnabled(bool on)
+        {
+            if (!_realtimeSubtitleHooked) InitRealtimeSubtitle();
+            if (on == _realtimeSubtitleRunning) { SyncRealtimeSubtitleToggles(); return; }
+
+            if (on)
+            {
+                if (!TryStartRealtimeSpeechPipeline(fromSettings: false))
+                {
+                    SyncRealtimeSubtitleToggles();
+                    return;
+                }
+                _realtimeTranslationConfig.Enabled = true;
+            }
+            else
+            {
+                StopRealtimeSpeechPipeline(updateRunning: true);
+                _realtimeTranslationConfig.Enabled = false;
+                HideRealtimeSubtitlePopup();
+            }
+
+            PersistRealtimeConfig();
+            SyncRealtimeSubtitleToggles();
+        }
+
+        bool TryStartRealtimeSpeechPipeline(bool fromSettings)
+        {
+            var cfg = _realtimeTranslationConfig;
+            cfg.Normalize();
+
+            if (!VoiceModelStore.IsInstalled(null))
+            {
+                NotifyRealtimeBlocked(
+                    Localizer.S("RealtimeTranslation_ToastModelMissingTitle", "实时字幕需要本地语音识别模型"),
+                    Localizer.S("RealtimeTranslation_ToastModelMissingBody", "请先在 设置 > 实时字幕 下载语音识别模型。"));
+                return false;
+            }
+
+            if (!HasUsableTranslationProvider(cfg))
+            {
+                NotifyRealtimeBlocked(
+                    Localizer.S("RealtimeTranslation_ToastProviderMissingTitle", "没有可用的翻译接口"),
+                    Localizer.S("RealtimeTranslation_ToastProviderMissingBody", "请先在 设置 > 实时字幕 配置并启用一个翻译 Provider（填写 API Key）。"));
+                return false;
+            }
+
+            try
+            {
+                StartRealtimeSpeechPipelineInternal(cfg);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Warn("[RealtimeSubtitle] start failed: " + ex.Message);
+                Services.ToastService.ShowSimple(Services.ToastKind.Error,
+                    Localizer.S("RealtimeTranslation_ToastStartFailedTitle", "实时字幕启动失败"),
+                    ex.Message, null, 4000);
+                StopRealtimeSpeechPipeline(updateRunning: true);
+                return false;
+            }
+        }
+
+        void StartRealtimeSpeechPipelineInternal(RealtimeTranslationConfig cfg)
+        {
+            StopRealtimeSpeechPipeline(updateRunning: false);
+
+            _realtimeSubtitleCoordinator ??= new RealtimeSubtitleCoordinator(TranslationRouter.Shared);
+            _realtimeSubtitleCoordinator.UpdateConfig(cfg);
+            _realtimeSubtitleCoordinator.StartSession();
+
+            var service = new RealtimeSpeechService();
+            service.SegmentRecognized += OnRealtimeSegmentRecognized;
+            service.Error += OnRealtimeSpeechError;
+            try
+            {
+                service.Start(cfg);
+            }
+            catch
+            {
+                try { service.Dispose(); } catch { }
+                throw;
+            }
+            _realtimeSpeechService = service;
+            _realtimeSubtitleRunning = true;
+            _realtimeSubtitleSequence = -1;
+            UpdateRealtimePauseState();
+        }
+
+        void RestartRealtimeSpeechPipeline()
+        {
+            try
+            {
+                StartRealtimeSpeechPipelineInternal(_realtimeTranslationConfig);
+                SyncRealtimeSubtitleToggles();
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Warn("[RealtimeSubtitle] restart failed: " + ex.Message);
+                StopRealtimeSpeechPipeline(updateRunning: true);
+                SyncRealtimeSubtitleToggles();
+            }
+        }
+
+        void StopRealtimeSpeechPipeline(bool updateRunning)
+        {
+            var service = _realtimeSpeechService;
+            _realtimeSpeechService = null;
+            if (service != null)
+            {
+                service.SegmentRecognized -= OnRealtimeSegmentRecognized;
+                service.Error -= OnRealtimeSpeechError;
+                try { service.Dispose(); } catch { }
+            }
+            try { _realtimeSubtitleCoordinator?.StopSession(); } catch { }
+            _realtimeSubtitleRunning = false;
+            if (updateRunning)
+            {
+                try { _realtimeSubtitleCoordinator?.ClearBatch(); } catch { }
+                HideRealtimeSubtitlePopup();
+            }
+            if (updateRunning) SyncRealtimeSubtitleToggles();
+        }
+
+        void PersistRealtimeConfig()
+        {
+            try
+            {
+                _realtimeTranslationConfig.Normalize();
+                AppSettings.Current.RealtimeTranslation = _realtimeTranslationConfig.Clone();
+                AppSettings.Current.Save();
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Warn("[RealtimeSubtitle] persist failed: " + ex.Message);
+            }
+        }
+
+        void NotifyRealtimeBlocked(string title, string body)
+        {
+            try { Services.ToastService.ShowSimple(Services.ToastKind.Error, title, body, null, 4200); } catch { }
+            try { OpenSettings(SettingsWindow.RealtimeSubtitleTabIndex); } catch { }
+        }
+
+        static bool HasUsableTranslationProvider(RealtimeTranslationConfig config)
+        {
+            if (config?.Providers == null) return false;
+            foreach (var p in config.Providers)
+            {
+                if (p == null || !p.Enabled) continue;
+                if (!TranslationProviderPresets.IsKindSupported(p.Kind)) continue;
+                switch (p.Kind)
+                {
+                    case TranslationProviderKind.MyMemory:
+                        return true;
+                    case TranslationProviderKind.AzureTranslator:
+                        if (!string.IsNullOrWhiteSpace(p.BaseUrl) && !string.IsNullOrWhiteSpace(p.ResolveApiKey()))
+                            return true;
+                        break;
+                    case TranslationProviderKind.OpenAiCompatible:
+                        if (string.IsNullOrWhiteSpace(p.BaseUrl) || string.IsNullOrWhiteSpace(p.Model))
+                            break;
+                        var preset = TranslationProviderPresets.Find(p.PresetId);
+                        if (preset != null && !preset.RequiresKey)
+                            return true;
+                        if (!string.IsNullOrWhiteSpace(p.ResolveApiKey()))
+                            return true;
+                        break;
+                }
+            }
+            return false;
+        }
+
+        void SyncRealtimeSubtitleToggles()
+        {
+            var on = _realtimeSubtitleRunning;
+            try { BtnRealtimeSubtitle.IsChecked = on; } catch { }
+            try { _overlayManager?.OverlayWpf?.SetRealtimeSubtitle(on); } catch { }
+        }
+
+        void OnRealtimeSubtitleShellPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(MainShellViewModel.IsPaused)
+                || e.PropertyName == nameof(MainShellViewModel.IsMuted)
+                || e.PropertyName == nameof(MainShellViewModel.PlaybackMode))
+            {
+                if (_shell.IsPaused || _shell.PlaybackMode == PlaybackMode.Stopped)
+                {
+                    HideRealtimeSubtitlePopup();
+                    try { _realtimeSubtitleCoordinator?.ClearBatch(); } catch { }
+                }
+                UpdateRealtimePauseState();
+            }
+            else if (e.PropertyName == nameof(MainShellViewModel.CurrentChannel))
+            {
+                ClearRealtimeSubtitles();
+            }
+        }
+
+        void UpdateRealtimePauseState()
+        {
+            if (_realtimeSpeechService == null) return;
+            var paused = _shell.IsPaused
+                || _shell.PlaybackMode == PlaybackMode.Stopped
+                || (_realtimeTranslationConfig.PauseOnMute && _shell.IsMuted);
+            try { _realtimeSpeechService.SetPaused(paused); } catch { }
+            if (paused) HideRealtimeSubtitlePopup();
+        }
+
+        void ClearRealtimeSubtitles()
+        {
+            _lastRealtimeSubtitleDisplay = null;
+            try { _realtimeSubtitleCoordinator?.ClearBatch(); } catch { }
+            HideRealtimeSubtitlePopup();
+        }
+
+        void OnRealtimeSubtitlePlaybackStarting(Channel? channel)
+        {
+            ClearRealtimeSubtitles();
+            if (!_realtimeSubtitleHooked) return;
+            if (_realtimeTranslationConfig.Enabled && !_realtimeSubtitleRunning)
+            {
+                if (TryStartRealtimeSpeechPipeline(fromSettings: false))
+                    SyncRealtimeSubtitleToggles();
+            }
+            else if (_realtimeTranslationConfig.AutoStartOnPlay && !_realtimeTranslationConfig.Enabled)
+            {
+                TryStartRealtimeSpeechPipeline(fromSettings: false);
+            }
+        }
+
+        void OnRealtimeSegmentRecognized(SpeechSegmentResult segment)
+        {
+            try { _realtimeSubtitleCoordinator?.Submit(segment); } catch { }
+        }
+
+        void OnRealtimeSpeechError(Exception ex)
+        {
+            Diagnostics.Logger.Warn("[RealtimeSubtitle] speech service error: " + ex.Message);
+        }
+
+        void OnRealtimeSubtitleReady(SubtitleDisplay display)
+        {
+            if (display == null) return;
+            if (!IsVisible) return;
+            try
+            {
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (!_realtimeSubtitleRunning) return;
+                    if (display.Sequence < _realtimeSubtitleSequence) return;
+                    _realtimeSubtitleSequence = display.Sequence;
+                    _lastRealtimeSubtitleDisplay = display;
+                    if (_shell.IsPaused) return;
+                    RenderRealtimeSubtitle(display, animate: true);
+                }), DispatcherPriority.Normal);
+            }
+            catch { }
+        }
+
+        void RenderRealtimeSubtitle(SubtitleDisplay display, bool animate)
+        {
+            try
+            {
+                var style = _realtimeTranslationConfig.Style ?? new SubtitleStyleConfig();
+                style.Normalize();
+                var bilingual = string.Equals(style.SubtitleMode, "Bilingual", StringComparison.OrdinalIgnoreCase);
+                var showOriginal = bilingual && !display.IsFallback && !string.IsNullOrWhiteSpace(display.OriginalText);
+                var badge = style.ShowStatusBadge && display.IsFallback
+                    ? (string.IsNullOrWhiteSpace(display.StatusText)
+                        ? Localizer.S("RealtimeTranslation_FallbackBadge", "原文")
+                        : display.StatusText)
+                    : "";
+
+                var videoWidth = Math.Max(120, VideoArea.ActualWidth);
+                var hostWidth = Math.Max(80, videoWidth * Math.Clamp(style.MaxWidthPercent, 30, 100) / 100.0);
+                RealtimeSubtitleHost.Width = hostWidth;
+                RealtimeSubtitleView.Apply(
+                    style,
+                    display.TranslatedText,
+                    display.OriginalText,
+                    showOriginal,
+                    display.IsFallback,
+                    badge);
+                RealtimeSubtitleHost.UpdateLayout();
+                RealtimeSubtitleView.Measure(new System.Windows.Size(hostWidth, double.PositiveInfinity));
+                RealtimeSubtitleHost.Height = Math.Max(1, RealtimeSubtitleView.DesiredSize.Height);
+
+                _realtimeSubtitleRenderVersion++;
+                if (!RealtimeSubtitlePopup.IsOpen)
+                {
+                    RealtimeSubtitlePopup.IsOpen = true;
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (!RealtimeSubtitlePopup.IsOpen) return;
+                        MoveRealtimeSubtitlePopup();
+                        ApplyRealtimeSubtitlePopupStyle();
+                    }), DispatcherPriority.Loaded);
+                }
+                else
+                {
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (RealtimeSubtitlePopup.IsOpen) MoveRealtimeSubtitlePopup();
+                    }), DispatcherPriority.Render);
+                }
+
+                if (style.FadeAnimation && animate)
+                {
+                    RealtimeSubtitleView.BeginAnimation(UIElement.OpacityProperty,
+                        new DoubleAnimation(RealtimeSubtitleView.Opacity, 1.0,
+                            new Duration(TimeSpan.FromMilliseconds(140)))
+                        {
+                            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+                        });
+                }
+                else
+                {
+                    RealtimeSubtitleView.BeginAnimation(UIElement.OpacityProperty, null);
+                    RealtimeSubtitleView.Opacity = 1.0;
+                }
+
+                _realtimeSubtitleHideTimer?.Stop();
+                if (_realtimeSubtitleHideTimer != null)
+                {
+                    _realtimeSubtitleHideTimer.Interval = TimeSpan.FromMilliseconds(Math.Clamp(style.HoldMs, 500, 10000));
+                    _realtimeSubtitleHideTimer.Start();
+                }
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Warn("[RealtimeSubtitle] render failed: " + ex.Message);
+            }
+        }
+
+        void BeginRealtimeSubtitleFadeOut()
+        {
+            if (!RealtimeSubtitlePopup.IsOpen) return;
+            var style = _realtimeTranslationConfig.Style;
+            var version = _realtimeSubtitleRenderVersion;
+            if (style == null || !style.FadeAnimation)
+            {
+                HideRealtimeSubtitlePopup();
+                return;
+            }
+            var animation = new DoubleAnimation(RealtimeSubtitleView.Opacity, 0.0,
+                new Duration(TimeSpan.FromMilliseconds(200)))
+            {
+                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn }
+            };
+            animation.Completed += (_, _) =>
+            {
+                if (version == _realtimeSubtitleRenderVersion && _realtimeSubtitleHideTimer?.IsEnabled != true)
+                    HideRealtimeSubtitlePopup();
+            };
+            RealtimeSubtitleView.BeginAnimation(UIElement.OpacityProperty, animation);
+        }
+
+        void HideRealtimeSubtitlePopup()
+        {
+            try { _realtimeSubtitleHideTimer?.Stop(); } catch { }
+            _realtimeSubtitleRenderVersion++;
+            try { RealtimeSubtitleView.BeginAnimation(UIElement.OpacityProperty, null); } catch { }
+            try { RealtimeSubtitleView.Opacity = 1.0; } catch { }
+            try { if (RealtimeSubtitlePopup != null && RealtimeSubtitlePopup.IsOpen) RealtimeSubtitlePopup.IsOpen = false; } catch { }
+            _lastRealtimeSubtitleDisplay = null;
+        }
+
+        void ScheduleRealtimeSubtitleMove()
+        {
+            if (RealtimeSubtitlePopup == null || !RealtimeSubtitlePopup.IsOpen || _realtimeSubtitleMoveScheduled) return;
+            _realtimeSubtitleMoveScheduled = true;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                _realtimeSubtitleMoveScheduled = false;
+                if (RealtimeSubtitlePopup.IsOpen) MoveRealtimeSubtitlePopup();
+            }), DispatcherPriority.Render);
+        }
+
+        IntPtr GetRealtimeSubtitlePopupHandle()
+        {
+            try
+            {
+                var child = RealtimeSubtitlePopup.Child;
+                if (child == null) return IntPtr.Zero;
+                return (PresentationSource.FromVisual(child) as HwndSource)?.Handle ?? IntPtr.Zero;
+            }
+            catch { return IntPtr.Zero; }
+        }
+
+        void ApplyRealtimeSubtitlePopupStyle()
+        {
+            var handle = GetRealtimeSubtitlePopupHandle();
+            if (handle == IntPtr.Zero) return;
+            try
+            {
+                if (_realtimeSubtitlePopupSource == null)
+                {
+                    var source = HwndSource.FromHwnd(handle);
+                    if (source != null)
+                    {
+                        _realtimeSubtitlePopupSource = source;
+                        source.AddHook(RealtimeSubtitlePopupWindowProc);
+                    }
+                }
+                var style = GetWindowLong(handle, GwlExStyle);
+                var wanted = style | WsExNoActivate | WsExToolWindow | WsExTransparent;
+                if (wanted != style)
+                {
+                    SetWindowLong(handle, GwlExStyle, wanted);
+                    SetWindowPos(handle, IntPtr.Zero, 0, 0, 0, 0,
+                        SwpNoMove | SwpNoSize | SwpNoZOrder | SwpNoActivate | SwpFrameChanged);
+                }
+            }
+            catch { }
+        }
+
+        IntPtr RealtimeSubtitlePopupWindowProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (msg == WmMouseActivate)
+            {
+                handled = true;
+                return new IntPtr(MaNoActivate);
+            }
+            return IntPtr.Zero;
+        }
+
+        void MoveRealtimeSubtitlePopup()
+        {
+            try
+            {
+                if (!RealtimeSubtitlePopup.IsOpen) return;
+                if (VideoArea.ActualWidth <= 0 || VideoArea.ActualHeight <= 0) return;
+                var popupHandle = GetRealtimeSubtitlePopupHandle();
+                if (popupHandle == IntPtr.Zero) return;
+
+                ApplyRealtimeSubtitlePopupStyle();
+
+                var style = _realtimeTranslationConfig.Style ?? new SubtitleStyleConfig();
+                var dpi = VisualTreeHelper.GetDpi(VideoArea);
+                var topLeft = VideoArea.PointToScreen(new System.Windows.Point(0, 0));
+                var bottomRight = VideoArea.PointToScreen(new System.Windows.Point(VideoArea.ActualWidth, VideoArea.ActualHeight));
+                var videoLeft = (int)Math.Round(Math.Min(topLeft.X, bottomRight.X));
+                var videoTop = (int)Math.Round(Math.Min(topLeft.Y, bottomRight.Y));
+                var videoRight = (int)Math.Round(Math.Max(topLeft.X, bottomRight.X));
+                var videoBottom = (int)Math.Round(Math.Max(topLeft.Y, bottomRight.Y));
+
+                int width, height;
+                if (GetWindowRect(popupHandle, out var rect) && rect.Right > rect.Left && rect.Bottom > rect.Top)
+                {
+                    width = rect.Right - rect.Left;
+                    height = rect.Bottom - rect.Top;
+                }
+                else
+                {
+                    width = (int)Math.Round(RealtimeSubtitleHost.ActualWidth * dpi.DpiScaleX);
+                    height = (int)Math.Round(RealtimeSubtitleHost.ActualHeight * dpi.DpiScaleY);
+                }
+                if (width <= 0) width = Math.Max(80, (int)Math.Round(RealtimeSubtitleHost.Width * dpi.DpiScaleX));
+                if (height <= 0) height = 40;
+
+                int left = style.HorizontalAlignment switch
+                {
+                    "Left" => videoLeft,
+                    "Right" => videoRight - width,
+                    _ => videoLeft + (videoRight - videoLeft - width) / 2
+                };
+                int top = string.Equals(style.Position, "Top", StringComparison.OrdinalIgnoreCase)
+                    ? videoTop + (int)Math.Round(Math.Clamp(style.TopMargin, 0, 240) * dpi.DpiScaleY)
+                    : videoBottom - height - (int)Math.Round(Math.Clamp(style.BottomMargin, 0, 400) * dpi.DpiScaleY);
+
+                // Keep at least a sliver inside the video area when the window is very small.
+                left = Math.Max(videoLeft, Math.Min(left, Math.Max(videoLeft, videoRight - Math.Min(width, videoRight - videoLeft))));
+                top = Math.Max(videoTop, Math.Min(top, Math.Max(videoTop, videoBottom - height)));
+
+                SetWindowPos(popupHandle, IntPtr.Zero, left, top, 0, 0,
+                    SwpNoSize | SwpNoZOrder | SwpNoActivate);
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Debug("[RealtimeSubtitle] move popup failed: " + ex.Message);
+            }
+        }
+    }
+}

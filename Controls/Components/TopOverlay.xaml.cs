@@ -32,6 +32,7 @@ namespace LibmpvIptvClient
         public event Action<bool>? UdpChanged;
         public event Action<bool>? EpgToggled;
         public event Action<bool>? DrawerToggled;
+        public event Action<bool>? RealtimeSubtitleToggled;
         public event Action<bool>? MinimalModeChanged;
         public event Action<bool>? DeinterlaceChanged;
         public event Action<string>? RatioChanged;
@@ -40,6 +41,7 @@ namespace LibmpvIptvClient
         public Func<bool>? IsTopmost;
         public Func<bool>? IsEpgVisible;
         public Func<bool>? IsDrawerVisible;
+        public Func<bool>? IsRealtimeSubtitleVisible;
         public Func<bool>? IsMinimalMode;
         public Func<string>? GetCurrentAspectRatio;
         public Func<double>? GetCurrentSpeed;
@@ -203,7 +205,9 @@ namespace LibmpvIptvClient
                 ratioChanged: (val) => { RatioChanged?.Invoke(val); },
                 currentSpeed: GetCurrentSpeed?.Invoke() ?? 1.0,
                 speedChanged: (sp) => { SpeedChanged?.Invoke(sp); },
-                openMultiScreen: OpenMultiScreen);
+                openMultiScreen: OpenMultiScreen,
+                toggleRealtimeSubtitle: (on) => RealtimeSubtitleToggled?.Invoke(on),
+                isRealtimeSubtitleChecked: IsRealtimeSubtitleVisible?.Invoke() ?? false);
 
             BtnTitle.ContextMenu = cm;
             BtnTitle.ContextMenu.PlacementTarget = BtnTitle;

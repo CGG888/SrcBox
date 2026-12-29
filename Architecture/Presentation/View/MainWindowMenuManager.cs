@@ -155,7 +155,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 showShortcuts: () => _window.Dispatcher.Invoke(() => _window.ShowShortcuts()),
                 isTopmostChecked: _window.Topmost,
                 clearCloseMode: null,
-                openMultiScreen: (count) => _window.Dispatcher.Invoke(() => _window.OpenMultiScreen(count))
+                openMultiScreen: (count) => _window.Dispatcher.Invoke(() => _window.OpenMultiScreen(count)),
+                toggleRealtimeSubtitle: (on) => _window.Dispatcher.Invoke(() => _window.SetRealtimeSubtitleEnabled(on)),
+                isRealtimeSubtitleChecked: _window.IsRealtimeSubtitleRunning
             );
         }
 

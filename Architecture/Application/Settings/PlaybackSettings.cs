@@ -7,6 +7,7 @@ using System.Text.Json.Serialization;
 using LibmpvIptvClient.Helpers;
 using LibmpvIptvClient.Services.Vod;
 using LibmpvIptvClient.Services.WebRemote.Voice;
+using LibmpvIptvClient.Services.Translation;
 
 namespace LibmpvIptvClient
 {
@@ -323,6 +324,12 @@ namespace LibmpvIptvClient
         /// </summary>
         public VodSettings? Vod { get; set; }
 
+        /// <summary>
+        /// Real-time speech translation subtitles. Defaults to disabled; older files without this
+        /// node load the default instance (feature off, MyMemory as the zero-config provider).
+        /// </summary>
+        public RealtimeTranslationConfig RealtimeTranslation { get; set; } = new RealtimeTranslationConfig();
+
         // Compatibility Properties (Deprecated)
         [System.Text.Json.Serialization.JsonIgnore]
         public string CustomEpgUrl { get => Epg.Url; set => Epg.Url = value; }
@@ -428,6 +435,8 @@ namespace LibmpvIptvClient
                         MigrateLegacyKeys(json, obj);
                         MigrateChangedDefaults(json, obj);
                         obj.Optimizations ??= new PlaybackOptimizationSettings();
+                        obj.RealtimeTranslation ??= new RealtimeTranslationConfig();
+                        obj.RealtimeTranslation.Normalize();
                         return obj;
                     }
                     throw new InvalidDataException($"{Path.GetFileName(path)} deserialized to null");
@@ -739,6 +748,270 @@ namespace LibmpvIptvClient
 
         /// <summary>User phrasings, tried before the built-in table, in list order.</summary>
         public List<VoiceRule> CustomRules { get; set; } = new List<VoiceRule>();
+    }
+
+    public class RealtimeTranslationConfig
+    {
+        public bool Enabled { get; set; } = false;
+        public string SourceLanguage { get; set; } = "auto";
+        public string TargetLanguage { get; set; } = "zh-Hans";
+        public bool FallbackToOriginal { get; set; } = true;
+
+        public int SegmentSilenceMs { get; set; } = 500;
+        public string VadSensitivity { get; set; } = "normal";
+        public int SegmentMaxSeconds { get; set; } = 6;
+        public int BatchWindowMs { get; set; } = 0;
+        public int TimeoutMs { get; set; } = 8000;
+        public bool AutoStartOnPlay { get; set; } = false;
+        public bool PauseOnMute { get; set; } = false;
+
+        public SubtitleStyleConfig Style { get; set; } = new SubtitleStyleConfig();
+        public List<TranslationProviderConfig> Providers { get; set; } = TranslationProviderPresets.CreateDefaultProviders().ToList();
+        public string CustomSystemPrompt { get; set; } = "";
+
+        public void Normalize()
+        {
+            SourceLanguage = string.IsNullOrWhiteSpace(SourceLanguage) ? "auto" : SourceLanguage;
+            TargetLanguage = string.IsNullOrWhiteSpace(TargetLanguage) ? "zh-Hans" : TargetLanguage;
+            VadSensitivity = VadSensitivity is "low" or "high" ? VadSensitivity : "normal";
+            SegmentSilenceMs = Math.Clamp(SegmentSilenceMs, 250, 2000);
+            SegmentMaxSeconds = Math.Clamp(SegmentMaxSeconds, 2, 15);
+            BatchWindowMs = Math.Clamp(BatchWindowMs, 0, 3000);
+            TimeoutMs = Math.Clamp(TimeoutMs, 1000, 30000);
+            Style ??= new SubtitleStyleConfig();
+            Style.Normalize();
+            Providers ??= new List<TranslationProviderConfig>();
+            foreach (var p in Providers)
+            {
+                if (p == null) continue;
+                if (string.IsNullOrWhiteSpace(p.Id)) p.Id = Guid.NewGuid().ToString("N");
+                p.TimeoutMs = Math.Clamp(p.TimeoutMs, 0, 30000);
+                p.Rpm = Math.Clamp(p.Rpm, 0, 100000);
+                p.Rpd = Math.Clamp(p.Rpd, 0, 10000000);
+                p.MonthlyCharLimit = Math.Max(0, p.MonthlyCharLimit);
+            }
+            CustomSystemPrompt ??= "";
+        }
+
+        public RealtimeTranslationConfig Clone()
+        {
+            var copy = new RealtimeTranslationConfig
+            {
+                Enabled = Enabled,
+                SourceLanguage = SourceLanguage ?? "auto",
+                TargetLanguage = TargetLanguage ?? "zh-Hans",
+                FallbackToOriginal = FallbackToOriginal,
+                SegmentSilenceMs = SegmentSilenceMs,
+                VadSensitivity = VadSensitivity ?? "normal",
+                SegmentMaxSeconds = SegmentMaxSeconds,
+                BatchWindowMs = BatchWindowMs,
+                TimeoutMs = TimeoutMs,
+                AutoStartOnPlay = AutoStartOnPlay,
+                PauseOnMute = PauseOnMute,
+                Style = (Style ?? new SubtitleStyleConfig()).Clone(),
+                CustomSystemPrompt = CustomSystemPrompt ?? "",
+                Providers = new List<TranslationProviderConfig>()
+            };
+            if (Providers != null)
+            {
+                foreach (var p in Providers)
+                {
+                    if (p != null) copy.Providers.Add(p.Clone());
+                }
+            }
+            return copy;
+        }
+
+        public void CopyFrom(RealtimeTranslationConfig? other)
+        {
+            if (other == null) return;
+            var copy = other.Clone();
+            Enabled = copy.Enabled;
+            SourceLanguage = copy.SourceLanguage;
+            TargetLanguage = copy.TargetLanguage;
+            FallbackToOriginal = copy.FallbackToOriginal;
+            SegmentSilenceMs = copy.SegmentSilenceMs;
+            VadSensitivity = copy.VadSensitivity;
+            SegmentMaxSeconds = copy.SegmentMaxSeconds;
+            BatchWindowMs = copy.BatchWindowMs;
+            TimeoutMs = copy.TimeoutMs;
+            AutoStartOnPlay = copy.AutoStartOnPlay;
+            PauseOnMute = copy.PauseOnMute;
+            Style = copy.Style;
+            Providers = copy.Providers;
+            CustomSystemPrompt = copy.CustomSystemPrompt;
+        }
+    }
+
+    public class SubtitleStyleConfig
+    {
+        public string FontFamily { get; set; } = "Microsoft YaHei UI";
+        public double FontSize { get; set; } = 28;
+        public string FontWeight { get; set; } = "Normal";
+        public bool Italic { get; set; } = false;
+
+        public string TextColor { get; set; } = "#FFFFFF";
+        public bool OutlineEnabled { get; set; } = true;
+        public string OutlineColor { get; set; } = "#000000";
+        public double OutlineThickness { get; set; } = 2.0;
+
+        public bool BackgroundEnabled { get; set; } = true;
+        public string BackgroundColor { get; set; } = "#000000";
+        public double BackgroundOpacity { get; set; } = 0.55;
+        public double CornerRadius { get; set; } = 6;
+        public double PaddingHorizontal { get; set; } = 12;
+        public double PaddingVertical { get; set; } = 6;
+
+        public string HorizontalAlignment { get; set; } = "Center";
+        public double MaxWidthPercent { get; set; } = 80;
+        public int MaxLines { get; set; } = 2;
+        public string Position { get; set; } = "Bottom";
+        public double BottomMargin { get; set; } = 96;
+        public double TopMargin { get; set; } = 56;
+
+        public string SubtitleMode { get; set; } = "Translated";
+        public string OriginalPosition { get; set; } = "Below";
+        public double OriginalFontScale { get; set; } = 0.75;
+        public string OriginalColor { get; set; } = "#E0E0E0";
+
+        public int HoldMs { get; set; } = 3000;
+        public bool FadeAnimation { get; set; } = true;
+        public bool ShowStatusBadge { get; set; } = true;
+
+        public SubtitleStyleConfig Clone() => (SubtitleStyleConfig)MemberwiseClone();
+
+        public void Normalize()
+        {
+            if (string.IsNullOrWhiteSpace(FontFamily)) FontFamily = "Microsoft YaHei UI";
+            FontSize = Math.Clamp(FontSize, 16, 72);
+            FontWeight = FontWeight is "Normal" or "SemiBold" or "Bold" ? FontWeight : "Normal";
+            TextColor = SubtitleColorUtil.NormalizeHex(TextColor, "#FFFFFF");
+            OutlineColor = SubtitleColorUtil.NormalizeHex(OutlineColor, "#000000");
+            OutlineThickness = Math.Clamp(OutlineThickness, 0, 6);
+            BackgroundColor = SubtitleColorUtil.NormalizeHex(BackgroundColor, "#000000");
+            BackgroundOpacity = Math.Clamp(BackgroundOpacity, 0, 1);
+            CornerRadius = Math.Clamp(CornerRadius, 0, 24);
+            PaddingHorizontal = Math.Clamp(PaddingHorizontal, 0, 40);
+            PaddingVertical = Math.Clamp(PaddingVertical, 0, 30);
+            HorizontalAlignment = HorizontalAlignment is "Left" or "Center" or "Right" ? HorizontalAlignment : "Center";
+            MaxWidthPercent = Math.Clamp(MaxWidthPercent, 30, 100);
+            MaxLines = Math.Clamp(MaxLines, 1, 4);
+            Position = Position is "Top" or "Bottom" ? Position : "Bottom";
+            BottomMargin = Math.Clamp(BottomMargin, 0, 600);
+            TopMargin = Math.Clamp(TopMargin, 0, 600);
+            SubtitleMode = SubtitleMode is "Bilingual" ? "Bilingual" : "Translated";
+            OriginalPosition = OriginalPosition is "Above" ? "Above" : "Below";
+            OriginalFontScale = Math.Clamp(OriginalFontScale, 0.5, 1.0);
+            OriginalColor = SubtitleColorUtil.NormalizeHex(OriginalColor, "#E0E0E0");
+            HoldMs = Math.Clamp(HoldMs, 500, 20000);
+        }
+    }
+
+    public static class SubtitleColorUtil
+    {
+        /// <summary>Normalizes "#RRGGBB" (or "#AARRGGBB" -> RGB part) to upper-case #RRGGBB with fallback.</summary>
+        public static string NormalizeHex(string? raw, string fallback)
+        {
+            var s = (raw ?? "").Trim();
+            if (s.StartsWith("#")) s = s.Substring(1);
+            if (s.Length == 8)
+            {
+                // Treat as AARRGGBB and drop alpha: background opacity is a separate setting.
+                s = s.Substring(2);
+            }
+            if (s.Length != 6) return fallback;
+            foreach (var c in s)
+            {
+                if (!Uri.IsHexDigit(c)) return fallback;
+            }
+            return "#" + s.ToUpperInvariant();
+        }
+
+        public static bool TryParseRgb(string? hex, out byte r, out byte g, out byte b)
+        {
+            r = g = b = 0;
+            var n = NormalizeHex(hex, "");
+            if (n.Length != 7) return false;
+            r = Convert.ToByte(n.Substring(1, 2), 16);
+            g = Convert.ToByte(n.Substring(3, 2), 16);
+            b = Convert.ToByte(n.Substring(5, 2), 16);
+            return true;
+        }
+
+        public static System.Windows.Media.Color ToMediaColor(string? hex, byte alpha = 255)
+        {
+            if (!TryParseRgb(hex, out var r, out var g, out var b))
+                return System.Windows.Media.Color.FromArgb(alpha, 255, 255, 255);
+            return System.Windows.Media.Color.FromArgb(alpha, r, g, b);
+        }
+    }
+
+    public class TranslationProviderConfig
+    {
+        public string Id { get; set; } = Guid.NewGuid().ToString("N");
+        public string PresetId { get; set; } = TranslationProviderPresets.CustomOpenAiPresetId;
+        public string Name { get; set; } = "";
+        public TranslationProviderKind Kind { get; set; } = TranslationProviderKind.OpenAiCompatible;
+        public bool Enabled { get; set; } = true;
+
+        public string BaseUrl { get; set; } = "";
+        public string Model { get; set; } = "";
+        public string Region { get; set; } = "";
+        public string AccountId { get; set; } = "";
+        public string AppId { get; set; } = "";
+        public string Email { get; set; } = "";
+
+        [JsonIgnore]
+        public string ApiKey { get; set; } = "";
+        public string EncryptedApiKey { get; set; } = "";
+        [JsonIgnore]
+        public string SecondarySecret { get; set; } = "";
+        public string EncryptedSecondarySecret { get; set; } = "";
+
+        public string SystemPrompt { get; set; } = "";
+        public bool Streaming { get; set; } = false;
+        public Dictionary<string, string> ExtraHeaders { get; set; } = new Dictionary<string, string>();
+
+        public int TimeoutMs { get; set; } = 0;
+        public int Rpm { get; set; } = 0;
+        public int Rpd { get; set; } = 0;
+        public long MonthlyCharLimit { get; set; } = 0;
+
+        public string ResolveApiKey()
+        {
+            if (!string.IsNullOrEmpty(ApiKey)) return ApiKey;
+            return Services.CryptoUtil.UnprotectString(EncryptedApiKey);
+        }
+
+        public string ResolveSecondarySecret()
+        {
+            if (!string.IsNullOrEmpty(SecondarySecret)) return SecondarySecret;
+            return Services.CryptoUtil.UnprotectString(EncryptedSecondarySecret);
+        }
+
+        /// <summary>Encrypts the plain form fields using DPAPI; blank plain fields keep the existing ciphertext.</summary>
+        public void ProtectSecrets()
+        {
+            if (!string.IsNullOrEmpty(ApiKey))
+            {
+                EncryptedApiKey = Services.CryptoUtil.ProtectString(ApiKey);
+                ApiKey = "";
+            }
+            if (!string.IsNullOrEmpty(SecondarySecret))
+            {
+                EncryptedSecondarySecret = Services.CryptoUtil.ProtectString(SecondarySecret);
+                SecondarySecret = "";
+            }
+        }
+
+        public TranslationProviderConfig Clone()
+        {
+            var copy = (TranslationProviderConfig)MemberwiseClone();
+            copy.ExtraHeaders = ExtraHeaders != null
+                ? new Dictionary<string, string>(ExtraHeaders)
+                : new Dictionary<string, string>();
+            return copy;
+        }
     }
 
     public class TimeOverrideConfig

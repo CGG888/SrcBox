@@ -1111,6 +1111,11 @@
           </TabItem>
 
 
+          <!-- 实时翻译字幕 -->
+          <TabItem x:Name="TabRealtimeSubtitle" Header="{DynamicResource UI_TabRealtimeSubtitle}">
+            <controls:RealtimeTranslationSettingsView x:Name="RealtimeTranslationControl"/>
+          </TabItem>
+
           <!-- 实验性 -->
           <TabItem x:Name="TabExperimental" Header="{DynamicResource UI_TabExperimental}">
             <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">

@@ -66,6 +66,7 @@ namespace LibmpvIptvClient
             InitializeComponent();
             LoadBrowseScopeOptions(browseGroups, current.BrowseScopeGroup);
             try { VodSettingsControl?.LoadSettings(current?.Vod); } catch { }
+            try { RealtimeTranslationControl?.LoadSettings(current?.RealtimeTranslation); } catch { }
             PreviewKeyDown += Settings_PreviewKeyDown;
             try
             {
@@ -646,6 +647,7 @@ namespace LibmpvIptvClient
                 _tempRecording = _recordingDrawerViewModel.BuildTempConfig(s.Recording);
                 _recordingDrawerViewModel.LoadDrawer(RecordingSettingsControl, _tempRecording);
                 try { VodSettingsControl?.LoadSettings(s.Vod); } catch { }
+                try { RealtimeTranslationControl?.LoadSettings(s.RealtimeTranslation); } catch { }
                 // 时间覆盖 UI
                 var toState = _timeOverrideViewModel.BuildFormState(s.TimeOverride);
                 if (CbTimeOverrideEnabled != null) CbTimeOverrideEnabled.IsChecked = toState.Enabled;
@@ -813,6 +815,20 @@ namespace LibmpvIptvClient
                 return;
             }
 
+            var realtimeError = RealtimeTranslationControl?.ValidateSettings();
+            if (realtimeError != null)
+            {
+                try { NavTabs.SelectedItem = TabRealtimeSubtitle; } catch { }
+                try
+                {
+                    ModernMessageBox.Show(this, realtimeError,
+                        LibmpvIptvClient.Helpers.ResxLocalizer.Get("Common_Tips", "提示"),
+                        MessageBoxButton.OK);
+                }
+                catch { }
+                return;
+            }
+
             PlaybackSettings s;
             try
             {
@@ -845,6 +861,9 @@ namespace LibmpvIptvClient
                 catch { }
                 return;
             }
+            // Real-time translation subtitle settings (DPAPI re-encryption happens inside the view model)
+            try { s.RealtimeTranslation = RealtimeTranslationControl?.BuildSaveConfig() ?? s.RealtimeTranslation; } catch { }
+
             // Save HTTP/RTSP Header settings
             s.HttpHeaders = ReadHttpHeaderFormState();
 
@@ -2096,6 +2115,7 @@ namespace LibmpvIptvClient
         }
 
         public const int VodTabIndex = 6;
+        public const int RealtimeSubtitleTabIndex = 9;
 
         public void SelectTab(int index)
         {

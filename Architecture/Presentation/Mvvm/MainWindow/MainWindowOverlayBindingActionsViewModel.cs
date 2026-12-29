@@ -20,7 +20,8 @@ public sealed record OverlayBindingContext(
     Action<bool>? MuteChanged,
     Action? SourceMenuRequested,
     Action<bool>? TimeshiftToggled,
-    Func<System.Windows.Input.Key, System.Windows.Input.ModifierKeys, bool>? ShortcutKeyPressed);
+    Func<System.Windows.Input.Key, System.Windows.Input.ModifierKeys, bool>? ShortcutKeyPressed,
+    Action<bool>? RealtimeSubtitleToggled = null);
 
 public sealed record TopOverlayBindingContext(
     Action? Minimize,
@@ -55,7 +56,9 @@ public sealed record TopOverlayBindingContext(
     Action? OpenUpdateFlow,
     Action? OpenBrowse = null,
     Action? OpenVod = null,
-    Action<int>? OpenMultiScreen = null);
+    Action<int>? OpenMultiScreen = null,
+    Action<bool>? RealtimeSubtitleToggled = null,
+    Func<bool>? IsRealtimeSubtitleVisible = null);
 
 public sealed class MainWindowOverlayBindingActionsViewModel : ViewModelBase
 {
@@ -77,6 +80,7 @@ public sealed class MainWindowOverlayBindingActionsViewModel : ViewModelBase
         if (context.SourceMenuRequested != null) overlay.SourceMenuRequested += context.SourceMenuRequested;
         if (context.TimeshiftToggled != null) overlay.TimeshiftToggled += context.TimeshiftToggled;
         if (context.ShortcutKeyPressed != null) overlay.ShortcutKeyPressed += context.ShortcutKeyPressed;
+        if (context.RealtimeSubtitleToggled != null) overlay.RealtimeSubtitleToggled += context.RealtimeSubtitleToggled;
     }
 
     public void BindTopOverlay(TopOverlay topOverlay, TopOverlayBindingContext context)
@@ -113,5 +117,7 @@ public sealed class MainWindowOverlayBindingActionsViewModel : ViewModelBase
         if (context.OpenBrowse != null) topOverlay.OpenBrowse += context.OpenBrowse;
         if (context.OpenVod != null) topOverlay.OpenVod += context.OpenVod;
         if (context.OpenMultiScreen != null) topOverlay.OpenMultiScreen += context.OpenMultiScreen;
+        if (context.RealtimeSubtitleToggled != null) topOverlay.RealtimeSubtitleToggled += context.RealtimeSubtitleToggled;
+        topOverlay.IsRealtimeSubtitleVisible = context.IsRealtimeSubtitleVisible;
     }
 }

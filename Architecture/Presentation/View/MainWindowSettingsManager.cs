@@ -224,6 +224,18 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 LibmpvIptvClient.Services.WebRemote.WebRemoteManager.RestartIfNeeded();
             }
             catch { }
+            // Real-time translation subtitles: keep a detached copy and let the window apply the
+            // new style/provider list live (start/stop follows the Enabled switch).
+            try
+            {
+                if (settings.RealtimeTranslation != null)
+                {
+                    AppSettings.Current.RealtimeTranslation = settings.RealtimeTranslation.Clone();
+                    AppSettings.Current.RealtimeTranslation.Normalize();
+                    try { _window.ApplyRealtimeTranslationSettings(); } catch { }
+                }
+            }
+            catch { }
             // HTTP/RTSP Header settings
             try
             {
