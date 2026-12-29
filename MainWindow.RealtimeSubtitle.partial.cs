@@ -39,6 +39,8 @@ namespace LibmpvIptvClient
         private DispatcherTimer? _realtimeSubtitlePaceTimer;
         private readonly System.Collections.Generic.List<SubtitleDisplay> _realtimeSubtitlePending = new();
         private DateTime _realtimeSubtitleShownUtc = DateTime.MinValue;
+        private int _realtimeSubtitlePageIndex;
+        private double _realtimeSubtitleCurrentHoldMs;
         private HwndSource? _realtimeSubtitlePopupSource;
         private static readonly IntPtr RealtimeSubtitleHwndTopmost = new IntPtr(-1);
 
@@ -72,18 +74,13 @@ namespace LibmpvIptvClient
             _realtimeSubtitleHideTimer.Tick += (_, _) =>
             {
                 _realtimeSubtitleHideTimer?.Stop();
-                if (_realtimeSubtitlePending.Count > 0)
-                {
-                    ShowNextQueuedRealtimeSubtitle();
-                    return;
-                }
-                BeginRealtimeSubtitleFadeOut();
+                AdvanceRealtimeSubtitle();
             };
             _realtimeSubtitlePaceTimer = new DispatcherTimer();
             _realtimeSubtitlePaceTimer.Tick += (_, _) =>
             {
                 _realtimeSubtitlePaceTimer?.Stop();
-                ShowNextQueuedRealtimeSubtitle();
+                AdvanceRealtimeSubtitle();
             };
 
             _shell.PropertyChanged += OnRealtimeSubtitleShellPropertyChanged;
@@ -176,7 +173,7 @@ namespace LibmpvIptvClient
                 && CanShowRealtimeSubtitlePopup())
             {
                 RenderRealtimeSubtitle(_lastRealtimeSubtitleDisplay, animate: false);
-                if (_realtimeSubtitlePending.Count == 0) RestartRealtimeSubtitleHideTimer();
+                ScheduleRealtimeSubtitleHold();
             }
             SyncRealtimeSubtitleToggles();
         }
@@ -554,7 +551,8 @@ namespace LibmpvIptvClient
             }
 
             var remaining = RemainingRealtimeSubtitleHoldMs();
-            if (remaining <= 0 && _realtimeSubtitlePending.Count > 0
+            var hasMorePages = RealtimeSubtitleView.PageIndex + 1 < RealtimeSubtitleView.PageCount;
+            if (remaining <= 0 && !hasMorePages && _realtimeSubtitlePending.Count > 0
                 && _realtimeSubtitlePending[0].Sequence == display.Sequence)
             {
                 ShowNextQueuedRealtimeSubtitle();
@@ -585,23 +583,83 @@ namespace LibmpvIptvClient
         double RemainingRealtimeSubtitleHoldMs()
         {
             if (_lastRealtimeSubtitleDisplay == null || !RealtimeSubtitlePopup.IsOpen) return 0;
-            var hold = RealtimeSubtitleHoldMs(_lastRealtimeSubtitleDisplay);
+            var hold = _realtimeSubtitleCurrentHoldMs > 0
+                ? _realtimeSubtitleCurrentHoldMs
+                : RealtimeSubtitleHoldMs(_lastRealtimeSubtitleDisplay);
             var elapsed = (DateTime.UtcNow - _realtimeSubtitleShownUtc).TotalMilliseconds;
             return Math.Max(0, hold - elapsed);
         }
 
         int RealtimeSubtitleHoldMs(SubtitleDisplay display)
         {
-            var text = string.IsNullOrWhiteSpace(display.TranslatedText)
-                ? display.OriginalText
-                : display.TranslatedText;
-            var hold = RealtimeSubtitleTiming.ReadingHoldMs(text);
-            // While a backlog is waiting, keep every sentence visible for the minimum readable
-            // time so the queue does not fall further behind the speaker.
-            if (_realtimeSubtitlePending.Count >= 3)
-                hold = Math.Min(hold, RealtimeSubtitleTiming.MinReadingHoldMs);
-            return hold;
+            return RealtimeSubtitleTiming.ReadingHoldMs(RealtimeSubtitleHoldText(display));
         }
+
+        /// <summary>
+        /// Runs when the current page or card has been visible long enough: flip to the next page
+        /// of the same card first, then show the next queued sentence, then fade out.
+        /// </summary>
+        void AdvanceRealtimeSubtitle()
+        {
+            if (!_realtimeSubtitleRunning || _shell.IsPaused) return;
+            if (RealtimeSubtitlePopup.IsOpen)
+            {
+                var pageIndex = RealtimeSubtitleView.PageIndex;
+                if (pageIndex + 1 < RealtimeSubtitleView.PageCount)
+                {
+                    ShowRealtimeSubtitlePage(pageIndex + 1);
+                    return;
+                }
+            }
+            if (_realtimeSubtitlePending.Count > 0)
+            {
+                ShowNextQueuedRealtimeSubtitle();
+                return;
+            }
+            BeginRealtimeSubtitleFadeOut();
+        }
+
+        void ShowRealtimeSubtitlePage(int pageIndex)
+        {
+            if (_lastRealtimeSubtitleDisplay == null || !RealtimeSubtitlePopup.IsOpen) return;
+            _realtimeSubtitlePageIndex = pageIndex;
+            _realtimeSubtitleShownUtc = DateTime.UtcNow;
+            RenderRealtimeSubtitle(_lastRealtimeSubtitleDisplay, animate: false);
+            ScheduleRealtimeSubtitleHold();
+        }
+
+        /// <summary>
+        /// Starts the timer for the currently visible page: intermediate pages stay long enough to
+        /// read, while the final page of the card uses the configured hold before fading out.
+        /// </summary>
+        void ScheduleRealtimeSubtitleHold()
+        {
+            if (!RealtimeSubtitlePopup.IsOpen) return;
+            try { _realtimeSubtitleHideTimer?.Stop(); } catch { }
+            try { _realtimeSubtitlePaceTimer?.Stop(); } catch { }
+
+            var pageCount = RealtimeSubtitleView.PageCount;
+            var pageIndex = RealtimeSubtitleView.PageIndex;
+            _realtimeSubtitlePageIndex = pageIndex;
+            var isLastPage = pageIndex >= pageCount - 1;
+
+            if (isLastPage && _realtimeSubtitlePending.Count == 0)
+            {
+                _realtimeSubtitleCurrentHoldMs = Math.Clamp(
+                    (_realtimeTranslationConfig.Style ?? new SubtitleStyleConfig()).HoldMs, 500, 10000);
+                RestartRealtimeSubtitleHideTimer();
+                return;
+            }
+
+            var pageText = RealtimeSubtitleView.PageReadingText(pageIndex);
+            if (string.IsNullOrEmpty(pageText) && _lastRealtimeSubtitleDisplay != null)
+                pageText = RealtimeSubtitleHoldText(_lastRealtimeSubtitleDisplay);
+            _realtimeSubtitleCurrentHoldMs = RealtimeSubtitleTiming.ReadingHoldMs(pageText);
+            EnsureRealtimeSubtitlePaceTimer(_realtimeSubtitleCurrentHoldMs);
+        }
+
+        static string RealtimeSubtitleHoldText(SubtitleDisplay display)
+            => string.IsNullOrWhiteSpace(display.TranslatedText) ? display.OriginalText : display.TranslatedText;
 
         void ShowNextQueuedRealtimeSubtitle()
         {
@@ -633,18 +691,10 @@ namespace LibmpvIptvClient
                 return;
             }
             _lastRealtimeSubtitleDisplay = display;
+            _realtimeSubtitlePageIndex = 0;
             _realtimeSubtitleShownUtc = DateTime.UtcNow;
             RenderRealtimeSubtitle(display, animate);
-
-            if (_realtimeSubtitlePending.Count > 0)
-            {
-                _realtimeSubtitleHideTimer?.Stop();
-                EnsureRealtimeSubtitlePaceTimer(RealtimeSubtitleHoldMs(display));
-            }
-            else
-            {
-                RestartRealtimeSubtitleHideTimer();
-            }
+            ScheduleRealtimeSubtitleHold();
         }
 
         void RefreshRealtimeSubtitleVisibility()
@@ -714,7 +764,9 @@ namespace LibmpvIptvClient
                     showOriginal,
                     display.IsFallback,
                     badge);
+                RealtimeSubtitleView.SetPage(_realtimeSubtitlePageIndex);
                 LayoutRealtimeSubtitleHost(hostWidth);
+                _realtimeSubtitlePageIndex = RealtimeSubtitleView.PageIndex;
 
                 _realtimeSubtitleRenderVersion++;
                 if (!RealtimeSubtitlePopup.IsOpen)
@@ -806,6 +858,8 @@ namespace LibmpvIptvClient
                 _realtimeSubtitlePending.Clear();
                 _lastRealtimeSubtitleDisplay = null;
             }
+            _realtimeSubtitlePageIndex = 0;
+            _realtimeSubtitleCurrentHoldMs = 0;
             _realtimeSubtitleRenderVersion++;
             try { RealtimeSubtitleView.BeginAnimation(UIElement.OpacityProperty, null); } catch { }
             try { RealtimeSubtitleView.Opacity = 1.0; } catch { }
@@ -970,6 +1024,7 @@ namespace LibmpvIptvClient
                 }
 
                 UpdateRealtimeSubtitlePopupPlacementOffsets(hostHeight);
+                _realtimeSubtitlePageIndex = RealtimeSubtitleView.PageIndex;
 
                 var topLeft = VideoArea.PointToScreen(new System.Windows.Point(0, 0));
                 var bottomRight = VideoArea.PointToScreen(new System.Windows.Point(VideoArea.ActualWidth, VideoArea.ActualHeight));

@@ -26,6 +26,9 @@ namespace LibmpvIptvClient.Controls
         private string _statusText = "";
         private bool _showOriginal;
         private bool _isFallback;
+        private int _pageIndex;
+        private int _pageCount = 1;
+        private List<string> _pageReadingTexts = new();
 
         public SubtitleStyleConfig SubtitleStyle => _style;
         public string TranslatedText => _translatedText;
@@ -33,6 +36,33 @@ namespace LibmpvIptvClient.Controls
         public string StatusText => _statusText;
         public bool ShowOriginal => _showOriginal;
         public bool IsFallback => _isFallback;
+
+        /// <summary>Currently rendered page of the wrapped card (0-based, clamped to PageCount).</summary>
+        public int PageIndex => _pageIndex;
+
+        /// <summary>Number of pages the current text needs at the configured MaxLines.</summary>
+        public int PageCount => Math.Max(1, _pageCount);
+
+        /// <summary>Text shown on a page, used to size its reading hold time.</summary>
+        public string PageReadingText(int pageIndex)
+        {
+            if (pageIndex < 0 || pageIndex >= _pageReadingTexts.Count) return "";
+            return _pageReadingTexts[pageIndex];
+        }
+
+        /// <summary>
+        /// Requests a page of the current card; the upper bound is clamped during the next layout
+        /// pass once the new text's page count is known. Returns true when the request changed.
+        /// </summary>
+        public bool SetPage(int pageIndex)
+        {
+            var requested = Math.Max(0, pageIndex);
+            if (requested == _pageIndex) return false;
+            _pageIndex = requested;
+            InvalidateMeasure();
+            InvalidateVisual();
+            return true;
+        }
 
         public void Apply(
             SubtitleStyleConfig? style,
@@ -50,6 +80,7 @@ namespace LibmpvIptvClient.Controls
             _showOriginal = showOriginal && !string.IsNullOrWhiteSpace(_originalText);
             _isFallback = isFallback;
             _statusText = statusText ?? "";
+            _pageIndex = 0;
             InvalidateMeasure();
             InvalidateVisual();
         }
@@ -61,6 +92,7 @@ namespace LibmpvIptvClient.Controls
             _showOriginal = showOriginal && !string.IsNullOrWhiteSpace(_originalText);
             _isFallback = isFallback;
             _statusText = statusText ?? "";
+            _pageIndex = 0;
             InvalidateMeasure();
             InvalidateVisual();
         }
@@ -134,11 +166,11 @@ namespace LibmpvIptvClient.Controls
                 return ft;
             }
 
-            List<FormattedText> BuildLines(string text, Typeface typeface, double fontSize, Color color, double wrapWidth)
+            List<string> WrapText(string text, Typeface typeface, double fontSize, double wrapWidth)
             {
-                var lines = SubtitleLineBreaker.Wrap(text, _style.MaxLines, wrapWidth, s => Measure(s, typeface, fontSize));
+                var lines = SubtitleLineBreaker.WrapAll(text, wrapWidth, s => Measure(s, typeface, fontSize));
                 if (lines.Count == 0 && !string.IsNullOrWhiteSpace(text)) lines.Add(text.Trim());
-                return lines.Select(line => BuildLine(line, typeface, fontSize, color)).ToList();
+                return lines;
             }
 
             var translatedColor = SubtitleColorUtil.ToMediaColor(_style.TextColor);
@@ -154,20 +186,50 @@ namespace LibmpvIptvClient.Controls
                 OriginalPaddingV = originalPaddingV
             };
 
-            layout.TranslatedLines = BuildLines(
-                _translatedText, translatedTypeface, _style.FontSize, translatedColor, translatedWrapWidth);
+            // Wrap the complete text first, then page it by MaxLines so long text is never
+            // trimmed: every character is shown across consecutive pages of the same card.
+            var pageSize = Math.Clamp(_style.MaxLines, 1, 4);
+            var translatedPages = SubtitleLineBreaker.Paginate(
+                WrapText(_translatedText, translatedTypeface, _style.FontSize, translatedWrapWidth), pageSize);
+
+            double originalSize = 0;
+            var originalPages = new List<List<string>>();
+            if (_showOriginal)
+            {
+                originalSize = _style.OriginalFontSize > 0
+                    ? _style.OriginalFontSize
+                    : _style.FontSize * Math.Clamp(_style.OriginalFontScale, 0.5, 1.0);
+                originalSize = Math.Clamp(originalSize, 10, 72);
+                originalPages = SubtitleLineBreaker.Paginate(
+                    WrapText(_originalText, originalTypeface, originalSize, originalWrapWidth), pageSize);
+            }
+
+            var pageCount = Math.Max(1, Math.Max(translatedPages.Count, originalPages.Count));
+            _pageIndex = Math.Clamp(_pageIndex, 0, pageCount - 1);
+            _pageCount = pageCount;
+            var readingTexts = new List<string>(pageCount);
+            for (var page = 0; page < pageCount; page++)
+            {
+                var text = page < translatedPages.Count ? string.Join("", translatedPages[page]) : "";
+                if (text.Length == 0 && page < originalPages.Count) text = string.Join("", originalPages[page]);
+                readingTexts.Add(text);
+            }
+            _pageReadingTexts = readingTexts;
+
+            var translatedPage = _pageIndex < translatedPages.Count ? translatedPages[_pageIndex] : new List<string>();
+            layout.TranslatedLines = translatedPage
+                .Select(line => BuildLine(line, translatedTypeface, _style.FontSize, translatedColor))
+                .ToList();
             var translatedTextHeight = layout.TranslatedLines.Sum(ft => ft.Height * _style.LineSpacing);
             layout.TranslatedBlockHeight = translatedTextHeight + paddingV * 2;
 
             if (_showOriginal)
             {
-                var originalSize = _style.OriginalFontSize > 0
-                    ? _style.OriginalFontSize
-                    : _style.FontSize * Math.Clamp(_style.OriginalFontScale, 0.5, 1.0);
-                originalSize = Math.Clamp(originalSize, 10, 72);
                 var originalColor = SubtitleColorUtil.ToMediaColor(_style.OriginalColor);
-                layout.OriginalLines = BuildLines(
-                    _originalText, originalTypeface, originalSize, originalColor, originalWrapWidth);
+                var originalPage = _pageIndex < originalPages.Count ? originalPages[_pageIndex] : new List<string>();
+                layout.OriginalLines = originalPage
+                    .Select(line => BuildLine(line, originalTypeface, originalSize, originalColor))
+                    .ToList();
                 var originalTextHeight = layout.OriginalLines.Sum(ft => ft.Height * _style.OriginalLineSpacing);
                 layout.OriginalBlockHeight = originalTextHeight + originalPaddingV * 2;
                 layout.Gap = Math.Clamp(_style.OriginalGap, 0, 40);

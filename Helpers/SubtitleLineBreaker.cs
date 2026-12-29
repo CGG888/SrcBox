@@ -18,11 +18,14 @@ namespace LibmpvIptvClient.Helpers
             public bool HardBreakBefore;
         }
 
-        public static List<string> Wrap(string? text, int maxLines, double maxWidth, Func<string, double> measure)
+        /// <summary>
+        /// Wraps the whole text into display lines without dropping anything. Every returned line
+        /// fits maxWidth; callers page the lines when a card must respect a line budget.
+        /// </summary>
+        public static List<string> WrapAll(string? text, double maxWidth, Func<string, double> measure)
         {
             var lines = new List<string>();
             if (string.IsNullOrWhiteSpace(text) || measure == null) return lines;
-            maxLines = Math.Clamp(maxLines, 1, 4);
             maxWidth = Math.Max(10, maxWidth);
 
             var units = Tokenize(text);
@@ -49,59 +52,35 @@ namespace LibmpvIptvClient.Helpers
             if (current.Count > 0) paragraphs.Add(current);
 
             foreach (var paragraph in paragraphs)
-            {
-                if (lines.Count >= maxLines) break;
-                var wrapped = WrapParagraph(paragraph, maxLines - lines.Count, maxWidth, measure);
-                lines.AddRange(wrapped);
-            }
+                lines.AddRange(WrapParagraph(paragraph, maxWidth, measure));
             return lines;
         }
 
-        private static List<string> WrapParagraph(List<Unit> units, int maxLines, double maxWidth, Func<string, double> measure)
+        /// <summary>
+        /// Splits wrapped lines into fixed-size pages so a long subtitle card can page through all
+        /// of its text instead of losing the tail. The last page may hold fewer lines.
+        /// </summary>
+        public static List<List<string>> Paginate(IReadOnlyList<string>? lines, int pageSize)
         {
-            var greedy = GreedyLines(units, maxWidth, measure);
-            if (greedy.Count <= maxLines)
+            var pages = new List<List<string>>();
+            if (lines == null || lines.Count == 0) return pages;
+            pageSize = Math.Clamp(pageSize, 1, 4);
+            for (var start = 0; start < lines.Count; start += pageSize)
             {
-                if (greedy.Count <= 1) return greedy;
-                return BalancedLines(units, greedy.Count, maxWidth, measure);
+                var page = new List<string>(Math.Min(pageSize, lines.Count - start));
+                for (var i = start; i < lines.Count && i < start + pageSize; i++) page.Add(lines[i]);
+                pages.Add(page);
             }
-
-            // Too many lines for the configured limit: keep the leading full units and trim cleanly.
-            var result = new List<string>();
-            var index = 0;
-            for (var line = 0; line < maxLines && index < units.Count; line++)
-            {
-                var lineUnits = new List<Unit>();
-                while (index < units.Count)
-                {
-                    if (lineUnits.Count > 0)
-                    {
-                        var candidate = Combine(lineUnits, units[index]);
-                        if (measure(Join(candidate)) > maxWidth) break;
-                    }
-                    lineUnits.Add(units[index]);
-                    index++;
-                }
-                if (lineUnits.Count == 0) lineUnits.Add(units[index++]);
-                var text = Join(lineUnits);
-                if (line == maxLines - 1 && index < units.Count)
-                    text = AppendEllipsis(text, lineUnits, maxWidth, measure);
-                result.Add(text.Trim());
-            }
-            return result;
+            return pages;
         }
 
-        private static string AppendEllipsis(string text, List<Unit> lineUnits, double maxWidth, Func<string, double> measure)
+        private static List<string> WrapParagraph(List<Unit> units, double maxWidth, Func<string, double> measure)
         {
-            const string ellipsis = "…";
-            if (measure(text + ellipsis) <= maxWidth) return text + ellipsis;
-            for (var drop = lineUnits.Count - 1; drop >= 0; drop--)
-            {
-                var trimmed = Join(lineUnits.GetRange(0, drop)) + ellipsis;
-                if (trimmed.Length > ellipsis.Length && measure(trimmed) <= maxWidth)
-                    return trimmed;
-            }
-            return ellipsis;
+            var greedy = GreedyLines(units, maxWidth, measure);
+            if (greedy.Count <= 1) return greedy;
+            // Balancing is quadratic in unit count; very long paragraphs keep the greedy wrap.
+            if (greedy.Count > 8 || units.Count > 120) return greedy;
+            return BalancedLines(units, greedy.Count, maxWidth, measure);
         }
 
         private static List<Unit> Combine(List<Unit> existing, Unit next)

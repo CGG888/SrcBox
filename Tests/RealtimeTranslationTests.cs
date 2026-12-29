@@ -1517,6 +1517,26 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void SplitSentences_HardSplitsLongUnpunctuatedChinese()
+        {
+            var text = "今天我们来聊一聊新版本更新之后字幕在屏幕上渲染方式的变化尤其是当说话人一直不停地讲话并且没有任何停顿的时候整句话会变得越来越长最终超过两行能够容纳的长度";
+            var sentences = SubtitleTextSegmenter.SplitSentences(text);
+            Assert.IsTrue(sentences.Count >= 2);
+            Assert.IsTrue(sentences.All(s => SubtitleTextSegmenter.Weight(s) <= SubtitleTextSegmenter.MaxSentenceWeight));
+            Assert.AreEqual(text, string.Concat(sentences), "Hard splitting must not drop characters.");
+        }
+
+        [TestMethod]
+        public void SplitSentences_HardSplitsLongUnpunctuatedEnglishAtWordBoundaries()
+        {
+            var text = "so today we are going to talk about how the new update changes the way subtitles are rendered on screen when the speaker keeps talking without any pause and the sentence keeps growing";
+            var sentences = SubtitleTextSegmenter.SplitSentences(text);
+            Assert.IsTrue(sentences.Count >= 2);
+            Assert.IsTrue(sentences.All(s => SubtitleTextSegmenter.Weight(s) <= SubtitleTextSegmenter.MaxSentenceWeight));
+            Assert.AreEqual(text, string.Join(" ", sentences), "Words must stay whole and none may be dropped.");
+        }
+
+        [TestMethod]
         public void JoinSegments_JoinsCjkWithoutSpacesAndLatinWithSpaces()
         {
             Assert.AreEqual("你好世界", SubtitleTextSegmenter.JoinSegments(new[] { "你好", "世界" }));
@@ -1635,7 +1655,7 @@ namespace LibmpvIptvClient.Tests
         [TestMethod]
         public void Wrap_KeepsLatinWordsIntactAndBalanced()
         {
-            var lines = SubtitleLineBreaker.Wrap("hello wonderful world", 2, 150, Measure);
+            var lines = SubtitleLineBreaker.WrapAll("hello wonderful world", 150, Measure);
             Assert.AreEqual(2, lines.Count);
             Assert.IsTrue(lines.All(l => Measure(l) <= 150));
             Assert.AreEqual("hello wonderful world", string.Join(" ", lines));
@@ -1645,19 +1665,33 @@ namespace LibmpvIptvClient.Tests
         [TestMethod]
         public void Wrap_NeverStartsWithCjkClosingPunctuation()
         {
-            var lines = SubtitleLineBreaker.Wrap("你好，世界。今天天气不错！", 2, 60, Measure);
+            var lines = SubtitleLineBreaker.WrapAll("你好，世界。今天天气不错！", 60, Measure);
             Assert.IsTrue(lines.Count >= 1);
             foreach (var line in lines)
                 Assert.IsFalse(line.StartsWith("，") || line.StartsWith("。") || line.StartsWith("！"), line);
         }
 
         [TestMethod]
-        public void Wrap_TruncatesAtUnitBoundaryWithEllipsis()
+        public void Wrap_KeepsEveryCharacterWithoutEllipsis()
         {
-            var lines = SubtitleLineBreaker.Wrap("one two three four five six seven", 2, 60, Measure);
-            Assert.AreEqual(2, lines.Count);
-            Assert.IsTrue(lines[1].EndsWith("…"));
-            Assert.IsTrue(lines.All(l => Measure(l) <= 70));
+            var lines = SubtitleLineBreaker.WrapAll("one two three four five six seven", 60, Measure);
+            Assert.IsTrue(lines.Count > 2, "Long text must wrap to as many lines as needed.");
+            Assert.IsTrue(lines.All(l => Measure(l) <= 60));
+            Assert.IsFalse(lines.Any(l => l.EndsWith("…")), "Wrapping must not trim text.");
+            Assert.AreEqual("one two three four five six seven", string.Join(" ", lines));
+        }
+
+        [TestMethod]
+        public void Paginate_SplitsLinesIntoPagesOfMaxLines()
+        {
+            var lines = new[] { "l1", "l2", "l3", "l4", "l5" };
+            var pages = SubtitleLineBreaker.Paginate(lines, 2);
+            Assert.AreEqual(3, pages.Count);
+            Assert.AreEqual(2, pages[0].Count);
+            Assert.AreEqual(2, pages[1].Count);
+            Assert.AreEqual(1, pages[2].Count);
+            Assert.AreEqual("l5", pages[2][0]);
+            Assert.AreEqual(0, SubtitleLineBreaker.Paginate(Array.Empty<string>(), 2).Count);
         }
     }
 

@@ -9,7 +9,7 @@ namespace LibmpvIptvClient.Services.Translation
             "The input comes from live speech recognition, so fix obvious recognition errors and translate the intended meaning. " +
             "Never copy the source text unchanged unless it is a proper name. " +
             "Output only the translation, without quotes, explanations, notes or romanization. " +
-            "Preserve the original meaning, tone, names and line breaks. Keep it concise for a subtitle.";
+            "Preserve the original meaning, tone, names and line breaks. Translate the complete text: never omit, summarize or drop any information, even when the sentence is long.";
 
         public static string BuildSystemPrompt(string targetLanguage, string customPrompt, string? sourceLanguage = null)
         {

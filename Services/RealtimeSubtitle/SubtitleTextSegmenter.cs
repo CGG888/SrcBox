@@ -235,7 +235,19 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             var tail = buffer.ToString().Trim();
             if (tail.Length > 0) clauses.Add(tail);
 
-            if (clauses.Count <= 1)
+            // ASR text often has no punctuation at all: a clause that still exceeds the budget is
+            // cut at word / character boundaries so every card stays within a readable size.
+            var pieces = new List<string>();
+            foreach (var clause in clauses)
+            {
+                if (Weight(clause) <= MaxSentenceWeight)
+                {
+                    pieces.Add(clause);
+                    continue;
+                }
+                pieces.AddRange(HardSplitOversized(clause, MaxSentenceWeight));
+            }
+            if (pieces.Count <= 1)
             {
                 yield return sentence;
                 yield break;
@@ -243,7 +255,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
 
             // Greedily regroup clauses so each card stays under the budget without tiny leftovers.
             var current = new StringBuilder();
-            foreach (var clause in clauses)
+            foreach (var clause in pieces)
             {
                 if (current.Length > 0 && Weight(JoinPair(current.ToString(), clause)) > MaxSentenceWeight)
                 {
@@ -255,6 +267,89 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             }
             if (current.Length > 0) yield return current.ToString();
         }
+
+        /// <summary>
+        /// Splits one clause into chunks whose weight stays within the budget. CJK characters are
+        /// cut individually, Latin words are kept whole (only a word longer than the budget is cut
+        /// by characters), and zero-weight punctuation stays attached to the preceding chunk.
+        /// </summary>
+        private static List<string> HardSplitOversized(string text, int maxWeight)
+        {
+            var pieces = new List<string>();
+            var buffer = new StringBuilder();
+            var pendingOpening = new StringBuilder();
+            var weight = 0;
+            var i = 0;
+            void Flush()
+            {
+                var piece = buffer.ToString().Trim();
+                buffer.Clear();
+                weight = 0;
+                if (piece.Length > 0) pieces.Add(piece);
+            }
+            while (i < text.Length)
+            {
+                var ch = text[i];
+                if (char.IsWhiteSpace(ch)) { i++; continue; }
+                if (IsOpeningPunctuation(ch)) { pendingOpening.Append(ch); i++; continue; }
+                if (IsClosingPunctuation(ch)) { buffer.Append(ch); i++; continue; }
+
+                string atom;
+                if (IsCjkChar(ch))
+                {
+                    atom = pendingOpening + ch.ToString();
+                    pendingOpening.Clear();
+                    i++;
+                }
+                else
+                {
+                    var start = i;
+                    while (i < text.Length)
+                    {
+                        var c = text[i];
+                        if (char.IsWhiteSpace(c) || IsCjkChar(c) || IsOpeningPunctuation(c) || IsClosingPunctuation(c)) break;
+                        i++;
+                    }
+                    if (i == start) { buffer.Append(ch); i++; continue; }
+                    atom = pendingOpening + text.Substring(start, i - start);
+                    pendingOpening.Clear();
+                }
+
+                var atomWeight = Weight(atom);
+                if (weight > 0 && weight + atomWeight > maxWeight) Flush();
+                if (atomWeight <= maxWeight)
+                {
+                    if (buffer.Length > 0)
+                    {
+                        var prev = buffer[buffer.Length - 1];
+                        var first = atom[0];
+                        if (!IsCjkChar(prev) && !IsCjkChar(first) && !IsCjkPunctuation(prev) && !char.IsPunctuation(first))
+                            buffer.Append(' ');
+                    }
+                    buffer.Append(atom);
+                    weight += atomWeight;
+                    continue;
+                }
+                // A single word larger than the whole budget: fall back to character splitting.
+                foreach (var part in atom)
+                {
+                    var partWeight = IsCjkChar(part) ? 2 : (char.IsLetterOrDigit(part) ? 1 : 0);
+                    if (weight > 0 && weight + partWeight > maxWeight) Flush();
+                    buffer.Append(part);
+                    weight += partWeight;
+                }
+            }
+            if (pendingOpening.Length > 0) buffer.Append(pendingOpening);
+            Flush();
+            return pieces;
+        }
+
+        private static bool IsOpeningPunctuation(char ch)
+            => ch is '(' or '[' or '{' or '“' or '‘' or '「' or '『' or '（' or '《' or '【';
+
+        private static bool IsClosingPunctuation(char ch)
+            => ch is '，' or '。' or '！' or '？' or '、' or '；' or '：' or ',' or '.' or '!' or '?' or ';' or ':'
+                or ')' or ']' or '}' or '”' or '’' or '」' or '』' or '）' or '》' or '】' or '…' or '%';
 
         public static int Weight(string? text)
         {
