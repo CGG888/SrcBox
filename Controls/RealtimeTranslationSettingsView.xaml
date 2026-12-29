@@ -93,8 +93,8 @@
       <Border Style="{StaticResource RtCard}">
         <StackPanel>
           <TextBlock Style="{StaticResource RtSectionTitle}" Text="{DynamicResource RealtimeTranslation_SectionBasic}"/>
+          <TextBlock Style="{StaticResource RtHint}" Margin="0,0,0,8" Text="{DynamicResource RealtimeTranslation_RuntimeHint}"/>
           <WrapPanel Orientation="Horizontal" Margin="0,0,0,4">
-            <CheckBox Content="{DynamicResource RealtimeTranslation_Enabled}" IsChecked="{Binding Enabled}" Margin="0,0,20,8"/>
             <CheckBox Content="{DynamicResource RealtimeTranslation_AutoStart}" IsChecked="{Binding AutoStartOnPlay}" Margin="0,0,20,8"/>
             <CheckBox Content="{DynamicResource RealtimeTranslation_FallbackToOriginal}" IsChecked="{Binding FallbackToOriginal}" Margin="0,0,20,8"/>
             <CheckBox Content="{DynamicResource RealtimeTranslation_PauseOnMute}" IsChecked="{Binding PauseOnMute}" Margin="0,0,20,8"/>
@@ -131,6 +131,7 @@
             <TextBlock x:Name="TxtAsrModelStatus" Style="{StaticResource RtHint}" VerticalAlignment="Center" Margin="0,0,12,0"/>
             <Button x:Name="BtnModelDownload" Style="{StaticResource RtButton}" Content="{DynamicResource RealtimeTranslation_DownloadModel}" Click="BtnModelDownload_Click"/>
           </WrapPanel>
+          <TextBlock x:Name="TxtAsrInstallHint" Style="{StaticResource RtHint}" Margin="0,0,0,8"/>
           <WrapPanel Style="{StaticResource RtRow}">
             <TextBlock Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_VadSensitivity}"/>
             <ComboBox Style="{StaticResource RtCombo}" Width="96" SelectedIndex="{Binding VadSensitivityIndex}" Margin="0,0,18,0">

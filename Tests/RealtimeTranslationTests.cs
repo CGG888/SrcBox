@@ -1131,6 +1131,47 @@ namespace LibmpvIptvClient.Tests
                 coordinator.Dispose();
             }
         }
+
+        [TestMethod]
+        public async Task Submit_WithoutActiveSession_DropsLateSegmentsWithoutTranslation()
+        {
+            var fake = new PendingTranslationService();
+            var router = new TranslationRouter(usage: new TranslationUsageStore(persist: false), factory: _ => fake);
+            var coordinator = new RealtimeSubtitleCoordinator(router);
+            coordinator.UpdateConfig(Config());
+            var previews = new List<string>();
+            var gate = new object();
+            coordinator.SubtitlePreviewReady += d =>
+            {
+                lock (gate) previews.Add(d.OriginalText);
+            };
+            try
+            {
+                // Switch off (no session): a late segment must never call the translation API.
+                coordinator.Submit(new SpeechSegmentResult { Text = "Hello world.", DetectedLanguage = "en" });
+                Assert.AreEqual(0, fake.Pending.Count);
+
+                coordinator.StartSession();
+                coordinator.Submit(new SpeechSegmentResult { Text = "Before stop.", DetectedLanguage = "en" });
+                Assert.AreEqual(1, fake.Pending.Count);
+
+                coordinator.StopSession();
+                coordinator.Submit(new SpeechSegmentResult { Text = "After stop.", DetectedLanguage = "en" });
+                await Task.Delay(100);
+                Assert.AreEqual(1, fake.Pending.Count, "A stopped session must not submit new translation requests.");
+                lock (gate)
+                {
+                    Assert.AreEqual(1, previews.Count, "A stopped session must not emit previews for late segments.");
+                    Assert.AreEqual("Before stop.", previews[0]);
+                }
+            }
+            finally
+            {
+                foreach (var pending in fake.Pending) pending.TrySetCanceled();
+                coordinator.StopSession();
+                coordinator.Dispose();
+            }
+        }
     }
 
     [TestClass]

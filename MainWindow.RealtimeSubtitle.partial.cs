@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -50,6 +51,17 @@ namespace LibmpvIptvClient
 
             _realtimeTranslationConfig = (AppSettings.Current.RealtimeTranslation ?? new RealtimeTranslationConfig()).Clone();
             _realtimeTranslationConfig.Normalize();
+            // Runtime is always off until the progress-bar subtitle button (or the explicit
+            // auto-start-on-play option) starts the pipeline. Never resume a stale Enabled flag
+            // from the previous session, otherwise local ASR / translation APIs would run with
+            // the button shown as off.
+            _realtimeTranslationConfig.Enabled = false;
+            try
+            {
+                if (AppSettings.Current.RealtimeTranslation != null)
+                    AppSettings.Current.RealtimeTranslation.Enabled = false;
+            }
+            catch { }
 
             _realtimeSubtitleCoordinator = new RealtimeSubtitleCoordinator(TranslationRouter.Shared);
             _realtimeSubtitleCoordinator.UpdateConfig(_realtimeTranslationConfig);
@@ -139,24 +151,26 @@ namespace LibmpvIptvClient
             incoming.Normalize();
 
             var wasRunning = _realtimeSubtitleRunning;
-            var wantEnabled = incoming.Enabled;
+            // The progress-bar subtitle button is the single runtime switch. Settings only
+            // change parameters; saving them must never start the backend while the button is off.
+            incoming.Enabled = wasRunning;
 
             _realtimeTranslationConfig = incoming;
             _realtimeSubtitleCoordinator?.UpdateConfig(_realtimeTranslationConfig);
 
-            if (!wantEnabled)
-            {
-                StopRealtimeSpeechPipeline(updateRunning: true);
-            }
-            else if (wasRunning)
+            if (wasRunning)
             {
                 // Segmentation/timeout/provider changes need a fresh service; keep captions alive.
                 RestartRealtimeSpeechPipeline();
             }
-            else
+
+            _realtimeTranslationConfig.Enabled = _realtimeSubtitleRunning;
+            try
             {
-                TryStartRealtimeSpeechPipeline(fromSettings: true);
+                if (AppSettings.Current.RealtimeTranslation != null)
+                    AppSettings.Current.RealtimeTranslation.Enabled = _realtimeSubtitleRunning;
             }
+            catch { }
 
             if (_lastRealtimeSubtitleDisplay != null && RealtimeSubtitlePopup.IsOpen
                 && CanShowRealtimeSubtitlePopup())
@@ -174,8 +188,9 @@ namespace LibmpvIptvClient
 
             if (on)
             {
-                if (!TryStartRealtimeSpeechPipeline(fromSettings: false))
+                if (!TryStartRealtimeSpeechPipeline())
                 {
+                    _realtimeTranslationConfig.Enabled = false;
                     SyncRealtimeSubtitleToggles();
                     return;
                 }
@@ -192,7 +207,7 @@ namespace LibmpvIptvClient
             SyncRealtimeSubtitleToggles();
         }
 
-        bool TryStartRealtimeSpeechPipeline(bool fromSettings)
+        bool TryStartRealtimeSpeechPipeline()
         {
             var cfg = _realtimeTranslationConfig;
             cfg.Normalize();
@@ -201,7 +216,7 @@ namespace LibmpvIptvClient
             {
                 NotifyRealtimeBlocked(
                     Localizer.S("RealtimeTranslation_ToastModelMissingTitle", "实时字幕需要本地语音识别模型"),
-                    Localizer.S("RealtimeTranslation_ToastModelMissingBody", "请先在 设置 > 实时字幕 下载语音识别模型。"));
+                    Localizer.S("RealtimeTranslation_ToastModelMissingBody", "请先在 设置 > 字幕 下载语音识别模型。"));
                 return false;
             }
 
@@ -209,7 +224,7 @@ namespace LibmpvIptvClient
             {
                 NotifyRealtimeBlocked(
                     Localizer.S("RealtimeTranslation_ToastProviderMissingTitle", "没有可用的翻译接口"),
-                    Localizer.S("RealtimeTranslation_ToastProviderMissingBody", "请先在 设置 > 实时字幕 配置并启用一个翻译 Provider（填写 API Key）。"));
+                    Localizer.S("RealtimeTranslation_ToastProviderMissingBody", "请先在 设置 > 字幕 配置并启用一个翻译 Provider（填写 API Key）。"));
                 return false;
             }
 
@@ -231,7 +246,7 @@ namespace LibmpvIptvClient
 
         void StartRealtimeSpeechPipelineInternal(RealtimeTranslationConfig cfg)
         {
-            StopRealtimeSpeechPipeline(updateRunning: false);
+            StopRealtimeSpeechPipeline(updateRunning: false, releaseModel: false);
 
             _realtimeSubtitleCoordinator ??= new RealtimeSubtitleCoordinator(TranslationRouter.Shared);
             _realtimeSubtitleCoordinator.UpdateConfig(cfg);
@@ -269,10 +284,11 @@ namespace LibmpvIptvClient
             }
         }
 
-        void StopRealtimeSpeechPipeline(bool updateRunning)
+        void StopRealtimeSpeechPipeline(bool updateRunning, bool releaseModel = true)
         {
             var service = _realtimeSpeechService;
             _realtimeSpeechService = null;
+            _realtimeSubtitleRunning = false;
             if (service != null)
             {
                 service.SegmentRecognized -= OnRealtimeSegmentRecognized;
@@ -281,7 +297,20 @@ namespace LibmpvIptvClient
             }
             LogRealtimeSubtitleLatency();
             try { _realtimeSubtitleCoordinator?.StopSession(); } catch { }
-            _realtimeSubtitleRunning = false;
+            if (releaseModel)
+            {
+                // Release the warm ONNX session once the switch is off so local recognition really
+                // stops consuming memory. Runs off the UI thread because an in-flight sentence may
+                // hold the recognizer lock for a moment.
+                try
+                {
+                    Task.Run(() =>
+                    {
+                        if (!_realtimeSubtitleRunning) OfflineSpeechRecognizer.Forget();
+                    });
+                }
+                catch { }
+            }
             if (updateRunning)
             {
                 try { _realtimeSubtitleCoordinator?.ClearBatch(); } catch { }
@@ -311,6 +340,7 @@ namespace LibmpvIptvClient
             try
             {
                 _realtimeTranslationConfig.Normalize();
+                _realtimeTranslationConfig.Enabled = _realtimeSubtitleRunning;
                 AppSettings.Current.RealtimeTranslation = _realtimeTranslationConfig.Clone();
                 AppSettings.Current.Save();
             }
@@ -408,19 +438,23 @@ namespace LibmpvIptvClient
         {
             ClearRealtimeSubtitles();
             if (!_realtimeSubtitleHooked) return;
-            if (_realtimeTranslationConfig.Enabled && !_realtimeSubtitleRunning)
+            // Only the explicit auto-start option may start the pipeline without a button click.
+            // Whenever the backend starts, the progress-bar button is synced on so the UI never
+            // shows "off" while local ASR or translation APIs are running.
+            if (_realtimeTranslationConfig.AutoStartOnPlay && !_realtimeSubtitleRunning)
             {
-                if (TryStartRealtimeSpeechPipeline(fromSettings: false))
-                    SyncRealtimeSubtitleToggles();
-            }
-            else if (_realtimeTranslationConfig.AutoStartOnPlay && !_realtimeTranslationConfig.Enabled)
-            {
-                TryStartRealtimeSpeechPipeline(fromSettings: false);
+                if (TryStartRealtimeSpeechPipeline())
+                {
+                    _realtimeTranslationConfig.Enabled = true;
+                    PersistRealtimeConfig();
+                }
+                SyncRealtimeSubtitleToggles();
             }
         }
 
         void OnRealtimeSegmentRecognized(SpeechSegmentResult segment)
         {
+            if (!_realtimeSubtitleRunning) return;
             try { _realtimeSubtitleCoordinator?.Submit(segment); } catch { }
         }
 

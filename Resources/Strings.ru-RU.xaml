@@ -570,7 +570,7 @@
   <sys:String x:Key="UI_WebRemote_VoiceModelDialog_Connecting">Подключение…</sys:String>
   <sys:String x:Key="UI_WebRemote_VoiceModelDialog_Downloading">Загрузка ({0}%)</sys:String>
   <sys:String x:Key="UI_WebRemote_VoiceModelDialog_Verifying">Проверка ({0}%)</sys:String>
-  <sys:String x:Key="UI_WebRemote_VoiceModelDialog_Completed">Загрузка завершена</sys:String>
+  <sys:String x:Key="UI_WebRemote_VoiceModelDialog_Completed">Загрузка и проверка завершены</sys:String>
   <sys:String x:Key="UI_WebRemote_VoiceModelDialog_Failed">Не удалось скачать</sys:String>
   <sys:String x:Key="UI_WebRemote_VoiceModelDialog_Cancelled">Остановлено: загруженная часть сохранена, следующая попытка продолжит с неё.</sys:String>
   <sys:String x:Key="UI_WebRemote_VoiceModelDialog_File">Файл {0}/{1}: {2}</sys:String>
@@ -1370,6 +1370,7 @@
   <sys:String x:Key="Overlay_RealtimeSubtitle">Субтитры в реальном времени</sys:String>
   <sys:String x:Key="UI_TabRealtimeSubtitle">Субтитры</sys:String>
   <sys:String x:Key="RealtimeTranslation_Enabled">Включить субтитры в реальном времени</sys:String>
+  <sys:String x:Key="RealtimeTranslation_RuntimeHint">Субтитры в реальном времени управляются кнопкой субтитров на панели прогресса плеера: локальное распознавание речи и API перевода запускаются только при её включении и немедленно останавливаются при выключении.</sys:String>
   <sys:String x:Key="RealtimeTranslation_AutoStart">Автозапуск при воспроизведении</sys:String>
   <sys:String x:Key="RealtimeTranslation_FallbackToOriginal">Показывать оригинал при ошибке перевода</sys:String>
   <sys:String x:Key="RealtimeTranslation_PauseOnMute">Пауза при выключении звука</sys:String>
@@ -1407,6 +1408,8 @@
   <sys:String x:Key="RealtimeTranslation_ModelMissing">Не установлено (около {0} MB)</sys:String>
   <sys:String x:Key="RealtimeTranslation_ModelInstalledButton">Модель установлена ✓</sys:String>
   <sys:String x:Key="RealtimeTranslation_ModelAlreadyInstalled">Офлайн-модель распознавания речи уже установлена.</sys:String>
+  <sys:String x:Key="RealtimeTranslation_AsrInstalledHint">Модель готова. Вернитесь в плеер и включите кнопку субтитров на панели прогресса; когда она выключена, локальное распознавание и API перевода не работают.</sys:String>
+  <sys:String x:Key="RealtimeTranslation_AsrInstallSteps">1. Нажмите «Скачать модель» и дождитесь загрузки и автоматической проверки контрольной суммы (около {0} MB, с докачкой). 2. Вернитесь в плеер и включите кнопку субтитров на панели прогресса. Когда кнопка выключена, локальное распознавание и API перевода не работают.</sys:String>
   <sys:String x:Key="RealtimeTranslation_VadSensitivity">Чувствительность VAD</sys:String>
   <sys:String x:Key="RealtimeTranslation_VadLow">Низкая</sys:String>
   <sys:String x:Key="RealtimeTranslation_VadNormal">Средняя</sys:String>
@@ -1492,7 +1495,7 @@
   <sys:String x:Key="RealtimeTranslation_FallbackBadge">Оригинал</sys:String>
   <sys:String x:Key="RealtimeTranslation_TranslateFailedBadge">Без перевода</sys:String>
   <sys:String x:Key="RealtimeTranslation_ToastModelMissingTitle">Для субтитров нужна локальная модель распознавания</sys:String>
-  <sys:String x:Key="RealtimeTranslation_ToastModelMissingBody">Скачайте модель распознавания речи в Настройки &gt; Субтитры.</sys:String>
+  <sys:String x:Key="RealtimeTranslation_ToastModelMissingBody">Сначала нажмите «Скачать модель» в Настройки &gt; Субтитры, затем включите кнопку субтитров.</sys:String>
   <sys:String x:Key="RealtimeTranslation_ToastProviderMissingTitle">Нет доступного переводчика</sys:String>
   <sys:String x:Key="RealtimeTranslation_ToastProviderMissingBody">Настройте и включите переводчик с API-ключом в Настройки &gt; Субтитры.</sys:String>
   <sys:String x:Key="RealtimeTranslation_ToastStartFailedTitle">Не удалось запустить субтитры</sys:String>

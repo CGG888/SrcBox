@@ -91,6 +91,15 @@ namespace LibmpvIptvClient.Controls
                 BtnModelDownload.Content = installed
                     ? Localizer.S("RealtimeTranslation_ModelInstalledButton", "Model installed ✓")
                     : Localizer.S("RealtimeTranslation_DownloadModel", "Download model");
+                TxtAsrInstallHint.Text = installed
+                    ? Localizer.S(
+                        "RealtimeTranslation_AsrInstalledHint",
+                        "The model is ready. Return to the player and turn on the subtitle button on the progress bar to start; when it is off, local recognition and translation API stay stopped.")
+                    : string.Format(
+                        Localizer.S(
+                            "RealtimeTranslation_AsrInstallSteps",
+                            "1. Click “Download model” and wait for the download and automatic checksum verification (about {0} MB, resumable). 2. Return to the player and turn on the subtitle button on the progress bar. When that button is off, local recognition and translation API stay stopped."),
+                        VoiceModelStore.TotalMegabytes);
             }
             catch (Exception ex)
             {

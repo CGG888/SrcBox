@@ -139,9 +139,14 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             CancellationToken sessionToken;
             lock (_gate)
             {
+                // No active session means the subtitle switch is off (or the service is
+                // stopping): never translate a late segment with CancellationToken.None,
+                // otherwise the translation API would keep running while subtitles are off.
+                if (_sessionCts == null || _sessionCts.IsCancellationRequested) return;
                 config = _config.Clone();
-                sessionToken = _sessionCts?.Token ?? CancellationToken.None;
+                sessionToken = _sessionCts.Token;
             }
+            if (sessionToken.IsCancellationRequested) return;
 
             if (config.BatchWindowMs <= 0)
             {

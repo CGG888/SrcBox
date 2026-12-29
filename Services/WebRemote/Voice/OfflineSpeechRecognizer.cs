@@ -39,6 +39,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
         private static readonly object SharedGate = new object();
         private static OfflineSpeechRecognizer? _shared;
         private static string _sharedDirectory = "";
+        private static int _warmGeneration;
         private static readonly System.Text.RegularExpressions.Regex TranscriptTag =
             new System.Text.RegularExpressions.Regex(@"<\|[^|>]*\|>", System.Text.RegularExpressions.RegexOptions.Compiled);
         private static readonly System.Text.RegularExpressions.Regex TranscriptSpace =
@@ -87,6 +88,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
         {
             lock (SharedGate)
             {
+                _warmGeneration++;
                 _shared?.Dispose();
                 _shared = null;
                 _sharedDirectory = "";
@@ -182,9 +184,27 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
         {
             if (!IsReady(directory)) return;
 
+            int generation;
+            lock (SharedGate) { generation = _warmGeneration; }
+
             Task.Run(() =>
             {
-                try { For(directory).EnsureLoaded(); }
+                try
+                {
+                    var recognizer = For(directory);
+                    lock (SharedGate)
+                    {
+                        if (generation != _warmGeneration || !ReferenceEquals(_shared, recognizer)) return;
+                    }
+                    recognizer.EnsureLoaded();
+                    // If the switch was turned off (Forget) while the model was loading, drop the
+                    // session again so an off subtitle pipeline never keeps a warm model in memory.
+                    lock (SharedGate)
+                    {
+                        if (generation != _warmGeneration || !ReferenceEquals(_shared, recognizer))
+                            recognizer.Dispose();
+                    }
+                }
                 catch (Exception ex) { Logger.Error("[Voice] offline speech warm up failed: " + ex.Message); }
             });
         }

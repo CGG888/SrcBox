@@ -380,7 +380,7 @@
   <sys:String x:Key="UI_WebRemote_VoiceModelDialog_Connecting">正在连接…</sys:String>
   <sys:String x:Key="UI_WebRemote_VoiceModelDialog_Downloading">正在下载（{0}%）</sys:String>
   <sys:String x:Key="UI_WebRemote_VoiceModelDialog_Verifying">正在校验（{0}%）</sys:String>
-  <sys:String x:Key="UI_WebRemote_VoiceModelDialog_Completed">下载完成</sys:String>
+  <sys:String x:Key="UI_WebRemote_VoiceModelDialog_Completed">下载并校验完成</sys:String>
   <sys:String x:Key="UI_WebRemote_VoiceModelDialog_Failed">下载失败</sys:String>
   <sys:String x:Key="UI_WebRemote_VoiceModelDialog_Cancelled">已停止：已下载的部分会保留，下次继续。</sys:String>
   <sys:String x:Key="UI_WebRemote_VoiceModelDialog_File">文件 {0}/{1}：{2}</sys:String>
@@ -1367,6 +1367,7 @@
   <sys:String x:Key="Overlay_RealtimeSubtitle">实时字幕</sys:String>
   <sys:String x:Key="UI_TabRealtimeSubtitle">字幕</sys:String>
   <sys:String x:Key="RealtimeTranslation_Enabled">启用实时字幕</sys:String>
+  <sys:String x:Key="RealtimeTranslation_RuntimeHint">实时字幕由播放器进度条上的字幕按钮控制：开启后才启动本地语音识别并调用翻译 API，关闭后两者立即停止。</sys:String>
   <sys:String x:Key="RealtimeTranslation_AutoStart">播放时自动启动</sys:String>
   <sys:String x:Key="RealtimeTranslation_FallbackToOriginal">翻译失败时显示原文</sys:String>
   <sys:String x:Key="RealtimeTranslation_PauseOnMute">静音时暂停</sys:String>
@@ -1404,6 +1405,8 @@
   <sys:String x:Key="RealtimeTranslation_ModelMissing">未安装（约 {0} MB）</sys:String>
   <sys:String x:Key="RealtimeTranslation_ModelInstalledButton">模型已安装 ✓</sys:String>
   <sys:String x:Key="RealtimeTranslation_ModelAlreadyInstalled">离线语音识别模型已安装。</sys:String>
+  <sys:String x:Key="RealtimeTranslation_AsrInstalledHint">模型已就绪。回到播放器点击进度条上的字幕按钮开启；按钮关闭时本地识别和翻译 API 不会运行。</sys:String>
+  <sys:String x:Key="RealtimeTranslation_AsrInstallSteps">1. 点击“下载模型”，等待下载和自动校验完成（约 {0} MB，支持断点续传）。2. 回到播放器，点击进度条上的字幕按钮开启实时字幕。按钮关闭时本地识别和翻译 API 不会运行。</sys:String>
   <sys:String x:Key="RealtimeTranslation_VadSensitivity">语音检测灵敏度</sys:String>
   <sys:String x:Key="RealtimeTranslation_VadLow">低</sys:String>
   <sys:String x:Key="RealtimeTranslation_VadNormal">中</sys:String>
@@ -1489,7 +1492,7 @@
   <sys:String x:Key="RealtimeTranslation_FallbackBadge">原文</sys:String>
   <sys:String x:Key="RealtimeTranslation_TranslateFailedBadge">未翻译</sys:String>
   <sys:String x:Key="RealtimeTranslation_ToastModelMissingTitle">实时字幕需要本地语音识别模型</sys:String>
-  <sys:String x:Key="RealtimeTranslation_ToastModelMissingBody">请先在 设置 &gt; 字幕 下载语音识别模型。</sys:String>
+  <sys:String x:Key="RealtimeTranslation_ToastModelMissingBody">请先在 设置 &gt; 字幕 点击“下载模型”，下载完成后再开启字幕按钮。</sys:String>
   <sys:String x:Key="RealtimeTranslation_ToastProviderMissingTitle">没有可用的翻译接口</sys:String>
   <sys:String x:Key="RealtimeTranslation_ToastProviderMissingBody">请先在 设置 &gt; 字幕 配置并启用一个翻译 Provider（填写 API Key）。</sys:String>
   <sys:String x:Key="RealtimeTranslation_ToastStartFailedTitle">实时字幕启动失败</sys:String>

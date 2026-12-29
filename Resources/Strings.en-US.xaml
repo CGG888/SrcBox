@@ -332,7 +332,7 @@
   <sys:String x:Key="UI_WebRemote_VoiceModelDialog_Connecting">Connecting...</sys:String>
   <sys:String x:Key="UI_WebRemote_VoiceModelDialog_Downloading">Downloading ({0}%)</sys:String>
   <sys:String x:Key="UI_WebRemote_VoiceModelDialog_Verifying">Verifying ({0}%)</sys:String>
-  <sys:String x:Key="UI_WebRemote_VoiceModelDialog_Completed">Download finished</sys:String>
+  <sys:String x:Key="UI_WebRemote_VoiceModelDialog_Completed">Downloaded and verified</sys:String>
   <sys:String x:Key="UI_WebRemote_VoiceModelDialog_Failed">Download failed</sys:String>
   <sys:String x:Key="UI_WebRemote_VoiceModelDialog_Cancelled">Stopped; what arrived is kept and the next attempt continues from it.</sys:String>
   <sys:String x:Key="UI_WebRemote_VoiceModelDialog_File">File {0}/{1}: {2}</sys:String>
@@ -1368,6 +1368,7 @@
   <sys:String x:Key="Overlay_RealtimeSubtitle">Real-time subtitles</sys:String>
   <sys:String x:Key="UI_TabRealtimeSubtitle">Subtitles</sys:String>
   <sys:String x:Key="RealtimeTranslation_Enabled">Enable real-time subtitles</sys:String>
+  <sys:String x:Key="RealtimeTranslation_RuntimeHint">Real-time subtitles are controlled by the subtitle button on the player's progress bar: local speech recognition and the translation API start only when it is on, and stop immediately when it is off.</sys:String>
   <sys:String x:Key="RealtimeTranslation_AutoStart">Auto-start on playback</sys:String>
   <sys:String x:Key="RealtimeTranslation_FallbackToOriginal">Show original text when translation fails</sys:String>
   <sys:String x:Key="RealtimeTranslation_PauseOnMute">Pause when muted</sys:String>
@@ -1405,6 +1406,8 @@
   <sys:String x:Key="RealtimeTranslation_ModelMissing">Not installed (about {0} MB)</sys:String>
   <sys:String x:Key="RealtimeTranslation_ModelInstalledButton">Model installed ✓</sys:String>
   <sys:String x:Key="RealtimeTranslation_ModelAlreadyInstalled">The offline speech recognition model is already installed.</sys:String>
+  <sys:String x:Key="RealtimeTranslation_AsrInstalledHint">The model is ready. Return to the player and turn on the subtitle button on the progress bar; when it is off, local recognition and the translation API stay stopped.</sys:String>
+  <sys:String x:Key="RealtimeTranslation_AsrInstallSteps">1. Click “Download model” and wait for the download and automatic checksum verification (about {0} MB, resumable). 2. Return to the player and turn on the subtitle button on the progress bar. When that button is off, local recognition and the translation API stay stopped.</sys:String>
   <sys:String x:Key="RealtimeTranslation_VadSensitivity">Voice detection sensitivity</sys:String>
   <sys:String x:Key="RealtimeTranslation_VadLow">Low</sys:String>
   <sys:String x:Key="RealtimeTranslation_VadNormal">Normal</sys:String>
@@ -1490,7 +1493,7 @@
   <sys:String x:Key="RealtimeTranslation_FallbackBadge">Original</sys:String>
   <sys:String x:Key="RealtimeTranslation_TranslateFailedBadge">Untranslated</sys:String>
   <sys:String x:Key="RealtimeTranslation_ToastModelMissingTitle">Real-time subtitles need the local speech model</sys:String>
-  <sys:String x:Key="RealtimeTranslation_ToastModelMissingBody">Please download the speech recognition model in Settings &gt; Subtitles.</sys:String>
+  <sys:String x:Key="RealtimeTranslation_ToastModelMissingBody">Please click “Download model” in Settings &gt; Subtitles first, then turn on the subtitle button.</sys:String>
   <sys:String x:Key="RealtimeTranslation_ToastProviderMissingTitle">No translation provider is available</sys:String>
   <sys:String x:Key="RealtimeTranslation_ToastProviderMissingBody">Please configure and enable a translation provider with an API key in Settings &gt; Subtitles.</sys:String>
   <sys:String x:Key="RealtimeTranslation_ToastStartFailedTitle">Failed to start real-time subtitles</sys:String>
