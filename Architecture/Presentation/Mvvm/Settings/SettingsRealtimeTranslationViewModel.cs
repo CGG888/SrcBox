@@ -275,6 +275,21 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
     private int _originalPositionIndex = 1;
     private double _originalFontSize = 21;
     private string _originalColor = "#E0E0E0";
+    private string _originalFontFamilyName = "Microsoft YaHei UI";
+    private int _originalFontWeightIndex;
+    private bool _originalItalic;
+    private bool _originalOutlineEnabled = true;
+    private string _originalOutlineColor = "#000000";
+    private double _originalOutlineThickness = 2;
+    private bool _originalBackgroundEnabled;
+    private string _originalBackgroundColor = "#000000";
+    private double _originalBackgroundOpacity = 0.35;
+    private double _originalBackgroundCornerRadius = 4;
+    private double _originalBackgroundPaddingHorizontal = 6;
+    private double _originalBackgroundPaddingVertical = 2;
+    private double _originalGap = 6;
+    private double _lineSpacing = 1.0;
+    private double _originalLineSpacing = 1.0;
 
     private TranslationProviderRow? _selectedProvider;
     private bool _onlyFreeModels;
@@ -371,6 +386,21 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
     public int OriginalPositionIndex { get => _originalPositionIndex; set => SetStyleProperty(ref _originalPositionIndex, Math.Clamp(value, 0, 1)); }
     public double OriginalFontSize { get => _originalFontSize; set => SetStyleProperty(ref _originalFontSize, value); }
     public string OriginalColor { get => _originalColor; set => SetStyleProperty(ref _originalColor, value ?? ""); }
+    public string OriginalFontFamilyName { get => _originalFontFamilyName; set => SetStyleProperty(ref _originalFontFamilyName, value ?? "Microsoft YaHei UI"); }
+    public int OriginalFontWeightIndex { get => _originalFontWeightIndex; set => SetStyleProperty(ref _originalFontWeightIndex, Math.Clamp(value, 0, 2)); }
+    public bool OriginalItalic { get => _originalItalic; set => SetStyleProperty(ref _originalItalic, value); }
+    public bool OriginalOutlineEnabled { get => _originalOutlineEnabled; set => SetStyleProperty(ref _originalOutlineEnabled, value); }
+    public string OriginalOutlineColor { get => _originalOutlineColor; set => SetStyleProperty(ref _originalOutlineColor, value ?? ""); }
+    public double OriginalOutlineThickness { get => _originalOutlineThickness; set => SetStyleProperty(ref _originalOutlineThickness, value); }
+    public bool OriginalBackgroundEnabled { get => _originalBackgroundEnabled; set => SetStyleProperty(ref _originalBackgroundEnabled, value); }
+    public string OriginalBackgroundColor { get => _originalBackgroundColor; set => SetStyleProperty(ref _originalBackgroundColor, value ?? ""); }
+    public double OriginalBackgroundOpacity { get => _originalBackgroundOpacity; set => SetStyleProperty(ref _originalBackgroundOpacity, value); }
+    public double OriginalBackgroundCornerRadius { get => _originalBackgroundCornerRadius; set => SetStyleProperty(ref _originalBackgroundCornerRadius, value); }
+    public double OriginalBackgroundPaddingHorizontal { get => _originalBackgroundPaddingHorizontal; set => SetStyleProperty(ref _originalBackgroundPaddingHorizontal, value); }
+    public double OriginalBackgroundPaddingVertical { get => _originalBackgroundPaddingVertical; set => SetStyleProperty(ref _originalBackgroundPaddingVertical, value); }
+    public double OriginalGap { get => _originalGap; set => SetStyleProperty(ref _originalGap, value); }
+    public double LineSpacing { get => _lineSpacing; set => SetStyleProperty(ref _lineSpacing, value); }
+    public double OriginalLineSpacing { get => _originalLineSpacing; set => SetStyleProperty(ref _originalLineSpacing, value); }
 
     private string _previewTranslatedText = "实时翻译字幕预览 Live Preview";
     private string _previewOriginalText = "This is the original recognized sentence.";
@@ -460,6 +490,21 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
         OriginalPositionIndex = style.OriginalPosition == "Above" ? 0 : 1;
         OriginalFontSize = style.OriginalFontSize;
         OriginalColor = style.OriginalColor;
+        OriginalFontFamilyName = style.OriginalFontFamily;
+        OriginalFontWeightIndex = style.OriginalFontWeight switch { "SemiBold" => 1, "Bold" => 2, _ => 0 };
+        OriginalItalic = style.OriginalItalic;
+        OriginalOutlineEnabled = style.OriginalOutlineEnabled;
+        OriginalOutlineColor = style.OriginalOutlineColor;
+        OriginalOutlineThickness = style.OriginalOutlineThickness;
+        OriginalBackgroundEnabled = style.OriginalBackgroundEnabled;
+        OriginalBackgroundColor = style.OriginalBackgroundColor;
+        OriginalBackgroundOpacity = style.OriginalBackgroundOpacity;
+        OriginalBackgroundCornerRadius = style.OriginalBackgroundCornerRadius;
+        OriginalBackgroundPaddingHorizontal = style.OriginalBackgroundPaddingHorizontal;
+        OriginalBackgroundPaddingVertical = style.OriginalBackgroundPaddingVertical;
+        OriginalGap = style.OriginalGap;
+        LineSpacing = style.LineSpacing;
+        OriginalLineSpacing = style.OriginalLineSpacing;
 
         Providers.Clear();
         foreach (var provider in source.Providers)
@@ -523,6 +568,21 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
             OriginalPosition = OriginalPositionIndex == 0 ? "Above" : "Below",
             OriginalFontSize = OriginalFontSize,
             OriginalColor = SubtitleColorUtil.NormalizeHex(OriginalColor, "#E0E0E0"),
+            OriginalFontFamily = string.IsNullOrWhiteSpace(OriginalFontFamilyName) ? "Microsoft YaHei UI" : OriginalFontFamilyName.Trim(),
+            OriginalFontWeight = OriginalFontWeightIndex switch { 1 => "SemiBold", 2 => "Bold", _ => "Normal" },
+            OriginalItalic = OriginalItalic,
+            OriginalOutlineEnabled = OriginalOutlineEnabled,
+            OriginalOutlineColor = SubtitleColorUtil.NormalizeHex(OriginalOutlineColor, "#000000"),
+            OriginalOutlineThickness = OriginalOutlineThickness,
+            OriginalBackgroundEnabled = OriginalBackgroundEnabled,
+            OriginalBackgroundColor = SubtitleColorUtil.NormalizeHex(OriginalBackgroundColor, "#000000"),
+            OriginalBackgroundOpacity = OriginalBackgroundOpacity,
+            OriginalBackgroundCornerRadius = OriginalBackgroundCornerRadius,
+            OriginalBackgroundPaddingHorizontal = OriginalBackgroundPaddingHorizontal,
+            OriginalBackgroundPaddingVertical = OriginalBackgroundPaddingVertical,
+            OriginalGap = OriginalGap,
+            LineSpacing = LineSpacing,
+            OriginalLineSpacing = OriginalLineSpacing,
             HoldMs = (int)Math.Round(HoldMs),
             FadeAnimation = FadeAnimation,
             ShowStatusBadge = ShowStatusBadge
@@ -588,6 +648,21 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
         OriginalPositionIndex = style.OriginalPosition == "Above" ? 0 : 1;
         OriginalFontSize = style.OriginalFontSize;
         OriginalColor = style.OriginalColor;
+        OriginalFontFamilyName = style.OriginalFontFamily;
+        OriginalFontWeightIndex = style.OriginalFontWeight switch { "SemiBold" => 1, "Bold" => 2, _ => 0 };
+        OriginalItalic = style.OriginalItalic;
+        OriginalOutlineEnabled = style.OriginalOutlineEnabled;
+        OriginalOutlineColor = style.OriginalOutlineColor;
+        OriginalOutlineThickness = style.OriginalOutlineThickness;
+        OriginalBackgroundEnabled = style.OriginalBackgroundEnabled;
+        OriginalBackgroundColor = style.OriginalBackgroundColor;
+        OriginalBackgroundOpacity = style.OriginalBackgroundOpacity;
+        OriginalBackgroundCornerRadius = style.OriginalBackgroundCornerRadius;
+        OriginalBackgroundPaddingHorizontal = style.OriginalBackgroundPaddingHorizontal;
+        OriginalBackgroundPaddingVertical = style.OriginalBackgroundPaddingVertical;
+        OriginalGap = style.OriginalGap;
+        LineSpacing = style.LineSpacing;
+        OriginalLineSpacing = style.OriginalLineSpacing;
         StyleChanged?.Invoke(this, EventArgs.Empty);
     }
 

@@ -785,6 +785,7 @@ namespace LibmpvIptvClient
             {
                 if (p == null) continue;
                 if (string.IsNullOrWhiteSpace(p.Id)) p.Id = Guid.NewGuid().ToString("N");
+                TranslationProviderPresets.MigrateLegacy(p);
                 p.TimeoutMs = Math.Clamp(p.TimeoutMs, 0, 30000);
                 p.Rpm = Math.Clamp(p.Rpm, 0, 100000);
                 p.Rpd = Math.Clamp(p.Rpd, 0, 10000000);
@@ -877,6 +878,27 @@ namespace LibmpvIptvClient
         public double OriginalFontSize { get; set; } = 0;
         public string OriginalColor { get; set; } = "#E0E0E0";
 
+        // ---- Independent typography/style of the original line ----
+        // Empty / negative sentinels inherit the translated style on migration from older configs.
+        public string OriginalFontFamily { get; set; } = "";
+        public string OriginalFontWeight { get; set; } = "";
+        public bool OriginalItalic { get; set; } = false;
+        public bool OriginalOutlineEnabled { get; set; } = true;
+        public string OriginalOutlineColor { get; set; } = "";
+        public double OriginalOutlineThickness { get; set; } = -1;
+        public bool OriginalBackgroundEnabled { get; set; } = false;
+        public string OriginalBackgroundColor { get; set; } = "#000000";
+        public double OriginalBackgroundOpacity { get; set; } = 0.35;
+        public double OriginalBackgroundCornerRadius { get; set; } = 4;
+        public double OriginalBackgroundPaddingHorizontal { get; set; } = 6;
+        public double OriginalBackgroundPaddingVertical { get; set; } = 2;
+        /// <summary>Vertical gap between the translated and original blocks.</summary>
+        public double OriginalGap { get; set; } = 6;
+        /// <summary>Line height multiplier for multi-line translated text (0.8–2.0).</summary>
+        public double LineSpacing { get; set; } = 1.0;
+        /// <summary>Line height multiplier for multi-line original text (0.8–2.0).</summary>
+        public double OriginalLineSpacing { get; set; } = 1.0;
+
         public int HoldMs { get; set; } = 3000;
         public bool FadeAnimation { get; set; } = true;
         public bool ShowStatusBadge { get; set; } = true;
@@ -909,6 +931,19 @@ namespace LibmpvIptvClient
                 OriginalFontSize = FontSize * OriginalFontScale;
             OriginalFontSize = Math.Clamp(OriginalFontSize, 10, 72);
             OriginalColor = SubtitleColorUtil.NormalizeHex(OriginalColor, "#E0E0E0");
+            if (string.IsNullOrWhiteSpace(OriginalFontFamily)) OriginalFontFamily = FontFamily;
+            OriginalFontWeight = OriginalFontWeight is "Normal" or "SemiBold" or "Bold" ? OriginalFontWeight : FontWeight;
+            OriginalOutlineColor = SubtitleColorUtil.NormalizeHex(OriginalOutlineColor, OutlineColor);
+            if (OriginalOutlineThickness < 0) OriginalOutlineThickness = OutlineThickness;
+            OriginalOutlineThickness = Math.Clamp(OriginalOutlineThickness, 0, 6);
+            OriginalBackgroundColor = SubtitleColorUtil.NormalizeHex(OriginalBackgroundColor, "#000000");
+            OriginalBackgroundOpacity = Math.Clamp(OriginalBackgroundOpacity, 0, 1);
+            OriginalBackgroundCornerRadius = Math.Clamp(OriginalBackgroundCornerRadius, 0, 24);
+            OriginalBackgroundPaddingHorizontal = Math.Clamp(OriginalBackgroundPaddingHorizontal, 0, 40);
+            OriginalBackgroundPaddingVertical = Math.Clamp(OriginalBackgroundPaddingVertical, 0, 30);
+            OriginalGap = Math.Clamp(OriginalGap, 0, 40);
+            LineSpacing = Math.Clamp(LineSpacing, 0.8, 2.0);
+            OriginalLineSpacing = Math.Clamp(OriginalLineSpacing, 0.8, 2.0);
             HoldMs = Math.Clamp(HoldMs, 500, 20000);
         }
     }

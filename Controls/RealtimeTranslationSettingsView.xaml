@@ -10,6 +10,12 @@
       <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
       <Setter Property="Margin" Value="0,0,0,10"/>
     </Style>
+    <Style x:Key="RtSubTitle" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+      <Setter Property="Margin" Value="0,4,0,8"/>
+    </Style>
     <Style x:Key="RtLabel" TargetType="TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
@@ -176,59 +182,7 @@
             </StackPanel>
           </Grid>
 
-          <WrapPanel Style="{StaticResource RtRow}">
-            <TextBlock Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_FontFamily}"/>
-            <ComboBox x:Name="CbFontFamily" Style="{StaticResource RtCombo}" Width="180" IsEditable="True"
-                      ItemsSource="{Binding FontFamilies}" Text="{Binding FontFamilyName, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,14,0"/>
-            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_FontSize}"/>
-            <Slider Style="{StaticResource RtSlider}" Width="120" Minimum="16" Maximum="72" TickFrequency="1" Value="{Binding FontSize}"/>
-            <TextBlock Style="{StaticResource RtValue}" Text="{Binding FontSize, StringFormat={}{0:0}}"/>
-          </WrapPanel>
-
-          <WrapPanel Style="{StaticResource RtRow}">
-            <TextBlock Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_FontWeight}"/>
-            <ComboBox Style="{StaticResource RtCombo}" Width="90" SelectedIndex="{Binding FontWeightIndex}" Margin="0,0,14,0">
-              <ComboBoxItem Content="{DynamicResource RealtimeTranslation_WeightNormal}"/>
-              <ComboBoxItem Content="{DynamicResource RealtimeTranslation_WeightSemiBold}"/>
-              <ComboBoxItem Content="{DynamicResource RealtimeTranslation_WeightBold}"/>
-            </ComboBox>
-            <CheckBox Content="{DynamicResource RealtimeTranslation_Italic}" IsChecked="{Binding FontItalic}" Margin="0,0,18,0" VerticalAlignment="Center"/>
-            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_TextColor}"/>
-            <controls:ColorField Width="126" Hex="{Binding TextColor, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
-          </WrapPanel>
-
-          <WrapPanel Style="{StaticResource RtRow}">
-            <CheckBox Content="{DynamicResource RealtimeTranslation_Outline}" IsChecked="{Binding OutlineEnabled}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_OutlineColor}"/>
-            <controls:ColorField Width="126" Hex="{Binding OutlineColor, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,12,0"/>
-            <Slider Style="{StaticResource RtSlider}" Width="100" Minimum="0" Maximum="6" TickFrequency="0.5" Value="{Binding OutlineThickness}"/>
-            <TextBlock Style="{StaticResource RtValue}" Text="{Binding OutlineThickness, StringFormat={}{0:0.0}}"/>
-          </WrapPanel>
-
-          <WrapPanel Style="{StaticResource RtRow}">
-            <CheckBox Content="{DynamicResource RealtimeTranslation_Background}" IsChecked="{Binding BackgroundEnabled}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_BackgroundColor}"/>
-            <controls:ColorField Width="126" Hex="{Binding BackgroundColor, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,12,0"/>
-            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_Opacity}"/>
-            <Slider Style="{StaticResource RtSlider}" Width="110" Minimum="0" Maximum="1" TickFrequency="0.05" Value="{Binding BackgroundOpacity}"/>
-            <TextBlock Style="{StaticResource RtValue}" Text="{Binding BackgroundOpacity, StringFormat={}{0:0.00}}"/>
-            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_CornerRadius}"/>
-            <Slider Style="{StaticResource RtSlider}" Width="90" Minimum="0" Maximum="24" TickFrequency="1" Value="{Binding CornerRadius}"/>
-            <TextBlock Style="{StaticResource RtValue}" Text="{Binding CornerRadius, StringFormat={}{0:0}}"/>
-          </WrapPanel>
-
-          <WrapPanel Style="{StaticResource RtRow}">
-            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_PaddingH}"/>
-            <Slider Style="{StaticResource RtSlider}" Width="100" Minimum="0" Maximum="40" TickFrequency="1" Value="{Binding PaddingHorizontal}"/>
-            <TextBlock Style="{StaticResource RtValue}" Text="{Binding PaddingHorizontal, StringFormat={}{0:0}}"/>
-            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_PaddingV}" Margin="10,0,6,0"/>
-            <Slider Style="{StaticResource RtSlider}" Width="100" Minimum="0" Maximum="30" TickFrequency="1" Value="{Binding PaddingVertical}"/>
-            <TextBlock Style="{StaticResource RtValue}" Text="{Binding PaddingVertical, StringFormat={}{0:0}}"/>
-            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_Hold}" Margin="10,0,6,0"/>
-            <Slider Style="{StaticResource RtSlider}" Width="110" Minimum="500" Maximum="10000" TickFrequency="500" Value="{Binding HoldMs}"/>
-            <TextBlock Style="{StaticResource RtValue}" Text="{Binding HoldMs, StringFormat={}{0:0} ms}"/>
-          </WrapPanel>
-
+          <TextBlock Style="{StaticResource RtSubTitle}" Text="{DynamicResource RealtimeTranslation_SectionDisplay}"/>
           <WrapPanel Style="{StaticResource RtRow}">
             <TextBlock Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_Align}"/>
             <ComboBox Style="{StaticResource RtCombo}" Width="86" SelectedIndex="{Binding HorizontalAlignmentIndex}" Margin="0,0,14,0">
@@ -252,7 +206,6 @@
               <ComboBoxItem Content="4"/>
             </ComboBox>
           </WrapPanel>
-
           <WrapPanel Style="{StaticResource RtRow}">
             <TextBlock Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_BottomMargin}"/>
             <Slider Style="{StaticResource RtSlider}" Width="100" Minimum="0" Maximum="400" TickFrequency="4" Value="{Binding BottomMargin}"/>
@@ -260,18 +213,120 @@
             <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_TopMargin}" Margin="10,0,6,0"/>
             <Slider Style="{StaticResource RtSlider}" Width="100" Minimum="0" Maximum="240" TickFrequency="4" Value="{Binding TopMargin}"/>
             <TextBlock Style="{StaticResource RtValue}" Text="{Binding TopMargin, StringFormat={}{0:0}}"/>
-            <CheckBox Content="{DynamicResource RealtimeTranslation_FadeAnimation}" IsChecked="{Binding FadeAnimation}" VerticalAlignment="Center" Margin="10,0,12,0"/>
-            <CheckBox Content="{DynamicResource RealtimeTranslation_StatusBadge}" IsChecked="{Binding ShowStatusBadge}" VerticalAlignment="Center"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_Hold}" Margin="10,0,6,0"/>
+            <Slider Style="{StaticResource RtSlider}" Width="110" Minimum="500" Maximum="10000" TickFrequency="500" Value="{Binding HoldMs}"/>
+            <TextBlock Style="{StaticResource RtValue}" Text="{Binding HoldMs, StringFormat={}{0:0} ms}"/>
+          </WrapPanel>
+          <WrapPanel Style="{StaticResource RtRow}">
+            <CheckBox Content="{DynamicResource RealtimeTranslation_FadeAnimation}" IsChecked="{Binding FadeAnimation}" VerticalAlignment="Center" Margin="0,0,18,0"/>
+            <CheckBox Content="{DynamicResource RealtimeTranslation_StatusBadge}" IsChecked="{Binding ShowStatusBadge}" VerticalAlignment="Center" Margin="0,0,18,0"/>
+            <CheckBox Content="{DynamicResource RealtimeTranslation_PreviewFallback}" IsChecked="{Binding PreviewFallback}" VerticalAlignment="Center"/>
           </WrapPanel>
 
+          <TextBlock Style="{StaticResource RtSubTitle}" Text="{DynamicResource RealtimeTranslation_SectionTranslatedStyle}"/>
           <WrapPanel Style="{StaticResource RtRow}">
+            <TextBlock Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_FontFamily}"/>
+            <ComboBox x:Name="CbFontFamily" Style="{StaticResource RtCombo}" Width="180" IsEditable="True"
+                      ItemsSource="{Binding FontFamilies}" Text="{Binding FontFamilyName, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,14,0"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_FontSize}"/>
+            <Slider Style="{StaticResource RtSlider}" Width="120" Minimum="16" Maximum="72" TickFrequency="1" Value="{Binding FontSize}"/>
+            <TextBlock Style="{StaticResource RtValue}" Text="{Binding FontSize, StringFormat={}{0:0}}"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_LineSpacing}" Margin="10,0,6,0"/>
+            <Slider Style="{StaticResource RtSlider}" Width="90" Minimum="0.8" Maximum="2" TickFrequency="0.1" Value="{Binding LineSpacing}"/>
+            <TextBlock Style="{StaticResource RtValue}" Text="{Binding LineSpacing, StringFormat={}{0:0.0}}"/>
+          </WrapPanel>
+          <WrapPanel Style="{StaticResource RtRow}">
+            <TextBlock Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_FontWeight}"/>
+            <ComboBox Style="{StaticResource RtCombo}" Width="90" SelectedIndex="{Binding FontWeightIndex}" Margin="0,0,14,0">
+              <ComboBoxItem Content="{DynamicResource RealtimeTranslation_WeightNormal}"/>
+              <ComboBoxItem Content="{DynamicResource RealtimeTranslation_WeightSemiBold}"/>
+              <ComboBoxItem Content="{DynamicResource RealtimeTranslation_WeightBold}"/>
+            </ComboBox>
+            <CheckBox Content="{DynamicResource RealtimeTranslation_Italic}" IsChecked="{Binding FontItalic}" Margin="0,0,18,0" VerticalAlignment="Center"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_TextColor}"/>
+            <controls:ColorField Width="126" Hex="{Binding TextColor, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+          </WrapPanel>
+          <WrapPanel Style="{StaticResource RtRow}">
+            <CheckBox Content="{DynamicResource RealtimeTranslation_Outline}" IsChecked="{Binding OutlineEnabled}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_OutlineColor}"/>
+            <controls:ColorField Width="126" Hex="{Binding OutlineColor, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,12,0"/>
+            <Slider Style="{StaticResource RtSlider}" Width="100" Minimum="0" Maximum="6" TickFrequency="0.5" Value="{Binding OutlineThickness}"/>
+            <TextBlock Style="{StaticResource RtValue}" Text="{Binding OutlineThickness, StringFormat={}{0:0.0}}"/>
+          </WrapPanel>
+          <WrapPanel Style="{StaticResource RtRow}">
+            <CheckBox Content="{DynamicResource RealtimeTranslation_Background}" IsChecked="{Binding BackgroundEnabled}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_BackgroundColor}"/>
+            <controls:ColorField Width="126" Hex="{Binding BackgroundColor, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,12,0"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_Opacity}"/>
+            <Slider Style="{StaticResource RtSlider}" Width="110" Minimum="0" Maximum="1" TickFrequency="0.05" Value="{Binding BackgroundOpacity}"/>
+            <TextBlock Style="{StaticResource RtValue}" Text="{Binding BackgroundOpacity, StringFormat={}{0:0.00}}"/>
+          </WrapPanel>
+          <WrapPanel Style="{StaticResource RtRow}">
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_CornerRadius}"/>
+            <Slider Style="{StaticResource RtSlider}" Width="90" Minimum="0" Maximum="24" TickFrequency="1" Value="{Binding CornerRadius}"/>
+            <TextBlock Style="{StaticResource RtValue}" Text="{Binding CornerRadius, StringFormat={}{0:0}}"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_PaddingH}" Margin="10,0,6,0"/>
+            <Slider Style="{StaticResource RtSlider}" Width="100" Minimum="0" Maximum="40" TickFrequency="1" Value="{Binding PaddingHorizontal}"/>
+            <TextBlock Style="{StaticResource RtValue}" Text="{Binding PaddingHorizontal, StringFormat={}{0:0}}"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_PaddingV}" Margin="10,0,6,0"/>
+            <Slider Style="{StaticResource RtSlider}" Width="100" Minimum="0" Maximum="30" TickFrequency="1" Value="{Binding PaddingVertical}"/>
+            <TextBlock Style="{StaticResource RtValue}" Text="{Binding PaddingVertical, StringFormat={}{0:0}}"/>
+          </WrapPanel>
+
+          <TextBlock Style="{StaticResource RtSubTitle}" Text="{DynamicResource RealtimeTranslation_SectionOriginalStyle}"/>
+          <WrapPanel Style="{StaticResource RtRow}">
+            <TextBlock Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_OriginalFontFamily}"/>
+            <ComboBox x:Name="CbOriginalFontFamily" Style="{StaticResource RtCombo}" Width="180" IsEditable="True"
+                      ItemsSource="{Binding FontFamilies}" Text="{Binding OriginalFontFamilyName, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,14,0"/>
             <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_OriginalFontSize}"/>
             <Slider Style="{StaticResource RtSlider}" Width="110" Minimum="10" Maximum="72" TickFrequency="1" Value="{Binding OriginalFontSize}"/>
             <TextBlock Style="{StaticResource RtValue}" Text="{Binding OriginalFontSize, StringFormat={}{0:0}}"/>
-            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_OriginalColor}" Margin="10,0,6,0"/>
-            <controls:ColorField Width="126" Hex="{Binding OriginalColor, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,14,0"/>
-            <Button Style="{StaticResource RtButton}" Content="{DynamicResource RealtimeTranslation_ResetStyle}" Click="BtnResetStyle_Click"/>
-            <CheckBox Content="{DynamicResource RealtimeTranslation_PreviewFallback}" IsChecked="{Binding PreviewFallback}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_OriginalLineSpacing}" Margin="10,0,6,0"/>
+            <Slider Style="{StaticResource RtSlider}" Width="90" Minimum="0.8" Maximum="2" TickFrequency="0.1" Value="{Binding OriginalLineSpacing}"/>
+            <TextBlock Style="{StaticResource RtValue}" Text="{Binding OriginalLineSpacing, StringFormat={}{0:0.0}}"/>
+          </WrapPanel>
+          <WrapPanel Style="{StaticResource RtRow}">
+            <TextBlock Style="{StaticResource RtFieldLabel}" Text="{DynamicResource RealtimeTranslation_OriginalFontWeight}"/>
+            <ComboBox Style="{StaticResource RtCombo}" Width="90" SelectedIndex="{Binding OriginalFontWeightIndex}" Margin="0,0,14,0">
+              <ComboBoxItem Content="{DynamicResource RealtimeTranslation_WeightNormal}"/>
+              <ComboBoxItem Content="{DynamicResource RealtimeTranslation_WeightSemiBold}"/>
+              <ComboBoxItem Content="{DynamicResource RealtimeTranslation_WeightBold}"/>
+            </ComboBox>
+            <CheckBox Content="{DynamicResource RealtimeTranslation_OriginalItalic}" IsChecked="{Binding OriginalItalic}" Margin="0,0,18,0" VerticalAlignment="Center"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_OriginalColor}"/>
+            <controls:ColorField Width="126" Hex="{Binding OriginalColor, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+          </WrapPanel>
+          <WrapPanel Style="{StaticResource RtRow}">
+            <CheckBox Content="{DynamicResource RealtimeTranslation_OriginalOutline}" IsChecked="{Binding OriginalOutlineEnabled}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_OriginalOutlineColor}"/>
+            <controls:ColorField Width="126" Hex="{Binding OriginalOutlineColor, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,12,0"/>
+            <Slider Style="{StaticResource RtSlider}" Width="100" Minimum="0" Maximum="6" TickFrequency="0.5" Value="{Binding OriginalOutlineThickness}"/>
+            <TextBlock Style="{StaticResource RtValue}" Text="{Binding OriginalOutlineThickness, StringFormat={}{0:0.0}}"/>
+          </WrapPanel>
+          <WrapPanel Style="{StaticResource RtRow}">
+            <CheckBox Content="{DynamicResource RealtimeTranslation_OriginalBackground}" IsChecked="{Binding OriginalBackgroundEnabled}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_OriginalBackgroundColor}"/>
+            <controls:ColorField Width="126" Hex="{Binding OriginalBackgroundColor, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,12,0"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_OriginalBackgroundOpacity}"/>
+            <Slider Style="{StaticResource RtSlider}" Width="100" Minimum="0" Maximum="1" TickFrequency="0.05" Value="{Binding OriginalBackgroundOpacity}"/>
+            <TextBlock Style="{StaticResource RtValue}" Text="{Binding OriginalBackgroundOpacity, StringFormat={}{0:0.00}}"/>
+          </WrapPanel>
+          <WrapPanel Style="{StaticResource RtRow}">
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_OriginalCornerRadius}"/>
+            <Slider Style="{StaticResource RtSlider}" Width="90" Minimum="0" Maximum="24" TickFrequency="1" Value="{Binding OriginalBackgroundCornerRadius}"/>
+            <TextBlock Style="{StaticResource RtValue}" Text="{Binding OriginalBackgroundCornerRadius, StringFormat={}{0:0}}"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_OriginalPaddingH}" Margin="10,0,6,0"/>
+            <Slider Style="{StaticResource RtSlider}" Width="90" Minimum="0" Maximum="40" TickFrequency="1" Value="{Binding OriginalBackgroundPaddingHorizontal}"/>
+            <TextBlock Style="{StaticResource RtValue}" Text="{Binding OriginalBackgroundPaddingHorizontal, StringFormat={}{0:0}}"/>
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_OriginalPaddingV}" Margin="10,0,6,0"/>
+            <Slider Style="{StaticResource RtSlider}" Width="90" Minimum="0" Maximum="30" TickFrequency="1" Value="{Binding OriginalBackgroundPaddingVertical}"/>
+            <TextBlock Style="{StaticResource RtValue}" Text="{Binding OriginalBackgroundPaddingVertical, StringFormat={}{0:0}}"/>
+          </WrapPanel>
+          <WrapPanel Style="{StaticResource RtRow}">
+            <TextBlock Style="{StaticResource RtLabel}" Text="{DynamicResource RealtimeTranslation_OriginalGap}"/>
+            <Slider Style="{StaticResource RtSlider}" Width="110" Minimum="0" Maximum="40" TickFrequency="1" Value="{Binding OriginalGap}"/>
+            <TextBlock Style="{StaticResource RtValue}" Text="{Binding OriginalGap, StringFormat={}{0:0}}"/>
+            <Button Style="{StaticResource RtButton}" Content="{DynamicResource RealtimeTranslation_ResetStyle}" Click="BtnResetStyle_Click" Margin="14,0,6,0"/>
           </WrapPanel>
         </StackPanel>
       </Border>

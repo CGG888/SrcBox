@@ -387,19 +387,30 @@ namespace LibmpvIptvClient
         void OnRealtimeSubtitleReady(SubtitleDisplay display)
         {
             if (display == null) return;
-            if (!IsVisible) return;
+            // Translation completes on a worker thread; every WPF member (including IsVisible)
+            // must be touched on the UI dispatcher thread.
+            if (Dispatcher.CheckAccess())
+            {
+                HandleRealtimeSubtitleReadyOnUi(display);
+                return;
+            }
             try
             {
-                Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    if (!_realtimeSubtitleRunning) return;
-                    if (display.Sequence < _realtimeSubtitleSequence) return;
-                    _realtimeSubtitleSequence = display.Sequence;
-                    if (_shell.IsPaused) return;
-                    EnqueueRealtimeSubtitle(display);
-                }), DispatcherPriority.Normal);
+                Dispatcher.BeginInvoke(
+                    new Action(() => HandleRealtimeSubtitleReadyOnUi(display)),
+                    DispatcherPriority.Normal);
             }
             catch { }
+        }
+
+        void HandleRealtimeSubtitleReadyOnUi(SubtitleDisplay display)
+        {
+            if (!IsVisible) return;
+            if (!_realtimeSubtitleRunning) return;
+            if (display.Sequence < _realtimeSubtitleSequence) return;
+            _realtimeSubtitleSequence = display.Sequence;
+            if (_shell.IsPaused) return;
+            EnqueueRealtimeSubtitle(display);
         }
 
         /// <summary>Shows sentence cards in order with a short reading time instead of flashing past.</summary>
@@ -502,6 +513,12 @@ namespace LibmpvIptvClient
                         if (!RealtimeSubtitlePopup.IsOpen) return;
                         MoveRealtimeSubtitlePopup();
                         ApplyRealtimeSubtitlePopupStyle();
+                        // The popup HWND may only exist after its first layout pass; re-assert
+                        // placement once more so the first caption of a session is never misplaced.
+                        Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            if (RealtimeSubtitlePopup.IsOpen) MoveRealtimeSubtitlePopup();
+                        }), DispatcherPriority.Render);
                     }), DispatcherPriority.Loaded);
                 }
                 else

@@ -61,6 +61,8 @@ namespace LibmpvIptvClient.Services.Translation
                         var failed = TranslationHttpHelper.ClassifyHttpFailure(
                             (int)response.StatusCode, body, providerId, providerName,
                             TranslationHttpHelper.ParseRetryAfter(response));
+                        if (failed.ErrorKind == TranslationErrorKind.Quota && failed.RetryAfterSeconds <= 0)
+                            failed.RetryAfterSeconds = 3600; // Anonymous quota resets daily.
                         failed.LatencyMs = (int)sw.ElapsedMilliseconds;
                         return failed;
                     }
@@ -77,27 +79,36 @@ namespace LibmpvIptvClient.Services.Translation
                     if (quotaFinished)
                     {
                         sw.Stop();
-                        return TranslationResult.Fail(TranslationErrorKind.Quota, "MyMemory daily quota exceeded.", providerId, providerName);
+                        var quota = TranslationResult.Fail(TranslationErrorKind.Quota, "MyMemory daily quota exceeded.", providerId, providerName);
+                        quota.RetryAfterSeconds = 3600;
+                        quota.LatencyMs = (int)sw.ElapsedMilliseconds;
+                        return quota;
                     }
                     if (status != 200)
                     {
                         sw.Stop();
                         var message = TranslationHttpHelper.TryReadJsonError(body) ?? $"MyMemory status {status}";
-                        var kind = status == 429 ? TranslationErrorKind.RateLimited
-                            : status == 403 && (message.Contains("MYMEMORY WARNING", StringComparison.OrdinalIgnoreCase)
-                                || message.Contains("FREE TRANSLATIONS", StringComparison.OrdinalIgnoreCase)) ? TranslationErrorKind.Quota
-                            : status is 401 or 403 ? TranslationErrorKind.Auth
-                            : status is 400 or 413 ? TranslationErrorKind.InvalidResponse
-                            : TranslationErrorKind.Server;
+                        var quotaLike = TranslationHttpHelper.IsQuotaMessage(message);
+                        var kind = status == 429
+                            ? (quotaLike ? TranslationErrorKind.Quota : TranslationErrorKind.RateLimited)
+                            : status is 401 or 403
+                                ? (quotaLike ? TranslationErrorKind.Quota : TranslationErrorKind.Auth)
+                                : status is 400 or 413 ? TranslationErrorKind.InvalidResponse
+                                : TranslationErrorKind.Server;
+                        var errorText = kind == TranslationErrorKind.Quota
+                            ? "MyMemory daily quota exceeded: " + message
+                            : message;
                         return new TranslationResult
                         {
                             Success = false,
                             ErrorKind = kind,
-                            ErrorMessage = TranslationHttpHelper.Truncate(message, 240),
+                            ErrorMessage = TranslationHttpHelper.Truncate(errorText, 320),
                             ProviderId = providerId,
                             ProviderName = providerName,
                             LatencyMs = (int)sw.ElapsedMilliseconds,
-                            RetryAfterSeconds = kind == TranslationErrorKind.RateLimited ? 60 : 0
+                            // MyMemory's anonymous quota resets daily; back off for an hour.
+                            RetryAfterSeconds = kind == TranslationErrorKind.Quota ? 3600
+                                : kind == TranslationErrorKind.RateLimited ? 60 : 0
                         };
                     }
 
@@ -114,7 +125,10 @@ namespace LibmpvIptvClient.Services.Translation
                         piece.Contains("USED ALL AVAILABLE FREE TRANSLATIONS", StringComparison.OrdinalIgnoreCase))
                     {
                         sw.Stop();
-                        return TranslationResult.Fail(TranslationErrorKind.Quota, "MyMemory daily quota exceeded.", providerId, providerName);
+                        var quota = TranslationResult.Fail(TranslationErrorKind.Quota, "MyMemory daily quota exceeded.", providerId, providerName);
+                        quota.RetryAfterSeconds = 3600;
+                        quota.LatencyMs = (int)sw.ElapsedMilliseconds;
+                        return quota;
                     }
                     if (i > 0 && translated.Length > 0 && piece.Length > 0)
                         translated.Append(' ');

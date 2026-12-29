@@ -52,7 +52,6 @@ namespace LibmpvIptvClient.Services.Translation
                     new { role = "system", content = systemPrompt },
                     new { role = "user", content = userText }
                 },
-                temperature = 0.0,
                 stream = false
             };
 
@@ -114,7 +113,7 @@ namespace LibmpvIptvClient.Services.Translation
                 var searchUrl = resolvedBase.Substring(0, cfIdx) + "/ai/models/search?per_page=200";
                 try
                 {
-                    var models = await FetchModelsAsync(searchUrl, config, parseGeminiNative: false, cancellationToken).ConfigureAwait(false);
+                    var models = await FetchModelsAsync(searchUrl, config, cancellationToken).ConfigureAwait(false);
                     if (models.Count > 0) return models;
                 }
                 catch (Exception ex)
@@ -143,7 +142,7 @@ namespace LibmpvIptvClient.Services.Translation
             {
                 try
                 {
-                    var models = await FetchModelsAsync(url, config, parseGeminiNative: false, cancellationToken).ConfigureAwait(false);
+                    var models = await FetchModelsAsync(url, config, cancellationToken).ConfigureAwait(false);
                     if (models.Count > 0) return models;
                 }
                 catch (Exception ex)
@@ -159,7 +158,6 @@ namespace LibmpvIptvClient.Services.Translation
         private async Task<IReadOnlyList<string>> FetchModelsAsync(
             string url,
             TranslationProviderConfig config,
-            bool parseGeminiNative,
             CancellationToken cancellationToken)
         {
             using var httpRequest = new HttpRequestMessage(HttpMethod.Get, url);
@@ -180,7 +178,6 @@ namespace LibmpvIptvClient.Services.Translation
 
             var models = ParseModelList(body);
             models.Sort(StringComparer.OrdinalIgnoreCase);
-            _ = parseGeminiNative;
             return models;
         }
 
@@ -236,15 +233,64 @@ namespace LibmpvIptvClient.Services.Translation
                 id = id!.Trim();
                 if (id.StartsWith("models/", StringComparison.OrdinalIgnoreCase))
                     id = id.Substring("models/".Length);
-                if (id.Length > 0 && !output.Contains(id, StringComparer.OrdinalIgnoreCase))
+                if (id.Length == 0) continue;
+                if (item.ValueKind == JsonValueKind.Object && !IsChatCandidate(item))
+                    continue;
+                if (!output.Contains(id, StringComparer.OrdinalIgnoreCase))
                     output.Add(id);
             }
+        }
+
+        /// <summary>
+        /// Skips catalogue entries that explicitly advertise a non-chat modality. Catalogues such as
+        /// OpenCode Zen mix image/video/decision models and Anthropic-only APIs into one list, which
+        /// must not be offered for the OpenAI /chat/completions translation adapter.
+        /// </summary>
+        private static bool IsChatCandidate(JsonElement item)
+        {
+            if (item.TryGetProperty("type", out var typeEl) && typeEl.ValueKind == JsonValueKind.String)
+            {
+                var type = (typeEl.GetString() ?? "").Trim().ToLowerInvariant();
+                if (type is "image" or "video" or "audio" or "speech" or "tts" or "transcription"
+                    or "embedding" or "embeddings" or "rerank" or "moderation" or "decision"
+                    or "realtime" or "voice")
+                    return false;
+            }
+            if (item.TryGetProperty("api", out var apiEl) && apiEl.ValueKind == JsonValueKind.Object)
+            {
+                var hasChat = apiEl.TryGetProperty("chat-completions", out _)
+                    || apiEl.TryGetProperty("chat_completions", out _);
+                if (!hasChat) return false;
+            }
+            if (item.TryGetProperty("supportedGenerationMethods", out var methods) && methods.ValueKind == JsonValueKind.Array)
+            {
+                var canGenerate = false;
+                foreach (var method in methods.EnumerateArray())
+                {
+                    if (method.ValueKind == JsonValueKind.String &&
+                        string.Equals(method.GetString(), "generateContent", StringComparison.OrdinalIgnoreCase))
+                    {
+                        canGenerate = true;
+                        break;
+                    }
+                }
+                if (!canGenerate) return false;
+            }
+            return true;
         }
 
         private static string? ResolveBaseUrl(TranslationProviderConfig config)
         {
             var baseUrl = (config.BaseUrl ?? "").Trim();
             if (baseUrl.Length == 0) return null;
+            // Legacy OpenCode Zen base URL saved by old configs/presets.
+            const string legacyZen = "opencode.ai/zen/v1";
+            var zenIndex = baseUrl.IndexOf(legacyZen, StringComparison.OrdinalIgnoreCase);
+            if (zenIndex >= 0)
+            {
+                baseUrl = baseUrl.Substring(0, zenIndex) + "opencode.ai/inference/openai/v1"
+                    + baseUrl.Substring(zenIndex + legacyZen.Length);
+            }
             if (baseUrl.Contains("{account_id}", StringComparison.OrdinalIgnoreCase))
             {
                 var account = (config.AccountId ?? "").Trim();

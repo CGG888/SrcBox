@@ -279,7 +279,9 @@ namespace LibmpvIptvClient.Services.Translation
                 TranslationErrorKind.ModelNotFound => 600,
                 TranslationErrorKind.Configuration => 600,
                 TranslationErrorKind.Unsupported => 600,
-                TranslationErrorKind.Quota => 600,
+                TranslationErrorKind.Quota => failure.RetryAfterSeconds > 0
+                    ? Math.Clamp(failure.RetryAfterSeconds, 5, 3600)
+                    : 600,
                 TranslationErrorKind.RateLimited => failure.RetryAfterSeconds > 0 ? Math.Clamp(failure.RetryAfterSeconds, 5, 3600) : 60,
                 TranslationErrorKind.Timeout => 20,
                 TranslationErrorKind.Network => 20,

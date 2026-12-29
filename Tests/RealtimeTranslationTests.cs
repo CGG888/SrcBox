@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using LibmpvIptvClient;
@@ -100,6 +103,42 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void SubtitleStyle_IndependentOriginalStyleNormalizesAndClones()
+        {
+            var style = new SubtitleStyleConfig
+            {
+                FontFamily = "Segoe UI",
+                FontWeight = "Bold",
+                OutlineColor = "#112233",
+                OutlineThickness = 3,
+                OriginalFontFamily = "",
+                OriginalFontWeight = "",
+                OriginalOutlineColor = "",
+                OriginalOutlineThickness = -1,
+                OriginalGap = 99,
+                LineSpacing = 5,
+                OriginalLineSpacing = 0.1,
+                OriginalBackgroundOpacity = 3,
+                OriginalBackgroundCornerRadius = 99
+            };
+            style.Normalize();
+
+            Assert.AreEqual("Segoe UI", style.OriginalFontFamily);
+            Assert.AreEqual("Bold", style.OriginalFontWeight);
+            Assert.AreEqual("#112233", style.OriginalOutlineColor);
+            Assert.AreEqual(3, style.OriginalOutlineThickness);
+            Assert.AreEqual(40, style.OriginalGap);
+            Assert.AreEqual(2.0, style.LineSpacing);
+            Assert.AreEqual(0.8, style.OriginalLineSpacing);
+            Assert.AreEqual(1, style.OriginalBackgroundOpacity);
+            Assert.AreEqual(24, style.OriginalBackgroundCornerRadius);
+
+            var copy = style.Clone();
+            copy.OriginalFontFamily = "Arial";
+            Assert.AreEqual("Segoe UI", style.OriginalFontFamily);
+        }
+
+        [TestMethod]
         public void Clone_IsDeepForStyleAndProviders()
         {
             var cfg = new RealtimeTranslationConfig();
@@ -192,6 +231,34 @@ namespace LibmpvIptvClient.Tests
             var custom = TranslationProviderPresets.CreateConfig(TranslationProviderPresets.CustomOpenAiPresetId);
             Assert.IsTrue(custom.Enabled);
             Assert.AreEqual(TranslationProviderKind.OpenAiCompatible, custom.Kind);
+        }
+
+        [TestMethod]
+        public void MigrateLegacy_UpdatesOutdatedPresetDefaultsOnly()
+        {
+            var zen = TranslationProviderPresets.CreateConfig("opencode-zen");
+            zen.BaseUrl = "https://opencode.ai/zen/v1";
+            zen.Model = "hy4-flash-free";
+            TranslationProviderPresets.MigrateLegacy(zen);
+            Assert.AreEqual("https://opencode.ai/inference/openai/v1", zen.BaseUrl);
+            Assert.AreEqual("deepseek-v4.1-flash-free", zen.Model);
+
+            var customZen = TranslationProviderPresets.CreateConfig("opencode-zen");
+            customZen.BaseUrl = "https://example.test/v1";
+            customZen.Model = "my-custom-model";
+            TranslationProviderPresets.MigrateLegacy(customZen);
+            Assert.AreEqual("https://example.test/v1", customZen.BaseUrl);
+            Assert.AreEqual("my-custom-model", customZen.Model);
+
+            var zhipu = TranslationProviderPresets.CreateConfig("zhipu-flash");
+            zhipu.Model = "glm-4-flash";
+            TranslationProviderPresets.MigrateLegacy(zhipu);
+            Assert.AreEqual("glm-4.5-flash", zhipu.Model);
+
+            var gemini = TranslationProviderPresets.CreateConfig("gemini-free");
+            gemini.Model = "gemini-2.0-flash-lite";
+            TranslationProviderPresets.MigrateLegacy(gemini);
+            Assert.AreEqual("gemini-3.5-flash-lite", gemini.Model);
         }
 
         [TestMethod]
@@ -379,6 +446,155 @@ namespace LibmpvIptvClient.Tests
             Assert.IsTrue(second.Success);
             Assert.AreEqual("你好", second.Text);
             Assert.AreEqual(1, fake.Calls);
+        }
+
+        private sealed class StubHttpHandler : HttpMessageHandler
+        {
+            private readonly Func<HttpRequestMessage, HttpResponseMessage> _handler;
+            public StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> handler) => _handler = handler;
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+                => Task.FromResult(_handler(request));
+        }
+
+        [TestMethod]
+        public void HttpFailure_429QuotaBody_IsQuotaAndPreservesMessage()
+        {
+            var body = "{\"type\":\"error\",\"error\":{\"type\":\"FreeUsageLimitError\",\"message\":\"Free usage limit reached. Please subscribe to OpenCode Go.\"}}";
+            var result = TranslationHttpHelper.ClassifyHttpFailure(429, body, "p", "OpenCode Zen", 3608);
+
+            Assert.AreEqual(TranslationErrorKind.Quota, result.ErrorKind);
+            StringAssert.Contains(result.ErrorMessage, "Free usage limit reached");
+            Assert.AreEqual(3608, result.RetryAfterSeconds);
+        }
+
+        [TestMethod]
+        public void HttpFailure_Auth_KeepsProviderDetail()
+        {
+            var result = TranslationHttpHelper.ClassifyHttpFailure(
+                401, "{\"error\":{\"message\":\"Invalid API key provided\"}}", "p", "Provider", 0);
+
+            Assert.AreEqual(TranslationErrorKind.Auth, result.ErrorKind);
+            StringAssert.Contains(result.ErrorMessage, "Invalid API key provided");
+        }
+
+        [TestMethod]
+        public async Task MyMemory_429WarningBody_IsQuotaWithRetryAfter()
+        {
+            var body = "{\"responseData\":{\"translatedText\":\"MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS FOR TODAY.\"},\"responseStatus\":429}";
+            var http = new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage((HttpStatusCode)429)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            }));
+            var service = new MyMemoryTranslationService(http);
+            var config = new TranslationProviderConfig
+            {
+                Id = "m1", Name = "MyMemory", Kind = TranslationProviderKind.MyMemory, Enabled = true
+            };
+
+            var result = await service.TranslateAsync(
+                new TranslationRequest { Text = "hello", SourceLanguage = "en", TargetLanguage = "zh-Hans" },
+                config, CancellationToken.None);
+
+            Assert.AreEqual(TranslationErrorKind.Quota, result.ErrorKind);
+            Assert.AreEqual(3600, result.RetryAfterSeconds);
+            StringAssert.Contains(result.ErrorMessage, "MYMEMORY WARNING");
+        }
+
+        [TestMethod]
+        public async Task OpenAiCompatible_LegacyZenBaseUrlIsMigrated()
+        {
+            Uri? seenUri = null;
+            var http = new HttpClient(new StubHttpHandler(request =>
+            {
+                seenUri = request.RequestUri;
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        "{\"choices\":[{\"message\":{\"content\":\"你好\"}}]}",
+                        Encoding.UTF8, "application/json")
+                };
+            }));
+            var service = new OpenAiCompatibleTranslationService(http);
+            var config = new TranslationProviderConfig
+            {
+                Id = "z1", Name = "OpenCode Zen", Kind = TranslationProviderKind.OpenAiCompatible,
+                Enabled = true, BaseUrl = "https://opencode.ai/zen/v1", Model = "deepseek-v4.1-flash-free"
+            };
+
+            var result = await service.TranslateAsync(
+                new TranslationRequest { Text = "hello", SourceLanguage = "en", TargetLanguage = "zh-Hans" },
+                config, CancellationToken.None);
+
+            Assert.IsTrue(result.Success);
+            Assert.AreEqual("https://opencode.ai/inference/openai/v1/chat/completions", seenUri!.ToString());
+        }
+
+        [TestMethod]
+        public async Task OpenAiCompatible_GeminiFallsBackToNativeModelList()
+        {
+            var requested = new List<string>();
+            var http = new HttpClient(new StubHttpHandler(request =>
+            {
+                var url = request.RequestUri!.ToString();
+                requested.Add(url);
+                if (url.Contains("/openai/models", StringComparison.OrdinalIgnoreCase))
+                    return new HttpResponseMessage(HttpStatusCode.NotFound);
+                if (url.Contains("generativelanguage.googleapis.com/v1beta/models?key=g-key", StringComparison.OrdinalIgnoreCase))
+                {
+                    var body = "{\"models\":[" +
+                        "{\"name\":\"models/gemini-3.5-flash-lite\",\"supportedGenerationMethods\":[\"generateContent\"]}," +
+                        "{\"name\":\"models/text-embedding-004\",\"supportedGenerationMethods\":[\"embedContent\"]}]}";
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(body, Encoding.UTF8, "application/json")
+                    };
+                }
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }));
+            var service = new OpenAiCompatibleTranslationService(http);
+            var config = new TranslationProviderConfig
+            {
+                Id = "g1", Name = "Gemini", Kind = TranslationProviderKind.OpenAiCompatible, Enabled = true,
+                BaseUrl = "https://generativelanguage.googleapis.com/v1beta/openai",
+                ApiKey = "g-key", Model = "gemini-3.5-flash-lite"
+            };
+
+            var models = await service.ListModelsAsync(config, CancellationToken.None);
+
+            CollectionAssert.AreEqual(new[] { "gemini-3.5-flash-lite" }, models.ToList());
+            Assert.IsTrue(requested.Any(u => u.Contains("generativelanguage.googleapis.com/v1beta/models?key=g-key", StringComparison.OrdinalIgnoreCase)));
+        }
+
+        [TestMethod]
+        public async Task OpenAiCompatible_CloudflareUsesModelSearchEndpoint()
+        {
+            var requested = new List<string>();
+            var http = new HttpClient(new StubHttpHandler(request =>
+            {
+                var url = request.RequestUri!.ToString();
+                requested.Add(url);
+                if (url.Contains("/ai/models/search", StringComparison.OrdinalIgnoreCase))
+                {
+                    var body = "{\"success\":true,\"result\":[{\"name\":\"@cf/meta/llama-3-8b-instruct\"}]}";
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(body, Encoding.UTF8, "application/json")
+                    };
+                }
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }));
+            var service = new OpenAiCompatibleTranslationService(http);
+            var config = new TranslationProviderConfig
+            {
+                Id = "cf1", Name = "Cloudflare", Kind = TranslationProviderKind.OpenAiCompatible, Enabled = true,
+                BaseUrl = "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1",
+                AccountId = "acc123", ApiKey = "cf-key", Model = "@cf/meta/llama-3-8b-instruct"
+            };
+
+            var models = await service.ListModelsAsync(config, CancellationToken.None);
+
+            CollectionAssert.AreEqual(new[] { "@cf/meta/llama-3-8b-instruct" }, models.ToList());
+            Assert.IsTrue(requested.Any(u => u.Contains("accounts/acc123/ai/models/search", StringComparison.OrdinalIgnoreCase)));
         }
     }
 
@@ -786,6 +1002,18 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void ParseModelList_FiltersNonChatCatalogueEntries()
+        {
+            var body = "{\"data\":[" +
+                "{\"id\":\"deepseek-v4.1-flash-free\",\"type\":\"chat\",\"api\":{\"chat-completions\":{\"base_url\":\"x\"}}}," +
+                "{\"id\":\"image-model\",\"type\":\"image\"}," +
+                "{\"id\":\"decision-model\",\"type\":\"decision\"}," +
+                "{\"id\":\"anthropic-only\",\"api\":{\"messages\":{}}}]}";
+            var models = OpenAiCompatibleTranslationService.ParseModelList(body);
+            CollectionAssert.AreEqual(new[] { "deepseek-v4.1-flash-free" }, models);
+        }
+
+        [TestMethod]
         public void ExtractContent_DoesNotReturnReasoningOnlyOutput()
         {
             Assert.AreEqual("", OpenAiCompatibleTranslationService.ExtractContent(
@@ -1086,6 +1314,58 @@ namespace LibmpvIptvClient.Tests
             vm.OnlyFreeModels = true;
             Assert.AreEqual(3, vm.Models.Count, "Fallback to all models prevents an empty dropdown.");
             Assert.AreEqual("glm-4-plus", vm.SelectedProvider!.Model);
+        }
+
+        [TestMethod]
+        public void SettingsViewModel_RoundTripsIndependentOriginalStyle()
+        {
+            var router = new TranslationRouter(usage: new TranslationUsageStore(persist: false));
+            var vm = new LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings.SettingsRealtimeTranslationViewModel(router);
+            var cfg = new RealtimeTranslationConfig
+            {
+                Style = new SubtitleStyleConfig
+                {
+                    OriginalFontFamily = "Arial",
+                    OriginalFontWeight = "Bold",
+                    OriginalItalic = true,
+                    OriginalOutlineColor = "#112233",
+                    OriginalOutlineThickness = 1.5,
+                    OriginalBackgroundEnabled = true,
+                    OriginalBackgroundColor = "#445566",
+                    OriginalBackgroundOpacity = 0.5,
+                    OriginalBackgroundCornerRadius = 8,
+                    OriginalBackgroundPaddingHorizontal = 10,
+                    OriginalBackgroundPaddingVertical = 4,
+                    OriginalGap = 12,
+                    LineSpacing = 1.4,
+                    OriginalLineSpacing = 1.2
+                }
+            };
+            cfg.Normalize();
+            vm.LoadFrom(cfg);
+
+            Assert.AreEqual("Arial", vm.OriginalFontFamilyName);
+            Assert.AreEqual(2, vm.OriginalFontWeightIndex);
+            Assert.IsTrue(vm.OriginalItalic);
+            Assert.IsTrue(vm.OriginalBackgroundEnabled);
+            Assert.AreEqual(12, vm.OriginalGap);
+            Assert.AreEqual(1.4, vm.LineSpacing);
+
+            var saved = vm.BuildSaveConfig().Style;
+            Assert.AreEqual("Arial", saved.OriginalFontFamily);
+            Assert.AreEqual("Bold", saved.OriginalFontWeight);
+            Assert.IsTrue(saved.OriginalItalic);
+            Assert.AreEqual("#112233", saved.OriginalOutlineColor);
+            Assert.AreEqual(1.5, saved.OriginalOutlineThickness);
+            Assert.IsTrue(saved.OriginalBackgroundEnabled);
+            Assert.AreEqual("#445566", saved.OriginalBackgroundColor);
+            Assert.AreEqual(0.5, saved.OriginalBackgroundOpacity);
+            Assert.AreEqual(8, saved.OriginalBackgroundCornerRadius);
+            Assert.AreEqual(10, saved.OriginalBackgroundPaddingHorizontal);
+            Assert.AreEqual(4, saved.OriginalBackgroundPaddingVertical);
+            Assert.AreEqual(12, saved.OriginalGap);
+            Assert.AreEqual(1.4, saved.LineSpacing);
+            Assert.AreEqual(1.2, saved.OriginalLineSpacing);
         }
     }
 }

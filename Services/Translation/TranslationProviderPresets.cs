@@ -19,13 +19,13 @@ namespace LibmpvIptvClient.Services.Translation
             new()
             {
                 PresetId = "opencode-zen", DisplayName = "OpenCode Zen", Kind = TranslationProviderKind.OpenAiCompatible,
-                Group = "free", BaseUrl = "https://opencode.ai/zen/v1", DefaultModel = "",
+                Group = "free", BaseUrl = "https://opencode.ai/inference/openai/v1", DefaultModel = "deepseek-v4.1-flash-free",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_OpenCodeZen"
             },
             new()
             {
                 PresetId = "zhipu-flash", DisplayName = "智谱 BigModel (Flash)", Kind = TranslationProviderKind.OpenAiCompatible,
-                Group = "free", BaseUrl = "https://open.bigmodel.cn/api/paas/v4", DefaultModel = "glm-4-flash",
+                Group = "free", BaseUrl = "https://open.bigmodel.cn/api/paas/v4", DefaultModel = "glm-4.5-flash",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_Zhipu"
             },
             new()
@@ -55,7 +55,7 @@ namespace LibmpvIptvClient.Services.Translation
             new()
             {
                 PresetId = "gemini-free", DisplayName = "Google Gemini Free", Kind = TranslationProviderKind.OpenAiCompatible,
-                Group = "free", BaseUrl = "https://generativelanguage.googleapis.com/v1beta/openai", DefaultModel = "gemini-2.0-flash-lite",
+                Group = "free", BaseUrl = "https://generativelanguage.googleapis.com/v1beta/openai", DefaultModel = "gemini-3.5-flash-lite",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_Gemini"
             },
             new()
@@ -195,6 +195,43 @@ namespace LibmpvIptvClient.Services.Translation
 
         public static IEnumerable<TranslationProviderPreset> ByGroup(string group)
             => All.Where(p => string.Equals(p.Group, group, StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>
+        /// Migrates known-outdated preset defaults saved by earlier versions while leaving any
+        /// user-customised BaseUrl / model untouched.
+        /// </summary>
+        public static void MigrateLegacy(TranslationProviderConfig provider)
+        {
+            if (provider == null || string.IsNullOrWhiteSpace(provider.PresetId)) return;
+            var preset = Find(provider.PresetId);
+            if (preset == null) return;
+
+            var baseUrl = (provider.BaseUrl ?? "").Trim().TrimEnd('/');
+            if (string.Equals(provider.PresetId, "opencode-zen", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.Equals(baseUrl, "https://opencode.ai/zen/v1", StringComparison.OrdinalIgnoreCase))
+                    provider.BaseUrl = preset.BaseUrl;
+                var model = (provider.Model ?? "").Trim();
+                if (model.Length == 0 || string.Equals(model, "hy4-flash-free", StringComparison.OrdinalIgnoreCase))
+                    provider.Model = preset.DefaultModel;
+            }
+            else if (string.Equals(provider.PresetId, "zhipu-flash", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.Equals((provider.Model ?? "").Trim(), "glm-4-flash", StringComparison.OrdinalIgnoreCase))
+                    provider.Model = preset.DefaultModel;
+            }
+            else if (string.Equals(provider.PresetId, "gemini-free", StringComparison.OrdinalIgnoreCase))
+            {
+                var model = (provider.Model ?? "").Trim();
+                if (model.Equals("gemini-2.0-flash-lite", StringComparison.OrdinalIgnoreCase)
+                    || model.Equals("gemini-2.0-flash", StringComparison.OrdinalIgnoreCase)
+                    || model.Equals("gemini-2.5-flash-lite", StringComparison.OrdinalIgnoreCase)
+                    || model.Equals("gemini-2.5-flash", StringComparison.OrdinalIgnoreCase))
+                {
+                    provider.Model = preset.DefaultModel;
+                }
+            }
+        }
 
         public static TranslationProviderConfig CreateConfig(string presetId)
         {

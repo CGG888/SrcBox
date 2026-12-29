@@ -38,31 +38,34 @@ namespace LibmpvIptvClient.Services.Translation
                 >= 500 => TranslationErrorKind.Server,
                 _ => TranslationErrorKind.InvalidResponse
             };
-            if (statusCode == 400 && message.Contains("quota", StringComparison.OrdinalIgnoreCase))
-                kind = TranslationErrorKind.Quota;
-            if (message.Contains("quota", StringComparison.OrdinalIgnoreCase) ||
-                message.Contains("insufficient", StringComparison.OrdinalIgnoreCase) ||
-                message.Contains("余额", StringComparison.OrdinalIgnoreCase))
+            if (IsQuotaMessage(message))
             {
-                if (kind is TranslationErrorKind.InvalidResponse or TranslationErrorKind.RateLimited)
+                // 429 bodies from free tiers often explain an exhausted quota (e.g. OpenCode Zen
+                // FreeUsageLimitError or MyMemory's daily limit) instead of a transient rate limit.
+                if (kind is TranslationErrorKind.InvalidResponse or TranslationErrorKind.RateLimited or TranslationErrorKind.Server)
                     kind = TranslationErrorKind.Quota;
             }
 
-            var text = string.IsNullOrWhiteSpace(message) ? $"HTTP {statusCode}" : $"HTTP {statusCode}: {message}";
-            if (kind == TranslationErrorKind.Auth)
-                text = "Authentication failed (HTTP " + statusCode + "). Check the API key.";
-            else if (kind == TranslationErrorKind.RateLimited)
-                text = "Rate limited (HTTP 429).";
-            else if (kind == TranslationErrorKind.ModelNotFound)
-                text = "Model or endpoint not found (HTTP 404).";
-            else if (kind == TranslationErrorKind.Quota)
-                text = "Quota exceeded: " + message;
+            var detail = string.IsNullOrWhiteSpace(message) ? "" : message;
+            var text = kind switch
+            {
+                TranslationErrorKind.Auth => $"Authentication failed (HTTP {statusCode}). Check the API key."
+                    + (detail.Length > 0 ? " " + detail : ""),
+                TranslationErrorKind.RateLimited => $"Rate limited (HTTP {statusCode})."
+                    + (detail.Length > 0 ? " " + detail : ""),
+                TranslationErrorKind.ModelNotFound => $"Model or endpoint not found (HTTP {statusCode})."
+                    + (detail.Length > 0 ? " " + detail : ""),
+                TranslationErrorKind.Quota => $"Quota or usage limit exceeded (HTTP {statusCode}): {detail}",
+                TranslationErrorKind.Timeout => $"Request timed out (HTTP {statusCode})." + (detail.Length > 0 ? " " + detail : ""),
+                TranslationErrorKind.Server => $"Provider server error (HTTP {statusCode})." + (detail.Length > 0 ? " " + detail : ""),
+                _ => detail.Length > 0 ? $"HTTP {statusCode}: {detail}" : $"HTTP {statusCode}"
+            };
 
             return new TranslationResult
             {
                 Success = false,
                 ErrorKind = kind,
-                ErrorMessage = Truncate(text, 240),
+                ErrorMessage = Truncate(text, 320),
                 ProviderId = providerId,
                 ProviderName = providerName,
                 RetryAfterSeconds = retryAfterSeconds
@@ -72,11 +75,11 @@ namespace LibmpvIptvClient.Services.Translation
         public static int ParseRetryAfter(HttpResponseMessage response)
         {
             var retry = response.Headers.RetryAfter;
-            if (retry == null) return 60;
+            if (retry == null) return 0;
             if (retry.Delta.HasValue) return Math.Clamp((int)retry.Delta.Value.TotalSeconds, 1, 3600);
             if (retry.Date.HasValue)
                 return Math.Clamp((int)(retry.Date.Value - DateTimeOffset.UtcNow).TotalSeconds, 1, 3600);
-            return 60;
+            return 0;
         }
 
         public static string Truncate(string? value, int max)
@@ -134,21 +137,64 @@ namespace LibmpvIptvClient.Services.Translation
             {
                 using var doc = JsonDocument.Parse(body);
                 var root = doc.RootElement;
+                if (root.ValueKind != JsonValueKind.Object) return null;
                 if (root.TryGetProperty("error", out var err))
                 {
                     if (err.ValueKind == JsonValueKind.String) return err.GetString();
-                    if (err.ValueKind == JsonValueKind.Object && err.TryGetProperty("message", out var m))
-                        return m.GetString();
+                    if (err.ValueKind == JsonValueKind.Object)
+                    {
+                        if (err.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String)
+                            return m.GetString();
+                        if (err.TryGetProperty("type", out var typeEl) && typeEl.ValueKind == JsonValueKind.String)
+                            return typeEl.GetString();
+                        if (err.TryGetProperty("code", out var codeEl) && codeEl.ValueKind == JsonValueKind.String)
+                            return codeEl.GetString();
+                    }
+                }
+                if (root.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var item in errors.EnumerateArray())
+                    {
+                        if (item.ValueKind == JsonValueKind.Object &&
+                            item.TryGetProperty("message", out var em) && em.ValueKind == JsonValueKind.String)
+                            return em.GetString();
+                        if (item.ValueKind == JsonValueKind.String) return item.GetString();
+                    }
                 }
                 if (root.TryGetProperty("message", out var msg) && msg.ValueKind == JsonValueKind.String)
                     return msg.GetString();
                 if (root.TryGetProperty("Message", out var msg2) && msg2.ValueKind == JsonValueKind.String)
                     return msg2.GetString();
+                if (root.TryGetProperty("detail", out var detail) && detail.ValueKind == JsonValueKind.String)
+                    return detail.GetString();
                 if (root.TryGetProperty("responseDetails", out var details) && details.ValueKind == JsonValueKind.String)
                     return details.GetString();
+                if (root.TryGetProperty("responseData", out var data) && data.ValueKind == JsonValueKind.Object &&
+                    data.TryGetProperty("translatedText", out var translated) && translated.ValueKind == JsonValueKind.String)
+                    return translated.GetString();
             }
             catch { }
             return null;
+        }
+
+        /// <summary>Detects provider bodies that indicate an exhausted quota rather than a transient 429.</summary>
+        public static bool IsQuotaMessage(string? message)
+        {
+            if (string.IsNullOrWhiteSpace(message)) return false;
+            var m = message.ToLowerInvariant();
+            return m.Contains("quota")
+                || m.Contains("insufficient")
+                || m.Contains("freeusagelimiterror")
+                || m.Contains("usage limit")
+                || m.Contains("limit reached")
+                || m.Contains("billing")
+                || m.Contains("subscribe")
+                || m.Contains("free translations")
+                || m.Contains("mymemory warning")
+                || m.Contains("余额")
+                || m.Contains("额度")
+                || m.Contains("配额")
+                || m.Contains("已用完");
         }
 
         private static string ExtractErrorMessage(string body)
