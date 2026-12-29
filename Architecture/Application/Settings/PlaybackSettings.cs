@@ -799,7 +799,9 @@ namespace LibmpvIptvClient
             {
                 if (p == null) continue;
                 if (string.IsNullOrWhiteSpace(p.Id)) p.Id = Guid.NewGuid().ToString("N");
-                p.ApiFormat = AiApiFormatAdapter.Normalize(p.ApiFormat);
+                p.ApiFormat = p.Kind == TranslationProviderKind.OpenAiCompatible
+                    ? AiApiFormatAdapter.Normalize(p.ApiFormat)
+                    : AiApiFormat.OpenAiChat;
                 p.TimeoutMs = Math.Clamp(p.TimeoutMs, 0, 30000);
                 p.Rpm = Math.Clamp(p.Rpm, 0, 100000);
                 p.Rpd = Math.Clamp(p.Rpd, 0, 10000000);

@@ -373,5 +373,100 @@ namespace LibmpvIptvClient.Tests
             StringAssert.Contains(xaml, "RealtimeTranslation_ApiFormatHint");
         }
 
+
+        [TestMethod]
+        public void ProviderRow_LinkedBaseUrlAndModelFollowProtocolAndFormat()
+        {
+            var row = new LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings.TranslationProviderRow
+            {
+                Kind = TranslationProviderKind.OpenAiCompatible,
+                ApiFormat = AiApiFormat.OpenAiChat,
+                BaseUrl = "https://api.openai.com/v1"
+            };
+
+            row.ApiFormat = AiApiFormat.AnthropicMessages;
+            Assert.AreEqual("https://api.anthropic.com", row.BaseUrl);
+            Assert.AreEqual("claude-sonnet-4-5", row.Model);
+
+            row.ApiFormat = AiApiFormat.OpenAiResponses;
+            Assert.AreEqual("https://api.openai.com/v1", row.BaseUrl);
+            Assert.AreEqual("gpt-5-mini", row.Model);
+
+            // A custom/gateway URL and custom model must not be overwritten by format switches.
+            row.BaseUrl = "https://my-gateway.example/v1";
+            row.Model = "my-custom-model";
+            row.ApiFormat = AiApiFormat.AnthropicMessages;
+            Assert.AreEqual("https://my-gateway.example/v1", row.BaseUrl);
+            Assert.AreEqual("my-custom-model", row.Model);
+
+            // Dedicated protocols update their own endpoint and clear OpenAI-only state.
+            row.ApiFormat = AiApiFormat.OpenAiChat;
+            row.BaseUrl = "https://api.openai.com/v1";
+            row.Model = "gpt-5-mini";
+            row.Kind = TranslationProviderKind.AzureTranslator;
+            Assert.AreEqual("https://api.cognitive.microsofttranslator.com", row.BaseUrl);
+            Assert.AreEqual(AiApiFormat.OpenAiChat, row.ApiFormat);
+            Assert.AreEqual("", row.Model);
+            Assert.IsTrue(row.ShowsRegion);
+
+            row.Kind = TranslationProviderKind.MyMemory;
+            Assert.AreEqual("https://api.mymemory.translated.net/get", row.BaseUrl);
+            Assert.IsFalse(row.ShowsApiKey);
+
+            row.Kind = TranslationProviderKind.OpenAiCompatible;
+            Assert.AreEqual("https://api.openai.com/v1", row.BaseUrl);
+            Assert.IsTrue(row.ShowsApiFormat);
+        }
+
+        [TestMethod]
+        public void InvalidProtocolFormatCombination_NormalizesToChat()
+        {
+            var cfg = new RealtimeTranslationConfig
+            {
+                Providers = new List<TranslationProviderConfig>
+                {
+                    new() { Id = "az", Kind = TranslationProviderKind.AzureTranslator, ApiFormat = AiApiFormat.AnthropicMessages, BaseUrl = "https://api.cognitive.microsofttranslator.com" },
+                    new() { Id = "mm", Kind = TranslationProviderKind.MyMemory, ApiFormat = AiApiFormat.OpenAiResponses, BaseUrl = "https://api.mymemory.translated.net/get" }
+                }
+            };
+            cfg.Normalize();
+            Assert.AreEqual(AiApiFormat.OpenAiChat, cfg.Providers[0].ApiFormat);
+            Assert.AreEqual(AiApiFormat.OpenAiChat, cfg.Providers[1].ApiFormat);
+
+            var row = LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings.TranslationProviderRow.FromConfig(cfg.Providers[0]);
+            Assert.AreEqual(AiApiFormat.OpenAiChat, row.ApiFormat);
+        }
+
+        [TestMethod]
+        public void ProviderRow_FormatSwitchResetsCachedModelList()
+        {
+            var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "srcbox-link-" + Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(dir);
+            try
+            {
+                var cache = new TranslationModelCacheStore(System.IO.Path.Combine(dir, TranslationModelCacheStore.FileName));
+                var row = new LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings.TranslationProviderRow
+                {
+                    Id = "p1", Kind = TranslationProviderKind.OpenAiCompatible, ApiFormat = AiApiFormat.OpenAiChat,
+                    BaseUrl = "https://api.openai.com/v1"
+                };
+                cache.Set(TranslationModelCacheStore.BuildKey(row.Id, row.BaseUrl, row.ApiFormat, row.Kind), new[] { "gpt-5-mini" });
+                var cfg = new RealtimeTranslationConfig { Providers = new List<TranslationProviderConfig> { row.BuildConfig() } };
+                cfg.Normalize();
+                var vm = new LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings.SettingsRealtimeTranslationViewModel(null, cache);
+                vm.LoadFrom(cfg);
+                CollectionAssert.AreEqual(new[] { "gpt-5-mini" }, vm.Models.ToList());
+
+                // Switching format clears the old endpoint's list; the new endpoint has no cache yet.
+                vm.SelectedProvider!.ApiFormat = AiApiFormat.AnthropicMessages;
+                Assert.AreEqual(0, vm.Models.Count);
+                Assert.AreEqual("https://api.anthropic.com", vm.SelectedProvider.BaseUrl);
+            }
+            finally
+            {
+                try { System.IO.Directory.Delete(dir, true); } catch { }
+            }
+        }
+
     }
 }

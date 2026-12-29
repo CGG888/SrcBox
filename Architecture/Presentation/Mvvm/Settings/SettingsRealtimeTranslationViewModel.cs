@@ -52,6 +52,17 @@ public sealed class TranslationProviderRow : ObservableObject
         set
         {
             if (!SetProperty(ref _kind, value)) return;
+            // Switching to a dedicated protocol (Azure/MyMemory/reserved) clears OpenAI-only state.
+            if (value != TranslationProviderKind.OpenAiCompatible)
+            {
+                if (SetProperty(ref _apiFormat, AiApiFormat.OpenAiChat, nameof(ApiFormat)))
+                {
+                    OnPropertyChanged(nameof(KindLabel));
+                    OnPropertyChanged(nameof(ShowsAccountId));
+                }
+                if (!string.IsNullOrEmpty(_model)) Model = "";
+            }
+            ApplyLinkedBaseUrl(value, _apiFormat);
             foreach (var name in ProviderVisibilityProperties) OnPropertyChanged(name);
         }
     }
@@ -60,9 +71,86 @@ public sealed class TranslationProviderRow : ObservableObject
         get => _apiFormat;
         set
         {
-            if (!SetProperty(ref _apiFormat, AiApiFormatAdapter.Normalize(value))) return;
+            var previous = _apiFormat;
+            var next = AiApiFormatAdapter.Normalize(value);
+            if (!SetProperty(ref _apiFormat, next)) return;
             OnPropertyChanged(nameof(KindLabel));
             OnPropertyChanged(nameof(ShowsAccountId));
+            if (_kind != TranslationProviderKind.OpenAiCompatible) return;
+            // Keep a custom/gateway URL, but replace empty or known default URLs with the
+            // matching endpoint default so the address follows the selected format.
+            ApplyLinkedBaseUrl(_kind, next);
+            if (string.IsNullOrWhiteSpace(_model) || IsKnownDefaultModel(_model))
+                Model = DefaultModelFor(next);
+        }
+    }
+
+    private static readonly string[] KnownFormatDefaultModels = { "claude-sonnet-4-5", "gpt-5-mini" };
+
+    private static bool IsKnownDefaultModel(string? model)
+        => KnownFormatDefaultModels.Any(m => string.Equals(m, (model ?? "").Trim(), StringComparison.OrdinalIgnoreCase));
+
+    public static string DefaultBaseUrl(TranslationProviderKind kind, AiApiFormat format)
+    {
+        switch (kind)
+        {
+            case TranslationProviderKind.AzureTranslator:
+                return "https://api.cognitive.microsofttranslator.com";
+            case TranslationProviderKind.MyMemory:
+                return "https://api.mymemory.translated.net/get";
+            case TranslationProviderKind.OpenAiCompatible:
+                return AiApiFormatAdapter.Normalize(format) switch
+                {
+                    AiApiFormat.AnthropicMessages => "https://api.anthropic.com",
+                    AiApiFormat.OpenAiResponses => "https://api.openai.com/v1",
+                    _ => "https://api.openai.com/v1"
+                };
+            default:
+                return "";
+        }
+    }
+
+    public static string DefaultModelFor(AiApiFormat format)
+        => AiApiFormatAdapter.Normalize(format) switch
+        {
+            AiApiFormat.AnthropicMessages => "claude-sonnet-4-5",
+            AiApiFormat.OpenAiResponses => "gpt-5-mini",
+            _ => ""
+        };
+
+    private static readonly HashSet<string> KnownDefaultBaseUrls = BuildKnownDefaultBaseUrls();
+
+    private static HashSet<string> BuildKnownDefaultBaseUrls()
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "https://api.openai.com/v1",
+            "https://api.openai.com",
+            "https://api.anthropic.com",
+            "https://api.anthropic.com/v1",
+            "https://api.cognitive.microsofttranslator.com",
+            "https://api.mymemory.translated.net/get",
+            "http://localhost:11434/v1",
+            "http://localhost:1234/v1"
+        };
+        foreach (var preset in TranslationProviderPresets.All)
+        {
+            var url = (preset.BaseUrl ?? "").Trim().TrimEnd('/');
+            if (url.Length > 0 && !url.Contains("{account_id}", StringComparison.OrdinalIgnoreCase))
+                set.Add(url);
+        }
+        return set;
+    }
+
+    private void ApplyLinkedBaseUrl(TranslationProviderKind kind, AiApiFormat format)
+    {
+        var target = DefaultBaseUrl(kind, format);
+        if (target.Length == 0) return;
+        var current = (_baseUrl ?? "").Trim().TrimEnd('/');
+        if (current.Length == 0 || KnownDefaultBaseUrls.Contains(current))
+        {
+            if (!string.Equals(_baseUrl, target, StringComparison.Ordinal))
+                BaseUrl = target;
         }
     }
     public bool Enabled { get => _enabled; set => SetProperty(ref _enabled, value); }
@@ -148,7 +236,9 @@ public sealed class TranslationProviderRow : ObservableObject
             PresetId = config.PresetId ?? "",
             Name = config.Name ?? "",
             Kind = config.Kind,
-            ApiFormat = AiApiFormatAdapter.Normalize(config.ApiFormat),
+            ApiFormat = config.Kind == TranslationProviderKind.OpenAiCompatible
+                ? AiApiFormatAdapter.Normalize(config.ApiFormat)
+                : AiApiFormat.OpenAiChat,
             Enabled = config.Enabled,
             BaseUrl = config.BaseUrl ?? "",
             Model = config.Model ?? "",
@@ -928,6 +1018,19 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
     {
         if (e.PropertyName is nameof(TranslationProviderRow.Name) or nameof(TranslationProviderRow.Kind))
             OnPropertyChanged(nameof(SelectedProvider));
+        if (ReferenceEquals(sender, SelectedProvider)
+            && e.PropertyName is nameof(TranslationProviderRow.Kind)
+                or nameof(TranslationProviderRow.ApiFormat)
+                or nameof(TranslationProviderRow.BaseUrl))
+        {
+            // Endpoint/format changed: the previous model list no longer matches this provider.
+            _allModels.Clear();
+            Models.Clear();
+            OnPropertyChanged(nameof(HasModels));
+            ModelStatus = "";
+            if (SelectedProvider != null && SelectedProvider.IsOpenAiCompatible)
+                LoadCachedModels(SelectedProvider);
+        }
     }
 
     private bool SetStyleProperty<T>(ref T field, T value, [CallerMemberName] string propertyName = "")
