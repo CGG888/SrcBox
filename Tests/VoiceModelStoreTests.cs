@@ -18,7 +18,7 @@ namespace LibmpvIptvClient.Tests
     [TestClass]
     public class VoiceModelStoreTests
     {
-        private const long ModelBytes = 238303479L;
+        private const long ModelBytes = 237484371L;
         private const long TokensBytes = 399355L;
         private const long MvnBytes = 11203L;
         private const long ConfigBytes = 1333L;
@@ -31,7 +31,7 @@ namespace LibmpvIptvClient.Tests
                 VoiceModelStore.Files.Select(f => f.Name).ToArray());
 
             Assert.AreEqual(ModelBytes + TokensBytes + MvnBytes + ConfigBytes, VoiceModelStore.TotalBytes);
-            Assert.AreEqual(228, VoiceModelStore.TotalMegabytes);
+            Assert.AreEqual(227, VoiceModelStore.TotalMegabytes);
         }
 
         [TestMethod]
@@ -40,7 +40,7 @@ namespace LibmpvIptvClient.Tests
             // The upstream project publishes on GitHub releases and Hugging Face; neither is reachable
             // here, so the download URL must stay on ModelScope.
             Assert.AreEqual(
-                "https://modelscope.cn/api/v1/models/manyeyes/sensevoice-small-wenetspeech-yue-int8-onnx/repo?Revision="
+                "https://modelscope.cn/api/v1/models/manyeyes/sensevoice-small-int8-onnx/repo?Revision="
                 + VoiceModelStore.ModelRevision
                 + "&FilePath=model.int8.onnx",
                 VoiceModelStore.Files[0].Url);
@@ -311,7 +311,7 @@ namespace LibmpvIptvClient.Tests
 
             // The file the engine actually loads, against the value the pinned revision publishes.
             Assert.AreEqual(
-                "d7c9e0f5ca8592826c664c0f913e52a6d914abd2244f256d797c79cac637d684",
+                "71f7270e8c90b3fe7d3be77aa42fdc3ceea3c4c73fc96170c9dd22407030a1c7",
                 VoiceModelStore.Files[0].Sha256);
         }
 

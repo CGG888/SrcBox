@@ -1,10 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using LibmpvIptvClient.Diagnostics;
 using ManySpeech.AliParaformerAsr;
+using ManySpeech.AliParaformerAsr.Model;
+using Microsoft.ML.OnnxRuntime;
+using Microsoft.ML.OnnxRuntime.Tensors;
 
 namespace LibmpvIptvClient.Services.WebRemote.Voice
 {
@@ -23,6 +28,12 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
 
     public sealed class OfflineSpeechRecognizer : IDisposable
     {
+        private const int FeatureWidth = 560;
+        private const int BlankTokenId = 0;
+        private const int EosTokenId = 2;
+        private const int AutoLanguageId = 0;
+        private const int WithItnTextNormId = 14;
+
         private static readonly System.Text.RegularExpressions.Regex LanguageTag =
             new System.Text.RegularExpressions.Regex(@"<\|(zh|en|ja|ko|yue)\|>", System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         private static readonly object SharedGate = new object();
@@ -35,7 +46,10 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
 
         private readonly object _gate = new object();
         private readonly string _directory;
-        private OfflineRecognizer? _recognizer;
+        private InferenceSession? _session;
+        private string[]? _tokens;
+        private string? _mvnPath;
+        private ConfEntity? _frontendConfig;
 
         public OfflineSpeechRecognizer(string directory)
         {
@@ -115,25 +129,34 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
 
             lock (_gate)
             {
-                var recognizer = _recognizer ??= Create();
-                var stream = recognizer.CreateOfflineStream();
-                try
+                EnsureLoaded();
+                float[] features;
+                using (var stream = new OfflineStream(_mvnPath!, _frontendConfig!))
                 {
                     stream.AddSamples(samples);
-                    var results = recognizer.GetResults(new List<OfflineStream> { stream });
-                    var raw = results.Count == 0 ? "" : results[0].Text ?? "";
-                    return new SpeechRecognitionDetail
-                    {
-                        Text = CleanTranscript(raw),
-                        Language = ExtractLanguage(raw),
-                        RawText = raw
-                    };
+                    features = stream.OfflineInputEntity.Speech ?? Array.Empty<float>();
                 }
-                finally
+
+                var frames = features.Length / FeatureWidth;
+                if (frames == 0) return new SpeechRecognitionDetail();
+
+                var inputs = new List<NamedOnnxValue>(4)
                 {
-                    // A stream keeps its samples alive; one per sentence would leak a megabyte each time.
-                    try { recognizer.DisposeOfflineStream(stream); } catch { }
-                }
+                    NamedOnnxValue.CreateFromTensor("speech", new DenseTensor<float>(features, new[] { 1, frames, FeatureWidth })),
+                    NamedOnnxValue.CreateFromTensor("speech_lengths", new DenseTensor<int>(new[] { frames }, new[] { 1 })),
+                    NamedOnnxValue.CreateFromTensor("language", new DenseTensor<int>(new[] { AutoLanguageId }, new[] { 1 })),
+                    NamedOnnxValue.CreateFromTensor("textnorm", new DenseTensor<int>(new[] { WithItnTextNormId }, new[] { 1 }))
+                };
+
+                using var results = _session!.Run(inputs, new[] { "ctc_logits" });
+                var logits = results.First().AsTensor<float>();
+                var raw = DecodeCtc(logits, _tokens!);
+                return new SpeechRecognitionDetail
+                {
+                    Text = CleanTranscript(raw),
+                    Language = ExtractLanguage(raw),
+                    RawText = raw
+                };
             }
         }
 
@@ -168,8 +191,88 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
 
         private void EnsureLoaded()
         {
-            lock (_gate) { _recognizer ??= Create(); }
+            lock (_gate)
+            {
+                if (_session != null) return;
+
+                var model = Path.Combine(_directory, VoiceModelStore.ModelFileName);
+                var config = Path.Combine(_directory, VoiceModelStore.ConfigFileName);
+                var mvn = Path.Combine(_directory, VoiceModelStore.MvnFileName);
+                var tokens = Path.Combine(_directory, VoiceModelStore.TokensFileName);
+
+                foreach (var path in new[] { model, config, mvn, tokens })
+                {
+                    if (!File.Exists(path)) throw new FileNotFoundException("speech model file is missing", path);
+                }
+
+                _tokens = File.ReadAllLines(tokens, Encoding.UTF8)
+                    .Select(line => line.Split('\t')[0])
+                    .ToArray();
+                _mvnPath = mvn;
+                _frontendConfig = CreateFrontendConfig();
+
+                // The engine defaults to one thread; a spoken command is latency sensitive and the box is idle.
+                var threads = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
+                using var options = new SessionOptions();
+                options.IntraOpNumThreads = threads;
+                options.InterOpNumThreads = 1;
+                options.LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_FATAL;
+                _session = new InferenceSession(model, options);
+            }
         }
+
+        /// <summary>
+        /// Greedy CTC decoding: keep the argmax of each frame, collapse runs of the same token and drop
+        /// blanks. SenseVoice emits each character over several frames, so skipping the collapse would
+        /// repeat every letter in the transcript.
+        /// </summary>
+        private static string DecodeCtc(Tensor<float> logits, string[] tokens)
+        {
+            var timeSteps = logits.Dimensions[logits.Dimensions.Length - 2];
+            var vocab = logits.Dimensions[logits.Dimensions.Length - 1];
+            var builder = new StringBuilder();
+            var previous = -1;
+
+            for (var t = 0; t < timeSteps; t++)
+            {
+                var best = BlankTokenId;
+                var bestValue = float.NegativeInfinity;
+                for (var k = 0; k < vocab; k++)
+                {
+                    var value = logits[0, t, k];
+                    if (value > bestValue)
+                    {
+                        bestValue = value;
+                        best = k;
+                    }
+                }
+
+                if (best == previous) continue;
+                previous = best;
+                if (best == BlankTokenId) continue;
+                if (best == EosTokenId) break;
+                if (best >= 0 && best < tokens.Length) builder.Append(tokens[best]);
+            }
+
+            return builder.ToString().Replace("▁", " ").Trim();
+        }
+
+        private static ConfEntity CreateFrontendConfig() => new ConfEntity
+        {
+            frontend = "wav_frontend",
+            frontend_conf = new FrontendConfEntity
+            {
+                fs = 16000,
+                window = "hamming",
+                n_mels = 80,
+                frame_length = 25,
+                frame_shift = 10,
+                dither = 0,
+                lfr_m = 7,
+                lfr_n = 6,
+                snip_edges = true
+            }
+        };
 
         /// <summary>
         /// The SenseVoice front end prefixes every sentence with its own control tokens - language, emotion,
@@ -182,23 +285,6 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
             if (string.IsNullOrWhiteSpace(raw)) return "";
 
             return TranscriptSpace.Replace(TranscriptTag.Replace(raw, " "), " ").Trim();
-        }
-
-        private OfflineRecognizer Create()
-        {
-            var model = Path.Combine(_directory, VoiceModelStore.ModelFileName);
-            var config = Path.Combine(_directory, VoiceModelStore.ConfigFileName);
-            var mvn = Path.Combine(_directory, VoiceModelStore.MvnFileName);
-            var tokens = Path.Combine(_directory, VoiceModelStore.TokensFileName);
-
-            foreach (var path in new[] { model, config, mvn, tokens })
-            {
-                if (!File.Exists(path)) throw new FileNotFoundException("speech model file is missing", path);
-            }
-
-            // The engine defaults to one thread; a spoken command is latency sensitive and the box is idle.
-            var threads = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
-            return new OfflineRecognizer(model, config, mvn, tokens, threadsNum: threads);
         }
 
         /// <summary>16-bit PCM to the normalised floats the front end expects.</summary>
@@ -215,8 +301,11 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
         {
             lock (_gate)
             {
-                _recognizer?.Dispose();
-                _recognizer = null;
+                _session?.Dispose();
+                _session = null;
+                _tokens = null;
+                _mvnPath = null;
+                _frontendConfig = null;
             }
         }
     }

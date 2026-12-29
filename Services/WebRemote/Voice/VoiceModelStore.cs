@@ -122,18 +122,20 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
     public static class VoiceModelStore
     {
         /// <summary>
-        /// ModelScope repository holding the int8 SenseVoice export published by the engine's own author.
-        /// Its file names are the ones the engine opens (asr.yaml / tokens.txt); the FunASR exports under
-        /// "iic" ship tokens.json and a different yaml, so they are not interchangeable here.
+        /// ModelScope repository holding the multilingual int8 SenseVoice export published by the engine's
+        /// own author. Its file names are the ones the engine opens (asr.yaml / tokens.txt); the FunASR
+        /// exports under "iic" ship tokens.json and a different yaml, so they are not interchangeable here.
+        /// The wenetspeech-yue fine-tune in the same account is not a drop-in replacement: it tags English
+        /// speech as Cantonese and degrades the English transcript.
         /// </summary>
-        public const string ModelRepository = "manyeyes/sensevoice-small-wenetspeech-yue-int8-onnx";
+        public const string ModelRepository = "manyeyes/sensevoice-small-int8-onnx";
 
         /// <summary>
         /// Revision of <see cref="ModelRepository"/>, pinned to the commit the checksums below were
         /// published with. Following "master" instead would let an upstream re-upload swap the model under
         /// a fixed checksum, which then fails as a corrupt download long after the cause.
         /// </summary>
-        public const string ModelRevision = "0c40ce0c6b6cf193a74af4193fc25ba4050f563b";
+        public const string ModelRevision = "bf0b3242b776e50ca8cd1cfad67ec2508dead6a0";
 
         /// <summary>Model host. Kept public so a mirror can be configured later without touching the code.</summary>
         public const string ModelHost = "https://modelscope.cn";
@@ -150,7 +152,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
         /// </summary>
         public static IReadOnlyList<VoiceModelFile> Files { get; } = new[]
         {
-            new VoiceModelFile(ModelFileName, 238303479L, "d7c9e0f5ca8592826c664c0f913e52a6d914abd2244f256d797c79cac637d684"),
+            new VoiceModelFile(ModelFileName, 237484371L, "71f7270e8c90b3fe7d3be77aa42fdc3ceea3c4c73fc96170c9dd22407030a1c7"),
             new VoiceModelFile(TokensFileName, 399355L, "d92f88b9ece933daf711e145723a76fd3859aa8a8c3771f1cbb7a721ad067193"),
             new VoiceModelFile(MvnFileName, 11203L, "29b3c740a2c0cfc6b308126d31d7f265fa2be74f3bb095cd2f143ea970896ae5"),
             new VoiceModelFile(ConfigFileName, 1333L, "d5f448a3a0e45d80345c27d82283e50c5a969a77004164966cbfcd441e68427d")
