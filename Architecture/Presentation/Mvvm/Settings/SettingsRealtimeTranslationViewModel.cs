@@ -54,6 +54,7 @@ public sealed class TranslationProviderRow : ObservableObject
             OnPropertyChanged(nameof(IsCustomProvider));
             OnPropertyChanged(nameof(CanChangeKind));
             OnPropertyChanged(nameof(ShowsBaseUrlHint));
+            OnPropertyChanged(nameof(IsBaseUrlEditable));
             OnPropertyChanged(nameof(BaseUrlHint));
             OnPropertyChanged(nameof(KindLabel));
         }
@@ -96,10 +97,38 @@ public sealed class TranslationProviderRow : ObservableObject
             OnPropertyChanged(nameof(BaseUrl));
             OnPropertyChanged(nameof(BaseUrlHint));
             if (_kind != TranslationProviderKind.OpenAiCompatible || IsCustomProvider || _suppressLinkage) return;
-            // Legacy rows without a preset fall back to the format default when the matching
-            // field has never been filled; preset rows keep their model-bound endpoints.
-            if (string.IsNullOrWhiteSpace(PresetId) && string.IsNullOrWhiteSpace(ActiveBaseUrl))
+            // Preset rows auto-fill the endpoint of the selected format when it is missing;
+            // legacy rows without a preset fall back to the format default.
+            if (!string.IsNullOrWhiteSpace(PresetId))
+                EnsureEndpointForFormat(next);
+            else if (string.IsNullOrWhiteSpace(ActiveBaseUrl))
                 BaseUrl = DefaultBaseUrl(_kind, next);
+        }
+    }
+
+    private void EnsureEndpointForFormat(AiApiFormat format)
+    {
+        var profile = ResolveModelProfile(_model);
+        var preset = TranslationProviderPresets.Find(PresetId);
+        if (AiApiFormatAdapter.Normalize(format) == AiApiFormat.AnthropicMessages)
+        {
+            if (!string.IsNullOrWhiteSpace(_baseUrlAnthropic)) return;
+            var fallback = profile.AnthropicUrl.Length > 0
+                ? profile.AnthropicUrl
+                : (preset != null && preset.ApiFormat == AiApiFormat.AnthropicMessages && !string.IsNullOrWhiteSpace(preset.BaseUrl)
+                    ? preset.BaseUrl.Trim()
+                    : DefaultBaseUrl(TranslationProviderKind.OpenAiCompatible, AiApiFormat.AnthropicMessages));
+            BaseUrlAnthropic = fallback;
+        }
+        else
+        {
+            if (!string.IsNullOrWhiteSpace(_baseUrlOpenAI)) return;
+            var fallback = profile.OpenAiUrl.Length > 0
+                ? profile.OpenAiUrl
+                : (preset != null && !string.IsNullOrWhiteSpace(preset.BaseUrl)
+                    ? preset.BaseUrl.Trim()
+                    : DefaultBaseUrl(TranslationProviderKind.OpenAiCompatible, format));
+            BaseUrlOpenAI = fallback;
         }
     }
 
@@ -111,6 +140,9 @@ public sealed class TranslationProviderRow : ObservableObject
 
     /// <summary>Hint shown under the URL fields for custom providers so the expected endpoint is clear.</summary>
     public bool ShowsBaseUrlHint => IsCustomProvider && IsOpenAiCompatible;
+
+    /// <summary>Preset-linked endpoints are auto-filled and read-only; only custom/legacy rows are editable.</summary>
+    public bool IsBaseUrlEditable => IsCustomProvider || string.IsNullOrWhiteSpace(PresetId);
 
     public string BaseUrlHint => ShowsBaseUrlHint
         ? string.Format(
@@ -247,6 +279,16 @@ public sealed class TranslationProviderRow : ObservableObject
             openAiUrl = profile.OpenAiUrl;
             anthropicUrl = profile.AnthropicUrl;
         }
+        if (preset != null)
+        {
+            // Preset rows always expose both endpoint variants so switching format never leaves an empty URL.
+            if (anthropicUrl.Length == 0)
+                anthropicUrl = DefaultBaseUrl(TranslationProviderKind.OpenAiCompatible, AiApiFormat.AnthropicMessages);
+            if (openAiUrl.Length == 0)
+                openAiUrl = !string.IsNullOrWhiteSpace(preset.BaseUrl)
+                    ? preset.BaseUrl.Trim()
+                    : DefaultBaseUrl(TranslationProviderKind.OpenAiCompatible, AiApiFormat.OpenAiChat);
+        }
 
         _suppressLinkage = true;
         try
@@ -312,6 +354,15 @@ public sealed class TranslationProviderRow : ObservableObject
         {
             openAiUrl = profile.OpenAiUrl;
             anthropicUrl = profile.AnthropicUrl;
+        }
+        if (preset != null)
+        {
+            if (anthropicUrl.Length == 0)
+                anthropicUrl = DefaultBaseUrl(TranslationProviderKind.OpenAiCompatible, AiApiFormat.AnthropicMessages);
+            if (openAiUrl.Length == 0)
+                openAiUrl = !string.IsNullOrWhiteSpace(preset.BaseUrl)
+                    ? preset.BaseUrl.Trim()
+                    : DefaultBaseUrl(TranslationProviderKind.OpenAiCompatible, AiApiFormat.OpenAiChat);
         }
         _suppressLinkage = true;
         try
@@ -443,7 +494,7 @@ public sealed class TranslationProviderRow : ObservableObject
         nameof(IsSupportedKind), nameof(ShowsApiFormat), nameof(ShowsModel), nameof(ShowsStreaming),
         nameof(ShowsSystemPrompt), nameof(ShowsAccountId), nameof(ShowsRegion), nameof(ShowsEmail),
         nameof(ShowsApiKey), nameof(ShowsSecondarySecret), nameof(ShowsAppId), nameof(ShowsExtraHeaders),
-        nameof(ShowsBaseUrlHint), nameof(ShowsSingleBaseUrl), nameof(BaseUrlHint), nameof(KindLabel), nameof(AppIdLabel), nameof(ApiKeyLabel)
+        nameof(ShowsBaseUrlHint), nameof(ShowsSingleBaseUrl), nameof(IsBaseUrlEditable), nameof(BaseUrlHint), nameof(KindLabel), nameof(AppIdLabel), nameof(ApiKeyLabel)
     };
 
     public bool IsOpenAiCompatible => Kind == TranslationProviderKind.OpenAiCompatible;

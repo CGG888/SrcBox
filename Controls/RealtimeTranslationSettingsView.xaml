@@ -452,7 +452,8 @@
                       <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="{DynamicResource RealtimeTranslation_BaseUrlAnthropic}"/>
-                    <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Text="{Binding BaseUrlAnthropic, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Text="{Binding BaseUrlAnthropic, UpdateSourceTrigger=PropertyChanged}"
+                             IsEnabled="{Binding IsBaseUrlEditable}"/>
                   </Grid>
                   <Grid Margin="0,6,0,0">
                     <Grid.ColumnDefinitions>
@@ -460,7 +461,8 @@
                       <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="{DynamicResource RealtimeTranslation_BaseUrlOpenAI}"/>
-                    <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Text="{Binding BaseUrlOpenAI, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Text="{Binding BaseUrlOpenAI, UpdateSourceTrigger=PropertyChanged}"
+                             IsEnabled="{Binding IsBaseUrlEditable}"/>
                   </Grid>
                   <TextBlock Style="{StaticResource RtHint}" Text="{Binding BaseUrlHint}" Margin="112,3,0,0" TextWrapping="Wrap"
                              Visibility="{Binding ShowsBaseUrlHint, Converter={StaticResource RtBoolToVisibility}}"/>
@@ -472,7 +474,8 @@
                       <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0" Style="{StaticResource RtFormLabel}" Text="{DynamicResource RealtimeTranslation_BaseUrl}"/>
-                    <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Text="{Binding BaseUrl, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBox Grid.Column="1" Style="{StaticResource RtTextBox}" Text="{Binding BaseUrl, UpdateSourceTrigger=PropertyChanged}"
+                             IsEnabled="{Binding IsBaseUrlEditable}"/>
                   </Grid>
                 </StackPanel>
 

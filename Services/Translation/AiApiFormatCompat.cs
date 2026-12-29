@@ -606,6 +606,17 @@ namespace LibmpvIptvClient.Services.Translation
                 var root = doc.RootElement;
                 if (root.ValueKind != JsonValueKind.Object) return null;
                 format = Normalize(format);
+                // DeepSeek/Anthropic may send an unnamed data frame carrying {"error":{...}}
+                // before closing the connection (no SSE event name or top-level type).
+                if (!root.TryGetProperty("type", out _) && root.TryGetProperty("error", out var bareError)
+                    && bareError.ValueKind == JsonValueKind.Object)
+                {
+                    return new AiStreamChunk
+                    {
+                        ErrorMessage = ReadString(bareError, "message") is { Length: > 0 } msg ? msg : "Stream error",
+                        Done = true
+                    };
+                }
                 if (format == AiApiFormat.AnthropicMessages) return ParseAnthropicStream(root);
                 if (format == AiApiFormat.OpenAiResponses) return ParseResponsesStream(root);
                 return ParseOpenAiChatStream(root);

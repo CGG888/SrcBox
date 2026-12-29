@@ -375,6 +375,7 @@ namespace LibmpvIptvClient.Tests
             StringAssert.Contains(xaml, "Text=\"{Binding BaseUrlHint}\"");
             StringAssert.Contains(xaml, "Text=\"{Binding BaseUrlAnthropic, UpdateSourceTrigger=PropertyChanged}\"");
             StringAssert.Contains(xaml, "Text=\"{Binding BaseUrlOpenAI, UpdateSourceTrigger=PropertyChanged}\"");
+            StringAssert.Contains(xaml, "IsEnabled=\"{Binding IsBaseUrlEditable}\"");
             var strings = System.IO.File.ReadAllText(System.IO.Path.Combine(root, "Resources", "Strings.zh-CN.xaml"));
             StringAssert.Contains(strings, "RealtimeTranslation_BaseUrlFormatHint");
         }
@@ -412,7 +413,7 @@ namespace LibmpvIptvClient.Tests
             row.Model = "gpt-5-mini";
             Assert.AreEqual(AiApiFormat.OpenAiChat, row.ApiFormat);
             Assert.AreEqual("https://api.openai.com/v1", row.BaseUrlOpenAI);
-            Assert.AreEqual("", row.BaseUrlAnthropic);
+            Assert.AreEqual("https://api.anthropic.com", row.BaseUrlAnthropic);
             Assert.AreEqual("https://api.openai.com/v1", row.BaseUrl);
 
             row.Model = "gemini-3.5-flash-lite";
@@ -446,11 +447,50 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void PresetAddAndReload_AutoFillsBothEndpointsAndLocksFields()
+        {
+            var vm = new LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings.SettingsRealtimeTranslationViewModel();
+            var row = vm.AddPreset("deepseek");
+            Assert.IsFalse(row.IsBaseUrlEditable, "preset endpoints are linked and read-only");
+            Assert.AreEqual("https://api.deepseek.com", row.BaseUrlOpenAI);
+            Assert.AreEqual("https://api.deepseek.com/anthropic", row.BaseUrlAnthropic);
+            Assert.AreEqual("https://api.deepseek.com", row.BaseUrl);
+
+            row.ApiFormat = AiApiFormat.AnthropicMessages;
+            Assert.AreEqual("https://api.deepseek.com/anthropic", row.BaseUrl);
+            row.ApiFormat = AiApiFormat.OpenAiResponses;
+            Assert.AreEqual("https://api.deepseek.com", row.BaseUrl);
+            row.ApiFormat = AiApiFormat.OpenAiChat;
+            Assert.AreEqual("https://api.deepseek.com", row.BaseUrl);
+
+            // A preset whose model has no native Anthropic endpoint still fills the Anthropic field.
+            var gemini = vm.AddPreset("gemini-free");
+            Assert.IsFalse(gemini.IsBaseUrlEditable);
+            Assert.AreEqual("https://generativelanguage.googleapis.com/v1beta/openai", gemini.BaseUrlOpenAI);
+            Assert.AreEqual("https://api.anthropic.com", gemini.BaseUrlAnthropic);
+
+            // Saved preset config reloads both endpoints; switching format still links automatically.
+            var saved = vm.BuildSaveConfig();
+            var reloaded = new LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings.SettingsRealtimeTranslationViewModel();
+            reloaded.LoadFrom(saved);
+            var deepseek = reloaded.Providers.First(p => p.PresetId == "deepseek");
+            reloaded.SelectedProvider = deepseek;
+            Assert.IsFalse(deepseek.IsBaseUrlEditable);
+            Assert.AreEqual("https://api.deepseek.com", deepseek.BaseUrlOpenAI);
+            Assert.AreEqual("https://api.deepseek.com/anthropic", deepseek.BaseUrlAnthropic);
+            deepseek.ApiFormat = AiApiFormat.AnthropicMessages;
+            Assert.AreEqual("https://api.deepseek.com/anthropic", deepseek.BaseUrl);
+            deepseek.ApiFormat = AiApiFormat.OpenAiResponses;
+            Assert.AreEqual("https://api.deepseek.com", deepseek.BaseUrl);
+        }
+
+        [TestMethod]
         public void CustomRow_UsesSeparateUserEnteredBaseUrlsPerFormat()
         {
             var custom = TranslationProviderPresets.CreateConfig(TranslationProviderPresets.CustomOpenAiPresetId);
             var row = LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings.TranslationProviderRow.FromConfig(custom);
             Assert.IsTrue(row.IsCustomProvider);
+            Assert.IsTrue(row.IsBaseUrlEditable, "custom endpoints are entered by the user");
             Assert.IsFalse(row.CanChangeKind, "custom provider protocol category is also fixed to LLM");
             Assert.AreEqual(TranslationProviderKind.OpenAiCompatible, row.Kind);
             Assert.AreEqual("", row.BaseUrlAnthropic);
@@ -546,6 +586,95 @@ namespace LibmpvIptvClient.Tests
             {
                 try { System.IO.Directory.Delete(dir, true); } catch { }
             }
+        }
+
+
+        [TestMethod]
+        public async Task Service_AnthropicDeepSeek_RoutesToMessagesEndpointAndFallsBackModelList()
+        {
+            var requests = new List<(string Method, string Url, string Auth, string ApiKey, string Body)>();
+            var http = new HttpClient(new StubHandler(request =>
+            {
+                var body = request.Content?.ReadAsStringAsync().GetAwaiter().GetResult() ?? "";
+                var url = request.RequestUri!.ToString();
+                var auth = request.Headers.Authorization?.ToString() ?? "";
+                var key = request.Headers.TryGetValues("x-api-key", out var keys) ? string.Join("", keys) : "";
+                requests.Add((request.Method.Method, url, auth, key, body));
+                if (url.EndsWith("/anthropic/v1/messages", StringComparison.OrdinalIgnoreCase))
+                {
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"你好\"}],\"stop_reason\":\"end_turn\",\"usage\":{\"input_tokens\":3,\"output_tokens\":2}}", Encoding.UTF8, "application/json")
+                    };
+                }
+                if (url.Contains("/anthropic/v1/models", StringComparison.OrdinalIgnoreCase))
+                    return new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("{\"error\":{\"message\":\"Model or endpoint not found\"}}", Encoding.UTF8, "application/json") };
+                if (url.EndsWith("/models", StringComparison.OrdinalIgnoreCase))
+                {
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("{\"object\":\"list\",\"data\":[{\"id\":\"deepseek-flash\"},{\"id\":\"deepseek-v4-pro\"}]}", Encoding.UTF8, "application/json")
+                    };
+                }
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }));
+            var service = new OpenAiCompatibleTranslationService(http);
+            var config = new TranslationProviderConfig
+            {
+                Id = "ds1", Name = "DeepSeek", Kind = TranslationProviderKind.OpenAiCompatible,
+                ApiFormat = AiApiFormat.AnthropicMessages,
+                BaseUrlAnthropic = "https://api.deepseek.com/anthropic",
+                BaseUrlOpenAI = "https://api.deepseek.com",
+                BaseUrl = "https://api.deepseek.com/anthropic",
+                Model = "deepseek-flash", ApiKey = "sk-test"
+            };
+
+            var result = await service.TranslateAsync(
+                new TranslationRequest { Text = "hello", SourceLanguage = "en", TargetLanguage = "zh-Hans" },
+                config, CancellationToken.None);
+            Assert.IsTrue(result.Success, result.ErrorMessage);
+            Assert.AreEqual("你好", result.Text);
+            var call = requests[^1];
+            Assert.AreEqual("POST", call.Method);
+            Assert.AreEqual("https://api.deepseek.com/anthropic/v1/messages", call.Url);
+            Assert.AreEqual("sk-test", call.ApiKey);
+            StringAssert.Contains(call.Body, "\"system\":");
+            StringAssert.Contains(call.Body, "\"max_tokens\":");
+            StringAssert.Contains(call.Body, "\"messages\":");
+
+            var models = await service.ListModelsAsync(config, CancellationToken.None);
+            CollectionAssert.AreEqual(new[] { "deepseek-flash", "deepseek-v4-pro" }, models.ToList());
+            Assert.IsTrue(requests.Any(r => r.Url == "https://api.deepseek.com/anthropic/v1/models"));
+            var fallback = requests.Last(r => r.Url == "https://api.deepseek.com/models");
+            Assert.AreEqual("Bearer sk-test", fallback.Auth);
+        }
+
+        [TestMethod]
+        public async Task Service_AnthropicStream_IncompleteOrBareErrorFails()
+        {
+            var incomplete = new HttpClient(new StubHandler(_ => SseResponse(
+                "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"你\"}}\n\n")));
+            var service = new OpenAiCompatibleTranslationService(incomplete);
+            var config = new TranslationProviderConfig
+            {
+                Id = "a1", Name = "Claude", Kind = TranslationProviderKind.OpenAiCompatible,
+                ApiFormat = AiApiFormat.AnthropicMessages, BaseUrlAnthropic = "https://api.anthropic.com",
+                Model = "claude-test", ApiKey = "sk-ant", Streaming = true
+            };
+            var result = await service.TranslateStreamAsync(
+                new TranslationRequest { Text = "hello", SourceLanguage = "en", TargetLanguage = "zh-Hans" },
+                config, text => Task.CompletedTask, CancellationToken.None);
+            Assert.IsFalse(result.Success, "stream without message_stop must be treated as incomplete");
+            StringAssert.Contains(result.ErrorMessage, "completion");
+
+            var bareError = new HttpClient(new StubHandler(_ => SseResponse(
+                "data: {\"error\":{\"message\":\"overloaded\"}}\n\n")));
+            var service2 = new OpenAiCompatibleTranslationService(bareError);
+            var result2 = await service2.TranslateStreamAsync(
+                new TranslationRequest { Text = "hello", SourceLanguage = "en", TargetLanguage = "zh-Hans" },
+                config, text => Task.CompletedTask, CancellationToken.None);
+            Assert.IsFalse(result2.Success);
+            StringAssert.Contains(result2.ErrorMessage, "overloaded");
         }
 
     }

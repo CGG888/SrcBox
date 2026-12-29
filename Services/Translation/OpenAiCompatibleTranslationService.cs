@@ -70,12 +70,12 @@ namespace LibmpvIptvClient.Services.Translation
         {
             var providerId = config.Id;
             var providerName = config.Name;
-            if (string.IsNullOrWhiteSpace(config.BaseUrl))
-                return TranslationResult.Fail(TranslationErrorKind.Configuration, "BaseUrl is required.", providerId, providerName);
             if (string.IsNullOrWhiteSpace(config.Model))
                 return TranslationResult.Fail(TranslationErrorKind.Configuration, "Model is required.", providerId, providerName);
 
             var format = AiApiFormatAdapter.Normalize(config.ApiFormat);
+            if (string.IsNullOrWhiteSpace(config.ResolveBaseUrlForFormat(format)))
+                return TranslationResult.Fail(TranslationErrorKind.Configuration, "BaseUrl is required.", providerId, providerName);
             var resolvedBase = ResolveBaseUrl(config, format);
             if (resolvedBase == null)
                 return TranslationResult.Fail(TranslationErrorKind.Configuration, "Account ID is required for this provider.", providerId, providerName);
@@ -170,6 +170,7 @@ namespace LibmpvIptvClient.Services.Translation
             CancellationToken cancellationToken)
         {
             var accumulated = new StringBuilder();
+            var sawDone = false;
             using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
             using var reader = new StreamReader(stream, Encoding.UTF8);
             while (true)
@@ -190,8 +191,14 @@ namespace LibmpvIptvClient.Services.Translation
                     accumulated.Append(chunk.DeltaText);
                     await SafeInvokeAsync(onChunk, accumulated.ToString()).ConfigureAwait(false);
                 }
-                if (chunk.Done) break;
+                if (chunk.Done)
+                {
+                    sawDone = true;
+                    break;
+                }
             }
+            if (!sawDone && AiApiFormatAdapter.Normalize(format) != AiApiFormat.OpenAiChat)
+                throw new InvalidOperationException("Translation stream ended before the completion event.");
             return accumulated.ToString();
         }
 
@@ -240,10 +247,9 @@ namespace LibmpvIptvClient.Services.Translation
         /// </summary>
         public async Task<IReadOnlyList<string>> ListModelsAsync(TranslationProviderConfig config, CancellationToken cancellationToken)
         {
-            if (string.IsNullOrWhiteSpace(config.BaseUrl))
-                throw new InvalidOperationException("BaseUrl is required.");
-
             var format = AiApiFormatAdapter.Normalize(config.ApiFormat);
+            if (string.IsNullOrWhiteSpace(config.ResolveBaseUrlForFormat(format)))
+                throw new InvalidOperationException("BaseUrl is required.");
             var resolvedBase = ResolveBaseUrl(config, format);
             if (resolvedBase == null)
                 throw new InvalidOperationException("Account ID is required for this provider.");
@@ -251,9 +257,38 @@ namespace LibmpvIptvClient.Services.Translation
             var errors = new List<string>();
             if (format != AiApiFormat.OpenAiChat)
             {
-                var models = await FetchModelsAsync(
-                    AiApiFormatAdapter.BuildModelsEndpoint(resolvedBase, format), config, format, cancellationToken).ConfigureAwait(false);
-                return models;
+                try
+                {
+                    var models = await FetchModelsAsync(
+                        AiApiFormatAdapter.BuildModelsEndpoint(resolvedBase, format), config, format, cancellationToken).ConfigureAwait(false);
+                    if (models.Count > 0) return models;
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    errors.Add(ex.Message);
+                }
+                // Some vendors (e.g. DeepSeek's /anthropic gateway) only expose /models on the
+                // OpenAI-compatible base URL; fall back there with Bearer auth.
+                var openAiBase = ResolveBaseUrl(config, AiApiFormat.OpenAiChat);
+                if (!string.IsNullOrWhiteSpace(openAiBase)
+                    && !string.Equals(openAiBase.Trim().TrimEnd('/'), resolvedBase.Trim().TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        var models = await FetchModelsAsync(
+                            AiApiFormatAdapter.BuildModelsEndpoint(openAiBase, AiApiFormat.OpenAiChat),
+                            config, AiApiFormat.OpenAiChat, cancellationToken).ConfigureAwait(false);
+                        if (models.Count > 0) return models;
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception ex)
+                    {
+                        errors.Add(ex.Message);
+                    }
+                }
+                if (errors.Count > 0) throw new InvalidOperationException(errors[0]);
+                return Array.Empty<string>();
             }
 
             // Cloudflare Workers AI exposes model search outside its OpenAI-compatible /ai/v1 path.
