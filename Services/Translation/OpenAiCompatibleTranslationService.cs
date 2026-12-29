@@ -75,11 +75,11 @@ namespace LibmpvIptvClient.Services.Translation
             if (string.IsNullOrWhiteSpace(config.Model))
                 return TranslationResult.Fail(TranslationErrorKind.Configuration, "Model is required.", providerId, providerName);
 
-            var resolvedBase = ResolveBaseUrl(config);
+            var format = AiApiFormatAdapter.Normalize(config.ApiFormat);
+            var resolvedBase = ResolveBaseUrl(config, format);
             if (resolvedBase == null)
                 return TranslationResult.Fail(TranslationErrorKind.Configuration, "Account ID is required for this provider.", providerId, providerName);
 
-            var format = AiApiFormatAdapter.Normalize(config.ApiFormat);
             var url = AiApiFormatAdapter.BuildEndpoint(resolvedBase, format);
             var systemPrompt = TranslationPromptBuilder.BuildSystemPrompt(
                 request.TargetLanguage,
@@ -243,10 +243,10 @@ namespace LibmpvIptvClient.Services.Translation
             if (string.IsNullOrWhiteSpace(config.BaseUrl))
                 throw new InvalidOperationException("BaseUrl is required.");
 
-            var resolvedBase = ResolveBaseUrl(config);
+            var format = AiApiFormatAdapter.Normalize(config.ApiFormat);
+            var resolvedBase = ResolveBaseUrl(config, format);
             if (resolvedBase == null)
                 throw new InvalidOperationException("Account ID is required for this provider.");
-            var format = AiApiFormatAdapter.Normalize(config.ApiFormat);
 
             var errors = new List<string>();
             if (format != AiApiFormat.OpenAiChat)
@@ -430,9 +430,9 @@ namespace LibmpvIptvClient.Services.Translation
             return true;
         }
 
-        private static string? ResolveBaseUrl(TranslationProviderConfig config)
+        private static string? ResolveBaseUrl(TranslationProviderConfig config, AiApiFormat format)
         {
-            var baseUrl = (config.BaseUrl ?? "").Trim();
+            var baseUrl = (config.ResolveBaseUrlForFormat(format) ?? "").Trim();
             if (baseUrl.Length == 0) return null;
             // Legacy OpenCode Zen base URL saved by old configs/presets.
             const string legacyZen = "opencode.ai/zen/v1";

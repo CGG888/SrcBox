@@ -23,7 +23,8 @@ public sealed class TranslationProviderRow : ObservableObject
     private TranslationProviderKind _kind = TranslationProviderKind.OpenAiCompatible;
     private AiApiFormat _apiFormat = AiApiFormat.OpenAiChat;
     private bool _enabled = true;
-    private string _baseUrl = "";
+    private string _baseUrlAnthropic = "";
+    private string _baseUrlOpenAI = "";
     private string _model = "";
     private string _region = "";
     private string _accountId = "";
@@ -75,7 +76,7 @@ public sealed class TranslationProviderRow : ObservableObject
                 if (!string.IsNullOrEmpty(_model)) Model = "";
             }
             if (value == TranslationProviderKind.OpenAiCompatible && !IsCustomProvider && !_suppressLinkage)
-                ApplyModelVendorBaseUrl();
+                ApplyModelProfile(updateFormat: false);
             else
                 ApplyLinkedBaseUrl(value, _apiFormat);
             foreach (var name in ProviderVisibilityProperties) OnPropertyChanged(name);
@@ -92,12 +93,13 @@ public sealed class TranslationProviderRow : ObservableObject
             if (!SetProperty(ref _apiFormat, next)) return;
             OnPropertyChanged(nameof(KindLabel));
             OnPropertyChanged(nameof(ShowsAccountId));
+            OnPropertyChanged(nameof(BaseUrl));
             OnPropertyChanged(nameof(BaseUrlHint));
-            if (_kind != TranslationProviderKind.OpenAiCompatible) return;
-            // Presets: the address follows the selected model's vendor endpoint, never the
-            // generic format default. Custom providers keep the URL typed by the user.
-            if (!IsCustomProvider && !_suppressLinkage)
-                ApplyModelVendorBaseUrl();
+            if (_kind != TranslationProviderKind.OpenAiCompatible || IsCustomProvider || _suppressLinkage) return;
+            // Legacy rows without a preset fall back to the format default when the matching
+            // field has never been filled; preset rows keep their model-bound endpoints.
+            if (string.IsNullOrWhiteSpace(PresetId) && string.IsNullOrWhiteSpace(ActiveBaseUrl))
+                BaseUrl = DefaultBaseUrl(_kind, next);
         }
     }
 
@@ -107,7 +109,7 @@ public sealed class TranslationProviderRow : ObservableObject
     /// <summary>Presets and custom LLM rows keep the protocol category fixed; only legacy rows without a preset can change it.</summary>
     public bool CanChangeKind => string.IsNullOrWhiteSpace(PresetId);
 
-    /// <summary>Hint shown under the URL field for custom providers so the expected endpoint is clear.</summary>
+    /// <summary>Hint shown under the URL fields for custom providers so the expected endpoint is clear.</summary>
     public bool ShowsBaseUrlHint => IsCustomProvider && IsOpenAiCompatible;
 
     public string BaseUrlHint => ShowsBaseUrlHint
@@ -118,62 +120,211 @@ public sealed class TranslationProviderRow : ObservableObject
 
     private bool _suppressLinkage;
 
-    /// <summary>
-    /// Resolves the API base address for the currently selected model: a preset's own default
-    /// model keeps the preset endpoint, other models map to their vendor's API endpoint, and
-    /// unknown models fall back to the preset endpoint (or the format default for legacy rows).
-    /// </summary>
-    private string ResolveLinkedBaseUrl(AiApiFormat format)
+    private bool IsAnthropicFormat => Kind == TranslationProviderKind.OpenAiCompatible && _apiFormat == AiApiFormat.AnthropicMessages;
+
+    private string ActiveBaseUrl => IsAnthropicFormat ? _baseUrlAnthropic : _baseUrlOpenAI;
+
+    public string BaseUrlAnthropic
     {
-        var preset = TranslationProviderPresets.Find(PresetId);
-        var model = (_model ?? "").Trim();
-        if (preset != null && !IsCustomProvider)
+        get => _baseUrlAnthropic;
+        set
         {
-            if (!string.IsNullOrWhiteSpace(preset.BaseUrl)
-                && (model.Length == 0 || string.Equals(model, preset.DefaultModel, StringComparison.OrdinalIgnoreCase)))
-                return preset.BaseUrl.Trim();
-            var vendor = ResolveVendorBaseUrl(model);
-            if (vendor.Length > 0) return vendor;
-            if (!string.IsNullOrWhiteSpace(preset.BaseUrl)) return preset.BaseUrl.Trim();
+            if (!SetProperty(ref _baseUrlAnthropic, value ?? "")) return;
+            OnPropertyChanged(nameof(BaseUrl));
+            OnPropertyChanged(nameof(BaseUrlHint));
         }
-        return DefaultBaseUrl(Kind, format);
     }
 
-    private void ApplyModelVendorBaseUrl()
+    public string BaseUrlOpenAI
     {
-        var target = ResolveLinkedBaseUrl(_apiFormat);
-        if (target.Length > 0 && !string.Equals(_baseUrl, target, StringComparison.Ordinal))
-            BaseUrl = target;
+        get => _baseUrlOpenAI;
+        set
+        {
+            if (!SetProperty(ref _baseUrlOpenAI, value ?? "")) return;
+            OnPropertyChanged(nameof(BaseUrl));
+            OnPropertyChanged(nameof(BaseUrlHint));
+        }
     }
 
-    /// <summary>Maps known model ids to the vendor API base address that actually serves them.</summary>
-    public static string ResolveVendorBaseUrl(string? model)
+    /// <summary>Effective endpoint of the currently selected format (legacy callers/tests).</summary>
+    public string BaseUrl
+    {
+        get => ActiveBaseUrl;
+        set
+        {
+            if (IsAnthropicFormat) BaseUrlAnthropic = value;
+            else BaseUrlOpenAI = value;
+        }
+    }
+
+    public bool ShowsSingleBaseUrl => !ShowsApiFormat;
+
+    /// <summary>
+    /// Model family profile with the two endpoint variants each model provides:
+    /// base_url (Anthropic) for the Anthropic Messages format and base_url (OpenAI) for the
+    /// OpenAI Chat Completions / Responses formats.
+    /// </summary>
+    public static (string AnthropicUrl, string OpenAiUrl, string Family) ResolveModelProfile(string? model)
     {
         var id = (model ?? "").Trim().ToLowerInvariant();
-        if (id.Length == 0) return "";
+        if (id.Length == 0) return ("", "", "");
         // Namespaced proxy ids (e.g. openrouter "anthropic/claude-…") stay on the preset endpoint.
-        if (id.Contains('/') && !id.StartsWith("openai/", StringComparison.Ordinal)) return "";
-        if (id.StartsWith("claude", StringComparison.Ordinal)) return "https://api.anthropic.com";
+        if (id.Contains('/') && !id.StartsWith("openai/", StringComparison.Ordinal)) return ("", "", "");
+        if (id.StartsWith("claude", StringComparison.Ordinal))
+            return ("https://api.anthropic.com", "https://api.anthropic.com/v1", "anthropic");
         if (id.StartsWith("gpt-", StringComparison.Ordinal) || id.StartsWith("chatgpt-", StringComparison.Ordinal)
             || id.StartsWith("o1", StringComparison.Ordinal) || id.StartsWith("o3", StringComparison.Ordinal)
             || id.StartsWith("o4", StringComparison.Ordinal) || id.StartsWith("codex", StringComparison.Ordinal)
             || id.StartsWith("text-davinci", StringComparison.Ordinal) || id.StartsWith("openai/", StringComparison.Ordinal))
-            return "https://api.openai.com/v1";
-        if (id.StartsWith("deepseek", StringComparison.Ordinal)) return "https://api.deepseek.com";
-        if (id.StartsWith("gemini", StringComparison.Ordinal)) return "https://generativelanguage.googleapis.com/v1beta/openai";
-        if (id.StartsWith("glm", StringComparison.Ordinal)) return "https://open.bigmodel.cn/api/paas/v4";
+            return ("", "https://api.openai.com/v1", "openai");
+        if (id.StartsWith("deepseek", StringComparison.Ordinal))
+            return ("https://api.deepseek.com/anthropic", "https://api.deepseek.com", "openai-compatible");
+        if (id.StartsWith("gemini", StringComparison.Ordinal))
+            return ("", "https://generativelanguage.googleapis.com/v1beta/openai", "openai-compatible");
+        if (id.StartsWith("glm", StringComparison.Ordinal))
+            return ("", "https://open.bigmodel.cn/api/paas/v4", "openai-compatible");
         if (id.StartsWith("qwen", StringComparison.Ordinal) || id.StartsWith("qwq", StringComparison.Ordinal) || id.StartsWith("qvq", StringComparison.Ordinal))
-            return "https://dashscope.aliyuncs.com/compatible-mode/v1";
+            return ("", "https://dashscope.aliyuncs.com/compatible-mode/v1", "openai-compatible");
         if (id.StartsWith("moonshot", StringComparison.Ordinal) || id.StartsWith("kimi", StringComparison.Ordinal))
-            return "https://api.moonshot.cn/v1";
-        if (id.StartsWith("hunyuan", StringComparison.Ordinal)) return "https://api.hunyuan.cloud.tencent.com/v1";
+            return ("", "https://api.moonshot.cn/v1", "openai-compatible");
+        if (id.StartsWith("hunyuan", StringComparison.Ordinal))
+            return ("", "https://api.hunyuan.cloud.tencent.com/v1", "openai-compatible");
         if (id.StartsWith("doubao", StringComparison.Ordinal) || id.StartsWith("ep-", StringComparison.Ordinal))
-            return "https://ark.cn-beijing.volces.com/api/v3";
+            return ("", "https://ark.cn-beijing.volces.com/api/v3", "openai-compatible");
         if (id.StartsWith("ernie", StringComparison.Ordinal) || id.StartsWith("wenxin", StringComparison.Ordinal))
-            return "https://qianfan.baidubce.com/v2";
-        if (id.StartsWith("mistral", StringComparison.Ordinal)) return "https://api.mistral.ai/v1";
-        if (id.StartsWith("grok", StringComparison.Ordinal)) return "https://api.x.ai/v1";
-        return "";
+            return ("", "https://qianfan.baidubce.com/v2", "openai-compatible");
+        if (id.StartsWith("mistral", StringComparison.Ordinal))
+            return ("", "https://api.mistral.ai/v1", "openai-compatible");
+        if (id.StartsWith("grok", StringComparison.Ordinal))
+            return ("", "https://api.x.ai/v1", "openai-compatible");
+        return ("", "", "");
+    }
+
+    /// <summary>Backwards-compatible helper: returns the model's primary vendor address.</summary>
+    public static string ResolveVendorBaseUrl(string? model)
+    {
+        var profile = ResolveModelProfile(model);
+        return profile.OpenAiUrl.Length > 0 ? profile.OpenAiUrl : profile.AnthropicUrl;
+    }
+
+    /// <summary>
+    /// Applies the selected model's two endpoint variants and (when requested) switches to the
+    /// model's native wire format: Anthropic models use Anthropic Messages + base_url (Anthropic);
+    /// OpenAI models use OpenAI formats + base_url (OpenAI). Custom rows are never overwritten.
+    /// </summary>
+    private void ApplyModelProfile(bool updateFormat)
+    {
+        if (IsCustomProvider || _suppressLinkage) return;
+        var preset = TranslationProviderPresets.Find(PresetId);
+        var model = (_model ?? "").Trim();
+        var profile = ResolveModelProfile(model);
+        var presetNative = preset != null && !string.IsNullOrWhiteSpace(preset.BaseUrl)
+            && (model.Length == 0 || string.Equals(model, preset.DefaultModel, StringComparison.OrdinalIgnoreCase));
+        string anthropicUrl;
+        string openAiUrl;
+        if (presetNative)
+        {
+            if (preset!.ApiFormat == AiApiFormat.AnthropicMessages)
+            {
+                anthropicUrl = preset.BaseUrl.Trim();
+                openAiUrl = profile.OpenAiUrl;
+            }
+            else
+            {
+                openAiUrl = preset.BaseUrl.Trim();
+                anthropicUrl = profile.AnthropicUrl;
+            }
+        }
+        else if (preset != null)
+        {
+            openAiUrl = profile.OpenAiUrl.Length > 0 ? profile.OpenAiUrl : preset.BaseUrl.Trim();
+            anthropicUrl = profile.AnthropicUrl.Length > 0
+                ? profile.AnthropicUrl
+                : (preset.ApiFormat == AiApiFormat.AnthropicMessages ? preset.BaseUrl.Trim() : "");
+        }
+        else
+        {
+            openAiUrl = profile.OpenAiUrl;
+            anthropicUrl = profile.AnthropicUrl;
+        }
+
+        _suppressLinkage = true;
+        try
+        {
+            if (!string.Equals(_baseUrlAnthropic, anthropicUrl, StringComparison.Ordinal))
+                BaseUrlAnthropic = anthropicUrl;
+            if (!string.Equals(_baseUrlOpenAI, openAiUrl, StringComparison.Ordinal))
+                BaseUrlOpenAI = openAiUrl;
+            if (updateFormat && preset != null)
+            {
+                var targetFormat = profile.Family switch
+                {
+                    "anthropic" => AiApiFormat.AnthropicMessages,
+                    "openai" => _apiFormat == AiApiFormat.OpenAiResponses ? AiApiFormat.OpenAiResponses : AiApiFormat.OpenAiChat,
+                    "openai-compatible" => AiApiFormat.OpenAiChat,
+                    _ => _apiFormat
+                };
+                if (targetFormat != _apiFormat && SetProperty(ref _apiFormat, targetFormat, nameof(ApiFormat)))
+                {
+                    OnPropertyChanged(nameof(KindLabel));
+                    OnPropertyChanged(nameof(ShowsAccountId));
+                }
+            }
+            OnPropertyChanged(nameof(BaseUrl));
+            OnPropertyChanged(nameof(BaseUrlHint));
+        }
+        finally
+        {
+            _suppressLinkage = false;
+        }
+    }
+
+    /// <summary>Fills whichever endpoint variant is missing on load without overwriting saved URLs.</summary>
+    private void FillMissingEndpointVariants()
+    {
+        if (IsCustomProvider || Kind != TranslationProviderKind.OpenAiCompatible) return;
+        var preset = TranslationProviderPresets.Find(PresetId);
+        var model = (_model ?? "").Trim();
+        var profile = ResolveModelProfile(model);
+        var presetNative = preset != null && !string.IsNullOrWhiteSpace(preset.BaseUrl)
+            && (model.Length == 0 || string.Equals(model, preset.DefaultModel, StringComparison.OrdinalIgnoreCase));
+        string anthropicUrl = "";
+        string openAiUrl = "";
+        if (presetNative)
+        {
+            if (preset!.ApiFormat == AiApiFormat.AnthropicMessages)
+            {
+                anthropicUrl = preset.BaseUrl.Trim();
+                openAiUrl = profile.OpenAiUrl;
+            }
+            else
+            {
+                openAiUrl = preset.BaseUrl.Trim();
+                anthropicUrl = profile.AnthropicUrl;
+            }
+        }
+        else if (preset != null)
+        {
+            openAiUrl = profile.OpenAiUrl.Length > 0 ? profile.OpenAiUrl : preset.BaseUrl.Trim();
+            anthropicUrl = profile.AnthropicUrl.Length > 0 ? profile.AnthropicUrl : "";
+        }
+        else
+        {
+            openAiUrl = profile.OpenAiUrl;
+            anthropicUrl = profile.AnthropicUrl;
+        }
+        _suppressLinkage = true;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(_baseUrlAnthropic) && anthropicUrl.Length > 0) BaseUrlAnthropic = anthropicUrl;
+            if (string.IsNullOrWhiteSpace(_baseUrlOpenAI) && openAiUrl.Length > 0) BaseUrlOpenAI = openAiUrl;
+            OnPropertyChanged(nameof(BaseUrl));
+            OnPropertyChanged(nameof(BaseUrlHint));
+        }
+        finally
+        {
+            _suppressLinkage = false;
+        }
     }
 
     public static string DefaultBaseUrl(TranslationProviderKind kind, AiApiFormat format)
@@ -216,6 +367,8 @@ public sealed class TranslationProviderRow : ObservableObject
             "https://api.openai.com",
             "https://api.anthropic.com",
             "https://api.anthropic.com/v1",
+            "https://api.deepseek.com/anthropic",
+            "https://api.deepseek.com",
             "https://api.cognitive.microsofttranslator.com",
             "https://api.mymemory.translated.net/get",
             "http://localhost:11434/v1",
@@ -234,15 +387,14 @@ public sealed class TranslationProviderRow : ObservableObject
     {
         var target = DefaultBaseUrl(kind, format);
         if (target.Length == 0) return;
-        var current = (_baseUrl ?? "").Trim().TrimEnd('/');
+        var current = (ActiveBaseUrl ?? "").Trim().TrimEnd('/');
         if (current.Length == 0 || KnownDefaultBaseUrls.Contains(current))
         {
-            if (!string.Equals(_baseUrl, target, StringComparison.Ordinal))
+            if (!string.Equals(ActiveBaseUrl, target, StringComparison.Ordinal))
                 BaseUrl = target;
         }
     }
     public bool Enabled { get => _enabled; set => SetProperty(ref _enabled, value); }
-    public string BaseUrl { get => _baseUrl; set => SetProperty(ref _baseUrl, value ?? ""); }
     public string Model
     {
         get => _model;
@@ -250,7 +402,7 @@ public sealed class TranslationProviderRow : ObservableObject
         {
             if (!SetProperty(ref _model, value ?? "")) return;
             if (!_suppressLinkage && IsOpenAiCompatible && !IsCustomProvider)
-                ApplyModelVendorBaseUrl();
+                ApplyModelProfile(updateFormat: true);
         }
     }
     public string Region { get => _region; set => SetProperty(ref _region, value ?? ""); }
@@ -291,7 +443,7 @@ public sealed class TranslationProviderRow : ObservableObject
         nameof(IsSupportedKind), nameof(ShowsApiFormat), nameof(ShowsModel), nameof(ShowsStreaming),
         nameof(ShowsSystemPrompt), nameof(ShowsAccountId), nameof(ShowsRegion), nameof(ShowsEmail),
         nameof(ShowsApiKey), nameof(ShowsSecondarySecret), nameof(ShowsAppId), nameof(ShowsExtraHeaders),
-        nameof(ShowsBaseUrlHint), nameof(BaseUrlHint), nameof(KindLabel), nameof(AppIdLabel), nameof(ApiKeyLabel)
+        nameof(ShowsBaseUrlHint), nameof(ShowsSingleBaseUrl), nameof(BaseUrlHint), nameof(KindLabel), nameof(AppIdLabel), nameof(ApiKeyLabel)
     };
 
     public bool IsOpenAiCompatible => Kind == TranslationProviderKind.OpenAiCompatible;
@@ -346,7 +498,15 @@ public sealed class TranslationProviderRow : ObservableObject
             ? AiApiFormatAdapter.Normalize(config.ApiFormat)
             : AiApiFormat.OpenAiChat;
         row.Enabled = config.Enabled;
-        row.BaseUrl = config.BaseUrl ?? "";
+        var configuredFormat = row.ApiFormat;
+        row.BaseUrlAnthropic = config.BaseUrlAnthropic ?? "";
+        row.BaseUrlOpenAI = config.BaseUrlOpenAI ?? "";
+        if (string.IsNullOrWhiteSpace(row.BaseUrlAnthropic) && string.IsNullOrWhiteSpace(row.BaseUrlOpenAI)
+            && !string.IsNullOrWhiteSpace(config.BaseUrl))
+        {
+            if (configuredFormat == AiApiFormat.AnthropicMessages) row.BaseUrlAnthropic = config.BaseUrl!;
+            else row.BaseUrlOpenAI = config.BaseUrl!;
+        }
         row.Model = config.Model ?? "";
         row.Region = config.Region ?? "";
         row.AccountId = config.AccountId ?? "";
@@ -370,6 +530,7 @@ public sealed class TranslationProviderRow : ObservableObject
         row.ApiKey = row._originalApiKey;
         row.SecondarySecret = row._originalSecondarySecret;
         row._suppressLinkage = false;
+        row.FillMissingEndpointVariants();
         return row;
     }
 
@@ -383,7 +544,9 @@ public sealed class TranslationProviderRow : ObservableObject
             Kind = Kind,
             ApiFormat = AiApiFormatAdapter.Normalize(ApiFormat),
             Enabled = Enabled,
-            BaseUrl = (BaseUrl ?? "").Trim(),
+            BaseUrl = (ActiveBaseUrl ?? "").Trim(),
+            BaseUrlAnthropic = (BaseUrlAnthropic ?? "").Trim(),
+            BaseUrlOpenAI = (BaseUrlOpenAI ?? "").Trim(),
             Model = (Model ?? "").Trim(),
             Region = (Region ?? "").Trim(),
             AccountId = (AccountId ?? "").Trim(),

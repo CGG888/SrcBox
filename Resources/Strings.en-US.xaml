@@ -1481,6 +1481,8 @@
   <sys:String x:Key="RealtimeTranslation_BaseUrlFormatHint">Custom endpoint: enter the URL matching the selected API format (e.g. {0})</sys:String>
   <sys:String x:Key="RealtimeTranslation_BaiduAppId">APPID</sys:String>
   <sys:String x:Key="RealtimeTranslation_BaiduSecretKey">Secret Key</sys:String>
+  <sys:String x:Key="RealtimeTranslation_BaseUrlAnthropic">Base URL (Anthropic)</sys:String>
+  <sys:String x:Key="RealtimeTranslation_BaseUrlOpenAI">Base URL (OpenAI)</sys:String>
   <sys:String x:Key="RealtimeTranslation_Glossary">Glossary (optional, one per line, e.g. OpenAI = OpenAI)</sys:String>
   <sys:String x:Key="RealtimeTranslation_GlossaryHint">The glossary is sent with each translation request to keep names and terms consistent; use "source = target" per line or a single term.</sys:String>
   <sys:String x:Key="RealtimeTranslation_CustomSystemPrompt">Custom system prompt (optional)</sys:String>

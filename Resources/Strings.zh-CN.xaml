@@ -1480,6 +1480,8 @@
   <sys:String x:Key="RealtimeTranslation_BaseUrlFormatHint">自定义接口：请填写与所选接口格式匹配的接口地址（例如 {0}）</sys:String>
   <sys:String x:Key="RealtimeTranslation_BaiduAppId">APPID</sys:String>
   <sys:String x:Key="RealtimeTranslation_BaiduSecretKey">密钥</sys:String>
+  <sys:String x:Key="RealtimeTranslation_BaseUrlAnthropic">接口地址 (Anthropic)</sys:String>
+  <sys:String x:Key="RealtimeTranslation_BaseUrlOpenAI">接口地址 (OpenAI)</sys:String>
   <sys:String x:Key="RealtimeTranslation_Glossary">术语表（可选，每行一条，如 OpenAI = OpenAI）</sys:String>
   <sys:String x:Key="RealtimeTranslation_GlossaryHint">术语表会随原文一起发送给翻译模型，用于统一人名、专有名词和译名；每行可写“原文 = 译文”或单个术语。</sys:String>
   <sys:String x:Key="RealtimeTranslation_CustomSystemPrompt">自定义系统提示词（可选）</sys:String>

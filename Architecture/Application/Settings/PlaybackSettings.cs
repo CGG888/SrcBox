@@ -802,6 +802,20 @@ namespace LibmpvIptvClient
                 p.ApiFormat = p.Kind == TranslationProviderKind.OpenAiCompatible
                     ? AiApiFormatAdapter.Normalize(p.ApiFormat)
                     : AiApiFormat.OpenAiChat;
+                p.BaseUrlAnthropic ??= "";
+                p.BaseUrlOpenAI ??= "";
+                if (p.Kind == TranslationProviderKind.OpenAiCompatible)
+                {
+                    // Migrate single-URL configs into the format-specific field and keep the
+                    // legacy BaseUrl pointing at the currently selected format's endpoint.
+                    if (string.IsNullOrWhiteSpace(p.BaseUrlAnthropic) && string.IsNullOrWhiteSpace(p.BaseUrlOpenAI))
+                    {
+                        if (p.ApiFormat == AiApiFormat.AnthropicMessages) p.BaseUrlAnthropic = p.BaseUrl ?? "";
+                        else p.BaseUrlOpenAI = p.BaseUrl ?? "";
+                    }
+                    var active = p.ApiFormat == AiApiFormat.AnthropicMessages ? p.BaseUrlAnthropic : p.BaseUrlOpenAI;
+                    if (!string.IsNullOrWhiteSpace(active)) p.BaseUrl = active;
+                }
                 p.TimeoutMs = Math.Clamp(p.TimeoutMs, 0, 30000);
                 p.Rpm = Math.Clamp(p.Rpm, 0, 100000);
                 p.Rpd = Math.Clamp(p.Rpd, 0, 10000000);
@@ -1017,6 +1031,10 @@ namespace LibmpvIptvClient
         public bool Enabled { get; set; } = true;
 
         public string BaseUrl { get; set; } = "";
+        /// <summary>Endpoint used for the Anthropic Messages wire format.</summary>
+        public string BaseUrlAnthropic { get; set; } = "";
+        /// <summary>Endpoint used for OpenAI Chat Completions and Responses formats.</summary>
+        public string BaseUrlOpenAI { get; set; } = "";
         public string Model { get; set; } = "";
         public string Region { get; set; } = "";
         public string AccountId { get; set; } = "";
@@ -1065,6 +1083,14 @@ namespace LibmpvIptvClient
                 EncryptedSecondarySecret = Services.CryptoUtil.ProtectString(SecondarySecret);
                 SecondarySecret = "";
             }
+        }
+
+        /// <summary>Returns the endpoint matching the wire format, falling back to legacy BaseUrl.</summary>
+        public string ResolveBaseUrlForFormat(AiApiFormat format)
+        {
+            if (AiApiFormatAdapter.Normalize(format) == AiApiFormat.AnthropicMessages)
+                return !string.IsNullOrWhiteSpace(BaseUrlAnthropic) ? BaseUrlAnthropic : (BaseUrl ?? "");
+            return !string.IsNullOrWhiteSpace(BaseUrlOpenAI) ? BaseUrlOpenAI : (BaseUrl ?? "");
         }
 
         public TranslationProviderConfig Clone()

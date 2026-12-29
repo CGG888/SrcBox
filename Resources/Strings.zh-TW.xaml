@@ -1481,6 +1481,8 @@
   <sys:String x:Key="RealtimeTranslation_BaseUrlFormatHint">自訂介面：請填寫與所選介面格式相符的介面位址（例如 {0}）</sys:String>
   <sys:String x:Key="RealtimeTranslation_BaiduAppId">APPID</sys:String>
   <sys:String x:Key="RealtimeTranslation_BaiduSecretKey">密鑰</sys:String>
+  <sys:String x:Key="RealtimeTranslation_BaseUrlAnthropic">介面位址 (Anthropic)</sys:String>
+  <sys:String x:Key="RealtimeTranslation_BaseUrlOpenAI">介面位址 (OpenAI)</sys:String>
   <sys:String x:Key="RealtimeTranslation_Glossary">術語表（選填，每行一條，如 OpenAI = OpenAI）</sys:String>
   <sys:String x:Key="RealtimeTranslation_GlossaryHint">術語表會隨原文一起傳送給翻譯模型，用於統一人物、專有名詞和譯名；每行可寫「原文 = 譯文」或單一術語。</sys:String>
   <sys:String x:Key="RealtimeTranslation_CustomSystemPrompt">自訂系統提示詞（選填）</sys:String>

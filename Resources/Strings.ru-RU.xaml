@@ -1483,6 +1483,8 @@
   <sys:String x:Key="RealtimeTranslation_BaseUrlFormatHint">Пользовательский endpoint: укажите URL, соответствующий выбранному формату API (например, {0})</sys:String>
   <sys:String x:Key="RealtimeTranslation_BaiduAppId">APPID</sys:String>
   <sys:String x:Key="RealtimeTranslation_BaiduSecretKey">Секретный ключ</sys:String>
+  <sys:String x:Key="RealtimeTranslation_BaseUrlAnthropic">Base URL (Anthropic)</sys:String>
+  <sys:String x:Key="RealtimeTranslation_BaseUrlOpenAI">Base URL (OpenAI)</sys:String>
   <sys:String x:Key="RealtimeTranslation_Glossary">Глоссарий (необязательно, по одному на строку, напр. OpenAI = OpenAI)</sys:String>
   <sys:String x:Key="RealtimeTranslation_GlossaryHint">Глоссарий отправляется с каждым запросом перевода, чтобы имена и термины переводились единообразно; формат строки «источник = перевод» или один термин.</sys:String>
   <sys:String x:Key="RealtimeTranslation_CustomSystemPrompt">Свой системный промпт (необязательно)</sys:String>
