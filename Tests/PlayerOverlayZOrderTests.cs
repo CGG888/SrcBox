@@ -223,6 +223,24 @@ namespace LibmpvIptvClient.Tests
             return count;
         }
 
+        [TestMethod]
+        public void RealtimeSubtitleSettings_ComboBoxUsesThemeAwareStyles()
+        {
+            var root = RepoRoot();
+            var xaml = File.ReadAllText(Path.Combine(root, "Controls", "RealtimeTranslationSettingsView.xaml"));
+
+            StringAssert.Contains(xaml, "x:Key=\"RtCombo\" TargetType=\"ComboBox\" BasedOn=\"{StaticResource DefaultComboBoxStyle}\"");
+            StringAssert.Contains(xaml, "x:Key=\"RtComboItem\" TargetType=\"ComboBoxItem\" BasedOn=\"{StaticResource DefaultComboBoxItemStyle}\"");
+            StringAssert.Contains(xaml, "Property=\"ItemContainerStyle\" Value=\"{StaticResource RtComboItem}\"");
+            StringAssert.Contains(xaml, "Property=\"Foreground\" Value=\"{DynamicResource TextPrimaryBrush}\"");
+            StringAssert.Contains(xaml, "Property=\"Background\" Value=\"{DynamicResource InputBackgroundBrush}\"");
+            StringAssert.Contains(xaml, "Property=\"BorderBrush\" Value=\"{DynamicResource BorderBrushCommon}\"");
+            StringAssert.Contains(xaml, "Property=\"IsHighlighted\" Value=\"True\"");
+            StringAssert.Contains(xaml, "Value=\"{DynamicResource ButtonHoverBackgroundBrush}\"");
+            StringAssert.Contains(xaml, "Property=\"IsSelected\" Value=\"True\"");
+            StringAssert.Contains(xaml, "Value=\"{DynamicResource AccentSubtleBrush}\"");
+        }
+
         static string RepoRoot()
         {
             var directory = new DirectoryInfo(Path.GetDirectoryName(typeof(PlayerOverlayZOrderTests).Assembly.Location) ?? AppContext.BaseDirectory);
