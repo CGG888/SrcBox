@@ -84,8 +84,15 @@ namespace LibmpvIptvClient
             VideoArea.SizeChanged += (_, _) => ScheduleRealtimeSubtitleMove();
             LocationChanged += (_, _) => ScheduleRealtimeSubtitleMove();
             SizeChanged += (_, _) => ScheduleRealtimeSubtitleMove();
-            StateChanged += (_, _) => ScheduleRealtimeSubtitleMove();
+            StateChanged += (_, _) =>
+            {
+                if (WindowState == WindowState.Minimized) HideRealtimeSubtitlePopup();
+                else ScheduleRealtimeSubtitleMove();
+            };
             IsVisibleChanged += (_, _) => ScheduleRealtimeSubtitleMove();
+            // WPF Popup is a separate top-most HWND. Hide it whenever the player loses
+            // activation so captions never float above another application.
+            Deactivated += (_, _) => HideRealtimeSubtitlePopup();
 
             SyncRealtimeSubtitleToggles();
         }
@@ -443,7 +450,12 @@ namespace LibmpvIptvClient
 
         void HandleRealtimeSubtitlePreviewOnUi(SubtitleDisplay display)
         {
-            if (!IsVisible || !_realtimeSubtitleRunning || _shell.IsPaused) return;
+            if (!_realtimeSubtitleRunning || _shell.IsPaused) return;
+            if (!CanShowRealtimeSubtitlePopup())
+            {
+                HideRealtimeSubtitlePopup();
+                return;
+            }
             if (!display.IsPreview) return;
             if (display.Sequence < _realtimeSubtitleSequence) return;
             // A late preview must never overwrite the translated card for the same sentence.
@@ -475,8 +487,12 @@ namespace LibmpvIptvClient
 
         void HandleRealtimeSubtitleReadyOnUi(SubtitleDisplay display)
         {
-            if (!IsVisible) return;
             if (!_realtimeSubtitleRunning) return;
+            if (!CanShowRealtimeSubtitlePopup())
+            {
+                HideRealtimeSubtitlePopup();
+                return;
+            }
             if (display.Sequence < _realtimeSubtitleSequence) return;
             if (RealtimeSubtitleTiming.IsStale(display, DateTime.UtcNow)) return;
             _realtimeSubtitleSequence = display.Sequence;
@@ -521,6 +537,12 @@ namespace LibmpvIptvClient
                 _realtimeSubtitlePending.Clear();
                 return;
             }
+            if (!CanShowRealtimeSubtitlePopup())
+            {
+                _realtimeSubtitlePending.Clear();
+                HideRealtimeSubtitlePopup();
+                return;
+            }
             while (_realtimeSubtitlePending.Count > 0)
             {
                 var next = _realtimeSubtitlePending.Dequeue();
@@ -561,6 +583,11 @@ namespace LibmpvIptvClient
         {
             try
             {
+                if (!CanShowRealtimeSubtitlePopup())
+                {
+                    HideRealtimeSubtitlePopup();
+                    return;
+                }
                 var style = _realtimeTranslationConfig.Style ?? new SubtitleStyleConfig();
                 style.Normalize();
                 var bilingual = string.Equals(style.SubtitleMode, "Bilingual", StringComparison.OrdinalIgnoreCase);
@@ -735,12 +762,66 @@ namespace LibmpvIptvClient
         double LayoutRealtimeSubtitleHost(double width)
         {
             width = Math.Max(120, width);
-            RealtimeSubtitleHost.Width = width;
             RealtimeSubtitleView.Measure(new System.Windows.Size(width, double.PositiveInfinity));
             var height = Math.Max(1, RealtimeSubtitleView.DesiredSize.Height);
+            // Update WPF's own placement before the host changes size so the popup never
+            // flashes at the top-left of the video area for a frame.
+            UpdateRealtimeSubtitlePopupPlacementOffsets(height);
+            RealtimeSubtitleHost.Width = width;
             RealtimeSubtitleHost.Height = height;
             RealtimeSubtitleHost.UpdateLayout();
             return height;
+        }
+
+        /// <summary>
+        /// Keeps the Popup's WPF placement offsets aligned with the native screen position.
+        /// Otherwise a layout pass or child resize snaps the popup back to the video top-left.
+        /// </summary>
+        void UpdateRealtimeSubtitlePopupPlacementOffsets(double hostHeight)
+        {
+            var style = _realtimeTranslationConfig.Style ?? new SubtitleStyleConfig();
+            var videoHeight = Math.Max(1, VideoArea.ActualHeight);
+            var isTop = string.Equals(style.Position, "Top", StringComparison.OrdinalIgnoreCase);
+            var margin = isTop
+                ? Math.Clamp(style.TopMargin, 0, 240)
+                : Math.Clamp(style.BottomMargin, 0, 400);
+            var top = isTop ? margin : videoHeight - hostHeight - margin;
+            top = Math.Clamp(top, 0, Math.Max(0, videoHeight - hostHeight));
+            RealtimeSubtitlePopup.HorizontalOffset = 0;
+            RealtimeSubtitlePopup.VerticalOffset = top;
+        }
+
+        bool CanShowRealtimeSubtitlePopup()
+        {
+            if (!IsVisible || WindowState == WindowState.Minimized) return false;
+            if (!IsActive) return false;
+            if (VideoArea.ActualWidth <= 0 || VideoArea.ActualHeight <= 0) return false;
+            return !IsRealtimeSubtitleCoveredByOtherApp();
+        }
+
+        /// <summary>
+        /// The caption lives in a WPF Popup (always a top-most native window). Only show it while
+        /// the player owns the video area so it cannot float above another application.
+        /// </summary>
+        bool IsRealtimeSubtitleCoveredByOtherApp()
+        {
+            try
+            {
+                var width = VideoArea.ActualWidth;
+                var height = VideoArea.ActualHeight;
+                if (width <= 0 || height <= 0 || !VideoArea.IsVisible) return false;
+                return Helpers.PlayerOverlayGuard.IsAnyPointCoveredByOtherProcess(
+                    this,
+                    VideoArea.PointToScreen(new System.Windows.Point(width * 0.5, height * 0.5)),
+                    VideoArea.PointToScreen(new System.Windows.Point(width * 0.25, height * 0.25)),
+                    VideoArea.PointToScreen(new System.Windows.Point(width * 0.75, height * 0.25)),
+                    VideoArea.PointToScreen(new System.Windows.Point(width * 0.25, height * 0.75)),
+                    VideoArea.PointToScreen(new System.Windows.Point(width * 0.75, height * 0.75)));
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         void MoveRealtimeSubtitlePopup()
@@ -775,6 +856,8 @@ namespace LibmpvIptvClient
                         ? LayoutRealtimeSubtitleHost(targetWidth)
                         : RealtimeSubtitleHost.Height;
                 }
+
+                UpdateRealtimeSubtitlePopupPlacementOffsets(hostHeight);
 
                 var topLeft = VideoArea.PointToScreen(new System.Windows.Point(0, 0));
                 var bottomRight = VideoArea.PointToScreen(new System.Windows.Point(VideoArea.ActualWidth, VideoArea.ActualHeight));
