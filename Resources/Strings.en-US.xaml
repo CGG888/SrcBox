@@ -1366,7 +1366,7 @@
   <sys:String x:Key="Vod_Quality_Auto">Auto</sys:String>
   <sys:String x:Key="Menu_RealtimeSubtitle">Real-time Subtitles</sys:String>
   <sys:String x:Key="Overlay_RealtimeSubtitle">Real-time subtitles</sys:String>
-  <sys:String x:Key="UI_TabRealtimeSubtitle">Real-time Subtitles</sys:String>
+  <sys:String x:Key="UI_TabRealtimeSubtitle">Subtitles</sys:String>
   <sys:String x:Key="RealtimeTranslation_Enabled">Enable real-time subtitles</sys:String>
   <sys:String x:Key="RealtimeTranslation_AutoStart">Auto-start on playback</sys:String>
   <sys:String x:Key="RealtimeTranslation_FallbackToOriginal">Show original text when translation fails</sys:String>
@@ -1489,9 +1489,9 @@
   <sys:String x:Key="RealtimeTranslation_FallbackBadge">Original</sys:String>
   <sys:String x:Key="RealtimeTranslation_TranslateFailedBadge">Untranslated</sys:String>
   <sys:String x:Key="RealtimeTranslation_ToastModelMissingTitle">Real-time subtitles need the local speech model</sys:String>
-  <sys:String x:Key="RealtimeTranslation_ToastModelMissingBody">Please download the speech recognition model in Settings &gt; Real-time Subtitles.</sys:String>
+  <sys:String x:Key="RealtimeTranslation_ToastModelMissingBody">Please download the speech recognition model in Settings &gt; Subtitles.</sys:String>
   <sys:String x:Key="RealtimeTranslation_ToastProviderMissingTitle">No translation provider is available</sys:String>
-  <sys:String x:Key="RealtimeTranslation_ToastProviderMissingBody">Please configure and enable a translation provider with an API key in Settings &gt; Real-time Subtitles.</sys:String>
+  <sys:String x:Key="RealtimeTranslation_ToastProviderMissingBody">Please configure and enable a translation provider with an API key in Settings &gt; Subtitles.</sys:String>
   <sys:String x:Key="RealtimeTranslation_ToastStartFailedTitle">Failed to start real-time subtitles</sys:String>
   <sys:String x:Key="RealtimeTranslation_GroupFree">Free / Trial</sys:String>
   <sys:String x:Key="RealtimeTranslation_GroupLocal">Local models</sys:String>

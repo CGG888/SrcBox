@@ -1368,7 +1368,7 @@
   <sys:String x:Key="Vod_Quality_Auto">Авто</sys:String>
   <sys:String x:Key="Menu_RealtimeSubtitle">Субтитры в реальном времени</sys:String>
   <sys:String x:Key="Overlay_RealtimeSubtitle">Субтитры в реальном времени</sys:String>
-  <sys:String x:Key="UI_TabRealtimeSubtitle">Субтитры в реальном времени</sys:String>
+  <sys:String x:Key="UI_TabRealtimeSubtitle">Субтитры</sys:String>
   <sys:String x:Key="RealtimeTranslation_Enabled">Включить субтитры в реальном времени</sys:String>
   <sys:String x:Key="RealtimeTranslation_AutoStart">Автозапуск при воспроизведении</sys:String>
   <sys:String x:Key="RealtimeTranslation_FallbackToOriginal">Показывать оригинал при ошибке перевода</sys:String>
@@ -1491,9 +1491,9 @@
   <sys:String x:Key="RealtimeTranslation_FallbackBadge">Оригинал</sys:String>
   <sys:String x:Key="RealtimeTranslation_TranslateFailedBadge">Без перевода</sys:String>
   <sys:String x:Key="RealtimeTranslation_ToastModelMissingTitle">Для субтитров нужна локальная модель распознавания</sys:String>
-  <sys:String x:Key="RealtimeTranslation_ToastModelMissingBody">Скачайте модель распознавания речи в Настройки &gt; Субтитры в реальном времени.</sys:String>
+  <sys:String x:Key="RealtimeTranslation_ToastModelMissingBody">Скачайте модель распознавания речи в Настройки &gt; Субтитры.</sys:String>
   <sys:String x:Key="RealtimeTranslation_ToastProviderMissingTitle">Нет доступного переводчика</sys:String>
-  <sys:String x:Key="RealtimeTranslation_ToastProviderMissingBody">Настройте и включите переводчик с API-ключом в Настройки &gt; Субтитры в реальном времени.</sys:String>
+  <sys:String x:Key="RealtimeTranslation_ToastProviderMissingBody">Настройте и включите переводчик с API-ключом в Настройки &gt; Субтитры.</sys:String>
   <sys:String x:Key="RealtimeTranslation_ToastStartFailedTitle">Не удалось запустить субтитры</sys:String>
   <sys:String x:Key="RealtimeTranslation_GroupFree">Бесплатные / пробные</sys:String>
   <sys:String x:Key="RealtimeTranslation_GroupLocal">Локальные модели</sys:String>

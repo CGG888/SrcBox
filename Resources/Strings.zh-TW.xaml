@@ -1366,7 +1366,7 @@
   <sys:String x:Key="Vod_Quality_Auto">自動</sys:String>
   <sys:String x:Key="Menu_RealtimeSubtitle">实时字幕</sys:String>
   <sys:String x:Key="Overlay_RealtimeSubtitle">即時字幕</sys:String>
-  <sys:String x:Key="UI_TabRealtimeSubtitle">即時字幕</sys:String>
+  <sys:String x:Key="UI_TabRealtimeSubtitle">字幕</sys:String>
   <sys:String x:Key="RealtimeTranslation_Enabled">啟用即時字幕</sys:String>
   <sys:String x:Key="RealtimeTranslation_AutoStart">播放時自動啟動</sys:String>
   <sys:String x:Key="RealtimeTranslation_FallbackToOriginal">翻譯失敗時顯示原文</sys:String>
@@ -1489,9 +1489,9 @@
   <sys:String x:Key="RealtimeTranslation_FallbackBadge">原文</sys:String>
   <sys:String x:Key="RealtimeTranslation_TranslateFailedBadge">未翻譯</sys:String>
   <sys:String x:Key="RealtimeTranslation_ToastModelMissingTitle">即時字幕需要本地語音辨識模型</sys:String>
-  <sys:String x:Key="RealtimeTranslation_ToastModelMissingBody">請先在 設定 &gt; 即時字幕 下載語音辨識模型。</sys:String>
+  <sys:String x:Key="RealtimeTranslation_ToastModelMissingBody">請先在 設定 &gt; 字幕 下載語音辨識模型。</sys:String>
   <sys:String x:Key="RealtimeTranslation_ToastProviderMissingTitle">沒有可用的翻譯介面</sys:String>
-  <sys:String x:Key="RealtimeTranslation_ToastProviderMissingBody">請先在 設定 &gt; 即時字幕 設定並啟用一個翻譯 Provider（填寫 API Key）。</sys:String>
+  <sys:String x:Key="RealtimeTranslation_ToastProviderMissingBody">請先在 設定 &gt; 字幕 設定並啟用一個翻譯 Provider（填寫 API Key）。</sys:String>
   <sys:String x:Key="RealtimeTranslation_ToastStartFailedTitle">即時字幕啟動失敗</sys:String>
   <sys:String x:Key="RealtimeTranslation_GroupFree">免費 / 試用</sys:String>
   <sys:String x:Key="RealtimeTranslation_GroupLocal">本地模型</sys:String>
