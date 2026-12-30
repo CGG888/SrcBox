@@ -955,7 +955,7 @@
             <Popup x:Name="VideoInfoOverlayPopup" Placement="Relative" PlacementTarget="{Binding ElementName=VideoArea}"
                    HorizontalOffset="0" VerticalOffset="0" StaysOpen="True" AllowsTransparency="True"
                    PopupAnimation="None" Focusable="False">
-                <Border x:Name="VideoInfoOverlay" Background="#99000000"
+                <Border x:Name="VideoInfoOverlay" Background="{DynamicResource VideoInfoOverlayBackgroundBrush}"
                         MouseMove="VideoInfoOverlay_MouseMove" PreviewMouseDown="VideoInfoOverlay_PreviewMouseDown">
                     <Grid Margin="16,8,12,8">
                         <Grid.ColumnDefinitions>
@@ -968,10 +968,10 @@
                             </Border>
                             <TextBlock Text="{Binding PlaybackInfoTitle}" FontSize="14" FontWeight="SemiBold" Foreground="White"
                                        Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="320"/>
-                            <TextBlock Text="{Binding PlaybackInfoSubtitle}" FontSize="11.5" Foreground="#E6E6E6"
+                            <TextBlock Text="{Binding PlaybackInfoSubtitle}" FontSize="11.5" Foreground="{DynamicResource VideoInfoSecondaryTextBrush}"
                                        Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="260"
                                        Visibility="{Binding PlaybackInfoSubtitle, Converter={StaticResource StringToVis}}"/>
-                            <TextBlock Text="{Binding PlaybackInfoSource}" FontSize="11" Foreground="#D0D0D4"
+                            <TextBlock Text="{Binding PlaybackInfoSource}" FontSize="11" Foreground="{DynamicResource VideoInfoSecondaryTextBrush}"
                                        Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="200"
                                        Visibility="{Binding PlaybackInfoSource, Converter={StaticResource StringToVis}}"/>
                         </StackPanel>
@@ -1080,7 +1080,7 @@
                   Width="{Binding ActualWidth, ElementName=VideoArea}"
                   Height="{Binding ActualHeight, ElementName=VideoArea}">
                 <Border HorizontalAlignment="Center" VerticalAlignment="Center"
-                        Background="#E6141418" BorderBrush="#40FFFFFF" BorderThickness="1"
+                        Background="{DynamicResource MediaInfoPanelBackgroundBrush}" BorderBrush="{DynamicResource MediaInfoPanelBorderBrush}" BorderThickness="1"
                         CornerRadius="10" Padding="22,16,22,18" MinWidth="360" MaxWidth="480">
                     <Border.Effect>
                         <DropShadowEffect BlurRadius="18" ShadowDepth="2" Opacity="0.55" Color="Black"/>
@@ -1092,21 +1092,21 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
-                                <TextBlock Text="{DynamicResource MediaInfo_Title}" Foreground="#99FFFFFF" FontSize="11" FontWeight="SemiBold"/>
-                                <TextBlock Text="{Binding MediaInfo.PanelTitle}" Foreground="#F5FFFFFF" FontSize="16" FontWeight="SemiBold"
+                                <TextBlock Text="{DynamicResource MediaInfo_Title}" Foreground="{DynamicResource MediaInfoMutedTextBrush}" FontSize="11" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding MediaInfo.PanelTitle}" Foreground="{DynamicResource MediaInfoPrimaryTextBrush}" FontSize="16" FontWeight="SemiBold"
                                            Margin="0,3,0,0" TextTrimming="CharacterEllipsis"
                                            Visibility="{Binding MediaInfo.PanelTitle, Converter={StaticResource StringToVis}}"/>
-                                <TextBlock Text="{Binding MediaInfo.PanelSubtitle}" Foreground="#CCFFFFFF" FontSize="12"
+                                <TextBlock Text="{Binding MediaInfo.PanelSubtitle}" Foreground="{DynamicResource MediaInfoSecondaryTextBrush}" FontSize="12"
                                            Margin="0,2,0,0" TextTrimming="CharacterEllipsis"
                                            Visibility="{Binding MediaInfo.PanelSubtitle, Converter={StaticResource StringToVis}}"/>
                             </StackPanel>
-                            <Border Grid.Column="1" VerticalAlignment="Top" Background="#26FFFFFF" CornerRadius="4" Padding="7,3">
-                                <TextBlock Text="{DynamicResource MediaInfo_Hint}" Foreground="#CCFFFFFF" FontSize="11"/>
+                            <Border Grid.Column="1" VerticalAlignment="Top" Background="{DynamicResource MediaInfoHintBackgroundBrush}" CornerRadius="4" Padding="7,3">
+                                <TextBlock Text="{DynamicResource MediaInfo_Hint}" Foreground="{DynamicResource MediaInfoSecondaryTextBrush}" FontSize="11"/>
                             </Border>
                         </Grid>
 
-                        <Border Height="1" Background="#2AFFFFFF" Margin="0,12,0,0"/>
-                        <TextBlock Text="{DynamicResource MediaInfo_SectionVideo}" Foreground="#99FFFFFF" FontSize="11" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                        <Border Height="1" Background="{DynamicResource MediaInfoDividerBrush}" Margin="0,12,0,0"/>
+                        <TextBlock Text="{DynamicResource MediaInfo_SectionVideo}" Foreground="{DynamicResource MediaInfoMutedTextBrush}" FontSize="11" FontWeight="SemiBold" Margin="0,12,0,4"/>
                         <ItemsControl ItemsSource="{Binding MediaInfo.VideoRows}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -1115,15 +1115,15 @@
                                             <ColumnDefinition Width="96"/>
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{Binding Label}" Foreground="#A8FFFFFF" FontSize="12.5"/>
-                                        <TextBlock Grid.Column="1" Text="{Binding Value}" Foreground="#F2FFFFFF" FontSize="12.5" TextWrapping="Wrap"/>
+                                        <TextBlock Grid.Column="0" Text="{Binding Label}" Foreground="{DynamicResource MediaInfoSecondaryTextBrush}" FontSize="12.5"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding Value}" Foreground="{DynamicResource MediaInfoPrimaryTextBrush}" FontSize="12.5" TextWrapping="Wrap"/>
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
-                        <Border Height="1" Background="#2AFFFFFF" Margin="0,12,0,0"/>
-                        <TextBlock Text="{DynamicResource MediaInfo_SectionAudio}" Foreground="#99FFFFFF" FontSize="11" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                        <Border Height="1" Background="{DynamicResource MediaInfoDividerBrush}" Margin="0,12,0,0"/>
+                        <TextBlock Text="{DynamicResource MediaInfo_SectionAudio}" Foreground="{DynamicResource MediaInfoMutedTextBrush}" FontSize="11" FontWeight="SemiBold" Margin="0,12,0,4"/>
                         <ItemsControl ItemsSource="{Binding MediaInfo.AudioRows}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -1132,15 +1132,15 @@
                                             <ColumnDefinition Width="96"/>
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{Binding Label}" Foreground="#A8FFFFFF" FontSize="12.5"/>
-                                        <TextBlock Grid.Column="1" Text="{Binding Value}" Foreground="#F2FFFFFF" FontSize="12.5" TextWrapping="Wrap"/>
+                                        <TextBlock Grid.Column="0" Text="{Binding Label}" Foreground="{DynamicResource MediaInfoSecondaryTextBrush}" FontSize="12.5"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding Value}" Foreground="{DynamicResource MediaInfoPrimaryTextBrush}" FontSize="12.5" TextWrapping="Wrap"/>
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
-                        <Border Height="1" Background="#2AFFFFFF" Margin="0,12,0,0"/>
-                        <TextBlock Text="{DynamicResource MediaInfo_SectionOther}" Foreground="#99FFFFFF" FontSize="11" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                        <Border Height="1" Background="{DynamicResource MediaInfoDividerBrush}" Margin="0,12,0,0"/>
+                        <TextBlock Text="{DynamicResource MediaInfo_SectionOther}" Foreground="{DynamicResource MediaInfoMutedTextBrush}" FontSize="11" FontWeight="SemiBold" Margin="0,12,0,4"/>
                         <ItemsControl ItemsSource="{Binding MediaInfo.OtherRows}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -1149,8 +1149,8 @@
                                             <ColumnDefinition Width="96"/>
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{Binding Label}" Foreground="#A8FFFFFF" FontSize="12.5"/>
-                                        <TextBlock Grid.Column="1" Text="{Binding Value}" Foreground="#F2FFFFFF" FontSize="12.5" TextWrapping="Wrap"/>
+                                        <TextBlock Grid.Column="0" Text="{Binding Label}" Foreground="{DynamicResource MediaInfoSecondaryTextBrush}" FontSize="12.5"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding Value}" Foreground="{DynamicResource MediaInfoPrimaryTextBrush}" FontSize="12.5" TextWrapping="Wrap"/>
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>

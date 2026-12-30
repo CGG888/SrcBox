@@ -11,7 +11,7 @@
         Topmost="True"
         ResizeMode="NoResize">
 
-    <Border Background="#E6000000" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="12" Padding="24">
+    <Border Background="{DynamicResource ShortcutsPanelBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="12" Padding="24">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
@@ -20,7 +20,7 @@
             </Grid.RowDefinitions>
 
             <!-- Title -->
-            <TextBlock Grid.Row="0" Text="{DynamicResource Shortcuts_WindowTitle}" Foreground="White" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,20"/>
+            <TextBlock Grid.Row="0" Text="{DynamicResource Shortcuts_WindowTitle}" Foreground="{DynamicResource ShortcutsDescTextBrush}" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,20"/>
 
             <!-- Shortcuts Content -->
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -39,17 +39,17 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Space" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{DynamicResource Shortcuts_PlayPause}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Space" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{DynamicResource Shortcuts_PlayPause}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
 
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="S" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{DynamicResource Shortcuts_Stop}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="S" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{DynamicResource Shortcuts_Stop}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
 
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="&#x2190; / &#x2192;" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{DynamicResource Shortcuts_SeekTimeshift}" Foreground="White" Margin="20,0,0,4" TextWrapping="Wrap"/>
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="&#x2190; / &#x2192;" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{DynamicResource Shortcuts_SeekTimeshift}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4" TextWrapping="Wrap"/>
 
-                        <TextBlock Grid.Row="3" Grid.Column="0" Text="&#x2191; / &#x2193;" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{DynamicResource Shortcuts_PrevNextChannel}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="&#x2191; / &#x2193;" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{DynamicResource Shortcuts_PrevNextChannel}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
                     </Grid>
 
                     <!-- 界面控制 -->
@@ -67,20 +67,20 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Enter" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{DynamicResource Shortcuts_Fullscreen}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Enter" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{DynamicResource Shortcuts_Fullscreen}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
 
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="L" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{DynamicResource Shortcuts_ChannelList}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="L" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{DynamicResource Shortcuts_ChannelList}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
 
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Ctrl+Shift+L" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{DynamicResource Shortcuts_MinimalMode}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Ctrl+Shift+L" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{DynamicResource Shortcuts_MinimalMode}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
 
-                        <TextBlock Grid.Row="3" Grid.Column="0" Text="E" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{DynamicResource Shortcuts_EpgToggle}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="E" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{DynamicResource Shortcuts_EpgToggle}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
 
-                        <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource Shortcuts_DoubleClickVideo}" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{DynamicResource Shortcuts_Fullscreen}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource Shortcuts_DoubleClickVideo}" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{DynamicResource Shortcuts_Fullscreen}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
                     </Grid>
 
                     <!-- 文件/频道 -->
@@ -99,23 +99,23 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Ctrl+O" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{DynamicResource Shortcuts_OpenFile}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Ctrl+O" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{DynamicResource Shortcuts_OpenFile}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
 
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Ctrl+U" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{DynamicResource Shortcuts_OpenUrl}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Ctrl+U" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{DynamicResource Shortcuts_OpenUrl}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
 
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Ctrl+N" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{DynamicResource Shortcuts_AddFile}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Ctrl+N" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{DynamicResource Shortcuts_AddFile}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
 
-                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Ctrl+B" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{DynamicResource Shortcuts_AddUrl}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Ctrl+B" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{DynamicResource Shortcuts_AddUrl}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
 
-                        <TextBlock Grid.Row="4" Grid.Column="0" Text="Ctrl+M" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{DynamicResource Shortcuts_ManageChannels}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="Ctrl+M" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{DynamicResource Shortcuts_ManageChannels}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
 
-                        <TextBlock Grid.Row="5" Grid.Column="0" Text="F5" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="5" Grid.Column="1" Text="{DynamicResource Shortcuts_RefreshChannels}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="5" Grid.Column="0" Text="F5" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="5" Grid.Column="1" Text="{DynamicResource Shortcuts_RefreshChannels}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
                     </Grid>
 
                     <!-- 音量 -->
@@ -132,17 +132,17 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="M" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{DynamicResource Shortcuts_Mute}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="M" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{DynamicResource Shortcuts_Mute}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
 
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="= / +" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{DynamicResource Shortcuts_VolumeUp}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="= / +" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{DynamicResource Shortcuts_VolumeUp}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
 
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="- / Num-" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{DynamicResource Shortcuts_VolumeDown}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="- / Num-" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{DynamicResource Shortcuts_VolumeDown}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
 
-                        <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource Shortcuts_MouseWheel}" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{DynamicResource Shortcuts_VolumeAdjust}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource Shortcuts_MouseWheel}" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{DynamicResource Shortcuts_VolumeAdjust}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
                     </Grid>
 
                     <!-- 其他 -->
@@ -162,26 +162,26 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="F1" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{DynamicResource Shortcuts_DebugWindow}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="F1" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{DynamicResource Shortcuts_DebugWindow}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
 
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Ctrl+," Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{DynamicResource Shortcuts_Settings}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Ctrl+," Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{DynamicResource Shortcuts_Settings}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
 
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Ctrl+F" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{DynamicResource Shortcuts_VodSearch}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Ctrl+F" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{DynamicResource Shortcuts_VodSearch}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
 
-                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Ctrl+/" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{DynamicResource Shortcuts_ShortcutsHelp}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Ctrl+/" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{DynamicResource Shortcuts_ShortcutsHelp}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
 
-                        <TextBlock Grid.Row="4" Grid.Column="0" Text="ESC" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{DynamicResource Shortcuts_ExitMinimal}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="ESC" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{DynamicResource Shortcuts_ExitMinimal}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
 
-                        <TextBlock Grid.Row="5" Grid.Column="0" Text="Alt+F4" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="5" Grid.Column="1" Text="{DynamicResource Shortcuts_Exit}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="5" Grid.Column="0" Text="Alt+F4" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="5" Grid.Column="1" Text="{DynamicResource Shortcuts_Exit}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
 
-                        <TextBlock Grid.Row="6" Grid.Column="0" Text="R" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="6" Grid.Column="1" Text="{DynamicResource Shortcuts_Record}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="6" Grid.Column="0" Text="R" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="6" Grid.Column="1" Text="{DynamicResource Shortcuts_Record}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
                     </Grid>
 
                     <!-- 时移模式 -->
@@ -195,8 +195,8 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Ctrl+&#x2191; / &#x2193;" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{DynamicResource Shortcuts_PrevNextProgram}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Ctrl+&#x2191; / &#x2193;" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{DynamicResource Shortcuts_PrevNextProgram}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
                     </Grid>
 
                     <!-- 多屏播放 -->
@@ -216,26 +216,26 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Ctrl+4" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{DynamicResource Shortcuts_4Screen}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Ctrl+4" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{DynamicResource Shortcuts_4Screen}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
 
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Ctrl+6" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{DynamicResource Shortcuts_6Screen}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Ctrl+6" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{DynamicResource Shortcuts_6Screen}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
 
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Ctrl+9" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{DynamicResource Shortcuts_9Screen}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Ctrl+9" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{DynamicResource Shortcuts_9Screen}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
 
-                        <TextBlock Grid.Row="3" Grid.Column="0" Text="ESC" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{DynamicResource Shortcuts_ExitFullscreen}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="ESC" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{DynamicResource Shortcuts_ExitFullscreen}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
 
-                        <TextBlock Grid.Row="4" Grid.Column="0" Text="1-9" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{DynamicResource Shortcuts_SelectScreen}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="1-9" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{DynamicResource Shortcuts_SelectScreen}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
 
-                        <TextBlock Grid.Row="5" Grid.Column="0" Text="&#x2191; / &#x2193;" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="5" Grid.Column="1" Text="{DynamicResource Shortcuts_PrevNextChannel}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="5" Grid.Column="0" Text="&#x2191; / &#x2193;" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="5" Grid.Column="1" Text="{DynamicResource Shortcuts_PrevNextChannel}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
 
-                        <TextBlock Grid.Row="6" Grid.Column="0" Text="&#x2190; / &#x2192;" Foreground="#FFD0D0D0" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="6" Grid.Column="1" Text="{DynamicResource Shortcuts_SwitchSource}" Foreground="White" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="6" Grid.Column="0" Text="&#x2190; / &#x2192;" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="6" Grid.Column="1" Text="{DynamicResource Shortcuts_SwitchSource}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
                     </Grid>
                 </StackPanel>
             </ScrollViewer>

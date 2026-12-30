@@ -76,4 +76,20 @@
     <GradientStop Color="#CC000000" Offset="0"/>
     <GradientStop Color="#00000000" Offset="1"/>
   </LinearGradientBrush>
+  <!-- Shortcuts help window (translucent, theme-aware text) -->
+  <SolidColorBrush x:Key="ShortcutsPanelBackgroundBrush" Color="#E61A1A1E"/>
+  <SolidColorBrush x:Key="ShortcutsDescTextBrush" Color="#D9FFFFFF"/>
+  <SolidColorBrush x:Key="ShortcutsKeyTextBrush" Color="#A6FFFFFF"/>
+
+  <!-- Video info surfaces: top info overlay and Tab media info panel -->
+  <SolidColorBrush x:Key="VideoInfoOverlayBackgroundBrush" Color="#99000000"/>
+  <SolidColorBrush x:Key="VideoInfoPrimaryTextBrush" Color="#DBFFFFFF"/>
+  <SolidColorBrush x:Key="VideoInfoSecondaryTextBrush" Color="#A6FFFFFF"/>
+  <SolidColorBrush x:Key="MediaInfoPanelBackgroundBrush" Color="#EB141418"/>
+  <SolidColorBrush x:Key="MediaInfoPanelBorderBrush" Color="#40FFFFFF"/>
+  <SolidColorBrush x:Key="MediaInfoPrimaryTextBrush" Color="#DBFFFFFF"/>
+  <SolidColorBrush x:Key="MediaInfoSecondaryTextBrush" Color="#A6FFFFFF"/>
+  <SolidColorBrush x:Key="MediaInfoMutedTextBrush" Color="#80FFFFFF"/>
+  <SolidColorBrush x:Key="MediaInfoDividerBrush" Color="#2AFFFFFF"/>
+  <SolidColorBrush x:Key="MediaInfoHintBackgroundBrush" Color="#26FFFFFF"/>
 </ResourceDictionary>
