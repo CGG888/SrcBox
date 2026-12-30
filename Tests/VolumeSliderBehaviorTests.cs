@@ -1,4 +1,7 @@
+using System.Windows;
+using System.Windows.Controls.Primitives;
 using LibmpvIptvClient.Controls;
+using LibmpvIptvClient.Controls.Components;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace LibmpvIptvClient.Tests
@@ -58,6 +61,49 @@ namespace LibmpvIptvClient.Tests
 
                 slider.IsMuted = false;
                 Assert.AreEqual(35, slider.DisplayedValue, "unmute restores the current volume position");
+            });
+        }
+
+        [TestMethod]
+        public void MuteButtonClick_TogglesMuteAndRaisesMuteChanged()
+        {
+            WpfTestHost.Invoke(() =>
+            {
+                WpfTestHost.EnsureAppResources();
+                var bar = new StandardSeekBar();
+                bool? reported = null;
+                bar.MuteChanged += m => reported = m;
+
+                bar.MuteButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.IsTrue(bar.IsMuted, "clicking the speaker icon mutes");
+                Assert.IsTrue(reported == true, "MuteChanged reports the new muted state");
+
+                bar.MuteButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.IsFalse(bar.IsMuted, "clicking again unmutes");
+                Assert.IsTrue(reported == false);
+            });
+        }
+
+        [TestMethod]
+        public void TimeshiftTimeline_MuteButtonClick_TogglesOncePerClick()
+        {
+            WpfTestHost.Invoke(() =>
+            {
+                WpfTestHost.EnsureAppResources();
+                var timeline = new TimeshiftTimeline();
+                var changes = 0;
+                bool? reported = null;
+                timeline.MuteChanged += m => { changes++; reported = m; };
+
+                timeline.MuteButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.IsTrue(timeline.IsMuted, "one click mutes; the click handler must not be subscribed twice");
+                Assert.AreEqual(1, changes, "one click raises MuteChanged exactly once");
+                Assert.AreEqual(true, reported);
+
+                timeline.MuteButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.IsFalse(timeline.IsMuted, "second click unmutes");
+                Assert.AreEqual(2, changes);
+                Assert.AreEqual(false, reported);
             });
         }
     }

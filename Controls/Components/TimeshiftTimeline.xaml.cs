@@ -169,7 +169,8 @@ namespace LibmpvIptvClient
             InitializeComponent();
             PreviewMouseWheel += OnPreviewMouseWheel;
             Unloaded += (_, __) => StopWheelAnimation();
-            try { BtnMute.Click += BtnMute_Click; } catch { }
+            // BtnMute.Click is wired by XAML (Click="BtnMute_Click"); subscribing again here
+            // made one click toggle mute twice (mute then immediate unmute).
             ApplyCompactMode(true);
         }
 
