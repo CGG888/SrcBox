@@ -220,6 +220,7 @@
       </Button>
       <controls:VolumeSlider Grid.Column="1" x:Name="SliderVolume"
                              VolumeChanged="SliderVolume_VolumeChanged"
+                             MuteChanged="SliderVolume_MuteChanged"
                              VerticalAlignment="Center"/>
     </Grid>
 

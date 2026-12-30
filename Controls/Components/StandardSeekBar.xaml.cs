@@ -124,7 +124,7 @@ namespace LibmpvIptvClient
         /// <summary>Sets the embedded volume slider without raising <see cref="VolumeChanged"/>.</summary>
         public void SetVolume(double val)
         {
-            try { SliderVolume.Volume = val; } catch { }
+            try { SliderVolume.SetVolumeSilently(val); } catch { }
         }
 
         /// <summary>Hosts that keep their own volume control (the windowed bar) hide this group.</summary>
@@ -147,10 +147,13 @@ namespace LibmpvIptvClient
             try
             {
                 IconMute.Data = Geometry.Parse(_muted ? MuteData : VolumeData);
-                // 静音时按钮背景变为浅红色
-                BtnMute.Background = _muted
-                    ? new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x33, 0xFF, 0x45, 0x3A))
-                    : null;
+                // Muted: red cross glyph + soft red button tint; unmuted: theme primary icon colour.
+                IconMute.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,
+                    _muted ? "MuteIconBrush" : "TextPrimaryBrush");
+                if (_muted)
+                    BtnMute.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "MuteButtonBackgroundBrush");
+                else
+                    BtnMute.ClearValue(System.Windows.Controls.Control.BackgroundProperty);
                 SliderVolume.IsMuted = _muted;
             }
             catch { }
@@ -212,6 +215,12 @@ namespace LibmpvIptvClient
             SetMuted(!_muted);
             VolumeChanged?.Invoke(SliderVolume.Volume);
             MuteChanged?.Invoke(_muted);
+        }
+
+        void SliderVolume_MuteChanged(object sender, RoutedPropertyChangedEventArgs<bool> e)
+        {
+            SetMuted(e.NewValue);
+            MuteChanged?.Invoke(e.NewValue);
         }
     }
 }

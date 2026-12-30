@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media.Animation;
 
 using UserControl = System.Windows.Controls.UserControl;
 using MouseEventArgs = System.Windows.Input.MouseEventArgs;
@@ -26,7 +27,7 @@ namespace LibmpvIptvClient.Controls
                 new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, OnIsMutedChanged));
 
         /// <summary>
-        /// 静音状态。true 时音量条变为 MutedBrush（灰色），false 时为 AccentBrush（绿色）。
+        /// 静音状态。true 时滑块移动到 0 并变为 MutedBrush（灰色），false 时恢复静音前的音量位置。
         /// </summary>
         public bool IsMuted
         {
@@ -44,47 +45,144 @@ namespace LibmpvIptvClient.Controls
             remove { RemoveHandler(VolumeChangedEvent, value); }
         }
 
+        public static readonly RoutedEvent MuteChangedEvent =
+            EventManager.RegisterRoutedEvent("MuteChanged", RoutingStrategy.Bubble,
+                typeof(RoutedPropertyChangedEventHandler<bool>), typeof(VolumeSlider));
+
+        /// <summary>Raised when the user drags/scrolls the slider while muted and it auto-unmutes.</summary>
+        public event RoutedPropertyChangedEventHandler<bool> MuteChanged
+        {
+            add { AddHandler(MuteChangedEvent, value); }
+            remove { RemoveHandler(MuteChangedEvent, value); }
+        }
+
+        private bool _settingVolumeFromSlider;
+        private bool _suppressVolumeEvent;
+        private bool _userDragging;
+        private bool _animatingSlider;
+        private bool _unmutingByDrag;
+
         private static void OnVolumeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
             var control = (VolumeSlider)d;
-            control.RaiseEvent(new RoutedPropertyChangedEventArgs<double>((double)e.OldValue, (double)e.NewValue, VolumeChangedEvent));
+            if (!control._suppressVolumeEvent)
+                control.RaiseEvent(new RoutedPropertyChangedEventArgs<double>((double)e.OldValue, (double)e.NewValue, VolumeChangedEvent));
+            if (!control._settingVolumeFromSlider)
+                control.UpdateSliderForState(animate: true);
         }
 
         private static void OnIsMutedChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
-            // 触发 Slider 样式的 DataTrigger 重新评估
             var control = (VolumeSlider)d;
-            try
-            {
-                if (control.PART_Slider != null)
-                {
-                    // 强制 Slider 重新应用样式（让 DataTrigger 重新评估）
-                    var style = control.PART_Slider.Style;
-                    control.PART_Slider.Style = null;
-                    control.PART_Slider.Style = style;
-                }
-            }
-            catch { }
+            if (control._unmutingByDrag) return;
+            // Mute -> slide to 0; unmute -> slide back to the stored Volume position.
+            control.UpdateSliderForState(animate: true);
         }
 
         public VolumeSlider()
         {
             InitializeComponent();
+            PART_Slider.ValueChanged += PART_Slider_ValueChanged;
+            PART_Slider.PreviewMouseLeftButtonDown += (_, __) => _userDragging = true;
+            PART_Slider.PreviewMouseLeftButtonUp += (_, __) => _userDragging = false;
+            PART_Slider.LostMouseCapture += (_, __) => _userDragging = false;
+            ApplySliderValue(Clamp(Volume), animate: false);
         }
 
-        private void Grid_MouseWheel(object sender, MouseWheelEventArgs e)
+        /// <summary>Current value painted by the internal slider (0 while muted).</summary>
+        internal double DisplayedValue => PART_Slider != null ? PART_Slider.Value : 0;
+
+        /// <summary>Updates the volume from an external source (keyboard, remote, shell) without echoing VolumeChanged.</summary>
+        public void SetVolumeSilently(double value)
         {
+            var clamped = Clamp(value);
+            if (Math.Abs(clamped - Volume) < 0.001)
+            {
+                UpdateSliderForState(animate: false);
+                return;
+            }
+            _settingVolumeFromSlider = true;
+            _suppressVolumeEvent = true;
+            try { Volume = clamped; }
+            finally
+            {
+                _settingVolumeFromSlider = false;
+                _suppressVolumeEvent = false;
+            }
+            UpdateSliderForState(animate: true);
+        }
+
+        static double Clamp(double value)
+            => double.IsNaN(value) ? 0 : Math.Max(0, Math.Min(100, value));
+
+        void UpdateSliderForState(bool animate)
+        {
+            var target = IsMuted ? 0 : Clamp(Volume);
+            ApplySliderValue(target, animate);
+        }
+
+        void ApplySliderValue(double target, bool animate)
+        {
+            if (PART_Slider == null) return;
+            try { PART_Slider.BeginAnimation(RangeBase.ValueProperty, null); } catch { }
+            _animatingSlider = false;
+            if (!animate || !IsLoaded || Math.Abs(PART_Slider.Value - target) < 0.01)
+            {
+                PART_Slider.Value = target;
+                return;
+            }
+            var animation = new DoubleAnimation(target, TimeSpan.FromMilliseconds(150))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                FillBehavior = FillBehavior.HoldEnd
+            };
+            animation.Completed += (_, __) =>
+            {
+                _animatingSlider = false;
+                try
+                {
+                    PART_Slider.BeginAnimation(RangeBase.ValueProperty, null);
+                    PART_Slider.Value = target;
+                }
+                catch { }
+            };
+            _animatingSlider = true;
+            PART_Slider.BeginAnimation(RangeBase.ValueProperty, animation);
+        }
+
+        void PART_Slider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (_animatingSlider || !_userDragging) return;
+            var next = Clamp(e.NewValue);
+            if (IsMuted)
+            {
+                // Dragging the slider while muted unmutes and follows the drag immediately.
+                _unmutingByDrag = true;
+                try
+                {
+                    IsMuted = false;
+                    RaiseEvent(new RoutedPropertyChangedEventArgs<bool>(true, false, MuteChangedEvent));
+                }
+                finally { _unmutingByDrag = false; }
+            }
+            _settingVolumeFromSlider = true;
+            try { Volume = next; }
+            finally { _settingVolumeFromSlider = false; }
+        }
+
+        void Grid_MouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (IsMuted)
+            {
+                IsMuted = false;
+                RaiseEvent(new RoutedPropertyChangedEventArgs<bool>(true, false, MuteChangedEvent));
+            }
             double delta = e.Delta > 0 ? 5 : -5;
             double newValue = Math.Max(0, Math.Min(100, Volume + delta));
             Volume = newValue;
             
             ShowTooltip(newValue);
             UpdateTooltipPosition(newValue);
-            
-            // Auto-hide tooltip after delay if needed, but for now relying on MouseLeave or next interaction
-            // Since wheel can happen without mouse move, we might want to hide it after a timer?
-            // For simplicity, we leave it until MouseLeave or it will stay if mouse is over.
-            
             e.Handled = true;
         }
 
@@ -95,15 +193,16 @@ namespace LibmpvIptvClient.Controls
 
             if (e.LeftButton == MouseButtonState.Pressed)
             {
-                // Dragging: Show actual volume
-                ShowTooltip(Volume);
-                UpdateTooltipPosition(Volume);
+                // Dragging: Show actual volume (0 while muted)
+                var shown = IsMuted ? 0 : Volume;
+                ShowTooltip(shown);
+                UpdateTooltipPosition(shown);
             }
             else
             {
                 // Hovering: Show preview value
                 var point = e.GetPosition(slider);
-                var percent = point.X / slider.ActualWidth;
+                var percent = slider.ActualWidth > 0 ? point.X / slider.ActualWidth : 0;
                 var val = slider.Minimum + (slider.Maximum - slider.Minimum) * percent;
                 val = Math.Max(0, Math.Min(100, val));
                 
@@ -126,7 +225,7 @@ namespace LibmpvIptvClient.Controls
         {
             if (TooltipText != null)
             {
-                TooltipText.Text = $"{(int)value}%";
+                TooltipText.Text = $"{(int)Math.Round(value)}%";
             }
             if (VolumeTooltip != null)
             {

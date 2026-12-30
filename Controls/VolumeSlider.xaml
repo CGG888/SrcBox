@@ -11,7 +11,6 @@
     <Grid Background="Transparent" MouseWheel="Grid_MouseWheel">
         <Slider x:Name="PART_Slider"
                 Minimum="0" Maximum="100"
-                Value="{Binding Volume, ElementName=Root, Mode=TwoWay}"
                 IsMoveToPointEnabled="True"
                 VerticalAlignment="Center"
                 MouseMove="PART_Slider_MouseMove"
@@ -42,7 +41,8 @@
                     Effect="{DynamicResource ShadowDepth2}">
                 <TextBlock x:Name="TooltipText" 
                            Foreground="{DynamicResource TooltipForegroundBrush}" 
-                           FontSize="12"/>
+                           FontSize="12"
+                           FontWeight="SemiBold"/>
             </Border>
         </Popup>
     </Grid>

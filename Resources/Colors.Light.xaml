@@ -94,4 +94,10 @@
   <SolidColorBrush x:Key="MediaInfoMutedTextBrush" Color="#73111111"/>
   <SolidColorBrush x:Key="MediaInfoDividerBrush" Color="#1F000000"/>
   <SolidColorBrush x:Key="MediaInfoHintBackgroundBrush" Color="#14000000"/>
+  <!-- Volume tooltip + mute affordance -->
+  <SolidColorBrush x:Key="TooltipBackgroundBrush" Color="#F5FFFFFF"/>
+  <SolidColorBrush x:Key="TooltipBorderBrush" Color="#33000000"/>
+  <SolidColorBrush x:Key="TooltipForegroundBrush" Color="#F0111111"/>
+  <SolidColorBrush x:Key="MuteIconBrush" Color="#FFE5484D"/>
+  <SolidColorBrush x:Key="MuteButtonBackgroundBrush" Color="#26E5484D"/>
 </ResourceDictionary>
