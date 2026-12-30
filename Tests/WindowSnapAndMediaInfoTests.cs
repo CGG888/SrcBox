@@ -7,6 +7,7 @@ using LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
 using LibmpvIptvClient.Helpers;
 using LibmpvIptvClient.Models;
 using LibmpvIptvClient.Services;
+using LibmpvIptvClient.Services.Vod;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace LibmpvIptvClient.Tests
@@ -153,6 +154,25 @@ namespace LibmpvIptvClient.Tests
             // Pressing Tab again hides the panel.
             shell.ShortcutActions.ExecuteAction(MainWindowShortcutAction.ToggleMediaInfo);
             Assert.IsFalse(shell.MediaInfoPanelVisible);
+        }
+
+        [TestMethod]
+        public void VodPanel_ShowsMediaTitleInsteadOfStaleLiveChannel()
+        {
+            var shell = new MainShellViewModel();
+            var engine = new FakePlayerEngine();
+            shell.InjectServices(new EpgService(), engine, new UserDataStore(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "srcbox-vod-" + System.Guid.NewGuid().ToString("N"))));
+            // The last live channel is still referenced while VOD is playing.
+            shell.CurrentChannel = new Channel { Id = "cctv1", TvgId = "cctv1", Name = "CCTV1", Tag = new Source { Id = "s", Url = "http://upstream.test/live.m3u8" } };
+            shell.PlaybackMode = PlaybackMode.Vod;
+            shell.VodDock.SetNowPlaying(new VodItem { SiteId = "s1", SiteName = "站点A", VodId = "v1", Title = "测试影片" }, 3, "站点A");
+            shell.RefreshPlaybackInfo();
+
+            shell.ToggleMediaInfoPanel();
+
+            Assert.AreEqual("测试影片", shell.MediaInfo.PanelTitle, "VOD shows the media title, not the stale live channel");
+            StringAssert.Contains(shell.MediaInfo.PanelSubtitle, "第 3 集");
+            Assert.AreEqual("点播", shell.MediaInfo.OtherRows.FirstOrDefault(r => r.Label == "播放模式")?.Value);
         }
 
         [TestMethod]

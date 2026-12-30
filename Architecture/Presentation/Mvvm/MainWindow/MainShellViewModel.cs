@@ -1645,7 +1645,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             MediaInfoPanelVisible = !MediaInfoPanelVisible;
             if (MediaInfoPanelVisible)
             {
-                try { MediaInfo.RefreshDetails(_playerEngine); } catch { }
+                try
+                {
+                    RefreshPlaybackInfo();
+                    MediaInfo.RefreshDetails(_playerEngine);
+                }
+                catch { }
             }
         }
 

@@ -39,7 +39,10 @@ namespace LibmpvIptvClient
             };
             IsVisibleChanged += (_, __) => UpdateMediaInfoPopup();
             Activated += (_, __) => UpdateMediaInfoPopup();
-            Deactivated += (_, __) => HideMediaInfoPopup();
+            // Re-evaluate on deactivation instead of hiding unconditionally: the panel must stay
+            // above the player while another window/overlay owns focus, and only hides when
+            // something actually covers the video area.
+            Deactivated += (_, __) => UpdateMediaInfoPopup();
             Closed += (_, __) =>
             {
                 DetachMediaInfoPopupHook();
@@ -53,9 +56,68 @@ namespace LibmpvIptvClient
             if (_isBrowsing) return false;
             if (!_shell.MediaInfoPanelVisible) return false;
             if (!IsVisible || WindowState == WindowState.Minimized) return false;
-            if (!IsActive) return false;
             if (VideoArea.ActualWidth <= 0 || VideoArea.ActualHeight <= 0) return false;
+            // Do not require the main window to be active: the panel must stay above the video
+            // even when focus belongs to the floating overlay bar or another window. It only
+            // hides when another app or one of our own dialogs covers the video centre.
+            if (IsVideoAreaCoveredByOtherApp()) return false;
             return true;
+        }
+
+        /// <summary>
+        /// True when the centre of the video area (where the info card sits) is covered by another
+        /// process window or by one of our own non-overlay windows (settings, shortcuts, dialogs).
+        /// The floating overlay bars are ignored because they belong to the player itself.
+        /// </summary>
+        bool IsVideoAreaCoveredByOtherApp()
+        {
+            try
+            {
+                if (!VideoArea.IsVisible) return false;
+                var center = VideoArea.PointToScreen(new System.Windows.Point(
+                    VideoArea.ActualWidth * 0.5, VideoArea.ActualHeight * 0.5));
+                if (Helpers.PlayerOverlayGuard.IsRectangleCoveredByOtherProcess(
+                        this, new Rect(center.X - 1, center.Y - 1, 2, 2)))
+                    return true;
+
+                var app = System.Windows.Application.Current;
+                if (app == null) return false;
+                foreach (Window w in app.Windows)
+                {
+                    if (w == null || ReferenceEquals(w, this)) continue;
+                    if (!w.IsVisible || w.WindowState == WindowState.Minimized) continue;
+                    if (w is OverlayControls || w is TopOverlay) continue;
+                    try
+                    {
+                        var topLeft = w.PointToScreen(new System.Windows.Point(0, 0));
+                        var bottomRight = w.PointToScreen(new System.Windows.Point(w.ActualWidth, w.ActualHeight));
+                        if (center.X >= topLeft.X && center.X < bottomRight.X
+                            && center.Y >= topLeft.Y && center.Y < bottomRight.Y)
+                            return true;
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        /// <summary>Periodic re-evaluation while the panel is open (called from the playback tick).</summary>
+        internal void RefreshMediaInfoPopupVisibility()
+        {
+            try
+            {
+                if (!_shell.MediaInfoPanelVisible) return;
+                if (MediaInfoPanelPopup.IsOpen)
+                {
+                    if (!CanShowMediaInfoPopup()) HideMediaInfoPopup();
+                }
+                else
+                {
+                    UpdateMediaInfoPopup();
+                }
+            }
+            catch { }
         }
 
         void UpdateMediaInfoPopup()
@@ -212,9 +274,12 @@ namespace LibmpvIptvClient
                     VideoArea.ActualWidth, VideoArea.ActualHeight));
                 int pixelWidth = Math.Max(1, (int)Math.Round(corner.X - origin.X));
                 int pixelHeight = Math.Max(1, (int)Math.Round(corner.Y - origin.Y));
-                SetWindowPos(popupHandle, IntPtr.Zero,
+                // Keep the card above the WinForms video HWND and the floating overlay windows,
+                // even when the main window itself is not the active window. The coverage guard
+                // above hides it as soon as another app/dialog covers the video centre.
+                SetWindowPos(popupHandle, new IntPtr(-1),
                     (int)Math.Round(origin.X), (int)Math.Round(origin.Y),
-                    pixelWidth, pixelHeight, SwpNoZOrder | SwpNoActivate);
+                    pixelWidth, pixelHeight, SwpNoActivate);
             }
             catch { }
         }

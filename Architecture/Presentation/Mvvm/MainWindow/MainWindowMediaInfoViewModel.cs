@@ -248,8 +248,25 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         {
             try
             {
-                PanelTitle = _shell.CurrentChannel?.Name ?? _shell.PlaybackInfoTitle ?? "";
-                PanelSubtitle = _shell.CurrentPlayingProgram?.Title ?? _shell.PlaybackInfoSubtitle ?? "";
+                // Use the mode-aware now-playing title: for VOD this is the media title/episode
+                // (PlaybackInfoTitle / VodDock), never the last live channel that may still be
+                // referenced by CurrentChannel after switching to VOD.
+                if (_shell.PlaybackMode == PlaybackMode.Vod)
+                {
+                    var vodTitle = _shell.VodDock.NowTitle;
+                    var vodMeta = _shell.VodDock.NowMeta;
+                    PanelTitle = !string.IsNullOrWhiteSpace(vodTitle) ? vodTitle : (_shell.PlaybackInfoTitle ?? "");
+                    PanelSubtitle = !string.IsNullOrWhiteSpace(vodMeta) ? vodMeta : (_shell.PlaybackInfoSubtitle ?? "");
+                }
+                else
+                {
+                    PanelTitle = !string.IsNullOrWhiteSpace(_shell.PlaybackInfoTitle)
+                        ? _shell.PlaybackInfoTitle
+                        : (_shell.CurrentChannel?.Name ?? "");
+                    PanelSubtitle = !string.IsNullOrWhiteSpace(_shell.PlaybackInfoSubtitle)
+                        ? _shell.PlaybackInfoSubtitle
+                        : "";
+                }
 
                 var width = (int)(engine?.GetPropertyDouble("width") ?? 0);
                 var height = (int)(engine?.GetPropertyDouble("height") ?? 0);

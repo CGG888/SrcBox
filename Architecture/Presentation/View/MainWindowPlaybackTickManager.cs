@@ -145,6 +145,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 if (tpos.HasValue && tpos.Value > 0.1)
                     _shell.PlayerEngine?.SetPlaybackPhase(PlaybackPhase.Playing);
                 _shell.HandlePlaybackTick(tpos, dur, _window.FirstFrameLoggedForManager);
+                _window.RefreshMediaInfoPopupVisibility();
                 _window.TickPauseResumeGuard(tpos);
             }
             catch { }
