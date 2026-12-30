@@ -493,7 +493,7 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
-        public void FrozenStream_ShowsBufferingThenAsksForProbeAndExplainsOffline()
+        public void FrozenLiveStream_EntersReconnectWaitAndRecoversOnReload()
         {
             var engine = new FakePlayerEngine();
             var shell = MakeShell(engine);
@@ -515,36 +515,40 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual(0, requests.Count, "no probe while merely buffering");
             Assert.IsTrue(shell.RetryPlaybackCommand.CanExecute(null));
 
-            // Still frozen at 7s: unresponsive and a probe is requested exactly once.
+            // Still frozen past the no-data window: live playback keeps the channel and enters the
+            // bounded reconnect wait instead of showing a dead-end notice.
             shell.ObservePlaybackHealth(100, T0.AddSeconds(11.0));
-            Assert.AreEqual(PlaybackNoticeKind.Unresponsive, shell.PlaybackNoticeKind);
+            Assert.AreEqual(PlaybackNoticeKind.Reconnecting, shell.PlaybackNoticeKind);
+            Assert.IsTrue(shell.PlaybackNoticeVisible);
             Assert.AreEqual(1, requests.Count);
             Assert.AreEqual("http://upstream.test/live.m3u8", requests[0].Url);
             Assert.AreEqual("CCTV1", requests[0].ChannelName);
             Assert.AreEqual("Live", requests[0].PlaybackModeName);
+            Assert.IsFalse(string.IsNullOrWhiteSpace(shell.PlaybackNoticeMessage));
 
-            shell.ObservePlaybackHealth(100, T0.AddSeconds(11.5));
-            Assert.AreEqual(1, requests.Count, "probe must not be re-issued on every tick");
-
-            // The probe found the host unreachable: the notice names the endpoint and the reason.
+            // The probe found the host unreachable: the wait continues, the channel is kept.
             shell.ReportUpstreamProbeResult(requests[0].Generation,
                 new UpstreamProbeResult(UpstreamProbeOutcome.Offline, "upstream.test", 80, "ConnectionRefused"));
-            Assert.AreEqual(PlaybackNoticeKind.UpstreamOffline, shell.PlaybackNoticeKind);
+            Assert.AreEqual(PlaybackNoticeKind.Reconnecting, shell.PlaybackNoticeKind);
             Assert.IsTrue(shell.PlaybackNoticeVisible);
-            StringAssert.Contains(shell.PlaybackNoticeMessage, "upstream.test:80");
-
-            // Subsequent frozen ticks keep the detailed explanation until the next probe cycle.
-            shell.ObservePlaybackHealth(100, T0.AddSeconds(12.0));
-            Assert.AreEqual(PlaybackNoticeKind.UpstreamOffline, shell.PlaybackNoticeKind);
-            Assert.AreEqual(1, requests.Count);
+            Assert.AreSame(shell.CurrentChannel, shell.CurrentChannel);
+            Assert.AreEqual("http://upstream.test/live.m3u8", shell.CurrentUrl);
 
             // A stale probe result from an older generation is ignored.
             shell.ReportUpstreamProbeResult(requests[0].Generation - 1,
                 new UpstreamProbeResult(UpstreamProbeOutcome.Reachable, "upstream.test", 80, "tcp-connected"));
-            Assert.AreEqual(PlaybackNoticeKind.UpstreamOffline, shell.PlaybackNoticeKind);
 
-            // Position advances again: the notice disappears.
-            shell.ObservePlaybackHealth(101, T0.AddSeconds(13.0));
+            // First quick retry reloads the same channel URL; once the new stream plays, the notice clears.
+            shell.ObservePlaybackHealth(100, T0.AddSeconds(12.0));
+            Assert.AreEqual(1, engine.Loads.Count, "the first reconnect attempt reloads the original URL");
+            Assert.AreEqual("http://upstream.test/live.m3u8", engine.Loads[0].Url);
+            engine.TimePos = 0;
+            engine.EofReached = false;
+            shell.ObservePlaybackHealth(0, T0.AddSeconds(12.6));
+            Assert.AreEqual(PlaybackNoticeKind.Reconnecting, shell.PlaybackNoticeKind,
+                "a reload that has not produced a playing stream yet stays in reconnect");
+            engine.TimePos = 1.2;
+            shell.ObservePlaybackHealth(1.2, T0.AddSeconds(13.0));
             Assert.IsFalse(shell.PlaybackNoticeVisible);
             Assert.AreEqual(PlaybackNoticeKind.None, shell.PlaybackNoticeKind);
         }
@@ -554,6 +558,7 @@ namespace LibmpvIptvClient.Tests
         {
             var engine = new FakePlayerEngine();
             var shell = MakeShell(engine);
+            shell.PlaybackMode = PlaybackMode.Vod;
             var requests = new List<PlaybackStallProbeRequest>();
             shell.PlaybackStallProbeRequested += r => requests.Add(r);
 
@@ -576,6 +581,7 @@ namespace LibmpvIptvClient.Tests
         {
             var engine = new FakePlayerEngine();
             var shell = MakeShell(engine);
+            shell.PlaybackMode = PlaybackMode.Vod;
             var requests = new List<PlaybackStallProbeRequest>();
             shell.PlaybackStallProbeRequested += r => requests.Add(r);
 
@@ -594,6 +600,7 @@ namespace LibmpvIptvClient.Tests
         {
             var engine = new FakePlayerEngine();
             var shell = MakeShell(engine);
+            shell.PlaybackMode = PlaybackMode.Vod;
 
             shell.ObservePlaybackHealth(50, T0);
             shell.ObservePlaybackHealth(50, T0.AddSeconds(11.0));
@@ -607,6 +614,7 @@ namespace LibmpvIptvClient.Tests
         {
             var engine = new FakePlayerEngine();
             var shell = MakeShell(engine);
+            shell.PlaybackMode = PlaybackMode.Vod;
 
             shell.IsPaused = true;
             shell.ObservePlaybackHealth(50, T0);

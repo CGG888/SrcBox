@@ -11,6 +11,10 @@ namespace LibmpvIptvClient.Architecture.Application.Player
         UpstreamOffline,
         SourceSilent,
         ProbeInconclusive,
+        /// <summary>Live signal lost; keeping the channel and automatically reconnecting within the wait budget.</summary>
+        Reconnecting,
+        /// <summary>Live reconnect wait budget elapsed without recovery; the channel is kept for a manual retry.</summary>
+        ReconnectExhausted,
     }
 
     /// <summary>
@@ -26,7 +30,9 @@ namespace LibmpvIptvClient.Architecture.Application.Player
             => true;
 
         public static bool ShowsRetryAction(PlaybackNoticeKind kind)
-            => kind != PlaybackNoticeKind.None && kind != PlaybackNoticeKind.Buffering;
+            => kind != PlaybackNoticeKind.None
+               && kind != PlaybackNoticeKind.Buffering
+               && kind != PlaybackNoticeKind.Reconnecting;
 
         /// <summary>
         /// Since the notice never receives pointer input, an actionable failure notice consumes a

@@ -119,6 +119,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             AppSettings.Current.DemuxerMaxBackBytesMiB = settings.DemuxerMaxBackBytesMiB;
             AppSettings.Current.FccPrefetchCount = settings.FccPrefetchCount;
             AppSettings.Current.SourceTimeoutSec = settings.SourceTimeoutSec;
+            AppSettings.Current.LiveReconnectWaitSec = LiveReconnectController.ClampWaitSeconds(settings.LiveReconnectWaitSec);
             AppSettings.Current.CustomEpgUrl = settings.CustomEpgUrl;
             AppSettings.Current.CustomLogoUrl = settings.CustomLogoUrl;
             AppSettings.Current.TimeshiftHours = settings.TimeshiftHours;

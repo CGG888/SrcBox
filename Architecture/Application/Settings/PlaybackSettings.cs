@@ -228,6 +228,11 @@ namespace LibmpvIptvClient
         public int FccPrefetchCount { get; set; } = 2;
         public bool EnableUdpOptimization { get; set; } = false; // Added
         public int SourceTimeoutSec { get; set; } = 5; // NEW-24: 3s was too short for some streams, increased to 5s
+        /// <summary>
+        /// How long live playback keeps the current channel and automatically retries after the
+        /// signal is lost before giving up and showing the manual retry notice. Range 5-120 seconds.
+        /// </summary>
+        public int LiveReconnectWaitSec { get; set; } = 30;
 
         // 源健康检测设置
         /// <summary>Master switch for automatic source health scanning. DEFAULT OFF: automatic

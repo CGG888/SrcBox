@@ -467,6 +467,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         private PlaybackStallState _lastStallState = PlaybackStallState.Healthy;
         private bool _upstreamProbeInFlight;
         private DateTime _probeStartedUtc;
+        // Live reconnect: keep the channel and retry within a bounded wait budget instead of dropping playback.
+        private readonly LiveReconnectController _liveReconnect = new();
+        private bool _issuingReconnectReload;
+        private bool _reconnectProbeSawReachable;
+        private double _reconnectStartPos;
+        private double _reconnectAttemptBaselinePos;
+        internal LiveReconnectController LiveReconnect => _liveReconnect;
+        internal int PlaybackGenerationForTests => _playbackGeneration;
         private PlaybackNoticeKind _playbackNoticeKind = PlaybackNoticeKind.None;
         // True while the VOD loading page is shown from play-start until the first frame arrives or
         // the session ends; keeps the short healthy gap from hiding the notice before the stall grace.
@@ -633,6 +641,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             PlaybackFocusTime = next.FocusTime;
             if (ev is StartLivePlayback or StartReplayPlayback or StartTimeshiftPlayback or StartRecordingPlayback or StartLocalFilePlayback or StartVodPlayback)
             {
+                // A reconnect reload is still the same live session: keep the reconnect state and
+                // its waiting notice, only the stall watchdog restarts for the freshly loaded stream.
+                var preserveReconnect = _issuingReconnectReload && ev is StartLivePlayback;
                 IsPaused = false;
                 UpdatePlayPauseSymbol();
                 // Every new load starts a fresh playback generation: stale probe results and stall timers
@@ -642,7 +653,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 _playbackStallWatchdog.Reset();
                 _lastStallState = PlaybackStallState.Healthy;
                 _upstreamProbeInFlight = false;
-                HidePlaybackNotice();
+                if (!preserveReconnect)
+                {
+                    ResetLiveReconnectState();
+                    HidePlaybackNotice();
+                }
                 if (ev is StartVodPlayback)
                 {
                     // Clear the previous title's meter while the new VOD stream opens so the bar
@@ -658,6 +673,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 _playbackStallWatchdog.Reset();
                 _lastStallState = PlaybackStallState.Healthy;
                 _upstreamProbeInFlight = false;
+                ResetLiveReconnectState();
                 HidePlaybackNotice();
             }
             ApplyPlaybackProjection(next);
@@ -1910,6 +1926,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 _vodStartupBuffering = false;
                 _playbackStallWatchdog.Reset();
                 _lastStallState = PlaybackStallState.Healthy;
+                ResetLiveReconnectState();
                 return;
             }
             if (PlaybackMode != PlaybackMode.Vod) _vodStartupBuffering = false;
@@ -1924,14 +1941,40 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 }
                 _lastStallState = PlaybackStallState.Healthy;
                 _upstreamProbeInFlight = false;
+                ResetLiveReconnectState();
                 return;
             }
 
             var signals = PlaybackStallWatchdog.Capture(engine, timePos, IsPaused);
             var now = nowUtc;
+
+            // While a live reconnect is waiting or exhausted, the reconnect controller owns the
+            // notice and the reload cadence; the generic stall path must not overwrite it.
+            if (PlaybackMode == PlaybackMode.Live && (_liveReconnect.IsActive || _liveReconnect.IsExhausted))
+            {
+                if (IsPaused || signals.UserPaused)
+                {
+                    CancelLiveReconnect("paused");
+                    HidePlaybackNotice();
+                    return;
+                }
+                DriveLiveReconnect(timePos, signals, now);
+                return;
+            }
+
             var observation = _playbackStallWatchdog.Observe(now, signals);
             var state = observation.State;
             var channel = NoticeChannelName();
+
+            // Live signal loss: mpv reached EOF (the backend closed the stream) or the watchdog saw
+            // no bytes for a sustained period. Keep the current channel and start the bounded wait.
+            if (PlaybackMode == PlaybackMode.Live && !IsPaused && !signals.UserPaused
+                && !string.IsNullOrWhiteSpace(CurrentUrl)
+                && (signals.EofReached || state == PlaybackStallState.Unresponsive))
+            {
+                BeginLiveReconnect(timePos, signals, state, now);
+                return;
+            }
             if (state == PlaybackStallState.Healthy)
             {
                 var keepVodLoadingPage = _vodStartupBuffering
@@ -2039,6 +2082,257 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             }
         }
 
+        // ------------------------------------------------------------------------------------------------
+        // Live reconnect wait (bounded retry while keeping the current channel)
+        // ------------------------------------------------------------------------------------------------
+
+        private void BeginLiveReconnect(double? timePos, PlaybackStreamSignals signals, PlaybackStallState state, DateTime nowUtc)
+        {
+            var waitSeconds = AppSettings.Current?.LiveReconnectWaitSec ?? LiveReconnectController.DefaultWaitSeconds;
+            _liveReconnect.Start(nowUtc, waitSeconds);
+            _reconnectStartPos = timePos ?? 0;
+            _reconnectProbeSawReachable = false;
+            ChannelPlaybackActions.SuppressAutoDegrade = true;
+
+            var reason = signals.EofReached ? "stream_eof" : "steady_stall";
+            if (state == PlaybackStallState.Unresponsive || signals.EofReached)
+                RecordLivePlaybackFailure(reason, steady: true);
+
+            Services.UpstreamReachabilityProbe.TryGetEndpoint(CurrentUrl, out var host, out var port, out _);
+            var endpoint = port > 0 ? $"{host}:{port}" : host;
+            LibmpvIptvClient.Diagnostics.Logger.Warn(
+                $"[Playback] 直播信号中断，保持频道并等待恢复 - 频道={NoticeChannelName()}, 原因={reason}, 等待={_liveReconnect.WaitSeconds}s, 端点={endpoint}");
+
+            _lastStallState = PlaybackStallState.Healthy;
+            ShowReconnectNotice(nowUtc);
+            // Probe right away: a backend that restarts quickly is detected without waiting for backoff.
+            TryRequestReconnectProbe(nowUtc);
+        }
+
+        private void DriveLiveReconnect(double? timePos, PlaybackStreamSignals signals, DateTime nowUtc)
+        {
+            if (_liveReconnect.IsExhausted)
+            {
+                ShowReconnectExhaustedNotice();
+                return;
+            }
+
+            var eof = signals.EofReached || signals.IdleActive;
+
+            if (_liveReconnect.Phase == LiveReconnectPhase.Attempting)
+            {
+                var pos = timePos ?? 0;
+                var elapsed = (nowUtc - _liveReconnect.LastAttemptUtc).TotalSeconds;
+                // Recovery condition: the freshly loaded stream is actually playing (not EOF, not
+                // waiting for cache, position advancing past the start) rather than merely connected.
+                // The position must also differ from the pre-reload value so a stale old position
+                // lingering on the first tick after loadfile cannot be mistaken for recovery.
+                var positionChanged = Math.Abs(pos - _reconnectAttemptBaselinePos) > 0.05;
+                if (!eof && !signals.PausedForCache && pos > 0.1 && positionChanged && elapsed >= 0.25)
+                {
+                    CompleteLiveReconnect(nowUtc);
+                    return;
+                }
+
+                if (eof || nowUtc >= _liveReconnect.AttemptDeadlineUtc)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Warn(
+                        $"[Playback] 直播重连尝试未恢复 - 频道={NoticeChannelName()}, 第 {_liveReconnect.Attempts} 次, 已等待={_liveReconnect.ElapsedSeconds(nowUtc)}s");
+                    _liveReconnect.MarkAttemptFailed(nowUtc);
+                    if (_liveReconnect.IsExhausted)
+                    {
+                        ExhaustLiveReconnect(nowUtc);
+                        return;
+                    }
+                    ShowReconnectNotice(nowUtc);
+                    return;
+                }
+
+                ShowReconnectNotice(nowUtc);
+                return;
+            }
+
+            // The old stream recovered on its own before a reload was needed.
+            if (!eof && timePos.HasValue && timePos.Value > _reconnectStartPos + 0.05)
+            {
+                CompleteLiveReconnect(nowUtc);
+                return;
+            }
+
+            if (_reconnectProbeSawReachable)
+            {
+                _reconnectProbeSawReachable = false;
+                _liveReconnect.RequestImmediateRetry(nowUtc);
+            }
+
+            var action = _liveReconnect.Tick(nowUtc);
+            if (action == LiveReconnectAction.IssueAttempt)
+            {
+                IssueLiveReconnectAttempt(nowUtc);
+                ShowReconnectNotice(nowUtc);
+                return;
+            }
+            if (action == LiveReconnectAction.Exhausted)
+            {
+                ExhaustLiveReconnect(nowUtc);
+                return;
+            }
+            if (action == LiveReconnectAction.Probe)
+            {
+                TryRequestReconnectProbe(nowUtc);
+            }
+
+            ShowReconnectNotice(nowUtc);
+        }
+
+        private void IssueLiveReconnectAttempt(DateTime nowUtc)
+        {
+            var channel = CurrentChannel;
+            if ((channel == null || channel.Tag is not Source) && string.IsNullOrWhiteSpace(CurrentUrl))
+            {
+                ExhaustLiveReconnect(nowUtc);
+                return;
+            }
+
+            _liveReconnect.MarkAttemptIssued(nowUtc);
+            _reconnectAttemptBaselinePos = CurrentTimePos;
+            LibmpvIptvClient.Diagnostics.Logger.Info(
+                $"[Playback] 直播重连尝试 - 频道={NoticeChannelName()}, 第 {_liveReconnect.Attempts} 次, 已等待={_liveReconnect.ElapsedSeconds(nowUtc)}s, 剩余={_liveReconnect.RemainingSeconds(nowUtc)}s");
+
+            _issuingReconnectReload = true;
+            try
+            {
+                if (channel != null && channel.Tag is Source)
+                {
+                    // Re-run the normal live load for the same channel (re-signs gateway credentials,
+                    // keeps the current source and playback mode); never switches channel/source.
+                    ChannelPlaybackActions.PlayChannel(channel, null, viaZap: false, reconnecting: true);
+                }
+                else
+                {
+                    var engine = _playerEngine;
+                    if (engine == null)
+                    {
+                        ExhaustLiveReconnect(nowUtc);
+                        return;
+                    }
+                    engine.SetPlaybackBufferMode(PlaybackBufferMode.Live);
+                    engine.EnsureReadyForLoad();
+                    engine.Play(CurrentUrl!);
+                }
+            }
+            catch (Exception ex)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn(
+                    $"[Playback] 直播重连加载失败 - 频道={NoticeChannelName()}: {ex.GetType().Name}: {ex.Message}");
+                _liveReconnect.MarkAttemptFailed(nowUtc);
+            }
+            finally
+            {
+                _issuingReconnectReload = false;
+            }
+        }
+
+        private void TryRequestReconnectProbe(DateTime nowUtc)
+        {
+            if (_upstreamProbeInFlight && (nowUtc - _probeStartedUtc).TotalSeconds < 8) return;
+            _liveReconnect.MarkProbeIssued(nowUtc);
+
+            var handler = PlaybackStallProbeRequested;
+            if (handler == null) return;
+
+            _upstreamProbeInFlight = true;
+            _probeStartedUtc = nowUtc;
+            try
+            {
+                handler(new PlaybackStallProbeRequest(
+                    _playbackGeneration,
+                    CurrentUrl ?? "",
+                    NoticeChannelName(),
+                    PlaybackMode.ToString()));
+            }
+            catch (Exception ex)
+            {
+                _upstreamProbeInFlight = false;
+                LibmpvIptvClient.Diagnostics.Logger.Warn(
+                    $"[Playback] 发起直播重连探测失败 - 频道={NoticeChannelName()}: {ex.GetType().Name}");
+            }
+        }
+
+        private void CompleteLiveReconnect(DateTime nowUtc)
+        {
+            var elapsed = _liveReconnect.ElapsedSeconds(nowUtc);
+            var attempts = _liveReconnect.Attempts;
+            _liveReconnect.Reset();
+            _reconnectProbeSawReachable = false;
+            _issuingReconnectReload = false;
+            ChannelPlaybackActions.SuppressAutoDegrade = false;
+            _playbackStallWatchdog.Reset();
+            _lastStallState = PlaybackStallState.Healthy;
+            _upstreamProbeInFlight = false;
+            HidePlaybackNotice();
+            LibmpvIptvClient.Diagnostics.Logger.Info(
+                $"[Playback] 直播已恢复 - 频道={NoticeChannelName()}, 用时={elapsed}s, 重连尝试={attempts}次");
+        }
+
+        private void ExhaustLiveReconnect(DateTime nowUtc)
+        {
+            _liveReconnect.MarkExhausted();
+            _reconnectProbeSawReachable = false;
+            _upstreamProbeInFlight = false;
+            ChannelPlaybackActions.SuppressAutoDegrade = false;
+            LibmpvIptvClient.Diagnostics.Logger.Warn(
+                $"[Playback] 直播重连等待超时，停止自动重连 - 频道={NoticeChannelName()}, 已等待={_liveReconnect.ElapsedSeconds(nowUtc)}s, 尝试={_liveReconnect.Attempts}次");
+            ShowReconnectExhaustedNotice();
+        }
+
+        private void CancelLiveReconnect(string reason)
+        {
+            if (!_liveReconnect.IsActive && !_liveReconnect.IsExhausted) return;
+            var elapsed = _liveReconnect.ElapsedSeconds(DateTime.UtcNow);
+            var attempts = _liveReconnect.Attempts;
+            ResetLiveReconnectState();
+            LibmpvIptvClient.Diagnostics.Logger.Info(
+                $"[Playback] 结束直播重连等待 - 频道={NoticeChannelName()}, 原因={reason}, 已等待={elapsed}s, 尝试={attempts}次");
+        }
+
+        private void ResetLiveReconnectState()
+        {
+            _liveReconnect.Reset();
+            _reconnectProbeSawReachable = false;
+            _issuingReconnectReload = false;
+            _reconnectStartPos = 0;
+            _reconnectAttemptBaselinePos = 0;
+            ChannelPlaybackActions.SuppressAutoDegrade = false;
+        }
+
+        private void ShowReconnectNotice(DateTime nowUtc)
+        {
+            var remaining = _liveReconnect.RemainingSeconds(nowUtc);
+            var elapsed = _liveReconnect.ElapsedSeconds(nowUtc);
+            var title = NoticeText("PlaybackNotice_Reconnecting_Title", "信号中断，正在等待恢复");
+            var message = string.Format(
+                NoticeText("PlaybackNotice_Reconnecting_Message", "当前频道信号暂时中断，正在保持频道并自动重连，剩余约 {0} 秒…"),
+                remaining);
+            var detail = _liveReconnect.Phase == LiveReconnectPhase.Attempting
+                ? string.Format(
+                    NoticeText("PlaybackNotice_Reconnecting_Attempting", "正在重新连接原频道（第 {0} 次尝试）…"),
+                    _liveReconnect.Attempts)
+                : string.Format(
+                    NoticeText("PlaybackNotice_Reconnecting_Detail", "已等待 {0} 秒 / 最长 {1} 秒 · 已尝试 {2} 次"),
+                    elapsed, _liveReconnect.WaitSeconds, _liveReconnect.Attempts);
+            ShowPlaybackNotice(PlaybackNoticeKind.Reconnecting, title, message, null, detail);
+        }
+
+        private void ShowReconnectExhaustedNotice()
+        {
+            var title = NoticeText("PlaybackNotice_ReconnectExhausted_Title", "频道暂时无法恢复");
+            var message = string.Format(
+                NoticeText("PlaybackNotice_ReconnectExhausted_Message", "已等待 {0} 秒仍无法恢复当前频道信号，已停止自动重连。频道保持不变，可点击画面重试。"),
+                _liveReconnect.WaitSeconds);
+            ShowPlaybackNotice(PlaybackNoticeKind.ReconnectExhausted, title, message);
+        }
+
         /// <summary>
         /// Opt-in CAP-HEALTH: records a live playback failure for the current channel's source.
         /// No-ops when the switch is off or the current item is not a live source.
@@ -2077,8 +2371,29 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         public void ReportUpstreamProbeResult(int generation, UpstreamProbeResult result)
         {
             var channel = NoticeChannelName();
-            if (generation != _playbackGeneration
-                || _playbackStallWatchdog.State != PlaybackStallState.Unresponsive)
+            if (generation != _playbackGeneration)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Info(
+                    $"[Playback] 忽略过期的上游探测结果 - 频道={channel}, outcome={result.Outcome}, detail={result.Detail}");
+                return;
+            }
+
+            if (_liveReconnect.IsActive)
+            {
+                _upstreamProbeInFlight = false;
+                LibmpvIptvClient.Diagnostics.Logger.Info(
+                    $"[Playback] 直播重连探测结果 - 频道={channel}, 端点={result.Endpoint}, outcome={result.Outcome}, detail={result.Detail}");
+                // Reachable pulls the next reload forward; the reload itself confirms playback.
+                if (result.IsReachable) _reconnectProbeSawReachable = true;
+                return;
+            }
+            if (_liveReconnect.IsExhausted)
+            {
+                _upstreamProbeInFlight = false;
+                return;
+            }
+
+            if (_playbackStallWatchdog.State != PlaybackStallState.Unresponsive)
             {
                 LibmpvIptvClient.Diagnostics.Logger.Info(
                     $"[Playback] 忽略过期的上游探测结果 - 频道={channel}, outcome={result.Outcome}, detail={result.Detail}");
@@ -2145,6 +2460,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             _playbackStallWatchdog.Reset();
             _lastStallState = PlaybackStallState.Healthy;
             _upstreamProbeInFlight = false;
+            ResetLiveReconnectState();
             HidePlaybackNotice();
 
             try

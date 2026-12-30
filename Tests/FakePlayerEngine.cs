@@ -22,6 +22,7 @@ namespace LibmpvIptvClient.Tests
         public List<double> AbsoluteSeeks { get; } = new List<double>();
         public double TimePos { get; set; }
         public double? Duration { get; set; }
+        public bool EofReached { get; set; }
 
         /// <summary>Property values the fake player reports (name -> string/long/double/bool).</summary>
         public Dictionary<string, object?> Properties { get; } = new Dictionary<string, object?>(System.StringComparer.OrdinalIgnoreCase);
@@ -51,7 +52,7 @@ namespace LibmpvIptvClient.Tests
         public double? GetTimePos() => TimePos;
         public double? GetDuration() => Duration;
         public void EnsureReadyForLoad() { }
-        public bool IsEofReached() => false;
+        public bool IsEofReached() => EofReached;
         public void LoadWithPrefetch(string url, IEnumerable<string> nextUrls)
         {
             PrefetchLoads.Add(url);

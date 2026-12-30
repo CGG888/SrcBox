@@ -30,7 +30,8 @@ public sealed record SettingsPlaybackFormState(
     BrowsePlaybackMode BrowsePlayback = BrowsePlaybackMode.Thumbnails,
     string BrowseDwellSeconds = "3",
     string BrowseScopeGroup = "",
-    PlaybackOptimizationSettings? Optimizations = null);
+    PlaybackOptimizationSettings? Optimizations = null,
+    string LiveReconnectWait = "30");
 
 public sealed class SettingsPlaybackViewModel : ViewModelBase
 {
@@ -63,7 +64,9 @@ public sealed class SettingsPlaybackViewModel : ViewModelBase
             settings.BrowsePlayback == BrowsePlaybackMode.LiveWall ? BrowsePlaybackMode.LiveWall : BrowsePlaybackMode.Thumbnails,
             Math.Clamp(settings.BrowseDwellSeconds, 1, 30).ToString(CultureInfo.InvariantCulture),
             (settings.BrowseScopeGroup ?? "").Trim(),
-            CloneOptimizations(settings.Optimizations)
+            CloneOptimizations(settings.Optimizations),
+            LibmpvIptvClient.Architecture.Application.Player.LiveReconnectController
+                .ClampWaitSeconds(settings.LiveReconnectWaitSec).ToString(CultureInfo.InvariantCulture)
         );
     }
 
@@ -104,6 +107,11 @@ public sealed class SettingsPlaybackViewModel : ViewModelBase
         
         if (int.TryParse(form.MpvNetworkTimeout, NumberStyles.Any, CultureInfo.InvariantCulture, out var nt)) 
             settings.MpvNetworkTimeoutSec = Math.Max(0, nt);
+
+        settings.LiveReconnectWaitSec = LibmpvIptvClient.Architecture.Application.Player.LiveReconnectController.ClampWaitSeconds(
+            int.TryParse(form.LiveReconnectWait, NumberStyles.Integer, CultureInfo.InvariantCulture, out var reconnectWait)
+                ? reconnectWait
+                : settings.LiveReconnectWaitSec);
 
         settings.AutoLoadLastSource = form.RememberPlaylistSource;
         settings.RememberChannelPerPlaylist = form.RememberChannel;

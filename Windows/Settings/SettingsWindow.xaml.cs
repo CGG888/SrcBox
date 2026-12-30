@@ -119,6 +119,9 @@ namespace LibmpvIptvClient
             TbMaxBackBytes.Text = current.DemuxerMaxBackBytesMiB.ToString(CultureInfo.InvariantCulture);
             TbFccPrefetch.Text = current.FccPrefetchCount.ToString(CultureInfo.InvariantCulture);
             TbSourceTimeout.Text = current.SourceTimeoutSec.ToString(CultureInfo.InvariantCulture);
+            if (TbLiveReconnectWait != null)
+                TbLiveReconnectWait.Text = LibmpvIptvClient.Architecture.Application.Player.LiveReconnectController
+                    .ClampWaitSeconds(current.LiveReconnectWaitSec).ToString(CultureInfo.InvariantCulture);
             SetOptimizationControls(current.Optimizations ?? new PlaybackOptimizationSettings());
 
             // Deinterlace (反交错) - 三选一下拉框 + 算法下拉
@@ -388,7 +391,8 @@ namespace LibmpvIptvClient
                     : BrowsePlaybackMode.Thumbnails,
                 TbBrowseDwellSeconds?.Text ?? "3",
                 GetComboTag(CbBrowseScope, ""),
-                ReadOptimizationFormState());
+                ReadOptimizationFormState(),
+                TbLiveReconnectWait?.Text ?? "30");
         }
 
         PlaybackOptimizationSettings ReadOptimizationFormState()

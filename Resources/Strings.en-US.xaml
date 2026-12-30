@@ -274,6 +274,8 @@
   <sys:String x:Key="UI_Playback_HlsHint">Start from live edge. Lower readahead reduces start delay but may stutter on weak networks.</sys:String>
   <sys:String x:Key="UI_Playback_LangHint">Example: zh,en. Only effective for multi-track streams; falls back to auto when unmatched.</sys:String>
   <sys:String x:Key="UI_Playback_MpvTimeoutHint">Affects mpv’s network-timeout only; the “Source timeout (sec)” logic remains unchanged.</sys:String>
+  <sys:String x:Key="UI_Playback_LiveReconnectWait">Live reconnect wait (sec)</sys:String>
+  <sys:String x:Key="UI_Playback_LiveReconnectHint">Longest time live playback keeps the current channel and retries automatically after the signal drops (5–120 seconds, default 30). While waiting it probes and retries the original channel quickly; playback resumes automatically on recovery, and manual retry is offered after the wait expires.</sys:String>
   <sys:String x:Key="Msg_Record_Start">Recording started</sys:String>
   <sys:String x:Key="Msg_Record_Stop">Recording stopped</sys:String>
   <sys:String x:Key="Msg_Record_Uploaded">Uploaded to WebDAV</sys:String>
@@ -1298,6 +1300,12 @@
   <sys:String x:Key="PlaybackNotice_Inconclusive_Title">Playback interrupted</sys:String>
   <sys:String x:Key="PlaybackNotice_Inconclusive_Message">No audio or video data has arrived for a long time. The upstream network may be down or the source may be failing. Check your connection and retry.</sys:String>
   <sys:String x:Key="PlaybackNotice_Retry">Retry</sys:String>
+  <sys:String x:Key="PlaybackNotice_Reconnecting_Title">Signal lost — waiting to recover</sys:String>
+  <sys:String x:Key="PlaybackNotice_Reconnecting_Message">The current channel's signal is temporarily interrupted. Keeping the channel and reconnecting automatically, about {0}s remaining…</sys:String>
+  <sys:String x:Key="PlaybackNotice_Reconnecting_Attempting">Reconnecting the original channel (attempt {0})…</sys:String>
+  <sys:String x:Key="PlaybackNotice_Reconnecting_Detail">Waited {0}s / up to {1}s · {2} attempts</sys:String>
+  <sys:String x:Key="PlaybackNotice_ReconnectExhausted_Title">Channel could not be restored</sys:String>
+  <sys:String x:Key="PlaybackNotice_ReconnectExhausted_Message">The current channel's signal did not return within {0}s, so automatic reconnect has stopped. The channel is kept; click the video to retry.</sys:String>
   <sys:String x:Key="Vod_Settings_PlaybackProxy">VOD playback proxy</sys:String>
   <sys:String x:Key="Vod_Settings_PlaybackProxyEnable">HTTP proxy</sys:String>
   <sys:String x:Key="Vod_Settings_PlaybackProxyOnlyVod">Use only for VOD playback</sys:String>

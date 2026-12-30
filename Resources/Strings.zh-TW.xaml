@@ -266,6 +266,8 @@
   <sys:String x:Key="UI_Playback_HlsHint">讓 HLS 直接跳到直播點；預讀秒過小可降低起播延遲，但弱網可能更易卡頓。</sys:String>
   <sys:String x:Key="UI_Playback_LangHint">例如：zh,en。僅在多音軌/字幕流生效；未命中會回退自動選擇。</sys:String>
   <sys:String x:Key="UI_Playback_MpvTimeoutHint">僅影響 mpv 層網路逾時；業務層「超時換源(秒)」保持不變。</sys:String>
+  <sys:String x:Key="UI_Playback_LiveReconnectWait">直播斷線重連等待 (秒)</sys:String>
+  <sys:String x:Key="UI_Playback_LiveReconnectHint">直播訊號中斷後保留目前頻道並自動重連的最長等待時間（5–120 秒，預設 30 秒）。等待期間會快速探測並重試原頻道；恢復後自動續播，逾時後停止自動重試並提示手動重試。</sys:String>
   <sys:String x:Key="Msg_Record_Start">開始錄播</sys:String>
   <sys:String x:Key="Msg_Record_Stop">錄播已停止</sys:String>
   <sys:String x:Key="Msg_Record_Uploaded">已上傳至 WebDAV</sys:String>
@@ -1298,6 +1300,12 @@
   <sys:String x:Key="PlaybackNotice_Inconclusive_Title">播放中斷</sys:String>
   <sys:String x:Key="PlaybackNotice_Inconclusive_Message">長時間沒有收到影音資料，可能是上游網路中斷或源站異常。請檢查網路連線後重試。</sys:String>
   <sys:String x:Key="PlaybackNotice_Retry">重試</sys:String>
+  <sys:String x:Key="PlaybackNotice_Reconnecting_Title">訊號中斷，正在等待恢復</sys:String>
+  <sys:String x:Key="PlaybackNotice_Reconnecting_Message">目前頻道訊號暫時中斷，正在保持頻道並自動重連，剩餘約 {0} 秒…</sys:String>
+  <sys:String x:Key="PlaybackNotice_Reconnecting_Attempting">正在重新連線原頻道（第 {0} 次嘗試）…</sys:String>
+  <sys:String x:Key="PlaybackNotice_Reconnecting_Detail">已等待 {0} 秒 / 最長 {1} 秒 · 已嘗試 {2} 次</sys:String>
+  <sys:String x:Key="PlaybackNotice_ReconnectExhausted_Title">頻道暫時無法恢復</sys:String>
+  <sys:String x:Key="PlaybackNotice_ReconnectExhausted_Message">已等待 {0} 秒仍無法恢復目前頻道訊號，已停止自動重連。頻道保持不變，可點擊畫面重試。</sys:String>
   <sys:String x:Key="Vod_Settings_PlaybackProxy">點播播放代理</sys:String>
   <sys:String x:Key="Vod_Settings_PlaybackProxyEnable">HTTP 代理</sys:String>
   <sys:String x:Key="Vod_Settings_PlaybackProxyOnlyVod">僅點播影片走此代理</sys:String>

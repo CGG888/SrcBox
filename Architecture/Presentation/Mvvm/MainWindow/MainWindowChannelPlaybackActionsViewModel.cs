@@ -83,7 +83,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             _zapVerifyTimer.Tick += OnZapVerifyTick;
         }
 
-        public void PlayChannel(Channel ch, IEnumerable<EpgProgram>? epgItems = null, bool viaZap = false)
+        /// <summary>Set while the live reconnect loop owns the reload: the startup timeout must not
+        /// auto-degrade to another source behind the reconnect wait.</summary>
+        public bool SuppressAutoDegrade { get; set; }
+
+        public void PlayChannel(Channel ch, IEnumerable<EpgProgram>? epgItems = null, bool viaZap = false, bool reconnecting = false)
         {
             if (_shell.PlayerEngine == null || ch == null || _shell.UserDataStore == null) return;
 
@@ -262,23 +266,29 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 // Channel-scoped health probe (NO full-list scan): only the playing channel's
                 // own sources are checked, in the background with a small delay so mpv startup
                 // is never contended (respects EnableSourceHealthScan + 1~100 concurrency).
-                try { LibmpvIptvClient.Services.SourceHealthService.Instance.ProbeChannelSourcesAsync(ch, _shell.UserDataStore); } catch { }
-
-                try
+                if (!reconnecting)
                 {
-                    var key = UserDataStore.ComputeKey(ch, url);
-                    _shell.UserDataStore.AddOrUpdateHistory(new HistoryItem
-                    {
-                        Key = key,
-                        Name = ch.Name,
-                        Logo = ch.Logo,
-                        Group = ch.Group,
-                        SourceUrl = url,
-                        PlayType = "live"
-                    });
-                    RequestHistoryRefresh?.Invoke();
+                    try { LibmpvIptvClient.Services.SourceHealthService.Instance.ProbeChannelSourcesAsync(ch, _shell.UserDataStore); } catch { }
                 }
-                catch { }
+
+                if (!reconnecting)
+                {
+                    try
+                    {
+                        var key = UserDataStore.ComputeKey(ch, url);
+                        _shell.UserDataStore.AddOrUpdateHistory(new HistoryItem
+                        {
+                            Key = key,
+                            Name = ch.Name,
+                            Logo = ch.Logo,
+                            Group = ch.Group,
+                            SourceUrl = url,
+                            PlayType = "live"
+                        });
+                        RequestHistoryRefresh?.Invoke();
+                    }
+                    catch { }
+                }
 
                 try
                 {
@@ -305,6 +315,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         private void OnSourceTimeout(object? sender, EventArgs e)
         {
             _sourceTimeoutTimer.Stop();
+            if (SuppressAutoDegrade)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Info("[Source] 直播重连等待中，暂不自动换源");
+                return;
+            }
             if (_shell.PlayerEngine == null || _shell.CurrentChannel == null || _shell.CurrentSources == null) return;
 
             var t = _shell.PlayerEngine.GetTimePos();

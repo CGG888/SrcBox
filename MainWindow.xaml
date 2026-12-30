@@ -1133,6 +1133,9 @@
                                         <DataTrigger Binding="{Binding PlaybackNoticeKind}" Value="Unresponsive">
                                             <Setter Property="Visibility" Value="Visible"/>
                                         </DataTrigger>
+                                        <DataTrigger Binding="{Binding PlaybackNoticeKind}" Value="Reconnecting">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
                             </ProgressBar.Style>
@@ -1166,6 +1169,9 @@
                                         <!-- Buffering needs no action. The whole notice is input-transparent;
                                              failure retries arrive through a click on the video surface below. -->
                                         <DataTrigger Binding="{Binding PlaybackNoticeKind}" Value="Buffering">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding PlaybackNoticeKind}" Value="Reconnecting">
                                             <Setter Property="Visibility" Value="Collapsed"/>
                                         </DataTrigger>
                                     </Style.Triggers>
