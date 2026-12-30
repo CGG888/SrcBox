@@ -475,6 +475,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         private double _reconnectAttemptBaselinePos;
         internal LiveReconnectController LiveReconnect => _liveReconnect;
         internal int PlaybackGenerationForTests => _playbackGeneration;
+        /// <summary>True while the reconnect wait owns the session (waiting, attempting or exhausted).</summary>
+        internal bool IsLiveReconnectHolding => _liveReconnect.IsActive || _liveReconnect.IsExhausted;
         private PlaybackNoticeKind _playbackNoticeKind = PlaybackNoticeKind.None;
         // True while the VOD loading page is shown from play-start until the first frame arrives or
         // the session ends; keeps the short healthy gap from hiding the notice before the stall grace.
@@ -1962,6 +1964,24 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 return;
             }
 
+            // mpv's playlist prefetch (FCC/multicast neighbours) may auto-advance into a neighbour
+            // channel when the active stream ends with an error/EOF. That must never look like a
+            // successful channel change: stop the neighbour immediately, keep the original channel
+            // and enter the bounded reconnect wait for it.
+            if (PlaybackMode == PlaybackMode.Live && !IsPaused && !signals.UserPaused && !_issuingReconnectReload)
+            {
+                bool playingNeighbor = false;
+                try { playingNeighbor = engine.IsPlayingPrefetchedNeighbor(); } catch { }
+                if (playingNeighbor)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Warn(
+                        $"[Playback] 检测到 mpv 自动前进到预取邻台，已停止并保持原频道重连 - 频道={NoticeChannelName()}");
+                    try { engine.Stop(); } catch { }
+                    BeginLiveReconnect(timePos, signals with { EofReached = true }, PlaybackStallState.Unresponsive, now);
+                    return;
+                }
+            }
+
             var observation = _playbackStallWatchdog.Observe(now, signals);
             var state = observation.State;
             var channel = NoticeChannelName();
@@ -2280,7 +2300,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             _liveReconnect.MarkExhausted();
             _reconnectProbeSawReachable = false;
             _upstreamProbeInFlight = false;
-            ChannelPlaybackActions.SuppressAutoDegrade = false;
+            // Keep SuppressAutoDegrade armed while exhausted: the channel must stay on its own
+            // source until the user retries/switches, not silently degrade to another source.
+            // ResetLiveReconnectState (manual retry, stop, channel switch) clears it.
             LibmpvIptvClient.Diagnostics.Logger.Warn(
                 $"[Playback] 直播重连等待超时，停止自动重连 - 频道={NoticeChannelName()}, 已等待={_liveReconnect.ElapsedSeconds(nowUtc)}s, 尝试={_liveReconnect.Attempts}次");
             ShowReconnectExhaustedNotice();

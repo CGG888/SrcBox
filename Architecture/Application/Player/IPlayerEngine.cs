@@ -32,6 +32,13 @@ namespace LibmpvIptvClient.Architecture.Application.Player
 
         /// <summary>(Re)anchor the prefetch window to one upcoming URL without interrupting the playing entry; pass null to drop it.</summary>
         void AnchorPrefetch(string? nextUrl);
+
+        /// <summary>
+        /// True when mpv is currently playing one of the prefetched neighbour entries instead of the
+        /// active live URL, e.g. after an upstream EOF/error made the playlist advance on its own.
+        /// The shell uses this to detect an unintended channel jump and reload the original channel.
+        /// </summary>
+        bool IsPlayingPrefetchedNeighbor();
         void SetPropertyString(string name, string value);
         void SetRecordingMode(bool recording);
 

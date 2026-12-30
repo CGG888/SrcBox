@@ -314,6 +314,144 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void PrefetchedNeighborAdvance_StopsNeighborAndReconnectsOriginalChannel()
+        {
+            WithSettings(30, () =>
+            {
+                var dir = NewDir();
+                try
+                {
+                    // mpv auto-advanced into the prefetched neighbour channel after the backend dropped.
+                    var engine = new FakePlayerEngine { PlayingPrefetchedNeighbor = true, TimePos = 100 };
+                    var (shell, channel) = MakeLiveShell(engine, new UserDataStore(dir));
+                    shell.PlaybackStallProbeRequested += _ => { };
+
+                    shell.ObservePlaybackHealth(100, T0);
+
+                    Assert.AreEqual(1, engine.StopCount, "the neighbour channel must be stopped immediately");
+                    Assert.AreEqual(PlaybackNoticeKind.Reconnecting, shell.PlaybackNoticeKind);
+                    Assert.AreSame(channel, shell.CurrentChannel, "the original channel stays current");
+                    Assert.AreEqual(LiveUrl, shell.CurrentUrl);
+                    Assert.AreEqual(0, engine.Loads.Count, "the reload waits for the quick first retry slot");
+
+                    engine.PlayingPrefetchedNeighbor = false;
+                    engine.TimePos = 0;
+                    shell.ObservePlaybackHealth(0, T0.AddSeconds(0.5));
+                    Assert.AreEqual(1, engine.Loads.Count);
+                    Assert.AreEqual(LiveUrl, engine.Loads[0].Url);
+                    Assert.AreSame(channel, shell.CurrentChannel);
+
+                    engine.TimePos = 1.5;
+                    shell.ObservePlaybackHealth(1.5, T0.AddSeconds(1.0));
+                    Assert.IsFalse(shell.PlaybackNoticeVisible);
+                    Assert.AreEqual(LiveReconnectPhase.Idle, shell.LiveReconnect.Phase);
+                    return 0;
+                }
+                finally
+                {
+                    try { Directory.Delete(dir, true); } catch { }
+                }
+            });
+        }
+
+        [TestMethod]
+        public void ReconnectWait_KeepsAutoDegradeSuppressedUntilManualRetry()
+        {
+            WithSettings(5, () =>
+            {
+                var dir = NewDir();
+                try
+                {
+                    var engine = new FakePlayerEngine { EofReached = true, TimePos = 100 };
+                    var (shell, _) = MakeLiveShell(engine, new UserDataStore(dir));
+                    shell.ObservePlaybackHealth(100, T0);
+                    Assert.IsTrue(shell.ChannelPlaybackActions.SuppressAutoDegrade,
+                        "source degrade is suppressed while waiting for recovery");
+
+                    for (var step = 1; step <= 20; step++)
+                    {
+                        if (shell.LiveReconnect.Phase == LiveReconnectPhase.Attempting)
+                        {
+                            engine.EofReached = true;
+                            engine.TimePos = 0;
+                        }
+                        shell.ObservePlaybackHealth(100, T0.AddMilliseconds(step * 500));
+                    }
+
+                    Assert.AreEqual(LiveReconnectPhase.Exhausted, shell.LiveReconnect.Phase);
+                    Assert.IsTrue(shell.IsLiveReconnectHolding);
+                    Assert.IsTrue(shell.ChannelPlaybackActions.SuppressAutoDegrade,
+                        "an exhausted wait must not fall back to auto-degrading the source");
+
+                    shell.RetryPlaybackCommand.Execute(null);
+                    Assert.IsFalse(shell.IsLiveReconnectHolding);
+                    Assert.IsFalse(shell.ChannelPlaybackActions.SuppressAutoDegrade,
+                        "manual retry returns to the normal playback path");
+                    return 0;
+                }
+                finally
+                {
+                    try { Directory.Delete(dir, true); } catch { }
+                }
+            });
+        }
+
+        [TestMethod]
+        public void MulticastReconnectReload_DoesNotAppendPrefetchedNeighbors()
+        {
+            WithSettings(30, () =>
+            {
+                var dir = NewDir();
+                try
+                {
+                    const string multicastUrl = "http://gw.test:8091/rtp/239.1.1.1:5146?fcc=1";
+                    var original = AppSettings.Current;
+                    try
+                    {
+                        AppSettings.Current = new PlaybackSettings { LiveReconnectWaitSec = 30, FccPrefetchCount = 2 };
+                        var engine = new FakePlayerEngine { EofReached = true, TimePos = 100 };
+                        var store = new UserDataStore(dir);
+                        var source = new Source { Id = "src-1", Name = "line", Url = multicastUrl };
+                        var channel = new Channel { Id = "cctv1", TvgId = "cctv1", Name = "CCTV1", Tag = source };
+                        channel.Sources.Add(source);
+                        var neighborSource = new Source { Id = "src-2", Name = "line2", Url = "http://gw.test:8091/rtp/239.1.1.2:5146?fcc=1" };
+                        var neighbor = new Channel { Id = "cctv2", TvgId = "cctv2", Name = "CCTV2", Tag = neighborSource };
+                        neighbor.Sources.Add(neighborSource);
+
+                        var shell = new MainShellViewModel();
+                        shell.InjectServices(new EpgService(), engine, store);
+                        shell.Channels = new List<Channel> { channel, neighbor };
+                        shell.FilteredChannels = new List<Channel> { channel, neighbor };
+                        shell.CurrentChannel = channel;
+                        shell.CurrentUrl = multicastUrl;
+                        shell.PlaybackMode = PlaybackMode.Live;
+                        shell.PlaybackStallProbeRequested += _ => { };
+
+                        shell.ObservePlaybackHealth(100, T0);
+                        engine.EofReached = false;
+                        engine.TimePos = 0;
+                        shell.ObservePlaybackHealth(0, T0.AddSeconds(0.5));
+
+                        Assert.AreEqual(1, engine.Loads.Count);
+                        Assert.AreEqual(multicastUrl, engine.Loads[0].Url);
+                        Assert.AreEqual(0, engine.PrefetchLoads.Count,
+                            "a reconnect reload must only load the original channel, never queue neighbour channels");
+                        Assert.AreSame(channel, shell.CurrentChannel);
+                    }
+                    finally
+                    {
+                        AppSettings.Current = original;
+                    }
+                    return 0;
+                }
+                finally
+                {
+                    try { Directory.Delete(dir, true); } catch { }
+                }
+            });
+        }
+
+        [TestMethod]
         public void VodEof_DoesNotStartLiveReconnect()
         {
             WithSettings(30, () =>

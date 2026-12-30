@@ -48,6 +48,10 @@ namespace LibmpvIptvClient
         // URL of the entry currently playing, so a prefetched neighbour cannot leave its cache
         // profile or protocol tuning behind on the active session.
         private string _activeLoadUrl = "";
+        // Exact mpv paths (post auth/percent-encoding) of the active entry and the appended
+        // prefetched neighbours, used to detect an unintended playlist advance.
+        private string _activeMpvPath = "";
+        private readonly System.Collections.Generic.List<string> _prefetchedNeighborMpvPaths = new();
         public void SetRecordingMode(bool recording) { _recordingMode = recording; }
 
         /// <summary>
@@ -816,6 +820,12 @@ namespace LibmpvIptvClient
             // URLs to GBK and breaks proxies such as rtp2httpd, so use the explicit
             // UTF-8 marshalling path instead.
             Command("loadfile", ToMpvUrlWithAuth(url), "replace");
+            // Non-prefetch loads own the whole playlist: a plain live stream must stay on its own
+            // entry at EOF (keep-open=yes pauses on the last entry) and never inherit the
+            // prefetched-neighbour playlist mode from a previous load.
+            SetString("keep-open", "yes");
+            _activeMpvPath = ToMpvUrlWithAuth(url);
+            _prefetchedNeighborMpvPaths.Clear();
             _activeLoadUrl = url ?? "";
             _prefetchedNextUrl = null;
             Logger.Log("mpv loadfile 调用完成");
@@ -838,16 +848,24 @@ namespace LibmpvIptvClient
             ApplyPendingProbeOverride();
             ApplyCacheProfileForLoad(log: true, url: url);
             ApplyPlaybackProxy(null);
-            Command("loadfile", ToMpvUrlWithAuth(url), "replace");
+            var activePath = ToMpvUrlWithAuth(url);
+            Command("loadfile", activePath, "replace");
+            _prefetchedNeighborMpvPaths.Clear();
             if (!string.IsNullOrWhiteSpace(nextUrl))
             {
                 SetupProtocolOptions(nextUrl!);
-                Command("loadfile", ToMpvUrlWithAuth(nextUrl!), "append-play");
+                var nextPath = ToMpvUrlWithAuth(nextUrl!);
+                Command("loadfile", nextPath, "append-play");
+                _prefetchedNeighborMpvPaths.Add(nextPath);
                 Logger.Log("已预取下一频道");
                 // SetupProtocolOptions(nextUrl) touched demuxer/readahead/timeout; restore the profile
                 // of the entry that is actually playing now that the prefetched entry is queued.
                 ApplyCacheProfileForLoad(log: false, url: url);
             }
+            // keep-open=always: a live entry that reaches EOF must pause on its own frame instead of
+            // mpv auto-advancing into the prefetched neighbour channel (which looked like a channel jump).
+            SetString("keep-open", "always");
+            _activeMpvPath = activePath;
             _activeLoadUrl = url ?? "";
             _prefetchedNextUrl = string.IsNullOrWhiteSpace(nextUrl) ? null : nextUrl!.Trim();
             Logger.Log("mpv loadfile + prefetch 调用完成");
@@ -871,19 +889,47 @@ namespace LibmpvIptvClient
             ApplyPendingProbeOverride();
             ApplyCacheProfileForLoad(log: true, url: url);
             ApplyPlaybackProxy(null);
-            Command("loadfile", ToMpvUrlWithAuth(url), "replace");
+            var activePath = ToMpvUrlWithAuth(url);
+            Command("loadfile", activePath, "replace");
+            _prefetchedNeighborMpvPaths.Clear();
             string? firstNext = null;
             foreach (var n in entries)
             {
                 if (firstNext == null) firstNext = n;
                 SetupProtocolOptions(n);
-                Command("loadfile", ToMpvUrlWithAuth(n), "append-play");
+                var nextPath = ToMpvUrlWithAuth(n);
+                Command("loadfile", nextPath, "append-play");
+                _prefetchedNeighborMpvPaths.Add(nextPath);
             }
             if (entries.Count > 0)
                 ApplyCacheProfileForLoad(log: false, url: url);
+            // keep-open=always: a live entry that reaches EOF must pause on its own frame instead of
+            // mpv auto-advancing into the prefetched neighbour channel (which looked like a channel jump).
+            SetString("keep-open", "always");
+            _activeMpvPath = activePath;
             _activeLoadUrl = url ?? "";
             _prefetchedNextUrl = firstNext;
             Logger.Log("播放加载完成");
+        }
+
+        /// <summary>
+        /// True when mpv's current playlist entry is one of the prefetched neighbour channels rather
+        /// than the active live URL. Happens when an upstream error/EOF makes mpv advance the playlist
+        /// on its own; the shell then keeps the original channel and starts a reconnect.
+        /// </summary>
+        public bool IsPlayingPrefetchedNeighbor()
+        {
+            if (_handle == IntPtr.Zero || _prefetchedNeighborMpvPaths.Count == 0) return false;
+            string? path;
+            try { path = GetString("path"); } catch { return false; }
+            if (string.IsNullOrWhiteSpace(path)) return false;
+            path = path!.Trim();
+            if (string.Equals(path, _activeMpvPath, StringComparison.OrdinalIgnoreCase)) return false;
+            foreach (var neighbor in _prefetchedNeighborMpvPaths)
+            {
+                if (string.Equals(path, neighbor, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
         }
 
         /// <summary>
@@ -903,6 +949,9 @@ namespace LibmpvIptvClient
                 _prefetchedNextUrl = null;
                 Command("playlist-next");
                 _activeLoadUrl = next ?? _activeLoadUrl;
+                _activeMpvPath = ToMpvUrlWithAuth(next ?? "");
+                // After an explicit zap the new active entry is no longer a "neighbour".
+                _prefetchedNeighborMpvPaths.Clear();
                 Logger.Log("mpv playlist-next (fast zap): " + LogRedactor.Redact(url));
                 return true;
             }
@@ -927,11 +976,17 @@ namespace LibmpvIptvClient
                 if (hasNext && !DisableRawDebugLogForCredentialedUrl(nextUrl)) return;
                 SetFlag("prefetch-playlist", hasNext);
                 Command("playlist-clear"); // keeps the currently playing entry
+                _prefetchedNeighborMpvPaths.Clear();
                 if (hasNext)
                 {
                     SetupProtocolOptions(nextUrl!);
-                    Command("loadfile", ToMpvUrlWithAuth(nextUrl!), "append-play");
+                    var nextPath = ToMpvUrlWithAuth(nextUrl!);
+                    Command("loadfile", nextPath, "append-play");
+                    _prefetchedNeighborMpvPaths.Add(nextPath);
                 }
+                // A live entry with a prefetched neighbour must pause at EOF instead of letting mpv
+                // auto-advance into the neighbour channel.
+                SetString("keep-open", hasNext ? "always" : "yes");
                 // setup for next changes global readahead/timeout; restore current profile
                 if (hasNext)
                     ApplyCacheProfileForLoad(log: false, url: string.IsNullOrWhiteSpace(_activeLoadUrl) ? nextUrl : _activeLoadUrl);
@@ -1061,6 +1116,9 @@ namespace LibmpvIptvClient
         public void Stop()
         {
             Command("stop");
+            _activeMpvPath = "";
+            _prefetchedNeighborMpvPaths.Clear();
+            _prefetchedNextUrl = null;
         }
 
         /// <summary>

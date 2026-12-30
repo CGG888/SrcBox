@@ -161,6 +161,11 @@ namespace LibmpvIptvClient.Architecture.Platform.Player
             _mpv.AnchorPrefetch(nextUrl);
         }
 
+        public bool IsPlayingPrefetchedNeighbor()
+        {
+            return _mpv.IsPlayingPrefetchedNeighbor();
+        }
+
         public void SetPropertyString(string name, string value)
         {
             _mpv.SetString(name, value);

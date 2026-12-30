@@ -23,6 +23,9 @@ namespace LibmpvIptvClient.Tests
         public double TimePos { get; set; }
         public double? Duration { get; set; }
         public bool EofReached { get; set; }
+        /// <summary>Simulates mpv having auto-advanced to a prefetched neighbour channel entry.</summary>
+        public bool PlayingPrefetchedNeighbor { get; set; }
+        public int StopCount { get; private set; }
 
         /// <summary>Property values the fake player reports (name -> string/long/double/bool).</summary>
         public Dictionary<string, object?> Properties { get; } = new Dictionary<string, object?>(System.StringComparer.OrdinalIgnoreCase);
@@ -40,7 +43,7 @@ namespace LibmpvIptvClient.Tests
             Loads.Add((url, BufferMode));
             VodLoads.Add((url, proxyUrl));
         }
-        public void Stop() { }
+        public void Stop() { StopCount++; }
         public void Pause(bool paused) { }
         public void SeekAbsolute(double seconds) => AbsoluteSeeks.Add(seconds);
         public void SeekRelative(double seconds) => RelativeSeeks.Add(seconds);
@@ -62,6 +65,7 @@ namespace LibmpvIptvClient.Tests
         }
         public bool SwitchToPrefetchedNext(string url) => false;
         public void AnchorPrefetch(string? nextUrl) { }
+        public bool IsPlayingPrefetchedNeighbor() => PlayingPrefetchedNeighbor;
         public void SetPropertyString(string name, string value) => SetProperties[name] = value;
         public void SetRecordingMode(bool recording) { }
         public bool VodMode { get; private set; }

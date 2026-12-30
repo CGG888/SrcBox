@@ -204,10 +204,18 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 _sourceTimeoutTimer.Stop();
                 _degradeRetried = false;
                 _singleSourceRetryDone = false;
-                _sourceTimeoutTimer.Interval = TimeSpan.FromSeconds(Math.Max(1, AppSettings.Current.SourceTimeoutSec));
-                _sourceTimeoutTimer.Start();
+                // The reconnect loop owns its own attempt deadline; a reconnect reload must not arm
+                // the startup-timeout auto-degrade behind it (nor while the reconnect wait is active).
+                if (!reconnecting && !SuppressAutoDegrade && !_shell.IsLiveReconnectHolding)
+                {
+                    _sourceTimeoutTimer.Interval = TimeSpan.FromSeconds(Math.Max(1, AppSettings.Current.SourceTimeoutSec));
+                    _sourceTimeoutTimer.Start();
+                }
 
-                var isMulticastWithFcc = !suppressPrefetchOnce
+                // Never append neighbour channels while reloading for a reconnect: the reload must
+                // contain only the original channel so mpv cannot advance to another channel.
+                var isMulticastWithFcc = !reconnecting
+                    && !suppressPrefetchOnce
                     && AppSettings.Current.FccPrefetchCount > 0
                     && _shell.SourceLoader.IsMulticast(url);
                 if (viaZap)
@@ -315,7 +323,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         private void OnSourceTimeout(object? sender, EventArgs e)
         {
             _sourceTimeoutTimer.Stop();
-            if (SuppressAutoDegrade)
+            if (SuppressAutoDegrade || _shell.IsLiveReconnectHolding)
             {
                 LibmpvIptvClient.Diagnostics.Logger.Info("[Source] 直播重连等待中，暂不自动换源");
                 return;
