@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using LibmpvIptvClient.Architecture.Application.Settings;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -46,6 +47,11 @@ namespace LibmpvIptvClient.Tests
                 Assert.IsNotNull(window.FindName("TabNetwork"));
                 Assert.IsNotNull(window.FindName("TabWebRemote"));
                 Assert.IsNotNull(window.FindName("TabExperimental"));
+                foreach (TabItem item in tabs.Items)
+                {
+                    Assert.IsNotNull(item.Tag, "every settings tab must carry an icon geometry");
+                    Assert.IsInstanceOfType(item.Tag, typeof(Geometry), "tab icon tag must be a Geometry resource");
+                }
 
                 foreach (var name in new[]
                          {

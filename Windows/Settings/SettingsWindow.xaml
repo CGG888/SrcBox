@@ -14,6 +14,17 @@
     <shell:WindowChrome CaptionHeight="40" GlassFrameThickness="0" CornerRadius="8" ResizeBorderThickness="0" UseAeroCaptionButtons="False"/>
   </WindowChrome.WindowChrome>
   <Window.Resources>
+      <PathGeometry x:Key="SettingsIconApplication" Figures="M4 21 V14 M4 10 V3 M12 21 V12 M12 8 V3 M20 21 V16 M20 12 V3 M1.5 14 H6.5 M9.5 8 H14.5 M17.5 16 H22.5"/>
+      <PathGeometry x:Key="SettingsIconVideo" Figures="M3 5 H21 V19 H3 Z M7 5 V19 M17 5 V19 M3 9 H7 M3 15 H7 M17 9 H21 M17 15 H21"/>
+      <PathGeometry x:Key="SettingsIconAudio" Figures="M11 4.5 L6.8 8 H3.5 V16 H6.8 L11 19.5 Z M15.5 9 A4.5 4.5 0 0 1 15.5 15 M18.8 6 A9 9 0 0 1 18.8 18"/>
+      <PathGeometry x:Key="SettingsIconPlayback" Figures="M12 22 A10 10 0 1 0 12 2 A10 10 0 1 0 12 22 Z M10 8.2 L16 12 L10 15.8 Z"/>
+      <PathGeometry x:Key="SettingsIconChannel" Figures="M7 3 L12 7 L17 3 M3 7 H21 V19 H3 Z M8 22 H16 M12 19 V22"/>
+      <PathGeometry x:Key="SettingsIconRecording" Figures="M12 21 A9 9 0 1 0 12 3 A9 9 0 1 0 12 21 Z M12 15 A3 3 0 1 0 12 9 A3 3 0 1 0 12 15 Z"/>
+      <PathGeometry x:Key="SettingsIconVod" Figures="M4 4 H20 A2 2 0 0 1 22 6 V16 A2 2 0 0 1 20 18 H4 A2 2 0 0 1 2 16 V6 A2 2 0 0 1 4 4 Z M8 21 H16 M12 18 V21 M10 8 L15 11 L10 14 Z"/>
+      <PathGeometry x:Key="SettingsIconNetwork" Figures="M12 22 A10 10 0 1 0 12 2 A10 10 0 1 0 12 22 Z M2 12 H22 M12 2 A15 15 0 0 1 16 12 A15 15 0 0 1 12 22 A15 15 0 0 1 8 12 A15 15 0 0 1 12 2 Z"/>
+      <PathGeometry x:Key="SettingsIconSubtitle" Figures="M4 5 H20 A2 2 0 0 1 22 7 V17 A2 2 0 0 1 20 19 H4 A2 2 0 0 1 2 17 V7 A2 2 0 0 1 4 5 Z M6 11 H10 M14 11 H18 M6 15 H15"/>
+      <PathGeometry x:Key="SettingsIconRemote" Figures="M8 2 H16 A2 2 0 0 1 18 4 V20 A2 2 0 0 1 16 22 H8 A2 2 0 0 1 6 20 V4 A2 2 0 0 1 8 2 Z M9 6 H15 M9 10 H9.5 M14 10 H14.5 M9 14 H9.5 M14 14 H14.5 M10 18 H14"/>
+      <PathGeometry x:Key="SettingsIconExperimental" Figures="M9 3 H15 M10 3 V9 L4.5 18.5 A1.5 1.5 0 0 0 5.8 21 H18.2 A1.5 1.5 0 0 0 19.5 18.5 L14 9 V3 M8 15 H16"/>
       <Style x:Key="ChipButton" TargetType="{x:Type Button}">
           <Setter Property="Background" Value="{DynamicResource ChipButtonBackgroundBrush}"/>
           <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
@@ -303,23 +314,34 @@
             <Style TargetType="{x:Type TabItem}">
               <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
               <Setter Property="Background" Value="Transparent"/>
-              <Setter Property="Padding" Value="12,0"/>
+              <Setter Property="Padding" Value="0"/>
               <Setter Property="Margin" Value="0,2,0,2"/>
               <Setter Property="Width" Value="186"/>
               <Setter Property="Height" Value="38"/>
               <Setter Property="FontSize" Value="13"/>
               <Setter Property="Cursor" Value="Hand"/>
+              <Setter Property="HeaderTemplate">
+                <Setter.Value>
+                  <DataTemplate>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                      <Viewbox Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center">
+                        <Path Data="{Binding Tag, RelativeSource={RelativeSource AncestorType={x:Type TabItem}}}"
+                              Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.8"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Fill="Transparent"/>
+                      </Viewbox>
+                      <TextBlock Text="{Binding}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                  </DataTemplate>
+                </Setter.Value>
+              </Setter>
               <Setter Property="Template">
                 <Setter.Value>
                   <ControlTemplate TargetType="{x:Type TabItem}">
-                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8" Padding="0" SnapsToDevicePixels="True">
                       <Grid>
-                        <Grid.ColumnDefinitions>
-                          <ColumnDefinition Width="3"/>
-                          <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <Border x:Name="AccentBar" Grid.Column="0" Width="3" Height="16" CornerRadius="2" Background="{DynamicResource AccentBrush}" Opacity="0" HorizontalAlignment="Left" VerticalAlignment="Center"/>
-                        <ContentPresenter x:Name="HeaderPresenter" Grid.Column="1" ContentSource="Header" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="9,0,0,0" RecognizesAccessKey="True"/>
+                        <Border x:Name="AccentBar" Width="3" Height="16" CornerRadius="2" Background="{DynamicResource AccentBrush}" Opacity="0" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                        <ContentPresenter x:Name="HeaderPresenter" ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
                       </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -383,7 +405,7 @@
           </TabControl.Resources>
 
           <!-- 应用 -->
-          <TabItem Header="{DynamicResource UI_TabApplication}">
+          <TabItem Tag="{StaticResource SettingsIconApplication}" Header="{DynamicResource UI_TabApplication}">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
               <StackPanel Margin="24,20,24,28">
                 <TextBlock Style="{StaticResource SettingsPageTitle}" Text="{DynamicResource UI_TabApplication}"/>
@@ -468,7 +490,7 @@
           </TabItem>
 
           <!-- 视频 -->
-          <TabItem Header="{DynamicResource UI_TabVideo}">
+          <TabItem Tag="{StaticResource SettingsIconVideo}" Header="{DynamicResource UI_TabVideo}">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
               <StackPanel Margin="24,20,24,28">
                 <TextBlock Style="{StaticResource SettingsPageTitle}" Text="{DynamicResource UI_TabVideo}"/>
@@ -527,7 +549,7 @@
           </TabItem>
 
           <!-- 声音 -->
-          <TabItem Header="{DynamicResource UI_TabAudio}">
+          <TabItem Tag="{StaticResource SettingsIconAudio}" Header="{DynamicResource UI_TabAudio}">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
               <StackPanel Margin="24,20,24,28">
                 <TextBlock Style="{StaticResource SettingsPageTitle}" Text="{DynamicResource UI_TabAudio}"/>
@@ -594,7 +616,7 @@
           </TabItem>
 
           <!-- 播放 -->
-          <TabItem Header="{DynamicResource UI_TabPlayback}">
+          <TabItem Tag="{StaticResource SettingsIconPlayback}" Header="{DynamicResource UI_TabPlayback}">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
               <StackPanel Margin="24,20,24,28">
                 <TextBlock Style="{StaticResource SettingsPageTitle}" Text="{DynamicResource UI_TabPlayback}"/>
@@ -836,7 +858,7 @@
           </TabItem>
 
           <!-- 频道 -->
-          <TabItem x:Name="TabChannel" Header="{DynamicResource UI_TabChannel}">
+          <TabItem x:Name="TabChannel" Tag="{StaticResource SettingsIconChannel}" Header="{DynamicResource UI_TabChannel}">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
               <StackPanel Margin="24,20,24,28">
                 <TextBlock Style="{StaticResource SettingsPageTitle}" Text="{DynamicResource UI_TabChannel}"/>
@@ -878,7 +900,7 @@
           </TabItem>
 
           <!-- 录制 -->
-          <TabItem x:Name="TabRecording" Header="{DynamicResource UI_TabRecording}">
+          <TabItem x:Name="TabRecording" Tag="{StaticResource SettingsIconRecording}" Header="{DynamicResource UI_TabRecording}">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
               <StackPanel Margin="24,20,24,28">
                 <TextBlock Style="{StaticResource SettingsPageTitle}" Text="{DynamicResource UI_TabRecording}"/>
@@ -891,7 +913,7 @@
 
           <!-- Web远程 -->
           <!-- VOD collection sites -->
-          <TabItem x:Name="TabVod" Header="{DynamicResource UI_TabVod}">
+          <TabItem x:Name="TabVod" Tag="{StaticResource SettingsIconVod}" Header="{DynamicResource UI_TabVod}">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
               <StackPanel Margin="24,20,24,28">
                 <TextBlock Style="{StaticResource SettingsPageTitle}" Text="{DynamicResource UI_TabVod}"/>
@@ -902,7 +924,7 @@
             </ScrollViewer>
           </TabItem>
 
-          <TabItem x:Name="TabNetwork" Header="{DynamicResource UI_TabNetwork}">
+          <TabItem x:Name="TabNetwork" Tag="{StaticResource SettingsIconNetwork}" Header="{DynamicResource UI_TabNetwork}">
             <ScrollViewer x:Name="NetworkScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
               <StackPanel Margin="24,20,24,28">
                 <TextBlock Style="{StaticResource SettingsPageTitle}" Text="{DynamicResource UI_TabNetwork}"/>
@@ -1141,12 +1163,12 @@
           </TabItem>
 
           <!-- 实时翻译字幕 -->
-          <TabItem x:Name="TabRealtimeSubtitle" Header="{DynamicResource UI_TabRealtimeSubtitle}">
+          <TabItem x:Name="TabRealtimeSubtitle" Tag="{StaticResource SettingsIconSubtitle}" Header="{DynamicResource UI_TabRealtimeSubtitle}">
             <controls:RealtimeTranslationSettingsView x:Name="RealtimeTranslationControl"/>
           </TabItem>
 
           <!-- 遥控器 -->
-          <TabItem x:Name="TabWebRemote" Header="{DynamicResource UI_TabWebRemote}">
+          <TabItem x:Name="TabWebRemote" Tag="{StaticResource SettingsIconRemote}" Header="{DynamicResource UI_TabWebRemote}">
             <ScrollViewer x:Name="WebRemoteScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
               <StackPanel Margin="24,20,24,28">
                 <TextBlock Style="{StaticResource SettingsPageTitle}" Text="{DynamicResource UI_TabWebRemote}"/>
@@ -1295,7 +1317,7 @@
           </TabItem>
 
           <!-- 实验性 -->
-          <TabItem x:Name="TabExperimental" Header="{DynamicResource UI_TabExperimental}">
+          <TabItem x:Name="TabExperimental" Tag="{StaticResource SettingsIconExperimental}" Header="{DynamicResource UI_TabExperimental}">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
               <StackPanel Margin="24,20,24,28">
                 <TextBlock Style="{StaticResource SettingsPageTitle}" Text="{DynamicResource UI_TabExperimental}"/>
