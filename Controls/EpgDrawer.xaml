@@ -1,36 +1,31 @@
 <UserControl x:Class="LibmpvIptvClient.Controls.EpgDrawer"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
-             mc:Ignorable="d" 
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             mc:Ignorable="d"
              d:DesignHeight="600" d:DesignWidth="400"
              Background="Transparent">
-    <StackPanel Margin="0,0,0,16">
-        <!-- Switch -->
-        <CheckBox x:Name="CbEnabled" Content="{DynamicResource UI_Enable}" IsChecked="True" Margin="0,0,0,24"/>
-        
-        <!-- URL -->
-        <TextBlock Text="{DynamicResource UI_Epg_Url}" FontWeight="SemiBold" Margin="0,0,0,8"/>
-        <TextBox x:Name="TbUrl" Height="72" Padding="6,4" AcceptsReturn="True"
-                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
-        <TextBlock Text="{DynamicResource UI_Epg_Url_Note}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,20" TextWrapping="Wrap"/>
-        
-        <!-- Refresh Interval -->
-        <TextBlock Text="{DynamicResource UI_Epg_RefreshInterval}" FontWeight="SemiBold" Margin="0,0,0,8"/>
-        <TextBox x:Name="TbRefresh" Height="28" Padding="6,0" VerticalContentAlignment="Center"/>
-        <TextBlock Text="{DynamicResource UI_Epg_RefreshInterval_Note}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,20"/>
+    <StackPanel Margin="0,0,0,4">
+        <CheckBox x:Name="CbEnabled" Content="{DynamicResource UI_Enable}" IsChecked="True" Margin="0,0,0,16"/>
 
-        <!-- Smart Match -->
+        <TextBlock Text="{DynamicResource UI_Epg_Url}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8"/>
+        <TextBox x:Name="TbUrl" Height="84" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Padding="8,6"/>
+        <TextBlock Text="{DynamicResource UI_Epg_Url_Note}" FontSize="12" LineHeight="19" Foreground="{DynamicResource SettingsSecondaryTextBrush}" Margin="0,6,0,16" TextWrapping="Wrap"/>
+
+        <TextBlock Text="{DynamicResource UI_Epg_RefreshInterval}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8"/>
+        <TextBox x:Name="TbRefresh" Width="220" Height="32" HorizontalAlignment="Left"/>
+        <TextBlock Text="{DynamicResource UI_Epg_RefreshInterval_Note}" FontSize="12" LineHeight="19" Foreground="{DynamicResource SettingsSecondaryTextBrush}" Margin="0,6,0,16" TextWrapping="Wrap"/>
+
         <CheckBox x:Name="CbSmartMatch" Content="{DynamicResource UI_Epg_SmartMatch}" Margin="0,0,0,6"/>
-        <TextBlock Text="{DynamicResource UI_Epg_SmartMatch_Note}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" Margin="24,0,0,20" TextWrapping="Wrap"/>
+        <TextBlock Text="{DynamicResource UI_Epg_SmartMatch_Note}" FontSize="12" LineHeight="19" Foreground="{DynamicResource SettingsSecondaryTextBrush}" Margin="26,0,0,16" TextWrapping="Wrap"/>
 
-        <Separator Margin="0,6,0,12"/>
-        <TextBlock Text="{DynamicResource UI_Epg_MatchRules_Title}" FontWeight="SemiBold" Margin="0,0,0,8"/>
-        <TextBlock Text="{DynamicResource UI_Epg_MatchRules_Desc}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-        <TextBlock Text="{DynamicResource UI_Epg_Placeholder_Desc}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
-        
-        <TextBlock Margin="0,16,0,0">
+        <Border Height="1" Background="{DynamicResource SettingsDividerBrush}" Margin="0,0,0,14"/>
+        <TextBlock Text="{DynamicResource UI_Epg_MatchRules_Title}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8"/>
+        <TextBlock Text="{DynamicResource UI_Epg_MatchRules_Desc}" FontSize="12" LineHeight="19" Foreground="{DynamicResource SettingsSecondaryTextBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+        <TextBlock Text="{DynamicResource UI_Epg_Placeholder_Desc}" FontSize="12" LineHeight="19" Foreground="{DynamicResource SettingsSecondaryTextBrush}" TextWrapping="Wrap"/>
+
+        <TextBlock Margin="0,14,0,0">
             <Hyperlink NavigateUri="https://srcbox.top/guide/epg" RequestNavigate="Hyperlink_RequestNavigate">
                 <Run Text="{DynamicResource UI_Epg_HelpLink}"/>
             </Hyperlink>

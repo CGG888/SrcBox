@@ -59,6 +59,21 @@
   
   <!-- Translucent scrim for the surfaces that float over the video: the fullscreen EPG / channel list windows
        and the top / bottom bars. Mirrors the dark theme gradient, so light mode is not painted solid. -->
+  <!-- Settings window surfaces -->
+  <SolidColorBrush x:Key="SettingsSidebarBrush" Color="#F3F4F6"/>
+  <SolidColorBrush x:Key="SettingsSidebarBorderBrush" Color="#E1E4E8"/>
+  <SolidColorBrush x:Key="SettingsCardBrush" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="SettingsCardBorderBrush" Color="#E2E5E9"/>
+  <SolidColorBrush x:Key="SettingsInputBrush" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="SettingsInputBorderBrush" Color="#CFD4DA"/>
+  <SolidColorBrush x:Key="SettingsHoverBrush" Color="#0F000000"/>
+  <SolidColorBrush x:Key="SettingsSelectedBrush" Color="#E6F5EC"/>
+  <SolidColorBrush x:Key="SettingsSecondaryTextBrush" Color="#5F6670"/>
+  <SolidColorBrush x:Key="SettingsDividerBrush" Color="#E8EAED"/>
+  <SolidColorBrush x:Key="SettingsFooterBrush" Color="#F7F8FA"/>
+  <SolidColorBrush x:Key="SettingsDangerBrush" Color="#C62828"/>
+  <SolidColorBrush x:Key="SettingsFocusBorderBrush" Color="#FF2E9E55"/>
+  <SolidColorBrush x:Key="SettingsLinkBrush" Color="#1E7F44"/>
   <LinearGradientBrush x:Key="TopOverlayScrimBrush" StartPoint="0,0" EndPoint="0,1">
     <GradientStop Color="#CCFAFAFA" Offset="0"/>
     <GradientStop Color="#00FAFAFA" Offset="1"/>

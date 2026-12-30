@@ -6,65 +6,94 @@
              mc:Ignorable="d"
              d:DesignHeight="600" d:DesignWidth="400"
              Background="Transparent">
-    <StackPanel Margin="0,0,0,16">
+    <StackPanel Margin="0,0,0,4">
         <CheckBox x:Name="CbEnabled" Content="{DynamicResource UI_Recording_Enable}" IsChecked="True" Margin="0,0,0,16"/>
 
-        <TextBlock Text="{DynamicResource UI_Recording_DefaultPlayChoice}" FontWeight="SemiBold" Margin="0,0,0,8"/>
-        <ComboBox x:Name="CbPlayChoice" Width="220" HorizontalAlignment="Left">
-            <ComboBoxItem Content="{DynamicResource UI_Recording_PlayChoice_Prompt}" Tag="prompt"/>
-            <ComboBoxItem Content="{DynamicResource UI_Recording_PlayChoice_Local}" Tag="local"/>
-            <ComboBoxItem Content="{DynamicResource UI_Recording_PlayChoice_Remote}" Tag="remote"/>
-            <ComboBoxItem Content="{DynamicResource UI_Recording_PlayChoice_Remember}" Tag="remember"/>
-        </ComboBox>
+        <Grid Margin="0,0,0,10">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="{DynamicResource UI_Recording_DefaultPlayChoice}" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,16,0" TextWrapping="Wrap"/>
+            <ComboBox x:Name="CbPlayChoice" Grid.Column="1" Width="240" HorizontalAlignment="Left">
+                <ComboBoxItem Content="{DynamicResource UI_Recording_PlayChoice_Prompt}" Tag="prompt"/>
+                <ComboBoxItem Content="{DynamicResource UI_Recording_PlayChoice_Local}" Tag="local"/>
+                <ComboBoxItem Content="{DynamicResource UI_Recording_PlayChoice_Remote}" Tag="remote"/>
+                <ComboBoxItem Content="{DynamicResource UI_Recording_PlayChoice_Remember}" Tag="remember"/>
+            </ComboBox>
+        </Grid>
+        <Grid Margin="0,0,0,14">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="{DynamicResource UI_Recording_SaveMode}" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,16,0" TextWrapping="Wrap"/>
+            <ComboBox x:Name="CbSaveMode" Grid.Column="1" Width="240" HorizontalAlignment="Left">
+                <ComboBoxItem Content="{DynamicResource UI_Recording_SaveMode_LocalOnly}" Tag="local_only"/>
+                <ComboBoxItem Content="{DynamicResource UI_Recording_SaveMode_RemoteOnly}" Tag="remote_only"/>
+                <ComboBoxItem Content="{DynamicResource UI_Recording_SaveMode_LocalThenUpload}" Tag="local_then_upload"/>
+                <ComboBoxItem Content="{DynamicResource UI_Recording_SaveMode_DualRealtime}" Tag="dual_realtime"/>
+            </ComboBox>
+        </Grid>
 
-        <TextBlock Text="{DynamicResource UI_Recording_SaveMode}" FontWeight="SemiBold" Margin="0,12,0,8"/>
-        <ComboBox x:Name="CbSaveMode" Width="220" HorizontalAlignment="Left">
-            <ComboBoxItem Content="{DynamicResource UI_Recording_SaveMode_LocalOnly}" Tag="local_only"/>
-            <ComboBoxItem Content="{DynamicResource UI_Recording_SaveMode_RemoteOnly}" Tag="remote_only"/>
-            <ComboBoxItem Content="{DynamicResource UI_Recording_SaveMode_LocalThenUpload}" Tag="local_then_upload"/>
-            <ComboBoxItem Content="{DynamicResource UI_Recording_SaveMode_DualRealtime}" Tag="dual_realtime"/>
-        </ComboBox>
+        <Grid Margin="0,0,0,10">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="{DynamicResource UI_Recording_DirTemplate}" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,16,0" TextWrapping="Wrap"/>
+            <TextBox x:Name="TbDirTemplate" Grid.Column="1" Height="32"/>
+        </Grid>
+        <Grid Margin="0,0,0,4">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="{DynamicResource UI_Recording_FileTemplate}" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,16,0" TextWrapping="Wrap"/>
+            <TextBox x:Name="TbFileTemplate" Grid.Column="1" Height="32"/>
+        </Grid>
 
-        <TextBlock Text="{DynamicResource UI_Recording_DirTemplate}" FontWeight="SemiBold" Margin="0,12,0,8"/>
-        <TextBox x:Name="TbDirTemplate" Height="28" Padding="6,0" VerticalContentAlignment="Center"/>
-        <TextBlock Text="{DynamicResource UI_Recording_FileTemplate}" FontWeight="SemiBold" Margin="0,12,0,8"/>
-        <TextBox x:Name="TbFileTemplate" Height="28" Padding="6,0" VerticalContentAlignment="Center"/>
+        <Border Height="1" Background="{DynamicResource SettingsDividerBrush}" Margin="0,16,0,14"/>
+        <TextBlock Text="{DynamicResource UI_Recording_Reliability}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10"/>
+        <CheckBox x:Name="CbVerifyDir" Content="{DynamicResource UI_Recording_VerifyDir}" IsChecked="True" Margin="0,0,0,10"/>
+        <WrapPanel Orientation="Horizontal" Margin="0,0,0,4">
+            <StackPanel Orientation="Horizontal" Margin="0,0,18,8">
+                <TextBlock Text="{DynamicResource UI_Recording_GrowthTimeout}" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="Wrap"/>
+                <TextBox x:Name="TbGrowthTimeout" Width="84" Height="32" HorizontalContentAlignment="Center"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,18,8">
+                <TextBlock Text="{DynamicResource UI_Recording_RetryCount}" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="Wrap"/>
+                <TextBox x:Name="TbRetryCount" Width="84" Height="32" HorizontalContentAlignment="Center"/>
+            </StackPanel>
+        </WrapPanel>
 
-        <TextBlock Text="{DynamicResource UI_Recording_Reliability}" FontWeight="SemiBold" Margin="0,16,0,8"/>
-        <CheckBox x:Name="CbVerifyDir" Content="{DynamicResource UI_Recording_VerifyDir}" IsChecked="True"/>
-        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-            <TextBlock Text="{DynamicResource UI_Recording_GrowthTimeout}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-            <TextBox x:Name="TbGrowthTimeout" Width="80" Height="28" VerticalContentAlignment="Center"/>
-            <TextBlock Text="{DynamicResource UI_Recording_RetryCount}" VerticalAlignment="Center" Margin="16,0,12,0"/>
-            <TextBox x:Name="TbRetryCount" Width="80" Height="28" VerticalContentAlignment="Center"/>
-        </StackPanel>
+        <Border Height="1" Background="{DynamicResource SettingsDividerBrush}" Margin="0,10,0,14"/>
+        <TextBlock Text="{DynamicResource UI_Recording_Upload}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10"/>
+        <WrapPanel Orientation="Horizontal" Margin="0,0,0,2">
+            <StackPanel Orientation="Horizontal" Margin="0,0,18,8">
+                <TextBlock Text="{DynamicResource UI_Recording_UploadConcurrency}" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="Wrap"/>
+                <TextBox x:Name="TbUploadCc" Width="68" Height="32" HorizontalContentAlignment="Center"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,18,8">
+                <TextBlock Text="{DynamicResource UI_Recording_UploadRetry}" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="Wrap"/>
+                <TextBox x:Name="TbUploadRetry" Width="68" Height="32" HorizontalContentAlignment="Center"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,18,8">
+                <TextBlock Text="{DynamicResource UI_Recording_UploadKbps}" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="Wrap"/>
+                <TextBox x:Name="TbUploadKbps" Width="84" Height="32" HorizontalContentAlignment="Center"/>
+            </StackPanel>
+        </WrapPanel>
+        <WrapPanel Orientation="Horizontal" Margin="0,0,0,2">
+            <StackPanel Orientation="Horizontal" Margin="0,0,18,8">
+                <TextBlock Text="{DynamicResource UI_Recording_RealtimeInterval}" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="Wrap"/>
+                <TextBox x:Name="TbRealtimeInterval" Width="84" Height="32" HorizontalContentAlignment="Center"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,18,8">
+                <TextBlock Text="{DynamicResource UI_Recording_RemoteTempSuffix}" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="Wrap"/>
+                <TextBox x:Name="TbRemoteTempSuffix" Width="104" Height="32" HorizontalContentAlignment="Center"/>
+            </StackPanel>
+        </WrapPanel>
+        <CheckBox x:Name="CbFinalize" Content="{DynamicResource UI_Recording_Finalize}" Margin="0,2,0,8"/>
+        <WrapPanel Orientation="Horizontal" Margin="0,0,0,2">
+            <StackPanel Orientation="Horizontal" Margin="0,0,18,8">
+                <TextBlock Text="{DynamicResource UI_Recording_FinalizeDelay}" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="Wrap"/>
+                <TextBox x:Name="TbFinalizeDelay" Width="84" Height="32" HorizontalContentAlignment="Center"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,18,8">
+                <TextBlock Text="{DynamicResource UI_Recording_FinalizeKbps}" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="Wrap"/>
+                <TextBox x:Name="TbFinalizeKbps" Width="104" Height="32" HorizontalContentAlignment="Center"/>
+            </StackPanel>
+        </WrapPanel>
+        <CheckBox x:Name="CbResume" Content="{DynamicResource UI_Recording_Resume}" Margin="0,2,0,12"/>
 
-        <TextBlock Text="{DynamicResource UI_Recording_Upload}" FontWeight="SemiBold" Margin="0,16,0,8"/>
-        <StackPanel Orientation="Horizontal">
-            <TextBlock Text="{DynamicResource UI_Recording_UploadConcurrency}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-            <TextBox x:Name="TbUploadCc" Width="60" Height="28" VerticalContentAlignment="Center"/>
-            <TextBlock Text="{DynamicResource UI_Recording_UploadRetry}" VerticalAlignment="Center" Margin="16,0,12,0"/>
-            <TextBox x:Name="TbUploadRetry" Width="60" Height="28" VerticalContentAlignment="Center"/>
-            <TextBlock Text="{DynamicResource UI_Recording_UploadKbps}" VerticalAlignment="Center" Margin="16,0,12,0"/>
-            <TextBox x:Name="TbUploadKbps" Width="80" Height="28" VerticalContentAlignment="Center"/>
-        </StackPanel>
-        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-            <TextBlock Text="{DynamicResource UI_Recording_RealtimeInterval}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-            <TextBox x:Name="TbRealtimeInterval" Width="80" Height="28" VerticalContentAlignment="Center"/>
-            <TextBlock Text="{DynamicResource UI_Recording_RemoteTempSuffix}" VerticalAlignment="Center" Margin="16,0,12,0"/>
-            <TextBox x:Name="TbRemoteTempSuffix" Width="100" Height="28" VerticalContentAlignment="Center"/>
-        </StackPanel>
-        <CheckBox x:Name="CbFinalize" Content="{DynamicResource UI_Recording_Finalize}" Margin="0,8,0,0"/>
-        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-            <TextBlock Text="{DynamicResource UI_Recording_FinalizeDelay}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-            <TextBox x:Name="TbFinalizeDelay" Width="80" Height="28" VerticalContentAlignment="Center"/>
-            <TextBlock Text="{DynamicResource UI_Recording_FinalizeKbps}" VerticalAlignment="Center" Margin="16,0,12,0"/>
-            <TextBox x:Name="TbFinalizeKbps" Width="100" Height="28" VerticalContentAlignment="Center"/>
-        </StackPanel>
-        <CheckBox x:Name="CbResume" Content="{DynamicResource UI_Recording_Resume}" Margin="0,8,0,0"/>
-
-        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-            <Button x:Name="BtnOpenUploadQueue" Content="{DynamicResource UI_UploadQueue_View}" Width="120" Height="30" Click="BtnOpenUploadQueue_Click"/>
-        </StackPanel>
+        <Button x:Name="BtnOpenUploadQueue" Content="{DynamicResource UI_UploadQueue_View}" MinWidth="120" Height="32" HorizontalAlignment="Left" Click="BtnOpenUploadQueue_Click" Style="{StaticResource ChipButton}"/>
     </StackPanel>
 </UserControl>

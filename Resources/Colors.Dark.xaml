@@ -57,6 +57,21 @@
   <SolidColorBrush x:Key="StatusReplayFillBrush" Color="#FF3B82F6"/>
   <SolidColorBrush x:Key="StatusTimeshiftFillBrush" Color="#FFD99A2B"/>
   
+  <!-- Settings window surfaces -->
+  <SolidColorBrush x:Key="SettingsSidebarBrush" Color="#181818"/>
+  <SolidColorBrush x:Key="SettingsSidebarBorderBrush" Color="#2D2D2D"/>
+  <SolidColorBrush x:Key="SettingsCardBrush" Color="#252525"/>
+  <SolidColorBrush x:Key="SettingsCardBorderBrush" Color="#363636"/>
+  <SolidColorBrush x:Key="SettingsInputBrush" Color="#2E2E2E"/>
+  <SolidColorBrush x:Key="SettingsInputBorderBrush" Color="#4A4A4A"/>
+  <SolidColorBrush x:Key="SettingsHoverBrush" Color="#24FFFFFF"/>
+  <SolidColorBrush x:Key="SettingsSelectedBrush" Color="#2B3A31"/>
+  <SolidColorBrush x:Key="SettingsSecondaryTextBrush" Color="#A9A9A9"/>
+  <SolidColorBrush x:Key="SettingsDividerBrush" Color="#343434"/>
+  <SolidColorBrush x:Key="SettingsFooterBrush" Color="#1B1B1B"/>
+  <SolidColorBrush x:Key="SettingsDangerBrush" Color="#FF7A70"/>
+  <SolidColorBrush x:Key="SettingsFocusBorderBrush" Color="#FF35C759"/>
+  <SolidColorBrush x:Key="SettingsLinkBrush" Color="#63D488"/>
   <LinearGradientBrush x:Key="TopOverlayScrimBrush" StartPoint="0,0" EndPoint="0,1">
     <GradientStop Color="#CC000000" Offset="0"/>
     <GradientStop Color="#00000000" Offset="1"/>

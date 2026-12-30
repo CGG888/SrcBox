@@ -3,8 +3,8 @@
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:controls="clr-namespace:LibmpvIptvClient.Controls"
         x:Class="LibmpvIptvClient.SettingsWindow"
-        Title="{DynamicResource UI_SettingsTitle}" Width="960" Height="640" WindowStartupLocation="CenterOwner" ResizeMode="CanResize" MinWidth="700" MinHeight="500"
-        WindowStyle="None" Icon="pack://application:,,,/srcbox.ico"
+        Title="{DynamicResource UI_SettingsTitle}" Width="1060" Height="740" WindowStartupLocation="CenterOwner" ResizeMode="CanResize" MinWidth="860" MinHeight="580"
+        WindowStyle="None" Icon="pack://application:,,,/SrcBox;component/srcbox.ico"
         FontFamily="Microsoft YaHei UI, Microsoft YaHei, Segoe UI"
         TextOptions.TextFormattingMode="Display"
         TextOptions.TextRenderingMode="Grayscale"
@@ -19,157 +19,320 @@
           <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
           <Setter Property="BorderBrush" Value="{DynamicResource ChipButtonBorderBrush}"/>
           <Setter Property="BorderThickness" Value="1"/>
-          <Setter Property="Padding" Value="12,6"/>
-          <Setter Property="MinWidth" Value="82"/>
-          <Setter Property="Height" Value="30"/>
+          <Setter Property="Padding" Value="12,0"/>
+          <Setter Property="MinWidth" Value="84"/>
+          <Setter Property="Height" Value="32"/>
+          <Setter Property="FontSize" Value="13"/>
           <Setter Property="Cursor" Value="Hand"/>
           <Setter Property="Template">
               <Setter.Value>
                   <ControlTemplate TargetType="{x:Type Button}">
-                      <Border x:Name="bd" CornerRadius="6" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
-                          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      <Border x:Name="bd" CornerRadius="7" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+                          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
                       </Border>
                       <ControlTemplate.Triggers>
                           <Trigger Property="IsMouseOver" Value="True">
                               <Setter TargetName="bd" Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
-                              <Setter Property="BorderBrush" Value="{DynamicResource ChipButtonBorderBrush}"/>
                           </Trigger>
                           <Trigger Property="IsPressed" Value="True">
                               <Setter TargetName="bd" Property="Background" Value="{DynamicResource ChipButtonPressedBrush}"/>
                           </Trigger>
                           <Trigger Property="IsEnabled" Value="False">
-                              <Setter Property="Opacity" Value="0.6"/>
+                              <Setter Property="Opacity" Value="0.55"/>
                           </Trigger>
                       </ControlTemplate.Triggers>
                   </ControlTemplate>
               </Setter.Value>
           </Setter>
       </Style>
-      <Style TargetType="TextBox">
-          <Setter Property="Background" Value="{DynamicResource ChipButtonBackgroundBrush}"/>
-          <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-          <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushCommon}"/>
-          <Setter Property="Padding" Value="4,2"/>
-          <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Style x:Key="SettingsPrimaryButton" TargetType="{x:Type Button}" BasedOn="{StaticResource ChipButton}">
+          <Setter Property="Background" Value="{DynamicResource PrimaryButtonBackgroundBrush}"/>
+          <Setter Property="Foreground" Value="{DynamicResource PrimaryButtonForegroundBrush}"/>
+          <Setter Property="BorderThickness" Value="0"/>
+          <Setter Property="FontWeight" Value="SemiBold"/>
+          <Setter Property="Height" Value="34"/>
+          <Setter Property="MinWidth" Value="100"/>
+          <Setter Property="Padding" Value="18,0"/>
+          <Style.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                  <Setter Property="Opacity" Value="0.92"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                  <Setter Property="Opacity" Value="0.82"/>
+              </Trigger>
+          </Style.Triggers>
       </Style>
-      <Style TargetType="CheckBox">
-          <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-          <Setter Property="VerticalContentAlignment" Value="Center"/>
-      </Style>
-      <Style TargetType="Button">
-          <Setter Property="Background" Value="{DynamicResource ChipButtonBackgroundBrush}"/>
-          <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-          <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushCommon}"/>
-          <Setter Property="Padding" Value="8,4"/>
+      <Style x:Key="SettingsGhostButton" TargetType="{x:Type Button}" BasedOn="{StaticResource ChipButton}">
+          <Setter Property="Background" Value="Transparent"/>
+          <Setter Property="BorderThickness" Value="0"/>
+          <Setter Property="Foreground" Value="{DynamicResource SettingsSecondaryTextBrush}"/>
+          <Setter Property="Height" Value="32"/>
+          <Setter Property="MinWidth" Value="0"/>
+          <Setter Property="Padding" Value="10,0"/>
           <Setter Property="Template">
               <Setter.Value>
-                  <ControlTemplate TargetType="Button">
-                      <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="4">
-                          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  <ControlTemplate TargetType="{x:Type Button}">
+                      <Border x:Name="bd" CornerRadius="7" Background="{TemplateBinding Background}">
+                          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
                       </Border>
                       <ControlTemplate.Triggers>
                           <Trigger Property="IsMouseOver" Value="True">
-                              <Setter Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
+                              <Setter TargetName="bd" Property="Background" Value="{DynamicResource SettingsHoverBrush}"/>
+                              <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
                           </Trigger>
                           <Trigger Property="IsPressed" Value="True">
-                              <Setter Property="Background" Value="{DynamicResource ChipButtonPressedBrush}"/>
+                              <Setter TargetName="bd" Property="Background" Value="{DynamicResource ChipButtonPressedBrush}"/>
+                          </Trigger>
+                          <Trigger Property="IsEnabled" Value="False">
+                              <Setter Property="Opacity" Value="0.5"/>
                           </Trigger>
                       </ControlTemplate.Triggers>
                   </ControlTemplate>
               </Setter.Value>
           </Setter>
       </Style>
+      <Style x:Key="SettingsCard" TargetType="{x:Type Border}">
+          <Setter Property="Background" Value="{DynamicResource SettingsCardBrush}"/>
+          <Setter Property="BorderBrush" Value="{DynamicResource SettingsCardBorderBrush}"/>
+          <Setter Property="BorderThickness" Value="1"/>
+          <Setter Property="CornerRadius" Value="10"/>
+          <Setter Property="Padding" Value="20"/>
+          <Setter Property="Margin" Value="0,0,0,14"/>
+      </Style>
+      <Style x:Key="SettingsPageTitle" TargetType="{x:Type TextBlock}">
+          <Setter Property="FontSize" Value="20"/>
+          <Setter Property="FontWeight" Value="SemiBold"/>
+          <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+          <Setter Property="Margin" Value="0,0,0,16"/>
+          <Setter Property="TextWrapping" Value="Wrap"/>
+      </Style>
+      <Style x:Key="SettingsSectionTitle" TargetType="{x:Type TextBlock}">
+          <Setter Property="FontSize" Value="14.5"/>
+          <Setter Property="FontWeight" Value="SemiBold"/>
+          <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+          <Setter Property="Margin" Value="0,0,0,12"/>
+          <Setter Property="TextWrapping" Value="Wrap"/>
+      </Style>
+      <Style x:Key="SettingsSubTitle" TargetType="{x:Type TextBlock}">
+          <Setter Property="FontSize" Value="13"/>
+          <Setter Property="FontWeight" Value="SemiBold"/>
+          <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+          <Setter Property="Margin" Value="0,0,0,8"/>
+          <Setter Property="TextWrapping" Value="Wrap"/>
+      </Style>
+      <Style x:Key="SettingsHint" TargetType="{x:Type TextBlock}">
+          <Setter Property="FontSize" Value="12"/>
+          <Setter Property="LineHeight" Value="19"/>
+          <Setter Property="Foreground" Value="{DynamicResource SettingsSecondaryTextBrush}"/>
+          <Setter Property="TextWrapping" Value="Wrap"/>
+      </Style>
+      <Style x:Key="SettingsRowLabel" TargetType="{x:Type TextBlock}">
+          <Setter Property="FontSize" Value="13"/>
+          <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+          <Setter Property="VerticalAlignment" Value="Center"/>
+          <Setter Property="TextWrapping" Value="Wrap"/>
+          <Setter Property="Margin" Value="0,0,16,0"/>
+      </Style>
+      <Style x:Key="SettingsValue" TargetType="{x:Type TextBlock}">
+          <Setter Property="FontSize" Value="12.5"/>
+          <Setter Property="Foreground" Value="{DynamicResource SettingsSecondaryTextBrush}"/>
+          <Setter Property="VerticalAlignment" Value="Center"/>
+      </Style>
+      <Style x:Key="SettingsDivider" TargetType="{x:Type Border}">
+          <Setter Property="Height" Value="1"/>
+          <Setter Property="Background" Value="{DynamicResource SettingsDividerBrush}"/>
+          <Setter Property="Margin" Value="0,14,0,14"/>
+      </Style>
+      <Style TargetType="TextBox">
+          <Setter Property="Background" Value="{DynamicResource SettingsInputBrush}"/>
+          <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+          <Setter Property="BorderBrush" Value="{DynamicResource SettingsInputBorderBrush}"/>
+          <Setter Property="BorderThickness" Value="1"/>
+          <Setter Property="Padding" Value="8,0"/>
+          <Setter Property="FontSize" Value="13"/>
+          <Setter Property="MinHeight" Value="32"/>
+          <Setter Property="VerticalContentAlignment" Value="Center"/>
+          <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}"/>
+          <Setter Property="SelectionBrush" Value="{DynamicResource AccentBrush}"/>
+          <Setter Property="Template">
+              <Setter.Value>
+                  <ControlTemplate TargetType="TextBox">
+                      <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" SnapsToDevicePixels="True">
+                          <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"
+                                        VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                        HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
+                                        VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}"
+                                        Focusable="False"/>
+                      </Border>
+                      <ControlTemplate.Triggers>
+                          <Trigger Property="IsMouseOver" Value="True">
+                              <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SettingsSecondaryTextBrush}"/>
+                          </Trigger>
+                          <Trigger Property="IsKeyboardFocused" Value="True">
+                              <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SettingsFocusBorderBrush}"/>
+                          </Trigger>
+                          <Trigger Property="IsEnabled" Value="False">
+                              <Setter Property="Opacity" Value="0.55"/>
+                          </Trigger>
+                      </ControlTemplate.Triggers>
+                  </ControlTemplate>
+              </Setter.Value>
+          </Setter>
+      </Style>
+      <Style TargetType="PasswordBox">
+          <Setter Property="Background" Value="{DynamicResource SettingsInputBrush}"/>
+          <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+          <Setter Property="BorderBrush" Value="{DynamicResource SettingsInputBorderBrush}"/>
+          <Setter Property="BorderThickness" Value="1"/>
+          <Setter Property="Padding" Value="8,0"/>
+          <Setter Property="FontSize" Value="13"/>
+          <Setter Property="MinHeight" Value="32"/>
+          <Setter Property="VerticalContentAlignment" Value="Center"/>
+          <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}"/>
+          <Setter Property="Template">
+              <Setter.Value>
+                  <ControlTemplate TargetType="PasswordBox">
+                      <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" SnapsToDevicePixels="True">
+                          <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
+                      </Border>
+                      <ControlTemplate.Triggers>
+                          <Trigger Property="IsMouseOver" Value="True">
+                              <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SettingsSecondaryTextBrush}"/>
+                          </Trigger>
+                          <Trigger Property="IsKeyboardFocused" Value="True">
+                              <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SettingsFocusBorderBrush}"/>
+                          </Trigger>
+                          <Trigger Property="IsEnabled" Value="False">
+                              <Setter Property="Opacity" Value="0.55"/>
+                          </Trigger>
+                      </ControlTemplate.Triggers>
+                  </ControlTemplate>
+              </Setter.Value>
+          </Setter>
+      </Style>
+      <Style TargetType="CheckBox">
+          <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+          <Setter Property="FontSize" Value="13"/>
+          <Setter Property="VerticalContentAlignment" Value="Center"/>
+      </Style>
+      <Style TargetType="Button" BasedOn="{StaticResource ChipButton}"/>
       <Style x:Key="TitleBarButton" TargetType="ButtonBase">
           <Setter Property="Background" Value="Transparent"/>
           <Setter Property="BorderThickness" Value="0"/>
-          <Setter Property="Width" Value="46"/>
+          <Setter Property="Width" Value="32"/>
           <Setter Property="Height" Value="32"/>
           <Setter Property="VerticalAlignment" Value="Center"/>
           <Setter Property="Template">
               <Setter.Value>
                   <ControlTemplate TargetType="ButtonBase">
-                      <Border x:Name="bd" Background="{TemplateBinding Background}">
+                      <Border x:Name="bd" CornerRadius="6" Background="{TemplateBinding Background}">
                           <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                       </Border>
                       <ControlTemplate.Triggers>
                           <Trigger Property="IsMouseOver" Value="True">
-                              <Setter TargetName="bd" Property="Background" Value="#33FFFFFF"/>
+                              <Setter TargetName="bd" Property="Background" Value="{DynamicResource SettingsHoverBrush}"/>
                           </Trigger>
                           <Trigger Property="IsPressed" Value="True">
-                              <Setter TargetName="bd" Property="Background" Value="#22000000"/>
+                              <Setter TargetName="bd" Property="Background" Value="{DynamicResource ChipButtonPressedBrush}"/>
                           </Trigger>
                       </ControlTemplate.Triggers>
                   </ControlTemplate>
               </Setter.Value>
           </Setter>
       </Style>
+      <Style x:Key="SettingsTabControlStyle" TargetType="{x:Type TabControl}">
+          <Setter Property="Background" Value="Transparent"/>
+          <Setter Property="BorderThickness" Value="0"/>
+          <Setter Property="Template">
+              <Setter.Value>
+                  <ControlTemplate TargetType="{x:Type TabControl}">
+                      <Grid>
+                          <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="206"/>
+                              <ColumnDefinition Width="*"/>
+                          </Grid.ColumnDefinitions>
+                          <Border Grid.Column="0" Background="{DynamicResource SettingsSidebarBrush}" BorderBrush="{DynamicResource SettingsSidebarBorderBrush}" BorderThickness="0,0,1,0">
+                              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                                  <ItemsPresenter Margin="10,14,10,14"/>
+                              </ScrollViewer>
+                          </Border>
+                          <ContentPresenter Grid.Column="1" x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/>
+                      </Grid>
+                  </ControlTemplate>
+              </Setter.Value>
+          </Setter>
+      </Style>
   </Window.Resources>
-  <Border Background="{DynamicResource AppBackgroundBrush}" CornerRadius="8" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1">
+  <Border Background="{DynamicResource AppBackgroundBrush}" CornerRadius="8" BorderBrush="{DynamicResource SettingsSidebarBorderBrush}" BorderThickness="1">
     <Grid>
       <Grid.RowDefinitions>
-        <RowDefinition Height="40"/>
+        <RowDefinition Height="44"/>
         <RowDefinition Height="*"/>
+        <RowDefinition Height="64"/>
       </Grid.RowDefinitions>
 
-      <Border Grid.Row="0" Background="{DynamicResource TitleBarBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="0,0,0,1" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
-        <Grid Margin="12,0">
+      <Border Grid.Row="0" Background="{DynamicResource TitleBarBrush}" BorderBrush="{DynamicResource SettingsSidebarBorderBrush}" BorderThickness="0,0,0,1" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+        <Grid Margin="16,0,8,0">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto"/>
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="Auto"/>
           </Grid.ColumnDefinitions>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <Image Source="/srcbox.png" Width="18" Height="18" Margin="0,0,8,0"/>
-            <TextBlock Text="{DynamicResource UI_SettingsTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            <Image Source="/srcbox.png" Width="20" Height="20" Margin="0,0,10,0"/>
+            <TextBlock Text="{DynamicResource UI_SettingsTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
           </StackPanel>
-          <Button Grid.Column="2" Width="24" Height="24" Click="BtnCloseTitle_Click" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+          <Button Grid.Column="2" Width="32" Height="32" Click="BtnCloseTitle_Click" shell:WindowChrome.IsHitTestVisibleInChrome="True">
             <Button.Style>
               <Style TargetType="ButtonBase" BasedOn="{StaticResource TitleBarButton}">
-                <Setter Property="Width" Value="24"/>
-                <Setter Property="Height" Value="24"/>
                 <Style.Triggers>
                   <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="Background" Value="#E81123"/>
+                    <Setter Property="Foreground" Value="White"/>
                   </Trigger>
                 </Style.Triggers>
               </Style>
             </Button.Style>
-            <TextBlock Text="✕" FontSize="12" Foreground="#DDD" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <TextBlock Text="✕" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
           </Button>
         </Grid>
       </Border>
 
-      <Grid Grid.Row="1" Margin="16,12,16,16">
-        <Grid.RowDefinitions>
-          <RowDefinition Height="*"/>
-          <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-        <!-- 抽屉式分类导航（左侧） + 内容（右侧） -->
-        <TabControl Grid.Row="0" x:Name="NavTabs" TabStripPlacement="Left" Background="{DynamicResource CardBackgroundBrush}" BorderThickness="0" Foreground="{DynamicResource TextPrimaryBrush}">
+      <TabControl Grid.Row="1" x:Name="NavTabs" TabStripPlacement="Left" Style="{StaticResource SettingsTabControlStyle}" Foreground="{DynamicResource TextPrimaryBrush}">
           <TabControl.Resources>
             <Style TargetType="{x:Type TabItem}">
               <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
               <Setter Property="Background" Value="Transparent"/>
-              <Setter Property="Padding" Value="12,8"/>
+              <Setter Property="Padding" Value="12,0"/>
               <Setter Property="Margin" Value="0,2,0,2"/>
-              <Setter Property="Height" Value="36"/>
+              <Setter Property="Width" Value="186"/>
+              <Setter Property="Height" Value="38"/>
               <Setter Property="FontSize" Value="13"/>
+              <Setter Property="Cursor" Value="Hand"/>
               <Setter Property="Template">
                 <Setter.Value>
                   <ControlTemplate TargetType="{x:Type TabItem}">
-                    <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="4" Padding="{TemplateBinding Padding}" Margin="0,0,4,0">
-                      <ContentPresenter x:Name="HeaderPresenter" ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="3"/>
+                          <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border x:Name="AccentBar" Grid.Column="0" Width="3" Height="16" CornerRadius="2" Background="{DynamicResource AccentBrush}" Opacity="0" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                        <ContentPresenter x:Name="HeaderPresenter" Grid.Column="1" ContentSource="Header" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="9,0,0,0" RecognizesAccessKey="True"/>
+                      </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SettingsHoverBrush}"/>
+                      </Trigger>
                       <Trigger Property="IsSelected" Value="True">
-                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
+                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SettingsSelectedBrush}"/>
+                        <Setter TargetName="AccentBar" Property="Opacity" Value="1"/>
                         <Setter TargetName="HeaderPresenter" Property="TextElement.FontWeight" Value="SemiBold"/>
                       </Trigger>
-                      <Trigger Property="IsMouseOver" Value="True">
-                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
-                      </Trigger>
                       <Trigger Property="IsEnabled" Value="False">
-                        <Setter Property="Opacity" Value="0.6"/>
+                        <Setter Property="Opacity" Value="0.5"/>
                       </Trigger>
                     </ControlTemplate.Triggers>
                   </ControlTemplate>
@@ -180,99 +343,124 @@
               <Setter Property="FontSize" Value="13"/>
               <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
             </Style>
-            <Style TargetType="{x:Type TextBox}">
-              <Setter Property="FontSize" Value="13"/>
-              <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}"/>
-              <Setter Property="Foreground" Value="{DynamicResource InputTextBrush}"/>
-              <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushCommon}"/>
-            </Style>
-            <Style TargetType="{x:Type CheckBox}">
-              <Setter Property="FontSize" Value="13"/>
-              <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-            </Style>
-            <Style TargetType="{x:Type Button}">
-              <Setter Property="FontSize" Value="13"/>
-            </Style>
-
             <Style TargetType="{x:Type Hyperlink}">
-              <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+              <Setter Property="Foreground" Value="{DynamicResource SettingsLinkBrush}"/>
             </Style>
             <Style TargetType="{x:Type ComboBoxItem}" BasedOn="{StaticResource DefaultComboBoxItemStyle}">
               <Setter Property="FontSize" Value="13"/>
+              <Setter Property="Padding" Value="10,6"/>
             </Style>
             <Style TargetType="{x:Type ComboBox}" BasedOn="{StaticResource DefaultComboBoxStyle}">
               <Setter Property="FontSize" Value="13"/>
+              <Setter Property="Height" Value="32"/>
+              <Setter Property="MinWidth" Value="140"/>
+              <Setter Property="Padding" Value="10,0,6,0"/>
               <Setter Property="HorizontalContentAlignment" Value="Left"/>
+              <Setter Property="VerticalContentAlignment" Value="Center"/>
+              <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+              <Setter Property="Background" Value="{DynamicResource SettingsInputBrush}"/>
+              <Setter Property="BorderBrush" Value="{DynamicResource SettingsInputBorderBrush}"/>
+              <Setter Property="BorderThickness" Value="1"/>
+              <Setter Property="MaxDropDownHeight" Value="280"/>
+            </Style>
+            <Style TargetType="{x:Type GroupBox}">
+              <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+              <Setter Property="BorderBrush" Value="{DynamicResource SettingsDividerBrush}"/>
+              <Setter Property="BorderThickness" Value="1"/>
+              <Setter Property="Padding" Value="12"/>
+              <Setter Property="Margin" Value="0,12,0,0"/>
+              <Setter Property="FontSize" Value="13"/>
+              <Setter Property="FontWeight" Value="Normal"/>
+            </Style>
+            <Style TargetType="{x:Type ListBox}">
+              <Setter Property="Background" Value="{DynamicResource SettingsInputBrush}"/>
+              <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+              <Setter Property="BorderBrush" Value="{DynamicResource SettingsInputBorderBrush}"/>
+              <Setter Property="BorderThickness" Value="1"/>
+              <Setter Property="Padding" Value="4"/>
+              <Setter Property="FontSize" Value="13"/>
             </Style>
           </TabControl.Resources>
 
           <!-- 应用 -->
           <TabItem Header="{DynamicResource UI_TabApplication}">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
-              <StackPanel Margin="16,8,24,8">
-                <!-- 语言与外观 -->
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
+              <StackPanel Margin="24,20,24,28">
+                <TextBlock Style="{StaticResource SettingsPageTitle}" Text="{DynamicResource UI_TabApplication}"/>
+
+                <Border Style="{StaticResource SettingsCard}">
                   <StackPanel>
-                    <TextBlock Text="{DynamicResource UI_Language}" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                    <ComboBox x:Name="CbLanguage" Width="220" SelectedIndex="0" HorizontalAlignment="Left">
-                      <ComboBoxItem Content="{DynamicResource UI_FollowSystem}" Tag=""/>
-                      <ComboBoxItem Content="{DynamicResource UI_ChineseSimplified}" Tag="zh-CN"/>
-                      <ComboBoxItem Content="{DynamicResource UI_ChineseTraditional}" Tag="zh-TW"/>
-                      <ComboBoxItem Content="{DynamicResource UI_English}" Tag="en-US"/>
-                      <ComboBoxItem Content="{DynamicResource UI_Russian}" Tag="ru-RU"/>
-                    </ComboBox>
-                    <TextBlock Text="{DynamicResource UI_Appearance}" FontWeight="SemiBold" Margin="0,16,0,8"/>
-                    <ComboBox x:Name="CbTheme" Width="220" HorizontalAlignment="Left">
-                      <ComboBoxItem Content="{DynamicResource UI_FollowSystem}" Tag="System"/>
-                      <ComboBoxItem Content="{DynamicResource UI_Light}" Tag="Light"/>
-                      <ComboBoxItem Content="{DynamicResource UI_Dark}" Tag="Dark"/>
-                    </ComboBox>
-                    <TextBlock Text="{DynamicResource UI_LangThemeNote}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,12,0,0" FontSize="12" LineHeight="20"/>
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="24"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0">
+                        <TextBlock Style="{StaticResource SettingsSubTitle}" Text="{DynamicResource UI_Language}"/>
+                        <ComboBox x:Name="CbLanguage" Width="240" HorizontalAlignment="Left" SelectedIndex="0">
+                          <ComboBoxItem Content="{DynamicResource UI_FollowSystem}" Tag=""/>
+                          <ComboBoxItem Content="{DynamicResource UI_ChineseSimplified}" Tag="zh-CN"/>
+                          <ComboBoxItem Content="{DynamicResource UI_ChineseTraditional}" Tag="zh-TW"/>
+                          <ComboBoxItem Content="{DynamicResource UI_English}" Tag="en-US"/>
+                          <ComboBoxItem Content="{DynamicResource UI_Russian}" Tag="ru-RU"/>
+                        </ComboBox>
+                      </StackPanel>
+                      <StackPanel Grid.Column="2">
+                        <TextBlock Style="{StaticResource SettingsSubTitle}" Text="{DynamicResource UI_Appearance}"/>
+                        <ComboBox x:Name="CbTheme" Width="240" HorizontalAlignment="Left">
+                          <ComboBoxItem Content="{DynamicResource UI_FollowSystem}" Tag="System"/>
+                          <ComboBoxItem Content="{DynamicResource UI_Light}" Tag="Light"/>
+                          <ComboBoxItem Content="{DynamicResource UI_Dark}" Tag="Dark"/>
+                        </ComboBox>
+                      </StackPanel>
+                    </Grid>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="0,12,0,0" Text="{DynamicResource UI_LangThemeNote}"/>
                   </StackPanel>
                 </Border>
 
-                <!-- 关于 -->
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16">
-                  <StackPanel>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                      <Image Source="/srcbox.png" Width="28" Height="28" Margin="0,0,8,0"/>
-                      <TextBlock Text="{DynamicResource App_Name}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
+                <Border Style="{StaticResource SettingsCard}">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto"/>
+                      <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Image Grid.Column="0" Source="pack://application:,,,/SrcBox;component/srcbox.png" Width="44" Height="44" Margin="0,2,18,0" VerticalAlignment="Top"/>
+                    <StackPanel Grid.Column="1">
+                      <TextBlock Text="{DynamicResource App_Name}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="18" FontWeight="Bold" VerticalAlignment="Center"/>
+                      <StackPanel Orientation="Horizontal" Margin="0,6,0,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="TxtVersionInline" Text="v-" Style="{StaticResource SettingsValue}" VerticalAlignment="Center"/>
+                        <Border x:Name="BadgeNewInline" Background="{DynamicResource AccentBrush}" CornerRadius="9" Margin="8,0,0,0" Padding="8,1" Visibility="Collapsed" VerticalAlignment="Center">
+                          <TextBlock Text="{DynamicResource About_NewBadge}" Foreground="White" FontSize="11" LineHeight="18" FontWeight="Bold"/>
+                        </Border>
+                      </StackPanel>
+                      <TextBlock Style="{StaticResource SettingsHint}" Margin="0,10,0,0" Text="{DynamicResource About_Desc1}"/>
+                      <TextBlock Style="{StaticResource SettingsHint}" Margin="0,2,0,0" Text="{DynamicResource About_Desc2}"/>
+                      <Button x:Name="BtnCheckUpdateInline" Content="{DynamicResource UI_CheckUpdate}" Height="32" MinWidth="104" Margin="0,14,0,0" HorizontalAlignment="Left" Click="BtnCheckUpdateInline_Click" Style="{StaticResource ChipButton}"/>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0" VerticalAlignment="Center">
-                      <TextBlock x:Name="TxtVersionInline" Text="v-" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" VerticalAlignment="Center"/>
-                      <Border x:Name="BadgeNewInline" Background="{DynamicResource AccentBrush}" CornerRadius="8" Margin="8,0,0,0" Padding="8,2" Visibility="Collapsed" VerticalAlignment="Center">
-                        <TextBlock Text="{DynamicResource About_NewBadge}" Foreground="White" FontSize="12" LineHeight="20" FontWeight="Bold"/>
-                      </Border>
-                    </StackPanel>
-                    <TextBlock Text="{DynamicResource About_Desc1}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0"/>
-                    <TextBlock Text="{DynamicResource About_Desc2}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                      <Button x:Name="BtnCheckUpdateInline" Content="{DynamicResource UI_CheckUpdate}" Width="100" Height="30" Click="BtnCheckUpdateInline_Click" Style="{StaticResource ChipButton}"/>
-                    </StackPanel>
-                  </StackPanel>
+                  </Grid>
                 </Border>
 
-                <!-- 项目支持 -->
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,12,0,0">
+                <Border Style="{StaticResource SettingsCard}" Margin="0">
                   <StackPanel>
-                    <TextBlock Text="{DynamicResource UI_ProjectSupport}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0" HorizontalAlignment="Left">
+                    <TextBlock Style="{StaticResource SettingsSectionTitle}" Text="{DynamicResource UI_ProjectSupport}"/>
+                    <WrapPanel Orientation="Horizontal">
                       <TextBlock>
                         <Hyperlink NavigateUri="https://github.com/CGG888/SrcBox" RequestNavigate="Inline_RequestNavigate">
                           <Run Text="{DynamicResource UI_GitHubHome}"/>
                         </Hyperlink>
                       </TextBlock>
-                      <TextBlock Text="  |  " Foreground="{DynamicResource TextSecondaryBrush}" Margin="6,0,6,0"/>
+                      <TextBlock Text="  |  " Foreground="{DynamicResource SettingsSecondaryTextBrush}" Margin="6,0,6,0"/>
                       <TextBlock>
                         <Hyperlink NavigateUri="https://github.com/CGG888/SrcBox/issues" RequestNavigate="Inline_RequestNavigate">
                           <Run Text="{DynamicResource UI_Feedback}"/>
                         </Hyperlink>
                       </TextBlock>
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                      <Button x:Name="BtnLicense" Content="{DynamicResource UI_License}" Width="100" Height="30" Click="BtnLicense_Click" Style="{StaticResource ChipButton}"/>
-                      <Button x:Name="BtnThirdParty" Content="{DynamicResource UI_ThirdParty}" Width="100" Height="30" Margin="12,0,0,0" Click="BtnThirdParty_Click" Style="{StaticResource ChipButton}"/>
-                    </StackPanel>
+                    </WrapPanel>
+                    <WrapPanel Orientation="Horizontal" Margin="0,14,0,0">
+                      <Button x:Name="BtnLicense" Content="{DynamicResource UI_License}" Height="32" MinWidth="104" Margin="0,0,10,6" Click="BtnLicense_Click" Style="{StaticResource ChipButton}"/>
+                      <Button x:Name="BtnThirdParty" Content="{DynamicResource UI_ThirdParty}" Height="32" MinWidth="104" Margin="0,0,10,6" Click="BtnThirdParty_Click" Style="{StaticResource ChipButton}"/>
+                    </WrapPanel>
                   </StackPanel>
                 </Border>
               </StackPanel>
@@ -281,41 +469,57 @@
 
           <!-- 视频 -->
           <TabItem Header="{DynamicResource UI_TabVideo}">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
-              <StackPanel Margin="16,8,24,8">
-                <!-- 解码器 -->
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
+              <StackPanel Margin="24,20,24,28">
+                <TextBlock Style="{StaticResource SettingsPageTitle}" Text="{DynamicResource UI_TabVideo}"/>
+
+                <Border Style="{StaticResource SettingsCard}">
                   <StackPanel>
-                    <TextBlock Text="{DynamicResource UI_Playback_Decoder}" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                    <ComboBox x:Name="CbDecoder" Width="200" HorizontalAlignment="Left">
-                      <ComboBoxItem Content="{DynamicResource UI_Decoder_Auto}" Tag="auto"/>
-                      <ComboBoxItem Content="{DynamicResource UI_Decoder_D3D11VA}" Tag="d3d11va"/>
-                      <ComboBoxItem Content="{DynamicResource UI_Decoder_DXVA2}" Tag="dxva2"/>
-                      <ComboBoxItem Content="{DynamicResource UI_Decoder_NVDEC}" Tag="nvdec"/>
-                      <ComboBoxItem Content="{DynamicResource UI_Decoder_Software}" Tag="no"/>
-                    </ComboBox>
+                    <TextBlock Style="{StaticResource SettingsSectionTitle}" Text="{DynamicResource UI_Playback_Decoder}"/>
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="220"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_Playback_Decoder}"/>
+                      <ComboBox x:Name="CbDecoder" Grid.Column="1" Width="260" HorizontalAlignment="Left">
+                        <ComboBoxItem Content="{DynamicResource UI_Decoder_Auto}" Tag="auto"/>
+                        <ComboBoxItem Content="{DynamicResource UI_Decoder_D3D11VA}" Tag="d3d11va"/>
+                        <ComboBoxItem Content="{DynamicResource UI_Decoder_DXVA2}" Tag="dxva2"/>
+                        <ComboBoxItem Content="{DynamicResource UI_Decoder_NVDEC}" Tag="nvdec"/>
+                        <ComboBoxItem Content="{DynamicResource UI_Decoder_Software}" Tag="no"/>
+                      </ComboBox>
+                    </Grid>
                   </StackPanel>
                 </Border>
 
-                <!-- 反交错设置 -->
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16">
+                <Border Style="{StaticResource SettingsCard}" Margin="0">
                   <StackPanel>
-                    <TextBlock Text="{DynamicResource UI_Deinterlace_Section}" FontWeight="SemiBold" Margin="0,0,0,12"/>
-                    <TextBlock Text="{DynamicResource UI_Deinterlace_Mode}" Margin="0,0,0,8"/>
-                    <ComboBox x:Name="CbDeinterlaceMode" Width="200" HorizontalAlignment="Left" Margin="0,0,0,12"
-                              SelectionChanged="CbDeinterlaceMode_SelectionChanged">
-                      <ComboBoxItem Content="{DynamicResource UI_Deinterlace_Auto}" Tag="auto"/>
-                      <ComboBoxItem Content="{DynamicResource UI_Deinterlace_ForceOn}" Tag="yes"/>
-                      <ComboBoxItem Content="{DynamicResource UI_Deinterlace_Off}" Tag="no"/>
-                    </ComboBox>
-                    <TextBlock Text="{DynamicResource UI_Deinterlace_Algorithm}" Margin="0,0,0,8"/>
-                    <ComboBox x:Name="CbDeinterlaceAlgo" Width="200" HorizontalAlignment="Left" Margin="0,0,0,8"
-                              SelectionChanged="CbDeinterlaceAlgo_SelectionChanged">
-                      <ComboBoxItem Content="{DynamicResource UI_Deinterlace_Yadif}" Tag="yadif"/>
-                      <ComboBoxItem Content="{DynamicResource UI_Deinterlace_Bwdif}" Tag="bwdif"/>
-                      <ComboBoxItem Content="{DynamicResource UI_Deinterlace_None}" Tag="none"/>
-                    </ComboBox>
-                    <TextBlock Text="{DynamicResource UI_Deinterlace_Hint}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" TextWrapping="Wrap"/>
+                    <TextBlock Style="{StaticResource SettingsSectionTitle}" Text="{DynamicResource UI_Deinterlace_Section}"/>
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="24"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0">
+                        <TextBlock Style="{StaticResource SettingsSubTitle}" Text="{DynamicResource UI_Deinterlace_Mode}"/>
+                        <ComboBox x:Name="CbDeinterlaceMode" Width="220" HorizontalAlignment="Left" SelectionChanged="CbDeinterlaceMode_SelectionChanged">
+                          <ComboBoxItem Content="{DynamicResource UI_Deinterlace_Auto}" Tag="auto"/>
+                          <ComboBoxItem Content="{DynamicResource UI_Deinterlace_ForceOn}" Tag="yes"/>
+                          <ComboBoxItem Content="{DynamicResource UI_Deinterlace_Off}" Tag="no"/>
+                        </ComboBox>
+                      </StackPanel>
+                      <StackPanel Grid.Column="2">
+                        <TextBlock Style="{StaticResource SettingsSubTitle}" Text="{DynamicResource UI_Deinterlace_Algorithm}"/>
+                        <ComboBox x:Name="CbDeinterlaceAlgo" Width="220" HorizontalAlignment="Left" SelectionChanged="CbDeinterlaceAlgo_SelectionChanged">
+                          <ComboBoxItem Content="{DynamicResource UI_Deinterlace_Yadif}" Tag="yadif"/>
+                          <ComboBoxItem Content="{DynamicResource UI_Deinterlace_Bwdif}" Tag="bwdif"/>
+                          <ComboBoxItem Content="{DynamicResource UI_Deinterlace_None}" Tag="none"/>
+                        </ComboBox>
+                      </StackPanel>
+                    </Grid>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="0,12,0,0" Text="{DynamicResource UI_Deinterlace_Hint}"/>
                   </StackPanel>
                 </Border>
               </StackPanel>
@@ -324,50 +528,64 @@
 
           <!-- 声音 -->
           <TabItem Header="{DynamicResource UI_TabAudio}">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
-              <StackPanel Margin="16,8,24,8">
-                <!-- 语言偏好 -->
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
-                  <StackPanel>
-                    <TextBlock Text="{DynamicResource UI_Audio_Section}" FontWeight="SemiBold" Margin="0,0,0,12"/>
-                    <TextBlock Text="{DynamicResource UI_Playback_Alang}" Margin="0,0,0,8"/>
-                    <TextBox x:Name="TbAlang" Height="24" Margin="0,0,0,12"/>
-                    <TextBlock Text="{DynamicResource UI_Playback_Slang}" Margin="0,0,0,8"/>
-                    <TextBox x:Name="TbSlang" Height="24" Margin="0,0,0,8"/>
-                    <TextBlock Text="{DynamicResource UI_Playback_LangHint}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" TextWrapping="Wrap"/>
-                  </StackPanel>
-                </Border>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
+              <StackPanel Margin="24,20,24,28">
+                <TextBlock Style="{StaticResource SettingsPageTitle}" Text="{DynamicResource UI_TabAudio}"/>
 
-                <!-- 音量设置 -->
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16">
+                <Border Style="{StaticResource SettingsCard}">
                   <StackPanel>
-                    <TextBlock Text="{DynamicResource UI_Audio_VolumeGain}" Margin="0,0,0,8"/>
-                    <Grid Margin="0,0,0,16">
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                      </Grid.ColumnDefinitions>
-                      <Slider x:Name="SliderVolumeGain" Grid.Column="0" Minimum="-150" Maximum="60" Value="0" TickFrequency="10" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="SliderVolumeGain_ValueChanged"/>
-                      <TextBlock Grid.Column="1" x:Name="TxtVolumeGain" Text="0 dB" VerticalAlignment="Center" Margin="12,0,0,0" MinWidth="60"/>
-                    </Grid>
-                    <TextBlock Text="{DynamicResource UI_Audio_VolumeMax}" Margin="0,0,0,8"/>
-                    <Grid Margin="0,0,0,16">
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                      </Grid.ColumnDefinitions>
-                      <Slider x:Name="SliderVolumeMax" Grid.Column="0" Minimum="100" Maximum="1000" Value="130" TickFrequency="10" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="SliderVolumeMax_ValueChanged"/>
-                      <TextBlock Grid.Column="1" x:Name="TxtVolumeMax" Text="130%" VerticalAlignment="Center" Margin="12,0,0,0" MinWidth="60"/>
-                    </Grid>
-                    <TextBlock Text="{DynamicResource UI_Audio_VolumeMax_Hint}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" TextWrapping="Wrap" Margin="0,-8,0,16"/>
-                    <TextBlock Text="{DynamicResource UI_Audio_Delay}" Margin="0,0,0,8"/>
+                    <TextBlock Style="{StaticResource SettingsSectionTitle}" Text="{DynamicResource UI_Audio_Section}"/>
                     <Grid>
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="24"/>
+                        <ColumnDefinition Width="*"/>
                       </Grid.ColumnDefinitions>
-                      <Slider x:Name="SliderAudioDelay" Grid.Column="0" Minimum="-10" Maximum="10" Value="0" TickFrequency="0.5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="SliderAudioDelay_ValueChanged"/>
-                      <TextBlock Grid.Column="1" x:Name="TxtAudioDelay" Text="0.0 s" VerticalAlignment="Center" Margin="12,0,0,0" MinWidth="60"/>
+                      <StackPanel Grid.Column="0">
+                        <TextBlock Style="{StaticResource SettingsSubTitle}" Text="{DynamicResource UI_Playback_Alang}"/>
+                        <TextBox x:Name="TbAlang" Height="32"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="2">
+                        <TextBlock Style="{StaticResource SettingsSubTitle}" Text="{DynamicResource UI_Playback_Slang}"/>
+                        <TextBox x:Name="TbSlang" Height="32"/>
+                      </StackPanel>
+                    </Grid>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="0,10,0,0" Text="{DynamicResource UI_Playback_LangHint}"/>
+                  </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource SettingsCard}" Margin="0">
+                  <StackPanel>
+                    <Grid Margin="0,0,0,14">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="220"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="64"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_Audio_VolumeGain}"/>
+                      <Slider x:Name="SliderVolumeGain" Grid.Column="1" Minimum="-150" Maximum="60" Value="0" TickFrequency="10" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="SliderVolumeGain_ValueChanged"/>
+                      <TextBlock Grid.Column="2" x:Name="TxtVolumeGain" Text="0 dB" Style="{StaticResource SettingsValue}" HorizontalAlignment="Right"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,4">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="220"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="64"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_Audio_VolumeMax}"/>
+                      <Slider x:Name="SliderVolumeMax" Grid.Column="1" Minimum="100" Maximum="1000" Value="130" TickFrequency="10" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="SliderVolumeMax_ValueChanged"/>
+                      <TextBlock Grid.Column="2" x:Name="TxtVolumeMax" Text="130%" Style="{StaticResource SettingsValue}" HorizontalAlignment="Right"/>
+                    </Grid>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="220,0,0,18" Text="{DynamicResource UI_Audio_VolumeMax_Hint}"/>
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="220"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="64"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_Audio_Delay}"/>
+                      <Slider x:Name="SliderAudioDelay" Grid.Column="1" Minimum="-10" Maximum="10" Value="0" TickFrequency="0.5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="SliderAudioDelay_ValueChanged"/>
+                      <TextBlock Grid.Column="2" x:Name="TxtAudioDelay" Text="0.0 s" Style="{StaticResource SettingsValue}" HorizontalAlignment="Right"/>
                     </Grid>
                   </StackPanel>
                 </Border>
@@ -377,122 +595,140 @@
 
           <!-- 播放 -->
           <TabItem Header="{DynamicResource UI_TabPlayback}">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
-              <StackPanel Margin="16,8,24,8">
-                <!-- 换台点击方式：单击 / 双击（放在进度条样式上方） -->
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
+              <StackPanel Margin="24,20,24,28">
+                <TextBlock Style="{StaticResource SettingsPageTitle}" Text="{DynamicResource UI_TabPlayback}"/>
+
+                <Border Style="{StaticResource SettingsCard}">
                   <StackPanel>
-                    <TextBlock Text="{DynamicResource UI_Playback_ChannelSwitchClick}" FontWeight="SemiBold" Margin="0,0,0,8" TextWrapping="Wrap"/>
-                    <ComboBox x:Name="CbChannelSwitchClick" Width="220" HorizontalAlignment="Left">
-                      <ComboBoxItem Content="{DynamicResource UI_Playback_ChannelSwitchClick_Double}" Tag="DoubleClick"/>
-                      <ComboBoxItem Content="{DynamicResource UI_Playback_ChannelSwitchClick_Single}" Tag="SingleClick"/>
+                    <TextBlock Style="{StaticResource SettingsSectionTitle}" Text="{DynamicResource UI_Playback_ChannelSwitchClick}"/>
+                    <ComboBox x:Name="CbChannelSwitchClick" Width="280" HorizontalAlignment="Left">
+                        <ComboBoxItem Content="{DynamicResource UI_Playback_ChannelSwitchClick_Double}" Tag="DoubleClick"/>
+                        <ComboBoxItem Content="{DynamicResource UI_Playback_ChannelSwitchClick_Single}" Tag="SingleClick"/>
                     </ComboBox>
-                    <TextBlock Text="{DynamicResource UI_Playback_ChannelSwitchClick_Hint}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="0,8,0,0" Text="{DynamicResource UI_Playback_ChannelSwitchClick_Hint}"/>
                   </StackPanel>
                 </Border>
 
-                <!-- 进度条样式：标准进度条 / EPG 时间轴 -->
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
+                <Border Style="{StaticResource SettingsCard}">
                   <StackPanel>
-                    <TextBlock Text="{DynamicResource UI_Playback_SeekBarStyle}" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                    <ComboBox x:Name="CbSeekBarStyle" Width="220" HorizontalAlignment="Left">
-                      <ComboBoxItem Content="{DynamicResource UI_Playback_SeekBar_EpgTimeline}" Tag="EpgTimeline"/>
-                      <ComboBoxItem Content="{DynamicResource UI_Playback_SeekBar_Standard}" Tag="Standard"/>
+                    <TextBlock Style="{StaticResource SettingsSectionTitle}" Text="{DynamicResource UI_Playback_SeekBarStyle}"/>
+                    <ComboBox x:Name="CbSeekBarStyle" Width="280" HorizontalAlignment="Left">
+                        <ComboBoxItem Content="{DynamicResource UI_Playback_SeekBar_EpgTimeline}" Tag="EpgTimeline"/>
+                        <ComboBoxItem Content="{DynamicResource UI_Playback_SeekBar_Standard}" Tag="Standard"/>
                     </ComboBox>
-                    <TextBlock Text="{DynamicResource UI_Playback_SeekBarStyle_Hint}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="0,8,0,0" Text="{DynamicResource UI_Playback_SeekBarStyle_Hint}"/>
                   </StackPanel>
                 </Border>
 
-                <!-- 视频顶部播放信息浮层：自定义隐藏时间 / 始终显示 / 始终隐藏 -->
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
+                <Border Style="{StaticResource SettingsCard}">
                   <StackPanel>
-                    <TextBlock Text="{DynamicResource UI_Playback_OverlayTitle}" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                    <StackPanel Orientation="Horizontal">
-                      <TextBlock Text="{DynamicResource UI_Playback_OverlayDisplay}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                      <ComboBox x:Name="CbOverlayDisplay" Width="220" HorizontalAlignment="Left" SelectionChanged="CbOverlayDisplay_SelectionChanged">
+                    <TextBlock Style="{StaticResource SettingsSectionTitle}" Text="{DynamicResource UI_Playback_OverlayTitle}"/>
+                    <Grid Margin="0,0,0,10">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="220"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_Playback_OverlayDisplay}"/>
+                      <ComboBox x:Name="CbOverlayDisplay" Grid.Column="1" Width="280" HorizontalAlignment="Left" SelectionChanged="CbOverlayDisplay_SelectionChanged">
                         <ComboBoxItem Content="{DynamicResource UI_Playback_OverlayDisplay_Timed}" Tag="Timed"/>
                         <ComboBoxItem Content="{DynamicResource UI_Playback_OverlayDisplay_AlwaysShow}" Tag="AlwaysShow"/>
                         <ComboBoxItem Content="{DynamicResource UI_Playback_OverlayDisplay_AlwaysHide}" Tag="AlwaysHide"/>
                       </ComboBox>
+                    </Grid>
+                    <StackPanel x:Name="OverlayHideDelayPanel" Orientation="Horizontal" Margin="0,0,0,4">
+                      <TextBlock Text="{DynamicResource UI_Playback_OverlayHideDelay}" Width="220" Style="{StaticResource SettingsRowLabel}"/>
+                      <TextBox x:Name="TbOverlayHideSeconds" Width="84" Height="32" VerticalContentAlignment="Center" HorizontalContentAlignment="Center" MaxLength="2"/>
+                      <TextBlock Text="{DynamicResource UI_Playback_OverlayHideDelaySeconds}" Style="{StaticResource SettingsValue}" Margin="10,0,0,0"/>
                     </StackPanel>
-                    <StackPanel x:Name="OverlayHideDelayPanel" Orientation="Horizontal" Margin="0,10,0,0">
-                      <TextBlock Text="{DynamicResource UI_Playback_OverlayHideDelay}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                      <TextBox x:Name="TbOverlayHideSeconds" Width="80" Height="24" VerticalContentAlignment="Center" HorizontalContentAlignment="Center" MaxLength="2"/>
-                      <TextBlock Text="{DynamicResource UI_Playback_OverlayHideDelaySeconds}" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                    </StackPanel>
-                    <TextBlock Text="{DynamicResource UI_Playback_OverlayHint}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="220,4,0,0" Text="{DynamicResource UI_Playback_OverlayHint}"/>
                   </StackPanel>
                 </Border>
 
-                <!-- Channel browsing: each preview mode owns its audio switch, volume, dwell time and scope -->
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
+                <Border Style="{StaticResource SettingsCard}">
                   <StackPanel>
-                    <TextBlock Text="{DynamicResource UI_Browse_Title}" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                    <TextBlock Style="{StaticResource SettingsSectionTitle}" Text="{DynamicResource UI_Browse_Title}"/>
                     <CheckBox x:Name="CbBrowseRotationAudio" Content="{DynamicResource UI_Browse_Rotation_Audio}" IsChecked="True" Checked="BrowseAudioToggle_Changed" Unchecked="BrowseAudioToggle_Changed"/>
-                    <TextBlock Text="{DynamicResource UI_Browse_Rotation_Hint}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,8" TextWrapping="Wrap"/>
-                    <StackPanel x:Name="PanelBrowseRotationVolume" Orientation="Horizontal" Margin="0,0,0,14">
-                      <TextBlock Text="{DynamicResource UI_Browse_Rotation_Volume}" VerticalAlignment="Center" Width="168"/>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="26,3,0,8" Text="{DynamicResource UI_Browse_Rotation_Hint}"/>
+                    <StackPanel x:Name="PanelBrowseRotationVolume" Orientation="Horizontal" Margin="26,0,0,16">
+                      <TextBlock Text="{DynamicResource UI_Browse_Rotation_Volume}" Width="190" Style="{StaticResource SettingsRowLabel}"/>
                       <Slider x:Name="SliderBrowseRotationVolume" Width="220" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="SliderBrowseRotationVolume_ValueChanged"/>
-                      <TextBlock x:Name="TxtBrowseRotationVolume" Text="50%" VerticalAlignment="Center" Margin="12,0,0,0" MinWidth="48"/>
+                      <TextBlock x:Name="TxtBrowseRotationVolume" Text="50%" Style="{StaticResource SettingsValue}" Margin="12,0,0,0" MinWidth="48"/>
                     </StackPanel>
-                    <Border Height="1" Background="{DynamicResource BorderBrushCommon}" Margin="0,0,0,12"/>
+                    <Border Style="{StaticResource SettingsDivider}"/>
                     <CheckBox x:Name="CbBrowseLiveWallHoverAudio" Content="{DynamicResource UI_Browse_Hover_Audio}" Checked="BrowseAudioToggle_Changed" Unchecked="BrowseAudioToggle_Changed"/>
-                    <TextBlock Text="{DynamicResource UI_Browse_Hover_Hint}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,8" TextWrapping="Wrap"/>
-                    <StackPanel x:Name="PanelBrowseHoverVolume" Orientation="Horizontal" Margin="0,0,0,14">
-                      <TextBlock Text="{DynamicResource UI_Browse_Hover_Volume}" VerticalAlignment="Center" Width="168"/>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="26,3,0,8" Text="{DynamicResource UI_Browse_Hover_Hint}"/>
+                    <StackPanel x:Name="PanelBrowseHoverVolume" Orientation="Horizontal" Margin="26,0,0,16">
+                      <TextBlock Text="{DynamicResource UI_Browse_Hover_Volume}" Width="190" Style="{StaticResource SettingsRowLabel}"/>
                       <Slider x:Name="SliderBrowseHoverVolume" Width="220" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="SliderBrowseHoverVolume_ValueChanged"/>
-                      <TextBlock x:Name="TxtBrowseHoverVolume" Text="50%" VerticalAlignment="Center" Margin="12,0,0,0" MinWidth="48"/>
+                      <TextBlock x:Name="TxtBrowseHoverVolume" Text="50%" Style="{StaticResource SettingsValue}" Margin="12,0,0,0" MinWidth="48"/>
                     </StackPanel>
-                    <Border Height="1" Background="{DynamicResource BorderBrushCommon}" Margin="0,0,0,12"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                      <TextBlock Text="{DynamicResource UI_Browse_Mode}" VerticalAlignment="Center" Width="112"/>
-                      <ComboBox x:Name="CbBrowseMode" Width="250" HorizontalAlignment="Left">
+                    <Border Style="{StaticResource SettingsDivider}"/>
+                    <Grid Margin="0,0,0,8">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="180"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_Browse_Mode}"/>
+                      <ComboBox x:Name="CbBrowseMode" Grid.Column="1" Width="260" HorizontalAlignment="Left">
                         <ComboBoxItem Content="{DynamicResource UI_Browse_Mode_Thumbnails}" Tag="Thumbnails"/>
                         <ComboBoxItem Content="{DynamicResource UI_Browse_Mode_LiveWall}" Tag="LiveWall"/>
                       </ComboBox>
-                    </StackPanel>
-                    <TextBlock Text="{DynamicResource UI_Browse_Mode_Hint}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,-4,0,10" TextWrapping="Wrap"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                      <TextBlock Text="{DynamicResource UI_Browse_Dwell}" VerticalAlignment="Center" Width="112"/>
-                      <TextBox x:Name="TbBrowseDwellSeconds" Width="80" Height="24" VerticalContentAlignment="Center" HorizontalContentAlignment="Center" MaxLength="2"/>
-                      <TextBlock Text="{DynamicResource UI_Browse_Dwell_Seconds}" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                      <TextBlock Text="{DynamicResource UI_Browse_Scope}" VerticalAlignment="Center" Width="112"/>
-                      <ComboBox x:Name="CbBrowseScope" Width="250" HorizontalAlignment="Left"/>
-                    </StackPanel>
-                    <TextBlock Text="{DynamicResource UI_Browse_Scope_Hint}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                    </Grid>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="0,0,0,12" Text="{DynamicResource UI_Browse_Mode_Hint}"/>
+                    <Grid Margin="0,0,0,8">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="180"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_Browse_Dwell}"/>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <TextBox x:Name="TbBrowseDwellSeconds" Width="84" Height="32" VerticalContentAlignment="Center" HorizontalContentAlignment="Center" MaxLength="2"/>
+                        <TextBlock Text="{DynamicResource UI_Browse_Dwell_Seconds}" Style="{StaticResource SettingsValue}" Margin="10,0,0,0"/>
+                      </StackPanel>
+                    </Grid>
+                    <Grid Margin="0,0,0,8">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="180"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_Browse_Scope}"/>
+                      <ComboBox x:Name="CbBrowseScope" Grid.Column="1" Width="260" HorizontalAlignment="Left"/>
+                    </Grid>
+                    <TextBlock Style="{StaticResource SettingsHint}" Text="{DynamicResource UI_Browse_Scope_Hint}"/>
                   </StackPanel>
                 </Border>
 
-                <!-- 记忆与恢复 -->
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
+                <Border Style="{StaticResource SettingsCard}">
                   <StackPanel>
-                    <TextBlock Text="{DynamicResource UI_Memory_Title}" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                    <TextBlock Style="{StaticResource SettingsSectionTitle}" Text="{DynamicResource UI_Memory_Title}"/>
                     <CheckBox x:Name="CbRememberPlaylistSource" Content="{DynamicResource UI_Memory_RememberPlaylistSource}"/>
-                    <TextBlock Text="{DynamicResource UI_Memory_RememberPlaylistSource_Hint}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,10" TextWrapping="Wrap"/>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="26,3,0,12" Text="{DynamicResource UI_Memory_RememberPlaylistSource_Hint}"/>
                     <CheckBox x:Name="CbRememberChannel" Content="{DynamicResource UI_Memory_RememberChannel}"/>
-                    <TextBlock Text="{DynamicResource UI_Memory_RememberChannel_Hint}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,10" TextWrapping="Wrap"/>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="26,3,0,12" Text="{DynamicResource UI_Memory_RememberChannel_Hint}"/>
                     <CheckBox x:Name="CbRememberChannelSource" Content="{DynamicResource UI_Memory_RememberChannelSource}"/>
-                    <TextBlock Text="{DynamicResource UI_Memory_RememberChannelSource_Hint}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="26,3,0,0" Text="{DynamicResource UI_Memory_RememberChannelSource_Hint}"/>
                   </StackPanel>
                 </Border>
 
-                <!-- 回放设置 -->
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
+                <Border Style="{StaticResource SettingsCard}">
                   <controls:PlaybackDrawer x:Name="ReplaySettingsControl"/>
                 </Border>
 
-                <!-- 时移设置 -->
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
+                <Border Style="{StaticResource SettingsCard}">
                   <controls:TimeshiftDrawer x:Name="TimeshiftSettingsControl"/>
                 </Border>
 
-                <!-- 时间覆盖设置 -->
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16">
+                <Border Style="{StaticResource SettingsCard}" Margin="0">
                   <StackPanel>
-                    <TextBlock Text="{DynamicResource UI_TimeOverride_TabTitle}" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                    <TextBlock Style="{StaticResource SettingsSectionTitle}" Text="{DynamicResource UI_TimeOverride_TabTitle}"/>
+                    <CheckBox x:Name="CbTimeOverrideEnabled" Content="{DynamicResource UI_TimeOverride_Enable}" Margin="0,0,0,12"/>
+
                     <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="220"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
                       <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
@@ -503,140 +739,138 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
                       </Grid.RowDefinitions>
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                      </Grid.ColumnDefinitions>
 
-                      <CheckBox x:Name="CbTimeOverrideEnabled" Grid.Row="0" Grid.ColumnSpan="2" Content="{DynamicResource UI_TimeOverride_Enable}" Margin="0,0,0,12"/>
-
-                      <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource UI_TimeOverride_Mode}" VerticalAlignment="Center" Margin="0,0,16,0"/>
-                      <ComboBox x:Name="CbTimeOverrideMode" Grid.Row="1" Grid.Column="1" Width="220" HorizontalAlignment="Left">
+                      <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_TimeOverride_Mode}" Margin="0,0,16,10"/>
+                      <ComboBox x:Name="CbTimeOverrideMode" Grid.Row="0" Grid.Column="1" Width="260" HorizontalAlignment="Left" Margin="0,0,0,10">
                         <ComboBoxItem Content="{DynamicResource UI_TimeOverride_Mode_TimeOnly}" Tag="time_only"/>
                         <ComboBoxItem Content="{DynamicResource UI_TimeOverride_Mode_ReplaceAll}" Tag="replace_all"/>
                       </ComboBox>
 
-                      <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource UI_TimeOverride_Layout}" VerticalAlignment="Center" Margin="0,8,16,0"/>
-                      <ComboBox x:Name="CbTimeLayout" Grid.Row="2" Grid.Column="1" Width="220" Margin="0,8,0,0" ToolTip="{DynamicResource UI_TimeOverride_Layout_Tip}" HorizontalAlignment="Left">
+                      <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_TimeOverride_Layout}" Margin="0,0,16,10"/>
+                      <ComboBox x:Name="CbTimeLayout" Grid.Row="1" Grid.Column="1" Width="260" HorizontalAlignment="Left" Margin="0,0,0,10" ToolTip="{DynamicResource UI_TimeOverride_Layout_Tip}">
                         <ComboBoxItem Content="{DynamicResource UI_TimeOverride_Layout_StartEnd}" Tag="start_end"/>
                         <ComboBoxItem Content="{DynamicResource UI_TimeOverride_Layout_Playseek}" Tag="playseek"/>
                         <ComboBoxItem Content="{DynamicResource UI_TimeOverride_Layout_StartDuration}" Tag="start_duration"/>
                       </ComboBox>
 
-                      <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource UI_TimeOverride_Encoding}" VerticalAlignment="Center" Margin="0,8,16,0"/>
-                      <ComboBox x:Name="CbTimeEncoding" Grid.Row="3" Grid.Column="1" Width="220" Margin="0,8,0,0" ToolTip="{DynamicResource UI_TimeOverride_Encoding_Tip}" HorizontalAlignment="Left">
+                      <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_TimeOverride_Encoding}" Margin="0,0,16,10"/>
+                      <ComboBox x:Name="CbTimeEncoding" Grid.Row="2" Grid.Column="1" Width="260" HorizontalAlignment="Left" Margin="0,0,0,10" ToolTip="{DynamicResource UI_TimeOverride_Encoding_Tip}">
                         <ComboBoxItem Content="{DynamicResource UI_TimeOverride_Encoding_Local}" Tag="local"/>
                         <ComboBoxItem Content="{DynamicResource UI_TimeOverride_Encoding_Utc}" Tag="utc"/>
                         <ComboBoxItem Content="{DynamicResource UI_TimeOverride_Encoding_Unix}" Tag="unix"/>
                         <ComboBoxItem Content="{DynamicResource UI_TimeOverride_Encoding_UnixMs}" Tag="unix_ms"/>
                       </ComboBox>
 
-                      <TextBlock x:Name="LblStartKey" Grid.Row="4" Grid.Column="0" Text="{DynamicResource UI_TimeOverride_StartKey}" VerticalAlignment="Center" Margin="0,8,16,0"/>
-                      <ComboBox x:Name="CbStartKey" Grid.Row="4" Grid.Column="1" Width="220" Margin="0,8,0,0" IsEditable="True" ToolTip="{DynamicResource UI_TimeOverride_Key_Tip}" HorizontalAlignment="Left">
+                      <TextBlock x:Name="LblStartKey" Grid.Row="3" Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_TimeOverride_StartKey}" Margin="0,0,16,10"/>
+                      <ComboBox x:Name="CbStartKey" Grid.Row="3" Grid.Column="1" Width="260" HorizontalAlignment="Left" Margin="0,0,0,10" IsEditable="True" ToolTip="{DynamicResource UI_TimeOverride_Key_Tip}">
                         <ComboBoxItem Content="start"/>
                         <ComboBoxItem Content="starttime"/>
                         <ComboBoxItem Content="begin"/>
                       </ComboBox>
 
-                      <TextBlock x:Name="LblEndKey" Grid.Row="5" Grid.Column="0" Text="{DynamicResource UI_TimeOverride_EndKey}" VerticalAlignment="Center" Margin="0,8,16,0"/>
-                      <ComboBox x:Name="CbEndKey" Grid.Row="5" Grid.Column="1" Width="220" Margin="0,8,0,0" IsEditable="True" ToolTip="{DynamicResource UI_TimeOverride_Key_Tip}" HorizontalAlignment="Left">
+                      <TextBlock x:Name="LblEndKey" Grid.Row="4" Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_TimeOverride_EndKey}" Margin="0,0,16,10"/>
+                      <ComboBox x:Name="CbEndKey" Grid.Row="4" Grid.Column="1" Width="260" HorizontalAlignment="Left" Margin="0,0,0,10" IsEditable="True" ToolTip="{DynamicResource UI_TimeOverride_Key_Tip}">
                         <ComboBoxItem Content="end"/>
                         <ComboBoxItem Content="endtime"/>
                         <ComboBoxItem Content="finish"/>
                       </ComboBox>
 
-                      <TextBlock x:Name="LblDurationKey" Grid.Row="6" Grid.Column="0" Text="{DynamicResource UI_TimeOverride_DurationKey}" VerticalAlignment="Center" Margin="0,8,16,0"/>
-                      <ComboBox x:Name="CbDurationKey" Grid.Row="6" Grid.Column="1" Width="220" Margin="0,8,0,0" IsEditable="True" ToolTip="{DynamicResource UI_TimeOverride_Key_Tip}" HorizontalAlignment="Left">
+                      <TextBlock x:Name="LblDurationKey" Grid.Row="5" Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_TimeOverride_DurationKey}" Margin="0,0,16,10"/>
+                      <ComboBox x:Name="CbDurationKey" Grid.Row="5" Grid.Column="1" Width="260" HorizontalAlignment="Left" Margin="0,0,0,10" IsEditable="True" ToolTip="{DynamicResource UI_TimeOverride_Key_Tip}">
                         <ComboBoxItem Content="duration"/>
                         <ComboBoxItem Content="dur"/>
                         <ComboBoxItem Content="len"/>
                       </ComboBox>
 
-                      <TextBlock x:Name="LblPlayseekKey" Grid.Row="7" Grid.Column="0" Text="{DynamicResource UI_TimeOverride_PlayseekKey}" VerticalAlignment="Center" Margin="0,8,16,0"/>
-                      <StackPanel x:Name="SpPlayseekRow" Grid.Row="7" Grid.Column="1" Orientation="Horizontal" Margin="0,8,0,0">
-                        <ComboBox x:Name="CbPlayseekKey" Width="220" IsEditable="True" ToolTip="{DynamicResource UI_TimeOverride_Key_Tip}" HorizontalAlignment="Left">
+                      <TextBlock x:Name="LblPlayseekKey" Grid.Row="6" Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_TimeOverride_PlayseekKey}" Margin="0,0,16,10"/>
+                      <StackPanel x:Name="SpPlayseekRow" Grid.Row="6" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,10">
+                        <ComboBox x:Name="CbPlayseekKey" Width="260" IsEditable="True" ToolTip="{DynamicResource UI_TimeOverride_Key_Tip}" HorizontalAlignment="Left">
                           <ComboBoxItem Content="playseek"/>
                         </ComboBox>
-                        <CheckBox x:Name="CbUrlEncode" Content="{DynamicResource UI_TimeOverride_UrlEncode}" Margin="12,6,0,0"/>
+                        <CheckBox x:Name="CbUrlEncode" Content="{DynamicResource UI_TimeOverride_UrlEncode}" Margin="14,0,0,0" VerticalAlignment="Center"/>
                       </StackPanel>
 
-                      <TextBlock Grid.Row="8" Grid.ColumnSpan="2" Text="{DynamicResource UI_TimeOverride_Global_Note}" FontSize="12" LineHeight="20" Foreground="#FF3B30" Margin="0,0,0,8" TextWrapping="Wrap"/>
-                      <StackPanel Grid.Row="9" Grid.ColumnSpan="2">
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                          <Button x:Name="BtnOpenDocs" Content="{DynamicResource UI_OpenDocs}" Width="96" Click="BtnOpenDocs_Click" Style="{StaticResource ChipButton}" Margin="0,0,8,0"/>
-                          <Button x:Name="BtnOpenIssues" Content="{DynamicResource UI_Issues}" Width="96" Click="BtnOpenIssues_Click" Style="{StaticResource ChipButton}"/>
-                        </StackPanel>
-                        
-                        <GroupBox Header="{DynamicResource UI_Advanced_Options}" Margin="0,8,0,0" BorderBrush="{DynamicResource BorderBrushCommon}">
-                          <StackPanel Margin="8">
-                            <TextBlock Text="{DynamicResource UI_Advanced_Desc}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" TextWrapping="Wrap"/>
-                            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                              <TextBlock Text="{DynamicResource UI_Advanced_IsoPreset}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                              <ComboBox x:Name="CbIsoPreset" Width="220" IsEnabled="False">
+                      <TextBlock Grid.Row="7" Grid.ColumnSpan="2" Text="{DynamicResource UI_TimeOverride_Global_Note}" Style="{StaticResource SettingsHint}" Foreground="{DynamicResource SettingsDangerBrush}" Margin="0,2,0,12"/>
+                      <StackPanel Grid.Row="8" Grid.ColumnSpan="2">
+                        <WrapPanel Orientation="Horizontal" Margin="0,0,0,4">
+                          <Button x:Name="BtnOpenDocs" Content="{DynamicResource UI_OpenDocs}" MinWidth="104" Height="32" Click="BtnOpenDocs_Click" Style="{StaticResource ChipButton}" Margin="0,0,8,6"/>
+                          <Button x:Name="BtnOpenIssues" Content="{DynamicResource UI_Issues}" MinWidth="104" Height="32" Click="BtnOpenIssues_Click" Style="{StaticResource ChipButton}" Margin="0,0,8,6"/>
+                        </WrapPanel>
+
+                        <GroupBox Header="{DynamicResource UI_Advanced_Options}" Margin="0,8,0,0" BorderBrush="{DynamicResource SettingsDividerBrush}" Foreground="{DynamicResource TextPrimaryBrush}" Padding="12">
+                          <StackPanel>
+                            <TextBlock Style="{StaticResource SettingsHint}" Text="{DynamicResource UI_Advanced_Desc}"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                              <TextBlock Text="{DynamicResource UI_Advanced_IsoPreset}" Style="{StaticResource SettingsRowLabel}" Margin="0,0,12,0"/>
+                              <ComboBox x:Name="CbIsoPreset" Width="240" IsEnabled="False">
                                 <ComboBoxItem Content="ISO-8601 UTC (Z)"/>
                                 <ComboBoxItem Content="ISO-8601 K (auto Z/offset)"/>
                                 <ComboBoxItem Content="ISO-8601 +zzz"/>
                               </ComboBox>
                             </StackPanel>
-                            <CheckBox x:Name="CbSplitDateTime" Content="{DynamicResource UI_Advanced_Split}" IsEnabled="False" Margin="0,6,0,0"/>
-                            <CheckBox x:Name="CbPathPlaceholder" Content="{DynamicResource UI_Advanced_Path}" IsEnabled="False" Margin="0,6,0,0"/>
+                            <CheckBox x:Name="CbSplitDateTime" Content="{DynamicResource UI_Advanced_Split}" IsEnabled="False" Margin="0,10,0,0"/>
+                            <CheckBox x:Name="CbPathPlaceholder" Content="{DynamicResource UI_Advanced_Path}" IsEnabled="False" Margin="0,8,0,0"/>
                           </StackPanel>
                         </GroupBox>
-                        
-                        <GroupBox Header="{DynamicResource UI_TimeOverride_Preview_Group}" Margin="0,12,0,0" BorderBrush="{DynamicResource BorderBrushCommon}">
-                          <StackPanel Margin="8">
-                            <TextBlock Text="{DynamicResource UI_TimeOverride_Preview_BaseUrl}" FontWeight="SemiBold"/>
-                            <TextBox x:Name="TbBaseUrl" Height="24" Margin="0,6,0,8"/>
-                            <StackPanel Orientation="Horizontal">
-                              <Button x:Name="BtnPreviewReplay" Content="{DynamicResource UI_TimeOverride_Preview_Replay}" Width="96" Click="BtnPreviewReplay_Click" Style="{StaticResource ChipButton}"/>
-                              <Button x:Name="BtnPreviewTimeshift" Content="{DynamicResource UI_TimeOverride_Preview_Timeshift}" Width="96" Margin="8,0,0,0" Click="BtnPreviewTimeshift_Click" Style="{StaticResource ChipButton}"/>
-                            </StackPanel>
-                            <TextBox x:Name="TbPreviewResult" Height="90" Margin="0,8,0,0" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
-                            <TextBlock Text="{DynamicResource UI_TimeOverride_Preview_Template}" FontWeight="SemiBold" Margin="0,8,0,0"/>
-                            <TextBox x:Name="TbPreviewTemplate" Height="74" Margin="0,6,0,0" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
+
+                        <GroupBox Header="{DynamicResource UI_TimeOverride_Preview_Group}" Margin="0,14,0,0" BorderBrush="{DynamicResource SettingsDividerBrush}" Foreground="{DynamicResource TextPrimaryBrush}" Padding="12">
+                          <StackPanel>
+                            <TextBlock Style="{StaticResource SettingsSubTitle}" Text="{DynamicResource UI_TimeOverride_Preview_BaseUrl}"/>
+                            <TextBox x:Name="TbBaseUrl" Height="32" Margin="0,0,0,10"/>
+                            <WrapPanel Orientation="Horizontal" Margin="0,0,0,4">
+                              <Button x:Name="BtnPreviewReplay" Content="{DynamicResource UI_TimeOverride_Preview_Replay}" MinWidth="104" Height="32" Click="BtnPreviewReplay_Click" Style="{StaticResource ChipButton}" Margin="0,0,8,6"/>
+                              <Button x:Name="BtnPreviewTimeshift" Content="{DynamicResource UI_TimeOverride_Preview_Timeshift}" MinWidth="104" Height="32" Click="BtnPreviewTimeshift_Click" Style="{StaticResource ChipButton}" Margin="0,0,8,6"/>
+                            </WrapPanel>
+                            <TextBox x:Name="TbPreviewResult" Height="96" Margin="0,4,0,0" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" Padding="8,6"/>
+                            <TextBlock Style="{StaticResource SettingsSubTitle}" Text="{DynamicResource UI_TimeOverride_Preview_Template}" Margin="0,12,0,8"/>
+                            <TextBox x:Name="TbPreviewTemplate" Height="80" Margin="0,0,0,0" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" Padding="8,6"/>
                           </StackPanel>
                         </GroupBox>
                       </StackPanel>
                     </Grid>
                   </StackPanel>
                 </Border>
-
               </StackPanel>
             </ScrollViewer>
           </TabItem>
 
           <!-- 频道 -->
           <TabItem x:Name="TabChannel" Header="{DynamicResource UI_TabChannel}">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
-              <StackPanel Margin="16,8,24,8">
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
+              <StackPanel Margin="24,20,24,28">
+                <TextBlock Style="{StaticResource SettingsPageTitle}" Text="{DynamicResource UI_TabChannel}"/>
+
+                <Border Style="{StaticResource SettingsCard}">
                   <controls:EpgDrawer x:Name="EpgSettingsControl"/>
                 </Border>
-                <!-- 频道快照预览 -->
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
+
+                <Border Style="{StaticResource SettingsCard}">
                   <StackPanel>
                     <CheckBox x:Name="CbChannelPreview" Content="{DynamicResource UI_ChannelPreview}"/>
-                    <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" Margin="24,2,0,0" TextWrapping="Wrap" Text="{DynamicResource UI_ChannelPreviewHint}"/>
-                    <StackPanel Orientation="Horizontal" Margin="24,8,0,0">
-                      <TextBlock Text="{DynamicResource UI_ChannelPreview_Width}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                      <TextBox x:Name="TbChannelPreviewWidth" Width="60" Height="24"/>
-                      <TextBlock Text="px" VerticalAlignment="Center" Margin="4,0,16,0"/>
-                      <TextBlock Text="{DynamicResource UI_ChannelPreview_Height}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                      <TextBox x:Name="TbChannelPreviewHeight" Width="60" Height="24"/>
-                      <TextBlock Text="px" VerticalAlignment="Center" Margin="4,0,0,0"/>
-                    </StackPanel>
-                    <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" Margin="24,4,0,0" TextWrapping="Wrap" Text="{DynamicResource UI_ChannelPreview_SizeHint}"/>
-                    <StackPanel Orientation="Horizontal" Margin="24,10,0,0">
-                      <TextBlock Text="{DynamicResource UI_ChannelPreview_Concurrent}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                      <TextBox x:Name="TbChannelPreviewConcurrent" Width="60" Height="24"/>
-                    </StackPanel>
-                    <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" Margin="24,4,0,0" TextWrapping="Wrap" Text="{DynamicResource UI_ChannelPreview_ConcurrentHint}"/>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="26,3,0,12" Text="{DynamicResource UI_ChannelPreviewHint}"/>
+                    <WrapPanel Orientation="Horizontal" Margin="26,0,0,0">
+                      <StackPanel Orientation="Horizontal" Margin="0,0,20,8">
+                        <TextBlock Text="{DynamicResource UI_ChannelPreview_Width}" Style="{StaticResource SettingsRowLabel}" Margin="0,0,8,0"/>
+                        <TextBox x:Name="TbChannelPreviewWidth" Width="76" Height="32" HorizontalContentAlignment="Center"/>
+                        <TextBlock Text="px" Style="{StaticResource SettingsValue}" Margin="6,0,0,0"/>
+                      </StackPanel>
+                      <StackPanel Orientation="Horizontal" Margin="0,0,20,8">
+                        <TextBlock Text="{DynamicResource UI_ChannelPreview_Height}" Style="{StaticResource SettingsRowLabel}" Margin="0,0,8,0"/>
+                        <TextBox x:Name="TbChannelPreviewHeight" Width="76" Height="32" HorizontalContentAlignment="Center"/>
+                        <TextBlock Text="px" Style="{StaticResource SettingsValue}" Margin="6,0,0,0"/>
+                      </StackPanel>
+                      <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                        <TextBlock Text="{DynamicResource UI_ChannelPreview_Concurrent}" Style="{StaticResource SettingsRowLabel}" Margin="0,0,8,0"/>
+                        <TextBox x:Name="TbChannelPreviewConcurrent" Width="76" Height="32" HorizontalContentAlignment="Center"/>
+                      </StackPanel>
+                    </WrapPanel>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="26,0,0,4" Text="{DynamicResource UI_ChannelPreview_SizeHint}"/>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="26,2,0,0" Text="{DynamicResource UI_ChannelPreview_ConcurrentHint}"/>
                   </StackPanel>
                 </Border>
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16">
+
+                <Border Style="{StaticResource SettingsCard}" Margin="0">
                   <controls:LogoDrawer x:Name="LogoSettingsControl"/>
                 </Border>
               </StackPanel>
@@ -645,9 +879,10 @@
 
           <!-- 录制 -->
           <TabItem x:Name="TabRecording" Header="{DynamicResource UI_TabRecording}">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
-              <StackPanel Margin="16,8,24,8">
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
+              <StackPanel Margin="24,20,24,28">
+                <TextBlock Style="{StaticResource SettingsPageTitle}" Text="{DynamicResource UI_TabRecording}"/>
+                <Border Style="{StaticResource SettingsCard}" Margin="0">
                   <controls:RecordingDrawer x:Name="RecordingSettingsControl"/>
                 </Border>
               </StackPanel>
@@ -657,9 +892,10 @@
           <!-- Web远程 -->
           <!-- VOD collection sites -->
           <TabItem x:Name="TabVod" Header="{DynamicResource UI_TabVod}">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
-              <StackPanel Margin="16,8,24,8">
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
+              <StackPanel Margin="24,20,24,28">
+                <TextBlock Style="{StaticResource SettingsPageTitle}" Text="{DynamicResource UI_TabVod}"/>
+                <Border Style="{StaticResource SettingsCard}" Margin="0">
                   <controls:VodSettingsView x:Name="VodSettingsControl"/>
                 </Border>
               </StackPanel>
@@ -667,261 +903,237 @@
           </TabItem>
 
           <TabItem x:Name="TabNetwork" Header="{DynamicResource UI_TabNetwork}">
-            <ScrollViewer x:Name="NetworkScrollViewer" VerticalScrollBarVisibility="Auto" Background="Transparent">
-              <StackPanel Margin="16,8,24,8">
-                <!-- 网络播放设置 -->
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
+            <ScrollViewer x:Name="NetworkScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
+              <StackPanel Margin="24,20,24,28">
+                <TextBlock Style="{StaticResource SettingsPageTitle}" Text="{DynamicResource UI_TabNetwork}"/>
+
+                <Border Style="{StaticResource SettingsCard}">
                   <StackPanel>
-                    <TextBlock Text="{DynamicResource UI_NetworkPlayback}" FontWeight="SemiBold" Margin="0,0,0,12"/>
-                    <Grid>
-                      <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                      </Grid.RowDefinitions>
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                      </Grid.ColumnDefinitions>
-
-                      <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource UI_Playback_CacheSecs}" VerticalAlignment="Center" Margin="0,0,16,0"/>
-                      <TextBox x:Name="TbCacheSecs" Grid.Row="0" Grid.Column="1" Height="24"/>
-
-                      <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource UI_Playback_DemuxerMaxBytes}" VerticalAlignment="Center" Margin="0,12,16,0"/>
-                      <TextBox x:Name="TbMaxBytes" Grid.Row="1" Grid.Column="1" Height="24" Margin="0,12,0,0"/>
-
-                      <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource UI_Playback_DemuxerMaxBackBytes}" VerticalAlignment="Center" Margin="0,12,16,0"/>
-                      <TextBox x:Name="TbMaxBackBytes" Grid.Row="2" Grid.Column="1" Height="24" Margin="0,12,0,0"/>
-
-                      <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource UI_Playback_FCCPrefetch}" VerticalAlignment="Center" Margin="0,12,16,0"/>
-                      <TextBox x:Name="TbFccPrefetch" Grid.Row="3" Grid.Column="1" Height="24" Margin="0,12,0,0"/>
-
-                      <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource UI_Playback_TimeoutSec}" VerticalAlignment="Center" Margin="0,12,16,0"/>
-                      <TextBox x:Name="TbSourceTimeout" Grid.Row="4" Grid.Column="1" Height="24" Margin="0,12,0,0"/>
-
-                      <CheckBox x:Name="CbAdaptive" Grid.Row="5" Grid.ColumnSpan="2" Content="{DynamicResource UI_Playback_EnableAdaptive}" Margin="0,12,0,0"/>
-                      <TextBlock Grid.Row="6" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" Margin="0,2,0,0"
-                                 Text="{DynamicResource UI_Playback_AdaptiveHint}" TextWrapping="Wrap"/>
-                      
-                      <CheckBox x:Name="CbHlsStart" Grid.Row="7" Grid.ColumnSpan="2" Content="{DynamicResource UI_Playback_HlsStartLive}" Margin="0,8,0,0"/>
-                      <TextBlock Grid.Row="8" Grid.Column="0" Text="{DynamicResource UI_Playback_HlsReadahead}" VerticalAlignment="Center" Margin="0,8,16,0"/>
-                      <TextBox x:Name="TbHlsReadahead" Grid.Row="8" Grid.Column="1" Height="24" />
-                      <TextBlock Grid.Row="9" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" Margin="0,2,0,0"
-                                 Text="{DynamicResource UI_Playback_HlsHint}" TextWrapping="Wrap"/>
-
-                      <TextBlock Grid.Row="10" Grid.Column="0" Text="{DynamicResource UI_Playback_MpvNetworkTimeout}" VerticalAlignment="Center" Margin="0,8,16,0"/>
-                      <TextBox x:Name="TbMpvTimeout" Grid.Row="10" Grid.Column="1" Height="24"/>
-                      <TextBlock Grid.Row="11" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" Margin="0,2,0,0"
-                                 Text="{DynamicResource UI_Playback_MpvTimeoutHint}" TextWrapping="Wrap"/>
-
-                      <TextBlock Grid.Row="12" Grid.Column="0" Text="{DynamicResource UI_Playback_LiveReconnectWait}" VerticalAlignment="Center" Margin="0,8,16,0"/>
-                      <TextBox x:Name="TbLiveReconnectWait" Grid.Row="12" Grid.Column="1" Height="24"/>
-                      <TextBlock Grid.Row="13" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" Margin="0,2,0,0"
-                                 Text="{DynamicResource UI_Playback_LiveReconnectHint}" TextWrapping="Wrap"/>
-
-                      <TextBlock Grid.Row="14" Grid.ColumnSpan="2" Text="{DynamicResource UI_HttpHeader_Section}" FontWeight="SemiBold" Margin="0,16,0,8"/>
-                      <TextBlock Grid.Row="15" Grid.Column="0" Text="{DynamicResource UI_HttpHeader_Headers}" VerticalAlignment="Top" Margin="0,0,16,0"/>
-                      <TextBox x:Name="TbHttpHeaders" Grid.Row="15" Grid.Column="1" Height="72" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
-                      <TextBlock Grid.Row="16" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" Margin="0,4,0,8"
-                                 Text="{DynamicResource UI_HttpHeader_HeadersHint}" TextWrapping="Wrap"/>
+                    <TextBlock Style="{StaticResource SettingsSectionTitle}" Text="{DynamicResource UI_NetworkPlayback}"/>
+                    <Grid Margin="0,0,0,10">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_Playback_CacheSecs}"/>
+                      <TextBox x:Name="TbCacheSecs" Grid.Column="1" Width="300" Height="32" HorizontalAlignment="Left"/>
                     </Grid>
-                  </StackPanel>
-                </Border>
+                    <Grid Margin="0,0,0,10">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_Playback_DemuxerMaxBytes}"/>
+                      <TextBox x:Name="TbMaxBytes" Grid.Column="1" Width="300" Height="32" HorizontalAlignment="Left"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,10">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_Playback_DemuxerMaxBackBytes}"/>
+                      <TextBox x:Name="TbMaxBackBytes" Grid.Column="1" Width="300" Height="32" HorizontalAlignment="Left"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,10">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_Playback_FCCPrefetch}"/>
+                      <TextBox x:Name="TbFccPrefetch" Grid.Column="1" Width="300" Height="32" HorizontalAlignment="Left"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,14">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_Playback_TimeoutSec}"/>
+                      <TextBox x:Name="TbSourceTimeout" Grid.Column="1" Width="300" Height="32" HorizontalAlignment="Left"/>
+                    </Grid>
 
-                <!-- 源健康检查 -->
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
-                  <StackPanel>
-                    <TextBlock Text="{DynamicResource UI_SourceHealth_Title}" FontWeight="SemiBold" Margin="0,0,0,12"/>
-                    <CheckBox x:Name="CbSourceHealthEnable" Content="{DynamicResource UI_SourceHealth_Enable}"/>
-                    <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" Margin="24,2,0,0" TextWrapping="Wrap" Text="{DynamicResource UI_SourceHealth_Hint}"/>
-                    <StackPanel Orientation="Horizontal" Margin="24,10,0,0">
-                      <TextBlock Text="{DynamicResource UI_SourceHealth_Concurrent}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                      <TextBox x:Name="TbSourceHealthConcurrent" Width="60" Height="24"/>
-                    </StackPanel>
-                    <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" Margin="24,4,0,0" TextWrapping="Wrap" Text="{DynamicResource UI_SourceHealth_ConcurrentHint}"/>
-                  </StackPanel>
-                </Border>
-
-                <!-- RTSP设置 -->
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
-                  <StackPanel>
-                    <TextBlock Text="{DynamicResource UI_RtspSettings}" FontWeight="SemiBold" Margin="0,0,0,12"/>
                     <Grid>
-                      <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                      </Grid.RowDefinitions>
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                      </Grid.ColumnDefinitions>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="1">
+                        <CheckBox x:Name="CbAdaptive" Content="{DynamicResource UI_Playback_EnableAdaptive}"/>
+                        <TextBlock Style="{StaticResource SettingsHint}" Margin="0,4,0,10" Text="{DynamicResource UI_Playback_AdaptiveHint}"/>
+                      </StackPanel>
+                    </Grid>
+                    <Grid>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <CheckBox x:Name="CbHlsStart" Grid.Column="1" Content="{DynamicResource UI_Playback_HlsStartLive}"/>
+                    </Grid>
+                    <Grid Margin="0,10,0,0">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_Playback_HlsReadahead}"/>
+                      <TextBox x:Name="TbHlsReadahead" Grid.Column="1" Width="300" Height="32" HorizontalAlignment="Left"/>
+                    </Grid>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="230,4,0,12" Text="{DynamicResource UI_Playback_HlsHint}"/>
 
-                      <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource UI_RtspTransport}" VerticalAlignment="Center" Margin="0,0,16,0"/>
-                      <ComboBox x:Name="CbRtspTransport" Grid.Row="0" Grid.Column="1" Width="160" HorizontalAlignment="Left">
+                    <Grid Margin="0,0,0,10">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_Playback_MpvNetworkTimeout}"/>
+                      <TextBox x:Name="TbMpvTimeout" Grid.Column="1" Width="300" Height="32" HorizontalAlignment="Left"/>
+                    </Grid>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="230,0,0,12" Text="{DynamicResource UI_Playback_MpvTimeoutHint}"/>
+
+                    <Grid Margin="0,0,0,10">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_Playback_LiveReconnectWait}"/>
+                      <TextBox x:Name="TbLiveReconnectWait" Grid.Column="1" Width="300" Height="32" HorizontalAlignment="Left"/>
+                    </Grid>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="230,0,0,0" Text="{DynamicResource UI_Playback_LiveReconnectHint}"/>
+
+                    <Border Style="{StaticResource SettingsDivider}"/>
+                    <TextBlock Style="{StaticResource SettingsSubTitle}" Text="{DynamicResource UI_HttpHeader_Section}"/>
+                    <Grid Margin="0,0,0,0">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_HttpHeader_Headers}" VerticalAlignment="Top" Margin="0,6,16,0"/>
+                      <TextBox x:Name="TbHttpHeaders" Grid.Column="1" Width="460" Height="84" HorizontalAlignment="Left" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Padding="8,6"/>
+                    </Grid>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="230,6,0,0" Text="{DynamicResource UI_HttpHeader_HeadersHint}"/>
+                  </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource SettingsCard}">
+                  <StackPanel>
+                    <TextBlock Style="{StaticResource SettingsSectionTitle}" Text="{DynamicResource UI_SourceHealth_Title}"/>
+                    <Grid>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="1">
+                        <CheckBox x:Name="CbSourceHealthEnable" Content="{DynamicResource UI_SourceHealth_Enable}"/>
+                        <TextBlock Style="{StaticResource SettingsHint}" Margin="0,4,0,12" Text="{DynamicResource UI_SourceHealth_Hint}"/>
+                      </StackPanel>
+                    </Grid>
+                    <Grid Margin="0,0,0,0">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_SourceHealth_Concurrent}"/>
+                      <TextBox x:Name="TbSourceHealthConcurrent" Grid.Column="1" Width="120" Height="32" HorizontalAlignment="Left"/>
+                    </Grid>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="230,4,0,0" Text="{DynamicResource UI_SourceHealth_ConcurrentHint}"/>
+                  </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource SettingsCard}">
+                  <StackPanel>
+                    <TextBlock Style="{StaticResource SettingsSectionTitle}" Text="{DynamicResource UI_RtspSettings}"/>
+                    <Grid Margin="0,0,0,10">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_RtspTransport}"/>
+                      <ComboBox x:Name="CbRtspTransport" Grid.Column="1" Width="200" HorizontalAlignment="Left">
                         <ComboBoxItem Content="{DynamicResource UI_RtspTransport_TCP}" Tag="tcp"/>
                         <ComboBoxItem Content="{DynamicResource UI_RtspTransport_UDP}" Tag="udp"/>
                         <ComboBoxItem Content="{DynamicResource UI_RtspTransport_HTTP}" Tag="http"/>
                       </ComboBox>
-
-                      <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource UI_RtspUserAgent}" VerticalAlignment="Center" Margin="0,8,16,0"/>
-                      <TextBox x:Name="TbRtspUserAgent" Grid.Row="1" Grid.Column="1" Height="24" Margin="0,8,0,0"/>
-
-                      <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource UI_RtspUser}" VerticalAlignment="Center" Margin="0,8,16,0"/>
-                      <TextBox x:Name="TbRtspUser" Grid.Row="2" Grid.Column="1" Height="24" Margin="0,8,0,0"/>
-
-                      <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource UI_RtspPassword}" VerticalAlignment="Center" Margin="0,8,16,0"/>
-                      <PasswordBox x:Name="PbRtspPassword" Grid.Row="3" Grid.Column="1" Height="30" Margin="0,8,0,0"/>
-
-                      <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource UI_TestUrl}" VerticalAlignment="Center" Margin="0,8,16,0"/>
-                      <TextBox x:Name="TbTestUrl" Grid.Row="4" Grid.Column="1" Height="24" Margin="0,8,0,0"/>
-
-                      <StackPanel Grid.Row="5" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,8,0,0">
-                        <Button x:Name="BtnTestHttp" Content="{DynamicResource UI_TestHttp}" Width="80" Height="30" Margin="0,0,8,0" Click="BtnTestHttp_Click" Style="{StaticResource ChipButton}"/>
-                        <Button x:Name="BtnTestRtsp" Content="{DynamicResource UI_TestRtsp}" Width="80" Height="30" Click="BtnTestRtsp_Click" Style="{StaticResource ChipButton}"/>
-                      </StackPanel>
                     </Grid>
+                    <Grid Margin="0,0,0,10">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_RtspUserAgent}"/>
+                      <TextBox x:Name="TbRtspUserAgent" Grid.Column="1" Height="32"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,10">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_RtspUser}"/>
+                      <TextBox x:Name="TbRtspUser" Grid.Column="1" Height="32"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,10">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_RtspPassword}"/>
+                      <PasswordBox x:Name="PbRtspPassword" Grid.Column="1" Height="32"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,12">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_TestUrl}"/>
+                      <TextBox x:Name="TbTestUrl" Grid.Column="1" Height="32"/>
+                    </Grid>
+                    <WrapPanel Orientation="Horizontal" Margin="230,0,0,0">
+                      <Button x:Name="BtnTestHttp" Content="{DynamicResource UI_TestHttp}" MinWidth="88" Height="32" Margin="0,0,8,6" Click="BtnTestHttp_Click" Style="{StaticResource ChipButton}"/>
+                      <Button x:Name="BtnTestRtsp" Content="{DynamicResource UI_TestRtsp}" MinWidth="88" Height="32" Margin="0,0,8,6" Click="BtnTestRtsp_Click" Style="{StaticResource ChipButton}"/>
+                    </WrapPanel>
                   </StackPanel>
                 </Border>
 
-                <!-- rtp2httpd 时区 / 无缝时移 -->
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
+                <Border Style="{StaticResource SettingsCard}">
                   <StackPanel>
-                    <TextBlock Text="{DynamicResource UI_Rtp2httpd_Title}" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                    <TextBlock Style="{StaticResource SettingsSectionTitle}" Text="{DynamicResource UI_Rtp2httpd_Title}"/>
                     <Grid>
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                      </Grid.ColumnDefinitions>
-                      <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                      </Grid.RowDefinitions>
-
-                      <CheckBox x:Name="ChkRtp2httpdTz" Grid.Row="0" Grid.ColumnSpan="2" Content="{DynamicResource UI_Rtp2httpd_Tz}"/>
-
-                      <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource UI_Rtp2httpd_TzOffset}" VerticalAlignment="Center" Margin="0,8,16,0"/>
-                      <TextBox x:Name="TbRtp2httpdTzOffset" Grid.Row="1" Grid.Column="1" Width="80" Height="24" HorizontalAlignment="Left" Margin="0,8,0,0"/>
-
-                      <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource UI_Rtp2httpd_Ua}" VerticalAlignment="Center" Margin="0,8,16,0"/>
-                      <TextBox x:Name="TbRtp2httpdUserAgent" Grid.Row="2" Grid.Column="1" Height="24" Margin="0,8,0,0"/>
-
-                      <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource UI_ExtraPlaybackQuery}" VerticalAlignment="Center" Margin="0,8,16,0"/>
-                      <TextBox x:Name="TbExtraPlaybackQuery" Grid.Row="3" Grid.Column="1" Height="24" Margin="0,8,0,0"/>
-
-                      <CheckBox x:Name="ChkAllowInvalidCert" Grid.Row="4" Grid.ColumnSpan="2" Margin="0,10,0,0" Content="{DynamicResource UI_AllowInvalidCert}"/>
-
-                      <TextBlock Grid.Row="5" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" Margin="0,6,0,0" TextWrapping="Wrap" Text="{DynamicResource UI_Rtp2httpd_Hint}"/>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <CheckBox x:Name="ChkRtp2httpdTz" Grid.Column="1" Content="{DynamicResource UI_Rtp2httpd_Tz}" Margin="0,0,0,10"/>
                     </Grid>
+                    <Grid Margin="0,0,0,10">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_Rtp2httpd_TzOffset}"/>
+                      <TextBox x:Name="TbRtp2httpdTzOffset" Grid.Column="1" Width="120" Height="32" HorizontalAlignment="Left"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,10">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_Rtp2httpd_Ua}"/>
+                      <TextBox x:Name="TbRtp2httpdUserAgent" Grid.Column="1" Height="32"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,12">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_ExtraPlaybackQuery}"/>
+                      <TextBox x:Name="TbExtraPlaybackQuery" Grid.Column="1" Height="32"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,8">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <CheckBox x:Name="ChkAllowInvalidCert" Grid.Column="1" Content="{DynamicResource UI_AllowInvalidCert}"/>
+                    </Grid>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="230,0,0,0" Text="{DynamicResource UI_Rtp2httpd_Hint}"/>
                   </StackPanel>
                 </Border>
 
-                <!-- CDN/镜像 -->
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
+                <Border Style="{StaticResource SettingsCard}">
                   <StackPanel>
-                    <TextBlock Text="{DynamicResource UI_CdnLines}" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                    <TextBlock Style="{StaticResource SettingsSectionTitle}" Text="{DynamicResource UI_CdnLines}"/>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="0,0,0,10" Text="{DynamicResource UI_Cdn_Help}"/>
                     <Grid>
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                      </Grid.ColumnDefinitions>
-                      <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                      </Grid.RowDefinitions>
-                      <TextBlock Text="{DynamicResource UI_Cdn_Help}" Grid.Row="0" Grid.ColumnSpan="2" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8" TextWrapping="Wrap"/>
-                      <TextBox x:Name="TbNewCdn" Grid.Row="1" Height="24" Grid.Column="0" ToolTip="{DynamicResource UI_Cdn_Example}"/>
-                      <Button Grid.Row="1" Grid.Column="1" Content="{DynamicResource UI_Add}" Width="68" Margin="8,0,0,0" Click="BtnCdnAdd_Click" Style="{StaticResource ChipButton}"/>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <TextBox x:Name="TbNewCdn" Grid.Column="0" Height="32" ToolTip="{DynamicResource UI_Cdn_Example}"/>
+                      <Button Grid.Column="1" Content="{DynamicResource UI_Add}" MinWidth="72" Height="32" Margin="8,0,0,0" Click="BtnCdnAdd_Click" Style="{StaticResource ChipButton}"/>
                     </Grid>
-                    <Grid Margin="0,8,0,0">
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                      </Grid.ColumnDefinitions>
-                      <ListBox x:Name="ListCdn" Grid.Column="0" Height="160" PreviewMouseWheel="ListCdn_PreviewMouseWheel"/>
-                      <StackPanel Grid.Column="1" Orientation="Vertical" Margin="8,0,0,0">
-                        <Button Content="{DynamicResource UI_MoveUp}" Width="68" Click="BtnCdnUp_Click" Style="{StaticResource ChipButton}"/>
-                        <Button Content="{DynamicResource UI_MoveDown}" Width="68" Margin="0,6,0,0" Click="BtnCdnDown_Click" Style="{StaticResource ChipButton}"/>
-                        <Button Content="{DynamicResource UI_Delete}" Width="68" Margin="0,6,0,0" Click="BtnCdnRemove_Click" Style="{StaticResource ChipButton}"/>
-                        <Button Content="{DynamicResource UI_SortBySpeed}" Width="68" Margin="0,6,0,0" Click="BtnCdnSpeedTest_Click" Style="{StaticResource ChipButton}"/>
-                      </StackPanel>
-                    </Grid>
+                    <ListBox x:Name="ListCdn" Height="150" Margin="0,10,0,0" PreviewMouseWheel="ListCdn_PreviewMouseWheel"/>
+                    <WrapPanel Orientation="Horizontal" Margin="0,10,0,0">
+                      <Button Content="{DynamicResource UI_MoveUp}" MinWidth="84" Height="32" Margin="0,0,8,6" Click="BtnCdnUp_Click" Style="{StaticResource ChipButton}"/>
+                      <Button Content="{DynamicResource UI_MoveDown}" MinWidth="84" Height="32" Margin="0,0,8,6" Click="BtnCdnDown_Click" Style="{StaticResource ChipButton}"/>
+                      <Button Content="{DynamicResource UI_Delete}" MinWidth="84" Height="32" Margin="0,0,8,6" Click="BtnCdnRemove_Click" Style="{StaticResource ChipButton}"/>
+                      <Button Content="{DynamicResource UI_SortBySpeed}" MinWidth="84" Height="32" Margin="0,0,8,6" Click="BtnCdnSpeedTest_Click" Style="{StaticResource ChipButton}"/>
+                    </WrapPanel>
                   </StackPanel>
                 </Border>
 
-                <!-- WebDAV -->
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16">
+                <Border Style="{StaticResource SettingsCard}" Margin="0">
                   <StackPanel>
-                    <TextBlock Text="{DynamicResource UI_WebDAV_Tab}" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                    <TextBlock Style="{StaticResource SettingsSectionTitle}" Text="{DynamicResource UI_WebDAV_Tab}"/>
                     <Grid>
-                      <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                      </Grid.RowDefinitions>
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                      </Grid.ColumnDefinitions>
-                      <CheckBox x:Name="CbWebDavEnabled" Grid.Row="0" Grid.ColumnSpan="2" Content="{DynamicResource UI_WebDAV_Enable}"/>
-                      <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource UI_WebDAV_BaseUrl}" VerticalAlignment="Center" Margin="0,8,16,0"/>
-                      <TextBox x:Name="TbWebDavBase" Grid.Row="1" Grid.Column="1" Height="24" Margin="0,8,0,0" MinWidth="320"/>
-                      <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" Margin="0,2,0,0" TextWrapping="Wrap"
-                                 Text="{DynamicResource UI_WebDAV_BaseUrl_Help}"/>
-                      <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource UI_WebDAV_Username}" VerticalAlignment="Center" Margin="0,8,16,0"/>
-                      <TextBox x:Name="TbWebDavUser" Grid.Row="3" Grid.Column="1" Height="24" Margin="0,8,0,0" MinWidth="320"/>
-                      <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource UI_WebDAV_Token}" VerticalAlignment="Center" Margin="0,8,16,0"/>
-                      <PasswordBox x:Name="PbWebDavToken" Grid.Row="4" Grid.Column="1" Height="30" Margin="0,8,0,0" MinWidth="320"/>
-                      <CheckBox x:Name="CbWebDavSelfSigned" Grid.Row="5" Grid.ColumnSpan="2" Content="{DynamicResource UI_WebDAV_AllowSelfSigned}" Margin="0,8,0,0"/>
-                      <TextBlock Grid.Row="6" Grid.Column="0" Text="{DynamicResource UI_WebDAV_RootPath}" VerticalAlignment="Center" Margin="0,8,16,0"/>
-                      <TextBox x:Name="TbWebDavRoot" Grid.Row="6" Grid.Column="1" Height="24" Margin="0,8,0,0" MinWidth="320"/>
-                      <TextBlock Grid.Row="7" Grid.Column="0" Text="{DynamicResource UI_WebDAV_RecordingsPath}" VerticalAlignment="Center" Margin="0,8,16,0"/>
-                      <TextBox x:Name="TbWebDavRec" Grid.Row="7" Grid.Column="1" Height="24" Margin="0,8,0,0" MinWidth="320"/>
-                      <TextBlock Grid.Row="8" Grid.Column="0" Text="{DynamicResource UI_WebDAV_UserDataPath}" VerticalAlignment="Center" Margin="0,8,16,0"/>
-                      <TextBox x:Name="TbWebDavUserData" Grid.Row="8" Grid.Column="1" Height="24" Margin="0,8,0,0" MinWidth="320"/>
-                      <WrapPanel Grid.Row="9" Grid.ColumnSpan="2" Margin="0,12,0,0">
-                        <Button x:Name="BtnWebDavTest" Content="{DynamicResource UI_WebDAV_TestConnection}" MinWidth="100" Height="30" Margin="0,0,12,0" Click="BtnWebDavTest_Click" Style="{StaticResource ChipButton}"/>
-                        <Button x:Name="BtnWebDavBackup" Content="{DynamicResource UI_WebDAV_BackupUserData}" MinWidth="120" Height="30" Click="BtnWebDavBackup_Click" Style="{StaticResource ChipButton}"/>
-                        <Button x:Name="BtnWebDavRestore" Content="{DynamicResource UI_WebDAV_RestoreUserData}" MinWidth="120" Height="30" Margin="12,0,0,0" Click="BtnWebDavRestore_Click" Style="{StaticResource ChipButton}"/>
-                        <Button x:Name="BtnWebDavTestRecWrite" Content="{DynamicResource UI_WebDAV_TestRecordingsWrite}" MinWidth="150" Height="30" Margin="12,0,0,0" Click="BtnWebDavTestRecordingsWrite_Click" Style="{StaticResource ChipButton}"/>
-                      </WrapPanel>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <CheckBox x:Name="CbWebDavEnabled" Grid.Column="1" Content="{DynamicResource UI_WebDAV_Enable}" Margin="0,0,0,12"/>
                     </Grid>
+                    <Grid Margin="0,0,0,0">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_WebDAV_BaseUrl}"/>
+                      <TextBox x:Name="TbWebDavBase" Grid.Column="1" Height="32"/>
+                    </Grid>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="230,4,0,12" Text="{DynamicResource UI_WebDAV_BaseUrl_Help}"/>
+                    <Grid Margin="0,0,0,10">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_WebDAV_Username}"/>
+                      <TextBox x:Name="TbWebDavUser" Grid.Column="1" Height="32"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,10">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_WebDAV_Token}"/>
+                      <PasswordBox x:Name="PbWebDavToken" Grid.Column="1" Height="32"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,10">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <CheckBox x:Name="CbWebDavSelfSigned" Grid.Column="1" Content="{DynamicResource UI_WebDAV_AllowSelfSigned}"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,10">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_WebDAV_RootPath}"/>
+                      <TextBox x:Name="TbWebDavRoot" Grid.Column="1" Height="32"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,10">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_WebDAV_RecordingsPath}"/>
+                      <TextBox x:Name="TbWebDavRec" Grid.Column="1" Height="32"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,12">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_WebDAV_UserDataPath}"/>
+                      <TextBox x:Name="TbWebDavUserData" Grid.Column="1" Height="32"/>
+                    </Grid>
+                    <WrapPanel Orientation="Horizontal" Margin="230,0,0,0">
+                      <Button x:Name="BtnWebDavTest" Content="{DynamicResource UI_WebDAV_TestConnection}" MinWidth="104" Height="32" Margin="0,0,10,6" Click="BtnWebDavTest_Click" Style="{StaticResource ChipButton}"/>
+                      <Button x:Name="BtnWebDavBackup" Content="{DynamicResource UI_WebDAV_BackupUserData}" MinWidth="104" Height="32" Margin="0,0,10,6" Click="BtnWebDavBackup_Click" Style="{StaticResource ChipButton}"/>
+                      <Button x:Name="BtnWebDavRestore" Content="{DynamicResource UI_WebDAV_RestoreUserData}" MinWidth="104" Height="32" Margin="0,0,10,6" Click="BtnWebDavRestore_Click" Style="{StaticResource ChipButton}"/>
+                      <Button x:Name="BtnWebDavTestRecWrite" Content="{DynamicResource UI_WebDAV_TestRecordingsWrite}" MinWidth="104" Height="32" Margin="0,0,10,6" Click="BtnWebDavTestRecordingsWrite_Click" Style="{StaticResource ChipButton}"/>
+                    </WrapPanel>
                   </StackPanel>
                 </Border>
               </StackPanel>
@@ -935,185 +1147,145 @@
 
           <!-- 遥控器 -->
           <TabItem x:Name="TabWebRemote" Header="{DynamicResource UI_TabWebRemote}">
-            <ScrollViewer x:Name="WebRemoteScrollViewer" VerticalScrollBarVisibility="Auto" Background="Transparent">
-              <StackPanel Margin="16,8,24,8">
-                <!-- Web远程控制 -->
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
+            <ScrollViewer x:Name="WebRemoteScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
+              <StackPanel Margin="24,20,24,28">
+                <TextBlock Style="{StaticResource SettingsPageTitle}" Text="{DynamicResource UI_TabWebRemote}"/>
+
+                <Border Style="{StaticResource SettingsCard}">
                   <StackPanel>
-                    <TextBlock Text="{DynamicResource UI_WebRemote_Tab}" FontWeight="SemiBold" Margin="0,0,0,12"/>
-                    <Grid>
-                      <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                      </Grid.RowDefinitions>
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                      </Grid.ColumnDefinitions>
+                    <TextBlock Style="{StaticResource SettingsSectionTitle}" Text="{DynamicResource UI_WebRemote_Tab}"/>
+                    <CheckBox x:Name="CbWebRemoteEnabled" Content="{DynamicResource UI_WebRemote_Enable}" Margin="0,0,0,12" Checked="CbWebRemoteEnabled_Changed" Unchecked="CbWebRemoteEnabled_Changed"/>
+                    <Grid Margin="0,0,0,12">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_WebRemote_Port}"/>
+                      <TextBox x:Name="TbWebRemotePort" Grid.Column="1" Width="120" Height="32" HorizontalAlignment="Left" TextChanged="TbWebRemotePort_TextChanged"/>
+                    </Grid>
+                    <CheckBox x:Name="CbWebRemotePassword" Content="{DynamicResource UI_WebRemote_RequirePassword}" Margin="0,0,0,8"/>
+                    <TextBox x:Name="TbWebRemotePassword" Height="32" Margin="26,0,0,12"/>
+                    <Border Style="{StaticResource SettingsDivider}" Margin="0,2,0,12"/>
+                    <CheckBox x:Name="CbWebRemoteShowChannels" Content="{DynamicResource UI_WebRemote_ShowChannels}" IsChecked="True" Margin="0,0,0,8"/>
+                    <CheckBox x:Name="CbWebRemoteShowEpg" Content="{DynamicResource UI_WebRemote_ShowEpg}" IsChecked="True" Margin="0,0,0,8"/>
+                    <CheckBox x:Name="CbWebRemoteShowChannelNumber" Content="{DynamicResource UI_WebRemote_ShowChannelNumber}" IsChecked="True" Margin="0,0,0,12"/>
+                    <Grid Margin="0,0,0,10">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_WebRemote_MaxEpgItems}"/>
+                      <TextBox x:Name="TbWebRemoteMaxEpgItems" Grid.Column="1" Width="120" Height="32" HorizontalAlignment="Left"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,8">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock x:Name="TbWebRemoteCertStatus" Grid.Column="0" Style="{StaticResource SettingsValue}" TextWrapping="Wrap" Margin="0,0,16,0"/>
+                      <Button x:Name="BtnWebRemoteCertRegenerate" Grid.Column="1" Content="{DynamicResource UI_WebRemote_CertRegenerate}" MinWidth="104" Height="32" HorizontalAlignment="Left" Click="BtnWebRemoteCertRegenerate_Click" Style="{StaticResource ChipButton}"/>
+                    </Grid>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="0,0,0,8" Text="{DynamicResource UI_WebRemote_CertHint}"/>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="0,0,0,0" Text="{DynamicResource UI_WebRemote_Hint}"/>
+                  </StackPanel>
+                </Border>
 
-                      <CheckBox x:Name="CbWebRemoteEnabled" Grid.Row="0" Grid.ColumnSpan="2" Content="{DynamicResource UI_WebRemote_Enable}" Margin="0,0,0,16" Checked="CbWebRemoteEnabled_Changed" Unchecked="CbWebRemoteEnabled_Changed"/>
-
-                      <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource UI_WebRemote_Port}" VerticalAlignment="Center" Margin="0,0,16,8"/>
-                      <TextBox x:Name="TbWebRemotePort" Grid.Row="1" Grid.Column="1" Width="100" Height="24" HorizontalAlignment="Left" Margin="0,0,0,8" TextChanged="TbWebRemotePort_TextChanged"/>
-
-                      <CheckBox x:Name="CbWebRemotePassword" Grid.Row="2" Grid.ColumnSpan="2" Content="{DynamicResource UI_WebRemote_RequirePassword}" Margin="0,16,0,8"/>
-                      <TextBox x:Name="TbWebRemotePassword" Grid.Row="3" Grid.ColumnSpan="2" Height="24" Margin="0,0,0,16"/>
-
-                      <CheckBox x:Name="CbWebRemoteShowChannels" Grid.Row="4" Grid.ColumnSpan="2" Content="{DynamicResource UI_WebRemote_ShowChannels}" IsChecked="True" Margin="0,0,0,8"/>
-
-                      <CheckBox x:Name="CbWebRemoteShowEpg" Grid.Row="5" Grid.ColumnSpan="2" Content="{DynamicResource UI_WebRemote_ShowEpg}" IsChecked="True" Margin="0,0,0,8"/>
-
-                      <CheckBox x:Name="CbWebRemoteShowChannelNumber" Grid.Row="6" Grid.ColumnSpan="2" Content="{DynamicResource UI_WebRemote_ShowChannelNumber}" IsChecked="True" Margin="0,0,0,8"/>
-
-                      <TextBlock Grid.Row="7" Grid.Column="0" Text="{DynamicResource UI_WebRemote_MaxEpgItems}" VerticalAlignment="Center" Margin="0,0,16,8"/>
-                      <TextBox x:Name="TbWebRemoteMaxEpgItems" Grid.Row="7" Grid.Column="1" Width="100" Height="24" HorizontalAlignment="Left" Margin="0,0,0,8"/>
-
-                      <TextBlock x:Name="TbWebRemoteCertStatus" Grid.Row="8" Grid.Column="0" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" Margin="0,0,16,8"/>
-                      <Button x:Name="BtnWebRemoteCertRegenerate" Grid.Row="8" Grid.Column="1" Content="{DynamicResource UI_WebRemote_CertRegenerate}" MinWidth="96" Height="30" HorizontalAlignment="Left" Margin="0,0,0,8" Click="BtnWebRemoteCertRegenerate_Click" Style="{StaticResource ChipButton}"/>
-
-                      <TextBlock Grid.Row="9" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" TextWrapping="Wrap" Margin="0,0,0,8">
-                        <Run Text="{DynamicResource UI_WebRemote_CertHint}"/>
-                      </TextBlock>
-
-                      <TextBlock Grid.Row="10" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" TextWrapping="Wrap">
-                        <Run Text="{DynamicResource UI_WebRemote_Hint}"/>
-                      </TextBlock>
-
-                      <!-- 语音控制 -->
-                      <CheckBox x:Name="CbWebRemoteVoiceEnabled" Grid.Row="11" Grid.ColumnSpan="2" Content="{DynamicResource UI_WebRemote_VoiceEnable}" Margin="0,16,0,8"/>
-
-                      <CheckBox x:Name="CbWebRemoteVoiceHandsFree" Grid.Row="12" Grid.ColumnSpan="2" Content="{DynamicResource UI_WebRemote_VoiceHandsFree}" Margin="0,0,0,8"/>
-
-                      <CheckBox x:Name="CbWebRemoteVoiceSpeak" Grid.Row="13" Grid.ColumnSpan="2" Content="{DynamicResource UI_WebRemote_VoiceSpeak}" Margin="0,0,0,12"/>
-
-                      <TextBlock Grid.Row="14" Grid.Column="0" Text="{DynamicResource UI_WebRemote_VoiceLang}" VerticalAlignment="Center" Margin="0,0,16,8"/>
-                      <TextBox x:Name="TbWebRemoteVoiceLang" Grid.Row="14" Grid.Column="1" Width="120" Height="24" HorizontalAlignment="Left" Margin="0,0,0,8"/>
-
-                      <TextBlock Grid.Row="15" Grid.Column="0" Text="{DynamicResource UI_WebRemote_VoiceVolumeStep}" VerticalAlignment="Center" Margin="0,0,16,8"/>
-                      <TextBox x:Name="TbWebRemoteVoiceVolumeStep" Grid.Row="15" Grid.Column="1" Width="100" Height="24" HorizontalAlignment="Left" Margin="0,0,0,8"/>
-
-                      <TextBlock Grid.Row="16" Grid.Column="0" Text="{DynamicResource UI_WebRemote_VoiceWakeWords}" VerticalAlignment="Center" Margin="0,0,16,8"/>
-                      <TextBox x:Name="TbWebRemoteVoiceWakeWords" Grid.Row="16" Grid.Column="1" Height="24" Margin="0,0,0,8"/>
-
-                      <TextBlock Grid.Row="17" Grid.Column="0" Text="{DynamicResource UI_WebRemote_VoiceRules}" VerticalAlignment="Top" Margin="0,4,16,8"/>
-                      <TextBox x:Name="TbWebRemoteVoiceRules" Grid.Row="17" Grid.Column="1" Height="90" AcceptsReturn="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12" Margin="0,0,0,4"/>
-
-                      <TextBlock Grid.Row="18" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" TextWrapping="Wrap" Margin="0,0,0,12">
-                        <Run Text="{DynamicResource UI_WebRemote_VoiceRulesHint}"/>
-                      </TextBlock>
-
-                      <TextBlock Grid.Row="19" Grid.Column="0" Text="{DynamicResource UI_WebRemote_VoiceToken}" VerticalAlignment="Center" Margin="0,0,16,8"/>
-                      <TextBox x:Name="TbWebRemoteVoiceToken" Grid.Row="19" Grid.Column="1" Height="24" IsReadOnly="True" Margin="0,0,0,8"/>
-
-                      <TextBlock Grid.Row="20" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" TextWrapping="Wrap">
-                        <Run Text="{DynamicResource UI_WebRemote_VoiceApiHint}"/>
-                      </TextBlock>
-
-                      <!-- 语义匹配 -->
-                      <TextBlock Grid.Row="21" Grid.Column="0" Text="{DynamicResource UI_WebRemote_VoiceStrictness}" VerticalAlignment="Center" Margin="0,0,16,8"/>
-                      <ComboBox x:Name="CbWebRemoteVoiceStrictness" Grid.Row="21" Grid.Column="1" Width="140" Height="24" HorizontalAlignment="Left" Margin="0,0,0,8">
+                <Border Style="{StaticResource SettingsCard}">
+                  <StackPanel>
+                    <CheckBox x:Name="CbWebRemoteVoiceEnabled" Content="{DynamicResource UI_WebRemote_VoiceEnable}" Margin="0,0,0,12"/>
+                    <CheckBox x:Name="CbWebRemoteVoiceHandsFree" Content="{DynamicResource UI_WebRemote_VoiceHandsFree}" Margin="0,0,0,8"/>
+                    <CheckBox x:Name="CbWebRemoteVoiceSpeak" Content="{DynamicResource UI_WebRemote_VoiceSpeak}" Margin="0,0,0,14"/>
+                    <Grid Margin="0,0,0,10">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_WebRemote_VoiceLang}"/>
+                      <TextBox x:Name="TbWebRemoteVoiceLang" Grid.Column="1" Width="180" Height="32" HorizontalAlignment="Left"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,10">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_WebRemote_VoiceVolumeStep}"/>
+                      <TextBox x:Name="TbWebRemoteVoiceVolumeStep" Grid.Column="1" Width="120" Height="32" HorizontalAlignment="Left"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,10">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_WebRemote_VoiceWakeWords}"/>
+                      <TextBox x:Name="TbWebRemoteVoiceWakeWords" Grid.Column="1" Height="32"/>
+                    </Grid>
+                    <Grid Margin="0,0,0,0">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_WebRemote_VoiceRules}" VerticalAlignment="Top" Margin="0,6,16,0"/>
+                      <TextBox x:Name="TbWebRemoteVoiceRules" Grid.Column="1" Height="96" AcceptsReturn="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12" Padding="8,6"/>
+                    </Grid>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="0,6,0,12" Text="{DynamicResource UI_WebRemote_VoiceRulesHint}"/>
+                    <Grid Margin="0,0,0,10">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_WebRemote_VoiceToken}"/>
+                      <TextBox x:Name="TbWebRemoteVoiceToken" Grid.Column="1" Height="32" IsReadOnly="True"/>
+                    </Grid>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="0,0,0,12" Text="{DynamicResource UI_WebRemote_VoiceApiHint}"/>
+                    <Grid Margin="0,0,0,10">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_WebRemote_VoiceStrictness}"/>
+                      <ComboBox x:Name="CbWebRemoteVoiceStrictness" Grid.Column="1" Width="180" HorizontalAlignment="Left">
                         <ComboBoxItem Content="{DynamicResource UI_WebRemote_VoiceStrictnessLoose}" Tag="loose"/>
                         <ComboBoxItem Content="{DynamicResource UI_WebRemote_VoiceStrictnessStandard}" Tag="standard"/>
                         <ComboBoxItem Content="{DynamicResource UI_WebRemote_VoiceStrictnessStrict}" Tag="strict"/>
                       </ComboBox>
-
-                      <TextBlock Grid.Row="22" Grid.Column="0" Text="{DynamicResource UI_WebRemote_VoiceTimeHint}" VerticalAlignment="Center" Margin="0,0,16,8"/>
-                      <TextBox x:Name="TbWebRemoteVoiceTimeHint" Grid.Row="22" Grid.Column="1" Width="100" Height="24" HorizontalAlignment="Left" Margin="0,0,0,8"/>
-
-                      <CheckBox x:Name="CbWebRemoteVoiceCalendarDates" Grid.Row="23" Grid.ColumnSpan="2" Content="{DynamicResource UI_WebRemote_VoiceCalendarDates}" Margin="0,0,0,8"/>
-
-                      <CheckBox x:Name="CbWebRemoteVoiceAutoReplay" Grid.Row="24" Grid.ColumnSpan="2" Content="{DynamicResource UI_WebRemote_VoiceAutoReplay}" Margin="0,0,0,8"/>
-
-                      <TextBlock Grid.Row="25" Grid.Column="0" Text="{DynamicResource UI_WebRemote_VoiceExtraNoise}" VerticalAlignment="Center" Margin="0,0,16,8"/>
-                      <TextBox x:Name="TbWebRemoteVoiceExtraNoise" Grid.Row="25" Grid.Column="1" Height="24" Margin="0,0,0,8"/>
-
-                      <TextBlock Grid.Row="26" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" TextWrapping="Wrap" Margin="0,0,0,12">
-                        <Run Text="{DynamicResource UI_WebRemote_VoiceMatchHint}"/>
-                      </TextBlock>
-
-                      <!-- 离线语音（手机录音，本机识别） -->
-                      <CheckBox x:Name="CbWebRemoteVoiceOffline" Grid.Row="27" Grid.ColumnSpan="2" Content="{DynamicResource UI_WebRemote_VoiceOffline}" Margin="0,16,0,8" Checked="CbWebRemoteVoiceOffline_Changed" Unchecked="CbWebRemoteVoiceOffline_Changed"/>
-
-                      <StackPanel Grid.Row="28" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,8">
-                        <TextBlock x:Name="TbWebRemoteVoiceModelStatus" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" VerticalAlignment="Center" MaxWidth="320" TextWrapping="Wrap" Margin="0,0,12,0"/>
-                        <Button x:Name="BtnWebRemoteVoiceModelDownload" Content="{DynamicResource UI_WebRemote_VoiceModelDownload}" Height="24" MinWidth="110" VerticalAlignment="Center" HorizontalAlignment="Left" Click="BtnWebRemoteVoiceModelDownload_Click"/>
-                        <Button x:Name="BtnWebRemoteVoiceModelDelete" Content="{DynamicResource UI_WebRemote_VoiceModelDelete}" Height="24" MinWidth="90" Margin="8,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Left" Click="BtnWebRemoteVoiceModelDelete_Click"/>
-                      </StackPanel>
-
-                      <TextBlock Grid.Row="29" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" TextWrapping="Wrap">
-                        <Run Text="{DynamicResource UI_WebRemote_VoiceOfflineHint}"/>
-                      </TextBlock>
-
-                      <!-- 词表包（可独立升级） -->
-                      <TextBlock Grid.Row="30" Grid.Column="0" Text="{DynamicResource UI_WebRemote_VoicePackTitle}" VerticalAlignment="Center" Margin="0,12,16,8"/>
-                      <StackPanel Grid.Row="30" Grid.Column="1" Orientation="Horizontal" Margin="0,12,0,8">
-                        <TextBlock x:Name="TbWebRemoteVoicePackStatus" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" VerticalAlignment="Center" MaxWidth="300" TextWrapping="Wrap" Margin="0,0,12,0"/>
-                        <Button x:Name="BtnWebRemoteVoicePackCheck" Content="{DynamicResource UI_WebRemote_VoicePackCheck}" Height="24" MinWidth="90" VerticalAlignment="Center" Click="BtnWebRemoteVoicePackCheck_Click"/>
-                        <Button x:Name="BtnWebRemoteVoicePackImport" Content="{DynamicResource UI_WebRemote_VoicePackImport}" Height="24" MinWidth="70" Margin="8,0,0,0" VerticalAlignment="Center" Click="BtnWebRemoteVoicePackImport_Click"/>
-                        <Button x:Name="BtnWebRemoteVoicePackRemove" Content="{DynamicResource UI_WebRemote_VoicePackRemove}" Height="24" MinWidth="70" Margin="8,0,0,0" VerticalAlignment="Center" Click="BtnWebRemoteVoicePackRemove_Click"/>
-                      </StackPanel>
-
-                      <TextBlock Grid.Row="31" Grid.ColumnSpan="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" TextWrapping="Wrap">
-                        <Run Text="{DynamicResource UI_WebRemote_VoicePackHint}"/>
-                      </TextBlock>
                     </Grid>
+                    <Grid Margin="0,0,0,10">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_WebRemote_VoiceTimeHint}"/>
+                      <TextBox x:Name="TbWebRemoteVoiceTimeHint" Grid.Column="1" Width="120" Height="32" HorizontalAlignment="Left"/>
+                    </Grid>
+                    <CheckBox x:Name="CbWebRemoteVoiceCalendarDates" Content="{DynamicResource UI_WebRemote_VoiceCalendarDates}" Margin="0,0,0,8"/>
+                    <CheckBox x:Name="CbWebRemoteVoiceAutoReplay" Content="{DynamicResource UI_WebRemote_VoiceAutoReplay}" Margin="0,0,0,12"/>
+                    <Grid Margin="0,0,0,0">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_WebRemote_VoiceExtraNoise}"/>
+                      <TextBox x:Name="TbWebRemoteVoiceExtraNoise" Grid.Column="1" Height="32"/>
+                    </Grid>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="0,6,0,0" Text="{DynamicResource UI_WebRemote_VoiceMatchHint}"/>
                   </StackPanel>
                 </Border>
 
-                <!-- 扫码访问 -->
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16">
+                <Border Style="{StaticResource SettingsCard}">
                   <StackPanel>
-                    <TextBlock Text="{DynamicResource UI_WebRemote_Access}" FontWeight="SemiBold" Margin="0,0,0,12"/>
-                    <TextBlock x:Name="TbWebRemoteNotEnabled" Text="{DynamicResource UI_WebRemote_NotEnabled}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" TextWrapping="Wrap"/>
+                    <CheckBox x:Name="CbWebRemoteVoiceOffline" Content="{DynamicResource UI_WebRemote_VoiceOffline}" Margin="0,0,0,12" Checked="CbWebRemoteVoiceOffline_Changed" Unchecked="CbWebRemoteVoiceOffline_Changed"/>
+                    <WrapPanel Orientation="Horizontal" Margin="0,0,0,10">
+                      <TextBlock x:Name="TbWebRemoteVoiceModelStatus" Style="{StaticResource SettingsValue}" TextWrapping="Wrap" MaxWidth="340" Margin="0,0,14,6"/>
+                      <Button x:Name="BtnWebRemoteVoiceModelDownload" Content="{DynamicResource UI_WebRemote_VoiceModelDownload}" Height="32" MinWidth="110" Margin="0,0,8,6" VerticalAlignment="Center" Click="BtnWebRemoteVoiceModelDownload_Click"/>
+                      <Button x:Name="BtnWebRemoteVoiceModelDelete" Content="{DynamicResource UI_WebRemote_VoiceModelDelete}" Height="32" MinWidth="90" Margin="0,0,8,6" VerticalAlignment="Center" Click="BtnWebRemoteVoiceModelDelete_Click"/>
+                    </WrapPanel>
+                    <TextBlock Style="{StaticResource SettingsHint}" Text="{DynamicResource UI_WebRemote_VoiceOfflineHint}"/>
+                  </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource SettingsCard}">
+                  <StackPanel>
+                    <TextBlock Style="{StaticResource SettingsSectionTitle}" Text="{DynamicResource UI_WebRemote_VoicePackTitle}"/>
+                    <WrapPanel Orientation="Horizontal" Margin="0,0,0,10">
+                      <TextBlock x:Name="TbWebRemoteVoicePackStatus" Style="{StaticResource SettingsValue}" TextWrapping="Wrap" MaxWidth="320" Margin="0,0,14,6"/>
+                      <Button x:Name="BtnWebRemoteVoicePackCheck" Content="{DynamicResource UI_WebRemote_VoicePackCheck}" Height="32" MinWidth="90" Margin="0,0,8,6" VerticalAlignment="Center" Click="BtnWebRemoteVoicePackCheck_Click"/>
+                      <Button x:Name="BtnWebRemoteVoicePackImport" Content="{DynamicResource UI_WebRemote_VoicePackImport}" Height="32" MinWidth="70" Margin="0,0,8,6" VerticalAlignment="Center" Click="BtnWebRemoteVoicePackImport_Click"/>
+                      <Button x:Name="BtnWebRemoteVoicePackRemove" Content="{DynamicResource UI_WebRemote_VoicePackRemove}" Height="32" MinWidth="70" Margin="0,0,8,6" VerticalAlignment="Center" Click="BtnWebRemoteVoicePackRemove_Click"/>
+                    </WrapPanel>
+                    <TextBlock Style="{StaticResource SettingsHint}" Text="{DynamicResource UI_WebRemote_VoicePackHint}"/>
+                  </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource SettingsCard}" Margin="0">
+                  <StackPanel>
+                    <TextBlock Style="{StaticResource SettingsSectionTitle}" Text="{DynamicResource UI_WebRemote_Access}"/>
+                    <TextBlock x:Name="TbWebRemoteNotEnabled" Text="{DynamicResource UI_WebRemote_NotEnabled}" Style="{StaticResource SettingsHint}"/>
                     <Grid x:Name="GridWebRemoteAccess" Visibility="Collapsed">
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                       </Grid.ColumnDefinitions>
-                      <Border Grid.Column="0" Background="White" CornerRadius="8" Padding="6" VerticalAlignment="Top">
+                      <Border Grid.Column="0" Background="White" CornerRadius="10" Padding="8" VerticalAlignment="Top">
                         <Image x:Name="ImgWebRemoteQr" Width="168" Height="168" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
                       </Border>
-                      <StackPanel Grid.Column="1" Margin="16,0,0,0">
-                        <TextBlock Text="{DynamicResource UI_WebRemote_Url}" Margin="0,0,0,6"/>
-                        <TextBox x:Name="TbWebRemoteUrl" IsReadOnly="True" Height="26" Margin="0,0,0,10"/>
-                        <Button x:Name="BtnCopyWebRemoteUrl" Content="{DynamicResource UI_WebRemote_Copy}" MinWidth="96" Height="30" HorizontalAlignment="Left" Click="BtnCopyWebRemoteUrl_Click" Style="{StaticResource ChipButton}"/>
-                        <TextBlock x:Name="TbWebRemoteCopied" Text="{DynamicResource UI_WebRemote_Copied}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" Margin="0,8,0,0" Visibility="Collapsed"/>
+                      <StackPanel Grid.Column="1" Margin="20,0,0,0">
+                        <TextBlock Text="{DynamicResource UI_WebRemote_Url}" Style="{StaticResource SettingsSubTitle}"/>
+                        <TextBox x:Name="TbWebRemoteUrl" IsReadOnly="True" Height="32" Margin="0,0,0,10"/>
+                        <Button x:Name="BtnCopyWebRemoteUrl" Content="{DynamicResource UI_WebRemote_Copy}" MinWidth="96" Height="32" HorizontalAlignment="Left" Click="BtnCopyWebRemoteUrl_Click" Style="{StaticResource ChipButton}"/>
+                        <TextBlock x:Name="TbWebRemoteCopied" Text="{DynamicResource UI_WebRemote_Copied}" Style="{StaticResource SettingsHint}" Margin="0,8,0,0" Visibility="Collapsed"/>
 
-                        <TextBlock Text="{DynamicResource UI_WebRemote_CertAddress}" Margin="0,12,0,6"/>
-                        <TextBox x:Name="TbWebRemoteCertUrl" IsReadOnly="True" Height="26" Margin="0,0,0,8"/>
-                        <Button x:Name="BtnCopyWebRemoteCertUrl" Content="{DynamicResource UI_WebRemote_Copy}" MinWidth="96" Height="30" HorizontalAlignment="Left" Click="BtnCopyWebRemoteCertUrl_Click" Style="{StaticResource ChipButton}"/>
+                        <TextBlock Text="{DynamicResource UI_WebRemote_CertAddress}" Style="{StaticResource SettingsSubTitle}" Margin="0,14,0,0"/>
+                        <TextBox x:Name="TbWebRemoteCertUrl" IsReadOnly="True" Height="32" Margin="0,0,0,8"/>
+                        <Button x:Name="BtnCopyWebRemoteCertUrl" Content="{DynamicResource UI_WebRemote_Copy}" MinWidth="96" Height="32" HorizontalAlignment="Left" Click="BtnCopyWebRemoteCertUrl_Click" Style="{StaticResource ChipButton}"/>
 
-                        <TextBlock Text="{DynamicResource UI_WebRemote_ScanHint}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" LineHeight="20" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                        <TextBlock Text="{DynamicResource UI_WebRemote_ScanHint}" Style="{StaticResource SettingsHint}" Margin="0,12,0,0"/>
                       </StackPanel>
                     </Grid>
                   </StackPanel>
@@ -1124,48 +1296,57 @@
 
           <!-- 实验性 -->
           <TabItem x:Name="TabExperimental" Header="{DynamicResource UI_TabExperimental}">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
-              <StackPanel Margin="16,8,24,8">
-                <!-- 播放体验优化（全部默认关闭；仅显式开启后生效） -->
-                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
+              <StackPanel Margin="24,20,24,28">
+                <TextBlock Style="{StaticResource SettingsPageTitle}" Text="{DynamicResource UI_TabExperimental}"/>
+                <Border Style="{StaticResource SettingsCard}" Margin="0">
                   <StackPanel>
-                    <TextBlock Text="{DynamicResource UI_Optimizations_Title}" FontWeight="SemiBold" Margin="0,0,0,6" TextWrapping="Wrap"/>
-                    <TextBlock Text="{DynamicResource UI_Optimizations_Hint}" FontSize="12" LineHeight="20" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
-                    <TextBlock x:Name="TxtOptimizationState" Margin="0,8,0,4" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,4,0,10">
-                      <Button x:Name="BtnOptimizationsDisable" Content="{DynamicResource UI_Optimizations_DisableAll}" MinWidth="120" Click="BtnOptimizationsDisable_Click" Style="{StaticResource ChipButton}"/>
-                      <Button x:Name="BtnOptimizationsRecommend" Content="{DynamicResource UI_Optimizations_ApplyRecommended}" MinWidth="120" Margin="8,0,0,0" Click="BtnOptimizationsRecommend_Click" Style="{StaticResource ChipButton}"/>
-                      <Button x:Name="BtnOptimizationsRestore" Content="{DynamicResource UI_Optimizations_Restore}" MinWidth="120" Margin="8,0,0,0" Click="BtnOptimizationsRestore_Click" Style="{StaticResource ChipButton}"/>
-                    </StackPanel>
-                    <CheckBox x:Name="CbOptProbeRecovery" Content="{DynamicResource UI_Optimizations_ProbeRecovery}" Margin="0,2,0,0"/>
-                    <TextBlock Text="{DynamicResource UI_Optimizations_ProbeRecovery_Hint}" FontSize="12" LineHeight="17" Foreground="{DynamicResource TextSecondaryBrush}" Margin="24,0,0,6" TextWrapping="Wrap"/>
-                    <CheckBox x:Name="CbOptTieredTimeout" Content="{DynamicResource UI_Optimizations_TieredTimeout}" Margin="0,2,0,0"/>
-                    <TextBlock Text="{DynamicResource UI_Optimizations_TieredTimeout_Hint}" FontSize="12" LineHeight="17" Foreground="{DynamicResource TextSecondaryBrush}" Margin="24,0,0,6" TextWrapping="Wrap"/>
-                    <CheckBox x:Name="CbOptCachePhase" Content="{DynamicResource UI_Optimizations_CachePhase}" Margin="0,2,0,0"/>
-                    <TextBlock Text="{DynamicResource UI_Optimizations_CachePhase_Hint}" FontSize="12" LineHeight="17" Foreground="{DynamicResource TextSecondaryBrush}" Margin="24,0,0,6" TextWrapping="Wrap"/>
-                    <CheckBox x:Name="CbOptArchiveGuard" Content="{DynamicResource UI_Optimizations_ArchiveGuard}" Margin="0,2,0,0"/>
-                    <TextBlock Text="{DynamicResource UI_Optimizations_ArchiveGuard_Hint}" FontSize="12" LineHeight="17" Foreground="{DynamicResource TextSecondaryBrush}" Margin="24,0,0,6" TextWrapping="Wrap"/>
-                    <CheckBox x:Name="CbOptWarmPool" Content="{DynamicResource UI_Optimizations_WarmPool}" Margin="0,2,0,0"/>
-                    <TextBlock Text="{DynamicResource UI_Optimizations_WarmPool_Hint}" FontSize="12" LineHeight="17" Foreground="{DynamicResource TextSecondaryBrush}" Margin="24,0,0,6" TextWrapping="Wrap"/>
-                    <CheckBox x:Name="CbOptHealthMemory" Content="{DynamicResource UI_Optimizations_HealthMemory}" Margin="0,2,0,0"/>
-                    <TextBlock Text="{DynamicResource UI_Optimizations_HealthMemory_Hint}" FontSize="12" LineHeight="17" Foreground="{DynamicResource TextSecondaryBrush}" Margin="24,0,0,6" TextWrapping="Wrap"/>
-                    <CheckBox x:Name="CbOptAudioLimiter" Content="{DynamicResource UI_Optimizations_AudioLimiter}" Margin="0,2,0,0"/>
-                    <TextBlock Text="{DynamicResource UI_Optimizations_AudioLimiter_Hint}" FontSize="12" LineHeight="17" Foreground="{DynamicResource TextSecondaryBrush}" Margin="24,0,0,0" TextWrapping="Wrap"/>
+                    <TextBlock Style="{StaticResource SettingsSectionTitle}" Text="{DynamicResource UI_Optimizations_Title}"/>
+                    <TextBlock Style="{StaticResource SettingsHint}" Text="{DynamicResource UI_Optimizations_Hint}"/>
+                    <Border Background="{DynamicResource SettingsFooterBrush}" BorderBrush="{DynamicResource SettingsDividerBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,14,0,0">
+                      <TextBlock x:Name="TxtOptimizationState" Style="{StaticResource SettingsValue}" TextWrapping="Wrap"/>
+                    </Border>
+                    <WrapPanel Orientation="Horizontal" Margin="0,12,0,4">
+                      <Button x:Name="BtnOptimizationsDisable" Content="{DynamicResource UI_Optimizations_DisableAll}" MinWidth="120" Height="32" Margin="0,0,8,6" Click="BtnOptimizationsDisable_Click" Style="{StaticResource ChipButton}"/>
+                      <Button x:Name="BtnOptimizationsRecommend" Content="{DynamicResource UI_Optimizations_ApplyRecommended}" MinWidth="120" Height="32" Margin="0,0,8,6" Click="BtnOptimizationsRecommend_Click" Style="{StaticResource ChipButton}"/>
+                      <Button x:Name="BtnOptimizationsRestore" Content="{DynamicResource UI_Optimizations_Restore}" MinWidth="120" Height="32" Margin="0,0,8,6" Click="BtnOptimizationsRestore_Click" Style="{StaticResource ChipButton}"/>
+                    </WrapPanel>
+                    <Border Style="{StaticResource SettingsDivider}"/>
+                    <CheckBox x:Name="CbOptProbeRecovery" Content="{DynamicResource UI_Optimizations_ProbeRecovery}" Margin="0,0,0,2"/>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="26,0,0,12" Text="{DynamicResource UI_Optimizations_ProbeRecovery_Hint}"/>
+                    <CheckBox x:Name="CbOptTieredTimeout" Content="{DynamicResource UI_Optimizations_TieredTimeout}" Margin="0,0,0,2"/>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="26,0,0,12" Text="{DynamicResource UI_Optimizations_TieredTimeout_Hint}"/>
+                    <CheckBox x:Name="CbOptCachePhase" Content="{DynamicResource UI_Optimizations_CachePhase}" Margin="0,0,0,2"/>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="26,0,0,12" Text="{DynamicResource UI_Optimizations_CachePhase_Hint}"/>
+                    <CheckBox x:Name="CbOptArchiveGuard" Content="{DynamicResource UI_Optimizations_ArchiveGuard}" Margin="0,0,0,2"/>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="26,0,0,12" Text="{DynamicResource UI_Optimizations_ArchiveGuard_Hint}"/>
+                    <CheckBox x:Name="CbOptWarmPool" Content="{DynamicResource UI_Optimizations_WarmPool}" Margin="0,0,0,2"/>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="26,0,0,12" Text="{DynamicResource UI_Optimizations_WarmPool_Hint}"/>
+                    <CheckBox x:Name="CbOptHealthMemory" Content="{DynamicResource UI_Optimizations_HealthMemory}" Margin="0,0,0,2"/>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="26,0,0,12" Text="{DynamicResource UI_Optimizations_HealthMemory_Hint}"/>
+                    <CheckBox x:Name="CbOptAudioLimiter" Content="{DynamicResource UI_Optimizations_AudioLimiter}" Margin="0,0,0,2"/>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="26,0,0,0" Text="{DynamicResource UI_Optimizations_AudioLimiter_Hint}"/>
                   </StackPanel>
                 </Border>
               </StackPanel>
             </ScrollViewer>
           </TabItem>
 
-        </TabControl>
+      </TabControl>
 
-        <!-- 底部操作条 -->
-        <DockPanel Grid.Row="1" LastChildFill="False" Margin="0,16,0,0">
-          <Button Width="96" Margin="0,0,12,0" Content="{DynamicResource UI_DebugLog}" Click="BtnDebug_Click" DockPanel.Dock="Right" Style="{StaticResource ChipButton}"/>
-          <Button Width="96" Margin="0,0,12,0" Content="{DynamicResource UI_Save}" IsDefault="True" Click="BtnSave_Click" DockPanel.Dock="Right" Style="{StaticResource AccentButtonStyle}"/>
-          <Button Width="96" Content="{DynamicResource UI_Cancel}" IsCancel="True" Click="BtnCancel_Click" DockPanel.Dock="Right" Style="{StaticResource ChipButton}"/>
-        </DockPanel>
-      </Grid>
+      <Border Grid.Row="2" Background="{DynamicResource SettingsFooterBrush}" BorderBrush="{DynamicResource SettingsSidebarBorderBrush}" BorderThickness="0,1,0,0" Padding="20,0">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <Button Grid.Column="0" Content="{DynamicResource UI_DebugLog}" Click="BtnDebug_Click" HorizontalAlignment="Left" VerticalAlignment="Center" Style="{StaticResource SettingsGhostButton}"/>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button Content="{DynamicResource UI_Cancel}" IsCancel="True" Click="BtnCancel_Click" MinWidth="96" Height="34" Style="{StaticResource ChipButton}"/>
+            <Button Content="{DynamicResource UI_Save}" IsDefault="True" Click="BtnSave_Click" Margin="10,0,0,0" Style="{StaticResource SettingsPrimaryButton}"/>
+          </StackPanel>
+        </Grid>
+      </Border>
     </Grid>
   </Border>
 </Window>

@@ -622,6 +622,7 @@ namespace LibmpvIptvClient
                 TbAlang.Text = pState.Alang;
                 TbSlang.Text = pState.Slang;
                 TbMpvTimeout.Text = pState.MpvNetworkTimeout;
+                if (TbLiveReconnectWait != null) TbLiveReconnectWait.Text = pState.LiveReconnectWait;
                 CbRememberPlaylistSource.IsChecked = pState.RememberPlaylistSource;
                 CbRememberChannel.IsChecked = pState.RememberChannel;
                 CbRememberChannelSource.IsChecked = pState.RememberChannelSource;

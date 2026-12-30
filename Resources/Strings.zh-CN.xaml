@@ -321,7 +321,7 @@
   <sys:String x:Key="UI_Playback_AdaptiveHint">按协议自动选择更快的探测与缓存参数；关闭则使用通用参数。</sys:String>
   <sys:String x:Key="UI_Playback_HlsHint">将 HLS 直接跳到直播点；预读秒过小可降低起播延迟，但弱网可能更易卡顿。</sys:String>
   <sys:String x:Key="UI_Playback_LangHint">例如：zh,en。仅在多音轨/字幕流生效；未命中会回退自动选择。</sys:String>
-  <sys:String x:Key="UI_Playback_MpvTimeoutHint">仅影响 mpv 层网络超时；业务层“超时换源(秒)"保持不变。</sys:String>
+  <sys:String x:Key="UI_Playback_MpvTimeoutHint">仅影响 mpv 层网络超时；业务层“超时换源(秒)”保持不变。</sys:String>
   <sys:String x:Key="UI_Playback_LiveReconnectWait">直播断线重连等待 (秒)</sys:String>
   <sys:String x:Key="UI_Playback_LiveReconnectHint">直播信号中断后保留当前频道并自动重连的最长等待时间（5–120 秒，默认 30 秒）。等待期间会快速探测并重试原频道；恢复后自动续播，超时后停止自动重试并提示手动重试。</sys:String>
   <sys:String x:Key="Msg_Record_Start">开始录播</sys:String>

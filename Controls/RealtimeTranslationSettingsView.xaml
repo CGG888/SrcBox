@@ -6,10 +6,10 @@
   <UserControl.Resources>
     <BooleanToVisibilityConverter x:Key="RtBoolToVisibility"/>
     <Style x:Key="RtSectionTitle" TargetType="TextBlock">
-      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="FontSize" Value="14.5"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-      <Setter Property="Margin" Value="0,0,0,10"/>
+      <Setter Property="Margin" Value="0,0,0,12"/>
     </Style>
     <Style x:Key="RtSubTitle" TargetType="TextBlock">
       <Setter Property="FontSize" Value="13"/>
@@ -20,36 +20,37 @@
     <Style x:Key="RtLabel" TargetType="TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
-      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontSize" Value="13"/>
       <Setter Property="Margin" Value="0,0,6,0"/>
     </Style>
     <Style x:Key="RtFieldLabel" TargetType="TextBlock" BasedOn="{StaticResource RtLabel}">
-      <Setter Property="Width" Value="66"/>
-      <Setter Property="Margin" Value="0,0,6,0"/>
+      <Setter Property="MinWidth" Value="60"/>
+      <Setter Property="Margin" Value="0,0,8,0"/>
     </Style>
     <Style x:Key="RtFormLabel" TargetType="TextBlock" BasedOn="{StaticResource RtLabel}">
       <Setter Property="Margin" Value="0,0,8,0"/>
       <Setter Property="TextWrapping" Value="Wrap"/>
     </Style>
     <Style x:Key="RtHint" TargetType="TextBlock">
-      <Setter Property="FontSize" Value="11"/>
-      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="LineHeight" Value="19"/>
+      <Setter Property="Foreground" Value="{DynamicResource SettingsSecondaryTextBrush}"/>
       <Setter Property="TextWrapping" Value="Wrap"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
     <Style x:Key="RtCard" TargetType="Border">
-      <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushCommon}"/>
+      <Setter Property="Background" Value="{DynamicResource SettingsCardBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource SettingsCardBorderBrush}"/>
       <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="CornerRadius" Value="8"/>
-      <Setter Property="Padding" Value="16"/>
-      <Setter Property="Margin" Value="0,0,0,12"/>
+      <Setter Property="CornerRadius" Value="10"/>
+      <Setter Property="Padding" Value="20"/>
+      <Setter Property="Margin" Value="0,0,0,14"/>
     </Style>
     <Style x:Key="RtButton" TargetType="Button">
       <Setter Property="MinWidth" Value="0"/>
-      <Setter Property="Height" Value="28"/>
-      <Setter Property="Padding" Value="10,0"/>
-      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Height" Value="32"/>
+      <Setter Property="Padding" Value="12,0"/>
+      <Setter Property="FontSize" Value="13"/>
       <Setter Property="Margin" Value="0,0,6,0"/>
       <Setter Property="Background" Value="{DynamicResource ChipButtonBackgroundBrush}"/>
       <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
@@ -58,14 +59,14 @@
       <Setter Property="Cursor" Value="Hand"/>
     </Style>
     <Style x:Key="RtTextBox" TargetType="TextBox">
-      <Setter Property="Height" Value="26"/>
-      <Setter Property="FontSize" Value="12"/>
-      <Setter Property="Padding" Value="6,0"/>
+      <Setter Property="Height" Value="32"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Padding" Value="8,0"/>
       <Setter Property="VerticalContentAlignment" Value="Center"/>
     </Style>
     <Style x:Key="RtValue" TargetType="TextBlock">
-      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
-      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="Foreground" Value="{DynamicResource SettingsSecondaryTextBrush}"/>
+      <Setter Property="FontSize" Value="12"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
       <Setter Property="Margin" Value="4,0,8,0"/>
       <Setter Property="MinWidth" Value="32"/>
@@ -87,8 +88,8 @@
       </Style.Triggers>
     </Style>
     <Style x:Key="RtCombo" TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}">
-      <Setter Property="Height" Value="26"/>
-      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Height" Value="32"/>
+      <Setter Property="FontSize" Value="13"/>
       <Setter Property="VerticalContentAlignment" Value="Center"/>
       <Setter Property="HorizontalContentAlignment" Value="Left"/>
       <Setter Property="MinWidth" Value="80"/>
@@ -106,12 +107,13 @@
     </Style>
     <Style x:Key="RtRow" TargetType="WrapPanel">
       <Setter Property="Orientation" Value="Horizontal"/>
-      <Setter Property="Margin" Value="0,0,0,8"/>
+      <Setter Property="Margin" Value="0,0,0,10"/>
     </Style>
   </UserControl.Resources>
 
-  <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
-    <StackPanel Margin="16,8,20,16">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
+    <StackPanel Margin="24,20,24,28">
+      <TextBlock Text="{DynamicResource UI_TabRealtimeSubtitle}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,16" TextWrapping="Wrap"/>
 
       <!-- ① Basic -->
       <Border Style="{StaticResource RtCard}">

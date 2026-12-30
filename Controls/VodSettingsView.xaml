@@ -8,20 +8,23 @@
              Background="Transparent">
   <UserControl.Resources>
     <Style x:Key="VodSectionTitle" TargetType="TextBlock">
-      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="FontSize" Value="14.5"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
       <Setter Property="Margin" Value="0,0,0,8"/>
     </Style>
     <Style x:Key="VodHint" TargetType="TextBlock">
-      <Setter Property="FontSize" Value="11"/>
-      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="LineHeight" Value="19"/>
+      <Setter Property="Foreground" Value="{DynamicResource SettingsSecondaryTextBrush}"/>
       <Setter Property="TextWrapping" Value="Wrap"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
     <Style x:Key="VodLabel" TargetType="TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
     </Style>
     <Style x:Key="VodRowButton" TargetType="Button">
       <Setter Property="MinWidth" Value="0"/>
@@ -91,10 +94,10 @@
     </Style>
     <Style x:Key="VodFieldCombo" TargetType="ComboBox">
       <Setter Property="Width" Value="210"/>
-      <Setter Property="Height" Value="28"/>
+      <Setter Property="Height" Value="32"/>
       <Setter Property="HorizontalAlignment" Value="Left"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
-      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontSize" Value="13"/>
       <Setter Property="HorizontalContentAlignment" Value="Left"/>
       <Setter Property="Foreground" Value="{DynamicResource InputTextBrush}"/>
       <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}"/>
@@ -176,11 +179,11 @@
   </UserControl.Resources>
 
   <StackPanel>
-    <TextBlock Text="{DynamicResource Vod_Settings_Title}" Style="{StaticResource VodSectionTitle}" FontSize="18"/>
+    <TextBlock Text="{DynamicResource Vod_Settings_Title}" Style="{StaticResource VodSectionTitle}" FontSize="15"/>
     <TextBlock Text="{DynamicResource Vod_Settings_Description}" Style="{StaticResource VodHint}" Margin="0,0,0,16"/>
 
     <!-- Adult-content protection: credentials live only in the detached draft until Save. -->
-    <Border BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,0,0,16">
+    <Border BorderBrush="{DynamicResource SettingsDividerBrush}" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,16">
       <StackPanel>
         <TextBlock Text="{DynamicResource Vod_Settings_AdultTitle}" Style="{StaticResource VodSectionTitle}" Margin="0,0,0,4"/>
         <TextBlock Text="{DynamicResource Vod_Settings_AdultHint}" Style="{StaticResource VodHint}" Margin="0,0,0,8"/>
@@ -202,7 +205,7 @@
                  HorizontalAlignment="Right"/>
     </Grid>
 
-    <Border BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="6" Padding="0,2">
+    <Border BorderBrush="{DynamicResource SettingsDividerBrush}" BorderThickness="1" CornerRadius="8" Padding="0,2">
       <StackPanel>
         <Grid Height="30" Margin="10,0">
           <Grid.ColumnDefinitions>

@@ -59,7 +59,10 @@ namespace LibmpvIptvClient.Tests
                 }
             }
 
-            Assert.IsTrue(gridsWithRows >= 5, $"only {gridsWithRows} grids with rows were inspected, the XAML was probably not parsed");
+            // The redesigned settings page lays out most forms with StackPanel/WrapPanel; only a few
+            // complex sections still declare explicit Grid rows, so one parsed grid is enough to
+            // prove the XAML was read while still validating every declared row index.
+            Assert.IsTrue(gridsWithRows >= 1, $"only {gridsWithRows} grids with rows were inspected, the XAML was probably not parsed");
             Assert.AreEqual(0, problems.Count, string.Join("; ", problems));
         }
 
