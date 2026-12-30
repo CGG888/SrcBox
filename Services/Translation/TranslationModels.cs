@@ -95,6 +95,15 @@ namespace LibmpvIptvClient.Services.Translation
         public AiApiFormat ApiFormat { get; init; } = AiApiFormat.OpenAiChat;
         public string Group { get; init; } = "free"; // free / domestic / global / reserved / local / custom
         public string BaseUrl { get; init; } = "";
+        /// <summary>OpenAI Chat/Responses endpoint of this preset (empty = same as BaseUrl).</summary>
+        public string BaseUrlOpenAI { get; init; } = "";
+        /// <summary>Anthropic Messages endpoint of this preset when the provider offers one.</summary>
+        public string BaseUrlAnthropic { get; init; } = "";
+        /// <summary>
+        /// Aggregator/local presets keep their own endpoint for every model id: selecting a model
+        /// never rewrites the URL or wire format to some vendor's public API.
+        /// </summary>
+        public bool PinEndpoint { get; init; }
         public string DefaultModel { get; init; } = "";
         public bool RequiresKey { get; init; }
         public bool IsReserved { get; init; }

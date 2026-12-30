@@ -495,9 +495,9 @@
                       <ColumnDefinition Width="*"/>
                       <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <ComboBox Grid.Column="0" Style="{StaticResource RtCombo}" IsEditable="True"
+                    <ComboBox x:Name="CbModel" Grid.Column="0" Style="{StaticResource RtCombo}" IsEditable="True"
                               ItemsSource="{Binding DataContext.Models, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
-                              Text="{Binding Model, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0"/>
+                              Text="{Binding Model, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0"/>
                     <Button Grid.Column="1" Style="{StaticResource RtButton}" Margin="0" Content="{DynamicResource RealtimeTranslation_DiscoverModels}" Click="BtnDiscoverModels_Click"/>
                   </Grid>
                   <CheckBox Grid.Row="1" Grid.Column="1" Content="{DynamicResource RealtimeTranslation_OnlyFreeModels}"

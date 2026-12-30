@@ -19,49 +19,66 @@ namespace LibmpvIptvClient.Services.Translation
             new()
             {
                 PresetId = "opencode-zen", DisplayName = "OpenCode Zen", Kind = TranslationProviderKind.OpenAiCompatible,
-                Group = "free", BaseUrl = "https://opencode.ai/inference/openai/v1", DefaultModel = "deepseek-v4.1-flash",
+                Group = "free", BaseUrl = "https://opencode.ai/inference/openai/v1",
+                BaseUrlOpenAI = "https://opencode.ai/inference/openai/v1", PinEndpoint = true,
+                DefaultModel = "deepseek-v4.1-flash",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_OpenCodeZen"
             },
             new()
             {
                 PresetId = "zhipu-flash", DisplayName = "智谱 BigModel (Flash)", Kind = TranslationProviderKind.OpenAiCompatible,
-                Group = "free", BaseUrl = "https://open.bigmodel.cn/api/paas/v4", DefaultModel = "glm-4.7-flash",
+                Group = "free", BaseUrl = "https://open.bigmodel.cn/api/paas/v4",
+                BaseUrlOpenAI = "https://open.bigmodel.cn/api/paas/v4",
+                BaseUrlAnthropic = "https://open.bigmodel.cn/api/anthropic",
+                DefaultModel = "glm-4.7-flash",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_Zhipu"
             },
             new()
             {
                 PresetId = "siliconflow", DisplayName = "硅基流动 SiliconFlow", Kind = TranslationProviderKind.OpenAiCompatible,
-                Group = "free", BaseUrl = "https://api.siliconflow.cn/v1", DefaultModel = "tencent/Hunyuan-MT-7B",
+                Group = "free", BaseUrl = "https://api.siliconflow.cn/v1",
+                BaseUrlOpenAI = "https://api.siliconflow.cn/v1", PinEndpoint = true,
+                DefaultModel = "tencent/Hunyuan-MT-7B",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_SiliconFlow"
             },
             new()
             {
                 PresetId = "modelscope", DisplayName = "魔搭 ModelScope", Kind = TranslationProviderKind.OpenAiCompatible,
-                Group = "free", BaseUrl = "https://api-inference.modelscope.cn/v1", DefaultModel = "deepseek-ai/DeepSeek-V4.1-Flash",
+                Group = "free", BaseUrl = "https://api-inference.modelscope.cn/v1",
+                BaseUrlOpenAI = "https://api-inference.modelscope.cn/v1", PinEndpoint = true,
+                DefaultModel = "deepseek-ai/DeepSeek-V4.1-Flash",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_ModelScope"
             },
             new()
             {
                 PresetId = "openrouter-free", DisplayName = "OpenRouter (:free)", Kind = TranslationProviderKind.OpenAiCompatible,
-                Group = "free", BaseUrl = "https://openrouter.ai/api/v1", DefaultModel = "openrouter/free",
+                Group = "free", BaseUrl = "https://openrouter.ai/api/v1",
+                BaseUrlOpenAI = "https://openrouter.ai/api/v1", PinEndpoint = true,
+                DefaultModel = "openrouter/free",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_OpenRouter"
             },
             new()
             {
                 PresetId = "groq-free", DisplayName = "Groq Free", Kind = TranslationProviderKind.OpenAiCompatible,
-                Group = "free", BaseUrl = "https://api.groq.com/openai/v1", DefaultModel = "openai/gpt-oss-20b",
+                Group = "free", BaseUrl = "https://api.groq.com/openai/v1",
+                BaseUrlOpenAI = "https://api.groq.com/openai/v1", PinEndpoint = true,
+                DefaultModel = "openai/gpt-oss-20b",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_Groq"
             },
             new()
             {
                 PresetId = "gemini-free", DisplayName = "Google Gemini Free", Kind = TranslationProviderKind.OpenAiCompatible,
-                Group = "free", BaseUrl = "https://generativelanguage.googleapis.com/v1beta/openai", DefaultModel = "gemini-3.5-flash-lite",
+                Group = "free", BaseUrl = "https://generativelanguage.googleapis.com/v1beta/openai",
+                BaseUrlOpenAI = "https://generativelanguage.googleapis.com/v1beta/openai", PinEndpoint = true,
+                DefaultModel = "gemini-3.5-flash-lite",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_Gemini"
             },
             new()
             {
                 PresetId = "cloudflare-workers-ai", DisplayName = "Cloudflare Workers AI", Kind = TranslationProviderKind.OpenAiCompatible,
-                Group = "free", BaseUrl = "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1", DefaultModel = "",
+                Group = "free", BaseUrl = "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1",
+                BaseUrlOpenAI = "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1", PinEndpoint = true,
+                DefaultModel = "",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_Cloudflare"
             },
             new()
@@ -81,13 +98,17 @@ namespace LibmpvIptvClient.Services.Translation
             new()
             {
                 PresetId = "ollama-local", DisplayName = "Ollama (Local)", Kind = TranslationProviderKind.OpenAiCompatible,
-                Group = "local", BaseUrl = "http://localhost:11434/v1", DefaultModel = "",
+                Group = "local", BaseUrl = "http://localhost:11434/v1",
+                BaseUrlOpenAI = "http://localhost:11434/v1", PinEndpoint = true,
+                DefaultModel = "",
                 RequiresKey = false, QuotaHint = "RealtimeTranslation_PresetHint_Local"
             },
             new()
             {
                 PresetId = "lmstudio-local", DisplayName = "LM Studio (Local)", Kind = TranslationProviderKind.OpenAiCompatible,
-                Group = "local", BaseUrl = "http://localhost:1234/v1", DefaultModel = "",
+                Group = "local", BaseUrl = "http://localhost:1234/v1",
+                BaseUrlOpenAI = "http://localhost:1234/v1", PinEndpoint = true,
+                DefaultModel = "",
                 RequiresKey = false, QuotaHint = "RealtimeTranslation_PresetHint_Local"
             },
 
@@ -95,43 +116,59 @@ namespace LibmpvIptvClient.Services.Translation
             new()
             {
                 PresetId = "aliyun-bailian", DisplayName = "阿里云百炼 (Qwen-MT)", Kind = TranslationProviderKind.OpenAiCompatible,
-                Group = "domestic", BaseUrl = "https://dashscope.aliyuncs.com/compatible-mode/v1", DefaultModel = "qwen-mt-turbo",
+                Group = "domestic", BaseUrl = "https://dashscope.aliyuncs.com/compatible-mode/v1",
+                BaseUrlOpenAI = "https://dashscope.aliyuncs.com/compatible-mode/v1", PinEndpoint = true,
+                DefaultModel = "qwen-mt-turbo",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_Paid"
             },
             new()
             {
                 PresetId = "baidu-qianfan", DisplayName = "百度千帆 ModelBuilder", Kind = TranslationProviderKind.OpenAiCompatible,
-                Group = "domestic", BaseUrl = "https://qianfan.baidubce.com/v2", DefaultModel = "",
+                Group = "domestic", BaseUrl = "https://qianfan.baidubce.com/v2",
+                BaseUrlOpenAI = "https://qianfan.baidubce.com/v2", PinEndpoint = true,
+                DefaultModel = "",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_Paid"
             },
             new()
             {
                 PresetId = "tencent-hunyuan", DisplayName = "腾讯云 TokenHub / 混元", Kind = TranslationProviderKind.OpenAiCompatible,
-                Group = "domestic", BaseUrl = "https://api.hunyuan.cloud.tencent.com/v1", DefaultModel = "hy4-flash",
+                Group = "domestic", BaseUrl = "https://api.hunyuan.cloud.tencent.com/v1",
+                BaseUrlOpenAI = "https://api.hunyuan.cloud.tencent.com/v1", PinEndpoint = true,
+                DefaultModel = "hy4-flash",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_Paid"
             },
             new()
             {
                 PresetId = "volcengine-ark", DisplayName = "火山引擎方舟 (豆包)", Kind = TranslationProviderKind.OpenAiCompatible,
-                Group = "domestic", BaseUrl = "https://ark.cn-beijing.volces.com/api/v3", DefaultModel = "",
+                Group = "domestic", BaseUrl = "https://ark.cn-beijing.volces.com/api/v3",
+                BaseUrlOpenAI = "https://ark.cn-beijing.volces.com/api/v3", PinEndpoint = true,
+                DefaultModel = "",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_Paid"
             },
             new()
             {
                 PresetId = "xunfei-spark", DisplayName = "讯飞星火 MaaS", Kind = TranslationProviderKind.OpenAiCompatible,
-                Group = "domestic", BaseUrl = "https://maas-api.cn-huabei-1.xf-yun.com/v2", DefaultModel = "spark-x2.6-4b",
+                Group = "domestic", BaseUrl = "https://maas-api.cn-huabei-1.xf-yun.com/v2",
+                BaseUrlOpenAI = "https://maas-api.cn-huabei-1.xf-yun.com/v2", PinEndpoint = true,
+                DefaultModel = "spark-x2.6-4b",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_Paid"
             },
             new()
             {
                 PresetId = "deepseek", DisplayName = "DeepSeek", Kind = TranslationProviderKind.OpenAiCompatible,
-                Group = "domestic", BaseUrl = "https://api.deepseek.com", DefaultModel = "deepseek-flash",
+                Group = "domestic", BaseUrl = "https://api.deepseek.com",
+                BaseUrlOpenAI = "https://api.deepseek.com",
+                BaseUrlAnthropic = "https://api.deepseek.com/anthropic",
+                DefaultModel = "deepseek-flash",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_Paid"
             },
             new()
             {
                 PresetId = "moonshot", DisplayName = "月之暗面 Kimi", Kind = TranslationProviderKind.OpenAiCompatible,
-                Group = "domestic", BaseUrl = "https://api.moonshot.cn/v1", DefaultModel = "kimi-k3.2-flash",
+                Group = "domestic", BaseUrl = "https://api.moonshot.cn/v1",
+                BaseUrlOpenAI = "https://api.moonshot.cn/v1",
+                BaseUrlAnthropic = "https://api.moonshot.cn/anthropic",
+                DefaultModel = "kimi-k3.2-flash",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_Paid"
             },
 
@@ -178,14 +215,19 @@ namespace LibmpvIptvClient.Services.Translation
             {
                 PresetId = "anthropic-claude", DisplayName = "Anthropic Claude (Messages API)", Kind = TranslationProviderKind.OpenAiCompatible,
                 ApiFormat = AiApiFormat.AnthropicMessages,
-                Group = "global", BaseUrl = "https://api.anthropic.com", DefaultModel = "claude-sonnet-4-5",
+                Group = "global", BaseUrl = "https://api.anthropic.com",
+                BaseUrlAnthropic = "https://api.anthropic.com",
+                BaseUrlOpenAI = "https://api.anthropic.com/v1",
+                DefaultModel = "claude-sonnet-4-5",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_Paid"
             },
             new()
             {
                 PresetId = "openai-responses", DisplayName = "OpenAI Responses API", Kind = TranslationProviderKind.OpenAiCompatible,
                 ApiFormat = AiApiFormat.OpenAiResponses,
-                Group = "global", BaseUrl = "https://api.openai.com/v1", DefaultModel = "gpt-5-mini",
+                Group = "global", BaseUrl = "https://api.openai.com/v1",
+                BaseUrlOpenAI = "https://api.openai.com/v1",
+                DefaultModel = "gpt-5-mini",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_Paid"
             },
             new()
@@ -284,6 +326,7 @@ namespace LibmpvIptvClient.Services.Translation
         public static TranslationProviderConfig CreateConfig(string presetId)
         {
             var preset = Find(presetId) ?? Find(CustomOpenAiPresetId)!;
+            var isLlm = preset.Kind == TranslationProviderKind.OpenAiCompatible;
             return new TranslationProviderConfig
             {
                 Id = Guid.NewGuid().ToString("N"),
@@ -293,6 +336,8 @@ namespace LibmpvIptvClient.Services.Translation
                 ApiFormat = preset.ApiFormat,
                 Enabled = !preset.IsReserved,
                 BaseUrl = preset.BaseUrl,
+                BaseUrlOpenAI = isLlm && !string.IsNullOrWhiteSpace(preset.BaseUrlOpenAI) ? preset.BaseUrlOpenAI : "",
+                BaseUrlAnthropic = isLlm && !string.IsNullOrWhiteSpace(preset.BaseUrlAnthropic) ? preset.BaseUrlAnthropic : "",
                 Model = preset.DefaultModel
             };
         }
