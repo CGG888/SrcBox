@@ -1071,6 +1071,95 @@
                 </Border>
         </Popup>
 
+        <!-- Tab media info panel (PotPlayer-style): hosted in a pass-through Popup above the
+             WinForms video HWND; visibility/position are managed in MainWindow.MediaInfoPanel.partial.cs. -->
+        <Popup x:Name="MediaInfoPanelPopup" Placement="Relative" PlacementTarget="{Binding ElementName=VideoArea}"
+               HorizontalOffset="0" VerticalOffset="0" StaysOpen="True" AllowsTransparency="True"
+               PopupAnimation="None" Focusable="False">
+            <Grid x:Name="MediaInfoPanelRoot" IsHitTestVisible="False" Background="Transparent"
+                  Width="{Binding ActualWidth, ElementName=VideoArea}"
+                  Height="{Binding ActualHeight, ElementName=VideoArea}">
+                <Border HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Background="#E6141418" BorderBrush="#40FFFFFF" BorderThickness="1"
+                        CornerRadius="10" Padding="22,16,22,18" MinWidth="360" MaxWidth="480">
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="18" ShadowDepth="2" Opacity="0.55" Color="Black"/>
+                    </Border.Effect>
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{DynamicResource MediaInfo_Title}" Foreground="#99FFFFFF" FontSize="11" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding MediaInfo.PanelTitle}" Foreground="#F5FFFFFF" FontSize="16" FontWeight="SemiBold"
+                                           Margin="0,3,0,0" TextTrimming="CharacterEllipsis"
+                                           Visibility="{Binding MediaInfo.PanelTitle, Converter={StaticResource StringToVis}}"/>
+                                <TextBlock Text="{Binding MediaInfo.PanelSubtitle}" Foreground="#CCFFFFFF" FontSize="12"
+                                           Margin="0,2,0,0" TextTrimming="CharacterEllipsis"
+                                           Visibility="{Binding MediaInfo.PanelSubtitle, Converter={StaticResource StringToVis}}"/>
+                            </StackPanel>
+                            <Border Grid.Column="1" VerticalAlignment="Top" Background="#26FFFFFF" CornerRadius="4" Padding="7,3">
+                                <TextBlock Text="{DynamicResource MediaInfo_Hint}" Foreground="#CCFFFFFF" FontSize="11"/>
+                            </Border>
+                        </Grid>
+
+                        <Border Height="1" Background="#2AFFFFFF" Margin="0,12,0,0"/>
+                        <TextBlock Text="{DynamicResource MediaInfo_SectionVideo}" Foreground="#99FFFFFF" FontSize="11" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                        <ItemsControl ItemsSource="{Binding MediaInfo.VideoRows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="96"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{Binding Label}" Foreground="#A8FFFFFF" FontSize="12.5"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding Value}" Foreground="#F2FFFFFF" FontSize="12.5" TextWrapping="Wrap"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <Border Height="1" Background="#2AFFFFFF" Margin="0,12,0,0"/>
+                        <TextBlock Text="{DynamicResource MediaInfo_SectionAudio}" Foreground="#99FFFFFF" FontSize="11" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                        <ItemsControl ItemsSource="{Binding MediaInfo.AudioRows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="96"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{Binding Label}" Foreground="#A8FFFFFF" FontSize="12.5"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding Value}" Foreground="#F2FFFFFF" FontSize="12.5" TextWrapping="Wrap"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <Border Height="1" Background="#2AFFFFFF" Margin="0,12,0,0"/>
+                        <TextBlock Text="{DynamicResource MediaInfo_SectionOther}" Foreground="#99FFFFFF" FontSize="11" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                        <ItemsControl ItemsSource="{Binding MediaInfo.OtherRows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="96"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{Binding Label}" Foreground="#A8FFFFFF" FontSize="12.5"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding Value}" Foreground="#F2FFFFFF" FontSize="12.5" TextWrapping="Wrap"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Popup>
+
         <!-- Playback health notice: hosted in a Popup so the WinForms video HWND cannot cover it.
              Visibility is managed from MainWindow.PlaybackNotice.partial.cs. -->
         <Popup x:Name="PlaybackNoticePopup" Placement="Relative" PlacementTarget="{Binding ElementName=VideoArea}"

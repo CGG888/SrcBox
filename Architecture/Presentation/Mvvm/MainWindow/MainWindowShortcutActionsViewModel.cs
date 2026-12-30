@@ -20,6 +20,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
     ToggleDrawer,
     ToggleEpg,
     ToggleRealtimeSubtitle,
+    ToggleMediaInfo,
     OpenDebug,
     PreviousProgram,
     NextProgram,
@@ -115,6 +116,8 @@ public sealed class MainWindowShortcutActionsViewModel : ViewModelBase
             Key.D9 => isCtrlPressed ? MainWindowShortcutAction.OpenMultiScreen9 : MainWindowShortcutAction.None,
             Key.F => isCtrlPressed ? MainWindowShortcutAction.SearchVod : MainWindowShortcutAction.None,
             Key.T => isCtrlPressed && isShiftPressed ? MainWindowShortcutAction.ToggleRealtimeSubtitle : MainWindowShortcutAction.None,
+            // Plain Tab only: Shift+Tab focus traversal and Ctrl/Alt+Tab keep their system meaning.
+            Key.Tab => modifiers == ModifierKeys.None ? MainWindowShortcutAction.ToggleMediaInfo : MainWindowShortcutAction.None,
             _ => MainWindowShortcutAction.None
         };
     }
@@ -176,6 +179,9 @@ public sealed class MainWindowShortcutActionsViewModel : ViewModelBase
                 break;
             case MainWindowShortcutAction.ToggleRealtimeSubtitle:
                 RequestToggleRealtimeSubtitle?.Invoke();
+                break;
+            case MainWindowShortcutAction.ToggleMediaInfo:
+                _shell.ToggleMediaInfoPanel();
                 break;
             case MainWindowShortcutAction.OpenDebug:
                 RequestDebugWindow?.Invoke();

@@ -238,6 +238,7 @@ namespace LibmpvIptvClient
                 _browseSession = session;
                 _browseCts = cts;
                 _isBrowsing = true;
+                try { UpdateMediaInfoPopup(); } catch { }
                 _browseGridSize = gridSize;
                 _browseDwellSeconds = options.DwellSeconds;
                 _browseChannels = snapshot;
@@ -370,6 +371,7 @@ namespace LibmpvIptvClient
             }
 
             _isBrowsing = false;
+            try { UpdateMediaInfoPopup(); } catch { }
             var session = _browseSession;
             var cts = _browseCts;
             var task = _browseTask;
@@ -422,6 +424,7 @@ namespace LibmpvIptvClient
             if (_isBrowsing)
             {
                 _isBrowsing = false;
+                try { UpdateMediaInfoPopup(); } catch { }
                 var session = _browseSession;
                 var cts = _browseCts;
                 var task = _browseTask;

@@ -1566,4 +1566,27 @@
   <sys:String x:Key="RealtimeTranslation_PresetHint_DeepL">DeepL API 預留，後續版本支援</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_Custom">自訂 OpenAI 相容介面，可填任意 BaseUrl/模型/Key</sys:String>
   <sys:String x:Key="RealtimeTranslation_AdvancedSettings">進階設定</sys:String>
+  <sys:String x:Key="MediaInfo_Title">媒體資訊</sys:String>
+  <sys:String x:Key="MediaInfo_Hint">Tab 隱藏</sys:String>
+  <sys:String x:Key="MediaInfo_SectionVideo">視訊</sys:String>
+  <sys:String x:Key="MediaInfo_SectionAudio">音訊</sys:String>
+  <sys:String x:Key="MediaInfo_SectionOther">其他</sys:String>
+  <sys:String x:Key="MediaInfo_LabelCodec">編碼</sys:String>
+  <sys:String x:Key="MediaInfo_LabelResolution">解析度</sys:String>
+  <sys:String x:Key="MediaInfo_LabelFrameRate">幀率</sys:String>
+  <sys:String x:Key="MediaInfo_LabelBitrate">位元率</sys:String>
+  <sys:String x:Key="MediaInfo_LabelPixelFormat">像素格式</sys:String>
+  <sys:String x:Key="MediaInfo_LabelHwDecode">硬體解碼</sys:String>
+  <sys:String x:Key="MediaInfo_LabelChannels">聲道</sys:String>
+  <sys:String x:Key="MediaInfo_LabelSampleRate">取樣率</sys:String>
+  <sys:String x:Key="MediaInfo_LabelAudioTrack">音軌</sys:String>
+  <sys:String x:Key="MediaInfo_LabelPlayMode">播放模式</sys:String>
+  <sys:String x:Key="MediaInfo_LabelContainer">封裝格式</sys:String>
+  <sys:String x:Key="MediaInfo_LabelDuration">時長</sys:String>
+  <sys:String x:Key="MediaInfo_ValueSoftware">軟體</sys:String>
+  <sys:String x:Key="MediaInfo_ValueMono">單聲道</sys:String>
+  <sys:String x:Key="MediaInfo_ValueStereo">立體聲</sys:String>
+  <sys:String x:Key="MediaInfo_UnitChannels">聲道</sys:String>
+  <sys:String x:Key="MediaInfo_ValueDefaultTrack">預設音軌</sys:String>
+  <sys:String x:Key="MediaInfo_ValueStopped">未播放</sys:String>
 </ResourceDictionary>

@@ -1566,4 +1566,27 @@
   <sys:String x:Key="RealtimeTranslation_PresetHint_DeepL">DeepL API reserved for a later release</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_Custom">Custom OpenAI-compatible endpoint with any BaseUrl/model/key</sys:String>
   <sys:String x:Key="RealtimeTranslation_AdvancedSettings">Advanced settings</sys:String>
+  <sys:String x:Key="MediaInfo_Title">Media Info</sys:String>
+  <sys:String x:Key="MediaInfo_Hint">Tab to hide</sys:String>
+  <sys:String x:Key="MediaInfo_SectionVideo">Video</sys:String>
+  <sys:String x:Key="MediaInfo_SectionAudio">Audio</sys:String>
+  <sys:String x:Key="MediaInfo_SectionOther">Other</sys:String>
+  <sys:String x:Key="MediaInfo_LabelCodec">Codec</sys:String>
+  <sys:String x:Key="MediaInfo_LabelResolution">Resolution</sys:String>
+  <sys:String x:Key="MediaInfo_LabelFrameRate">Frame Rate</sys:String>
+  <sys:String x:Key="MediaInfo_LabelBitrate">Bitrate</sys:String>
+  <sys:String x:Key="MediaInfo_LabelPixelFormat">Pixel Format</sys:String>
+  <sys:String x:Key="MediaInfo_LabelHwDecode">Hardware Decode</sys:String>
+  <sys:String x:Key="MediaInfo_LabelChannels">Channels</sys:String>
+  <sys:String x:Key="MediaInfo_LabelSampleRate">Sample Rate</sys:String>
+  <sys:String x:Key="MediaInfo_LabelAudioTrack">Audio Track</sys:String>
+  <sys:String x:Key="MediaInfo_LabelPlayMode">Playback Mode</sys:String>
+  <sys:String x:Key="MediaInfo_LabelContainer">Container</sys:String>
+  <sys:String x:Key="MediaInfo_LabelDuration">Duration</sys:String>
+  <sys:String x:Key="MediaInfo_ValueSoftware">Software</sys:String>
+  <sys:String x:Key="MediaInfo_ValueMono">Mono</sys:String>
+  <sys:String x:Key="MediaInfo_ValueStereo">Stereo</sys:String>
+  <sys:String x:Key="MediaInfo_UnitChannels">ch</sys:String>
+  <sys:String x:Key="MediaInfo_ValueDefaultTrack">Default track</sys:String>
+  <sys:String x:Key="MediaInfo_ValueStopped">Stopped</sys:String>
 </ResourceDictionary>

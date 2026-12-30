@@ -51,6 +51,7 @@ namespace LibmpvIptvClient
         const int WM_NCHITTEST = 0x0084;
         const int WM_KEYDOWN = 0x0100;
         const int WM_SYSKEYDOWN = 0x0104;
+        const int VK_TAB = 0x09;
         const int VK_SPACE = 0x20;
         const int MinimalResizeGrip = 8;
         HwndSourceHook? _mainWndHook;
@@ -87,6 +88,45 @@ namespace LibmpvIptvClient
                 try { _shell.ShortcutActions.ExecuteAction(MainWindowShortcutAction.TogglePlayPause); } catch { }
                 handled = true;
                 return IntPtr.Zero;
+            }
+
+            if (msg == WM_MOVING)
+            {
+                // Magnetic window edges: snap the proposed move rect to the nearest monitor work-area edge.
+                if (TrySnapWindowMove(lParam))
+                {
+                    handled = true;
+                    return new IntPtr(1);
+                }
+                return IntPtr.Zero;
+            }
+
+            if (msg == WmEnterSizeMove)
+            {
+                OnWindowMoveLoopStarted();
+                return IntPtr.Zero;
+            }
+
+            if (msg == WmExitSizeMove)
+            {
+                OnWindowMoveLoopEnded();
+                return IntPtr.Zero;
+            }
+
+            // Tab toggles the media info panel like PotPlayer. Handled at message level so it also
+            // works while the WinForms video surface owns keyboard focus; plain Tab only, so
+            // Shift+Tab focus traversal and Ctrl/Alt combinations keep their system behaviour.
+            if ((msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN)
+                && wParam.ToInt32() == VK_TAB
+                && Keyboard.Modifiers == ModifierKeys.None)
+            {
+                if (Keyboard.FocusedElement is not System.Windows.Controls.TextBox
+                    and not System.Windows.Controls.PasswordBox)
+                {
+                    try { _shell.ShortcutActions.ExecuteAction(MainWindowShortcutAction.ToggleMediaInfo); } catch { }
+                    handled = true;
+                    return IntPtr.Zero;
+                }
             }
 
             if (msg != WM_NCHITTEST) return IntPtr.Zero;

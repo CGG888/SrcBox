@@ -676,6 +676,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 _lastStallState = PlaybackStallState.Healthy;
                 _upstreamProbeInFlight = false;
                 ResetLiveReconnectState();
+                MediaInfoPanelVisible = false;
                 HidePlaybackNotice();
             }
             ApplyPlaybackProjection(next);
@@ -1630,6 +1631,23 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
         public bool PlaybackInfoVisible =>
             PlaybackMode != PlaybackMode.Stopped && !string.IsNullOrWhiteSpace(PlaybackInfoTitle);
+
+        // Tab-toggled PotPlayer-style media info panel over the video area.
+        private bool _mediaInfoPanelVisible;
+        public bool MediaInfoPanelVisible
+        {
+            get => _mediaInfoPanelVisible;
+            private set => SetProperty(ref _mediaInfoPanelVisible, value);
+        }
+
+        public void ToggleMediaInfoPanel()
+        {
+            MediaInfoPanelVisible = !MediaInfoPanelVisible;
+            if (MediaInfoPanelVisible)
+            {
+                try { MediaInfo.RefreshDetails(_playerEngine); } catch { }
+            }
+        }
 
         /// <summary>Rebuilds the shared info model used by the title bar and the video overlay.</summary>
         public void RefreshPlaybackInfo()

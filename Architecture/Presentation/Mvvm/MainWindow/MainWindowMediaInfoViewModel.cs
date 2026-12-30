@@ -8,10 +8,30 @@ using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 {
+    /// <summary>One label/value row of the Tab media info panel.</summary>
+    public sealed record MediaInfoRow(string Label, string Value);
+
     public class MainWindowMediaInfoViewModel : ViewModelBase
     {
         private readonly MainShellViewModel _shell;
         public ObservableCollection<string> Tags { get; } = new();
+        public ObservableCollection<MediaInfoRow> VideoRows { get; } = new();
+        public ObservableCollection<MediaInfoRow> AudioRows { get; } = new();
+        public ObservableCollection<MediaInfoRow> OtherRows { get; } = new();
+
+        private string _panelTitle = "";
+        public string PanelTitle
+        {
+            get => _panelTitle;
+            private set => SetProperty(ref _panelTitle, value);
+        }
+
+        private string _panelSubtitle = "";
+        public string PanelSubtitle
+        {
+            get => _panelSubtitle;
+            private set => SetProperty(ref _panelSubtitle, value);
+        }
 
         private string _lastHwdecInfo = "";
         private string _infoText = "";
@@ -140,6 +160,173 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 }
 
                 InfoText = string.Join("  ", newTags);
+
+                if (_shell.MediaInfoPanelVisible) RefreshDetails(engine);
+            }
+            catch { }
+        }
+
+        static string L(string key, string fallback)
+            => LibmpvIptvClient.Helpers.ResxLocalizer.Get(key, fallback);
+
+        static string OrDash(string? value)
+            => string.IsNullOrWhiteSpace(value) ? "-" : value!.Trim();
+
+        internal static string FormatVideoBitrate(double? videoParamsKbit, double? bitsPerSecond)
+        {
+            double bps = 0;
+            if (bitsPerSecond.HasValue && bitsPerSecond.Value > 0) bps = bitsPerSecond.Value;
+            else if (videoParamsKbit.HasValue && videoParamsKbit.Value > 0) bps = videoParamsKbit.Value * 1000.0;
+            if (!(bps > 0) || double.IsNaN(bps) || double.IsInfinity(bps)) return "-";
+            if (bps >= 1_000_000) return $"{bps / 1_000_000.0:0.##} Mbps";
+            return $"{bps / 1000.0:0.#} kbps";
+        }
+
+        internal static string FormatAudioBitrate(double? bitsPerSecond)
+        {
+            if (!bitsPerSecond.HasValue || !(bitsPerSecond.Value > 0) || double.IsNaN(bitsPerSecond.Value) || double.IsInfinity(bitsPerSecond.Value))
+                return "-";
+            var bps = bitsPerSecond.Value;
+            if (bps >= 1_000_000) return $"{bps / 1_000_000.0:0.##} Mbps";
+            return $"{bps / 1000.0:0.#} kbps";
+        }
+
+        internal static string FormatSampleRate(double? hz)
+        {
+            if (!hz.HasValue || !(hz.Value > 0) || double.IsNaN(hz.Value) || double.IsInfinity(hz.Value)) return "-";
+            return hz.Value >= 1000 ? $"{hz.Value / 1000.0:0.#} kHz" : $"{hz.Value:0} Hz";
+        }
+
+        internal static string FormatChannels(double? count)
+        {
+            if (!count.HasValue || !(count.Value > 0) || double.IsNaN(count.Value)) return "-";
+            var c = (int)Math.Round(count.Value);
+            var unit = L("MediaInfo_UnitChannels", "声道");
+            var name = c switch
+            {
+                1 => L("MediaInfo_ValueMono", "单声道"),
+                2 => L("MediaInfo_ValueStereo", "立体声"),
+                _ => ""
+            };
+            return name.Length > 0 ? $"{c} {unit} ({name})" : $"{c} {unit}";
+        }
+
+        internal static string FormatHwDecode(string? current, string? setting)
+        {
+            if (!string.IsNullOrWhiteSpace(current) && !string.Equals(current, "no", StringComparison.OrdinalIgnoreCase))
+                return current!.Trim().ToUpperInvariant();
+            return L("MediaInfo_ValueSoftware", "软件");
+        }
+
+        internal static string FormatDuration(double? seconds)
+        {
+            if (!seconds.HasValue || !(seconds.Value > 0) || double.IsNaN(seconds.Value) || double.IsInfinity(seconds.Value)) return "-";
+            var ts = TimeSpan.FromSeconds(seconds.Value);
+            return ts.TotalHours >= 1 ? ts.ToString(@"h\:mm\:ss") : ts.ToString(@"m\:ss");
+        }
+
+        static void SyncRows(ObservableCollection<MediaInfoRow> target, List<MediaInfoRow> next)
+        {
+            if (target.Count == next.Count)
+            {
+                var same = true;
+                for (int i = 0; i < next.Count; i++)
+                {
+                    if (!Equals(target[i], next[i])) { same = false; break; }
+                }
+                if (same) return;
+            }
+            target.Clear();
+            foreach (var row in next) target.Add(row);
+        }
+
+        /// <summary>
+        /// Rebuilds the PotPlayer-style detailed video/audio rows for the Tab info panel from the
+        /// current mpv properties. Missing values render as "-" instead of guessing.
+        /// </summary>
+        public void RefreshDetails(IPlayerEngine? engine)
+        {
+            try
+            {
+                PanelTitle = _shell.CurrentChannel?.Name ?? _shell.PlaybackInfoTitle ?? "";
+                PanelSubtitle = _shell.CurrentPlayingProgram?.Title ?? _shell.PlaybackInfoSubtitle ?? "";
+
+                var width = (int)(engine?.GetPropertyDouble("width") ?? 0);
+                var height = (int)(engine?.GetPropertyDouble("height") ?? 0);
+                var vcodec = engine?.GetPropertyString("video-codec") ?? engine?.GetPropertyString("video-codec-name");
+                var fps = engine?.GetPropertyDouble("estimated-vf-fps")
+                    ?? engine?.GetPropertyDouble("fps")
+                    ?? engine?.GetPropertyDouble("container-fps");
+                var pixelFormat = engine?.GetPropertyString("video-params/pixelformat") ?? engine?.GetPropertyString("video-format");
+                var hwCurrent = engine?.GetPropertyString("hwdec-current");
+                var hwSetting = engine?.GetPropertyString("hwdec");
+                var videoBitrate = FormatVideoBitrate(
+                    engine?.GetPropertyDouble("video-params/bitrate"),
+                    engine?.GetPropertyDouble("video-bitrate") ?? engine?.GetPropertyDouble("demuxer-bitrate"));
+
+                var videoRows = new List<MediaInfoRow>
+                {
+                    new(L("MediaInfo_LabelCodec", "编码"), OrDash(vcodec)),
+                    new(L("MediaInfo_LabelResolution", "分辨率"), width > 0 && height > 0 ? $"{width} × {height}" : "-"),
+                    new(L("MediaInfo_LabelFrameRate", "帧率"), fps.HasValue && fps.Value > 0 && double.IsFinite(fps.Value) ? $"{fps.Value:0.###} fps" : "-"),
+                    new(L("MediaInfo_LabelBitrate", "码率"), videoBitrate),
+                    new(L("MediaInfo_LabelPixelFormat", "像素格式"), OrDash(pixelFormat)),
+                    new(L("MediaInfo_LabelHwDecode", "硬件解码"), FormatHwDecode(hwCurrent, hwSetting)),
+                };
+
+                var acodec = engine?.GetPropertyString("audio-codec") ?? engine?.GetPropertyString("audio-codec-name");
+                var channels = engine?.GetPropertyDouble("audio-params/channel-count");
+                var sampleRate = engine?.GetPropertyDouble("audio-params/samplerate");
+                var audioBitrate = FormatAudioBitrate(engine?.GetPropertyDouble("audio-bitrate"));
+                var lang = engine?.GetPropertyString("current-tracks/audio/lang");
+                var trackTitle = engine?.GetPropertyString("current-tracks/audio/title");
+                string track;
+                if (!string.IsNullOrWhiteSpace(lang) && !string.IsNullOrWhiteSpace(trackTitle))
+                    track = $"{lang!.Trim()} · {trackTitle!.Trim()}";
+                else if (!string.IsNullOrWhiteSpace(lang)) track = lang!.Trim();
+                else if (!string.IsNullOrWhiteSpace(trackTitle)) track = trackTitle!.Trim();
+                else track = L("MediaInfo_ValueDefaultTrack", "默认音轨");
+
+                var audioRows = new List<MediaInfoRow>
+                {
+                    new(L("MediaInfo_LabelCodec", "编码"), OrDash(acodec)),
+                    new(L("MediaInfo_LabelChannels", "声道"), FormatChannels(channels)),
+                    new(L("MediaInfo_LabelSampleRate", "采样率"), FormatSampleRate(sampleRate)),
+                    new(L("MediaInfo_LabelBitrate", "码率"), audioBitrate),
+                    new(L("MediaInfo_LabelAudioTrack", "音轨"), track),
+                };
+
+                var mode = _shell.PlaybackMode;
+                var modeKey = mode switch
+                {
+                    PlaybackMode.Timeshift => "EPG_Status_Timeshift",
+                    PlaybackMode.Replay => "EPG_Status_Playback",
+                    PlaybackMode.RecordingPlayback => "EPG_Status_Record",
+                    PlaybackMode.LocalFile => "EPG_Status_LocalFile",
+                    PlaybackMode.Vod => "EPG_Status_Vod",
+                    PlaybackMode.Stopped => "MediaInfo_ValueStopped",
+                    _ => "EPG_Status_Live"
+                };
+                var modeFallback = mode switch
+                {
+                    PlaybackMode.Timeshift => "时移",
+                    PlaybackMode.Replay => "回放",
+                    PlaybackMode.RecordingPlayback => "录播",
+                    PlaybackMode.LocalFile => "本地",
+                    PlaybackMode.Vod => "点播",
+                    PlaybackMode.Stopped => "未播放",
+                    _ => "直播"
+                };
+                var otherRows = new List<MediaInfoRow>
+                {
+                    new(L("MediaInfo_LabelPlayMode", "播放模式"), L(modeKey, modeFallback)),
+                    new(L("MediaInfo_LabelContainer", "封装格式"), OrDash(engine?.GetPropertyString("file-format"))),
+                    new(L("MediaInfo_LabelDuration", "时长"), FormatDuration(engine?.GetPropertyDouble("duration"))),
+                };
+
+                SyncRows(VideoRows, videoRows);
+                SyncRows(AudioRows, audioRows);
+                SyncRows(OtherRows, otherRows);
             }
             catch { }
         }

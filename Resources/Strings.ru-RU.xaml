@@ -1568,4 +1568,27 @@
   <sys:String x:Key="RealtimeTranslation_PresetHint_DeepL">DeepL API зарезервирован на будущее</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_Custom">Свой OpenAI-совместимый сервер: любые BaseUrl/модель/ключ</sys:String>
   <sys:String x:Key="RealtimeTranslation_AdvancedSettings">Дополнительно</sys:String>
+  <sys:String x:Key="MediaInfo_Title">Инфо о медиа</sys:String>
+  <sys:String x:Key="MediaInfo_Hint">Tab — скрыть</sys:String>
+  <sys:String x:Key="MediaInfo_SectionVideo">Видео</sys:String>
+  <sys:String x:Key="MediaInfo_SectionAudio">Аудио</sys:String>
+  <sys:String x:Key="MediaInfo_SectionOther">Прочее</sys:String>
+  <sys:String x:Key="MediaInfo_LabelCodec">Кодек</sys:String>
+  <sys:String x:Key="MediaInfo_LabelResolution">Разрешение</sys:String>
+  <sys:String x:Key="MediaInfo_LabelFrameRate">Частота кадров</sys:String>
+  <sys:String x:Key="MediaInfo_LabelBitrate">Битрейт</sys:String>
+  <sys:String x:Key="MediaInfo_LabelPixelFormat">Пиксельный формат</sys:String>
+  <sys:String x:Key="MediaInfo_LabelHwDecode">Аппаратное декодирование</sys:String>
+  <sys:String x:Key="MediaInfo_LabelChannels">Каналы</sys:String>
+  <sys:String x:Key="MediaInfo_LabelSampleRate">Частота дискретизации</sys:String>
+  <sys:String x:Key="MediaInfo_LabelAudioTrack">Аудиодорожка</sys:String>
+  <sys:String x:Key="MediaInfo_LabelPlayMode">Режим воспроизведения</sys:String>
+  <sys:String x:Key="MediaInfo_LabelContainer">Контейнер</sys:String>
+  <sys:String x:Key="MediaInfo_LabelDuration">Длительность</sys:String>
+  <sys:String x:Key="MediaInfo_ValueSoftware">Программное</sys:String>
+  <sys:String x:Key="MediaInfo_ValueMono">Моно</sys:String>
+  <sys:String x:Key="MediaInfo_ValueStereo">Стерео</sys:String>
+  <sys:String x:Key="MediaInfo_UnitChannels">кан.</sys:String>
+  <sys:String x:Key="MediaInfo_ValueDefaultTrack">Дорожка по умолчанию</sys:String>
+  <sys:String x:Key="MediaInfo_ValueStopped">Остановлено</sys:String>
 </ResourceDictionary>
