@@ -429,16 +429,32 @@ namespace LibmpvIptvClient
         }
         void VideoPanel_MouseDown(object? sender, System.Windows.Forms.MouseEventArgs e)
         {
-            if (!_shell.IsMinimalMode) return;
             if (_shell.WindowStateActions.IsFullscreen) return;
             if (e.Button != System.Windows.Forms.MouseButtons.Left) return;
-            if (BeginWindowResizeFromVideo(e.X, e.Y)) return;
-            BeginWindowDragFromVideo();
+            if (_shell.IsMinimalMode)
+            {
+                if (BeginWindowResizeFromVideo(e.X, e.Y)) return;
+                BeginWindowDragFromVideo();
+                return;
+            }
+            // Normal windowed mode: when the channel list / EPG panels are closed the WinForms
+            // video host covers the window's left/right edges, so WindowChrome never sees the
+            // edge hit test. Start a resize of the top-level window (not the child video HWND)
+            // from here so the whole player frame, controls and video scale together.
+            var hit = ResolveVideoWindowResizeHit(e.X, e.Y);
+            if (hit != 0)
+            {
+                BeginWindowResizeFromHitTest(hit);
+            }
         }
         void VideoPanel_MouseMoveForMinimal(object? sender, System.Windows.Forms.MouseEventArgs e)
         {
-            if (!_shell.IsMinimalMode) return;
-            ShowMinimalToolbar();
+            if (_shell.IsMinimalMode)
+            {
+                ShowMinimalToolbar();
+                return;
+            }
+            UpdateVideoWindowResizeCursor(e.X, e.Y);
         }
 
         void MainWindow_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
@@ -1354,6 +1370,71 @@ namespace LibmpvIptvClient
             btn.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(255, 255, 255);
             btn.FlatAppearance.MouseOverBackColor = System.Drawing.Color.FromArgb(255, 72, 72, 72);
             btn.FlatAppearance.MouseDownBackColor = System.Drawing.Color.FromArgb(255, 96, 96, 96);
+        }
+
+        [DllImport("user32.dll", EntryPoint = "GetWindowRect")]
+        static extern bool GetWindowRectForVideoResize(IntPtr hWnd, out SnapNativeRect lpRect);
+
+        /// <summary>
+        /// Maps a point on the WinForms video surface to HTLEFT/HTRIGHT only when the video surface
+        /// actually reaches that edge of the top-level window (panels closed). When a side panel is
+        /// open the point is inside the window, so normal video clicks are untouched.
+        /// </summary>
+        int ResolveVideoWindowResizeHit(int panelX, int panelY)
+        {
+            try
+            {
+                if (_shell.WindowStateActions.IsFullscreen) return 0;
+                if (WindowState != System.Windows.WindowState.Normal) return 0;
+                if (VideoPanel == null || !VideoPanel.IsHandleCreated) return 0;
+                var hwnd = new WindowInteropHelper(this).Handle;
+                if (hwnd == IntPtr.Zero) return 0;
+                if (!GetWindowRectForVideoResize(hwnd, out var rect)) return 0;
+
+                var screen = VideoPanel.PointToScreen(new System.Drawing.Point(panelX, panelY));
+                var dpiScale = 1.0;
+                try
+                {
+                    var source = PresentationSource.FromVisual(this);
+                    if (source?.CompositionTarget != null) dpiScale = source.CompositionTarget.TransformToDevice.M11;
+                }
+                catch { }
+                var grip = Math.Max(1, (int)Math.Round(MinimalResizeGrip * dpiScale));
+
+                if (screen.X <= rect.Left + grip) return HTLEFT;
+                if (screen.X >= rect.Right - grip) return HTRIGHT;
+                return 0;
+            }
+            catch
+            {
+                return 0;
+            }
+        }
+
+        void UpdateVideoWindowResizeCursor(int panelX, int panelY)
+        {
+            try
+            {
+                if (VideoPanel == null) return;
+                var hit = ResolveVideoWindowResizeHit(panelX, panelY);
+                VideoPanel.Cursor = hit == HTLEFT || hit == HTRIGHT
+                    ? System.Windows.Forms.Cursors.SizeWE
+                    : System.Windows.Forms.Cursors.Default;
+            }
+            catch { }
+        }
+
+        /// <summary>Starts a native resize of the top-level window using the main window's HWND.</summary>
+        void BeginWindowResizeFromHitTest(int hit)
+        {
+            try
+            {
+                var hwnd = new WindowInteropHelper(this).Handle;
+                if (hwnd == IntPtr.Zero) return;
+                ReleaseCapture();
+                SendMessage(hwnd, WM_NCLBUTTONDOWN, (IntPtr)hit, IntPtr.Zero);
+            }
+            catch { }
         }
 
         bool BeginWindowResizeFromVideo(int x, int y)
