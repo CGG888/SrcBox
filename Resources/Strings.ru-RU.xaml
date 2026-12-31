@@ -692,6 +692,15 @@
   <sys:String x:Key="UI_Decoder_DXVA2">DXVA2 (АО)</sys:String>
   <sys:String x:Key="UI_Decoder_NVDEC">NVDEC (АО)</sys:String>
   <sys:String x:Key="UI_Decoder_Software">Программный</sys:String>
+  <sys:String x:Key="UI_Playback_MultiScreenDecoder">Декодер для мультиэкрана</sys:String>
+  <sys:String x:Key="UI_MultiScreenDecoder_Auto">Авто (сначала АО, при сбое — программно)</sys:String>
+  <sys:String x:Key="UI_MultiScreenDecoder_Hardware">Сначала АО</sys:String>
+  <sys:String x:Key="UI_MultiScreenDecoder_Software">Программный</sys:String>
+  <sys:String x:Key="UI_MultiScreenDecoder_Hint">Только для мультиэкрана: «Авто» следует декодеру выше и предпочитает аппаратное декодирование, при недоступности или просадке кадров переключаясь на программное.</sys:String>
+  <sys:String x:Key="MultiScreen_DecodeStatus">Декодирование: {0}</sys:String>
+  <sys:String x:Key="MultiScreen_DecodeHardware">Аппаратное ({0})</sys:String>
+  <sys:String x:Key="MultiScreen_DecodeSoftware">Программное</sys:String>
+  <sys:String x:Key="MultiScreen_DecodeSoftwareFallback">Программное (откат)</sys:String>
 
   <!-- Settings Deinterlace ComboBox -->
   <sys:String x:Key="UI_Deinterlace_Auto">Автоматически</sys:String>

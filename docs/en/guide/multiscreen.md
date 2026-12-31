@@ -14,6 +14,17 @@ SrcBox supports multi-screen playback, allowing you to watch multiple channels s
 
 ---
 
+## Decoding and Volume
+
+| Setting / Behavior | Description |
+|--------------------|-------------|
+| **Multi-screen decoder** | Settings → Video → Multi-screen decoder: Auto (default, prefers hardware copy-back decoding and falls back to software when hardware is unavailable or keeps dropping frames), Hardware first, Software |
+| **Actual decode status** | Right-click a tile → Play control shows the decoder that tile is actually using (hardware name, or Software / fallback) |
+| **Global decoder** | Auto follows the global Decoder setting; when the global decoder is Software, multi-screen also uses software decoding |
+| **Unified volume** | Multi-screen volume is global: adjusting it on any tile applies to every tile and the context menu shows the shared value; the initial value comes from the playback volume setting |
+
+---
+
 ## Opening Multi-Screen
 
 ### Method 1: Keyboard Shortcuts

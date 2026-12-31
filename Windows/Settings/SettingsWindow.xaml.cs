@@ -114,6 +114,7 @@ namespace LibmpvIptvClient
             _tempLogo = _logoDrawerViewModel.BuildTempConfig(current.Logo);
 
             SetComboByTag(CbDecoder, current.Decoder);
+            SetComboByTag(CbMultiScreenDecoder, MultiScreenDecodeOptions.Normalize(current.MultiScreenDecoder));
             TbCacheSecs.Text = current.CacheSecs.ToString(CultureInfo.InvariantCulture);
             TbMaxBytes.Text = current.DemuxerMaxBytesMiB.ToString(CultureInfo.InvariantCulture);
             TbMaxBackBytes.Text = current.DemuxerMaxBackBytesMiB.ToString(CultureInfo.InvariantCulture);
@@ -392,7 +393,8 @@ namespace LibmpvIptvClient
                 TbBrowseDwellSeconds?.Text ?? "3",
                 GetComboTag(CbBrowseScope, ""),
                 ReadOptimizationFormState(),
-                TbLiveReconnectWait?.Text ?? "30");
+                TbLiveReconnectWait?.Text ?? "30",
+                GetComboTag(CbMultiScreenDecoder, MultiScreenDecodeOptions.Auto));
         }
 
         PlaybackOptimizationSettings ReadOptimizationFormState()
@@ -610,6 +612,7 @@ namespace LibmpvIptvClient
                 // 基础播放设置
                 var pState = _playbackViewModel.BuildFormState(s);
                 SetComboByTag(CbDecoder, pState.Decoder);
+                SetComboByTag(CbMultiScreenDecoder, pState.MultiScreenDecoder);
                 TbCacheSecs.Text = pState.CacheSecs;
                 TbMaxBytes.Text = pState.MaxBytes;
                 TbMaxBackBytes.Text = pState.MaxBackBytes;

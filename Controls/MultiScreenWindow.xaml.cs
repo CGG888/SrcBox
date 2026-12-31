@@ -31,7 +31,8 @@ namespace LibmpvIptvClient.Controls
         private WF.Label[] _numberLabels;
         private Func<IReadOnlyList<Channel>>? _getChannelsCallback;
         private List<ChannelGroupData> _channelGroups = new();
-        private double _volume = 60;
+        private double _volume = 100;
+        private string _multiScreenDecodeMode = MultiScreenDecodeOptions.Auto;
         private bool _isFullscreen = false;
         private System.Windows.Threading.DispatcherTimer? _topBarTimer;
         private System.Windows.Threading.DispatcherTimer? _mousePollTimer;
@@ -43,6 +44,11 @@ namespace LibmpvIptvClient.Controls
         private bool[] _reconnecting;
         private bool[] _playRequested;
         private MultiScreenPlaybackMonitor[] _healthMonitors;
+        private MultiScreenDecodeGuard[] _decodeGuards;
+        private bool[] _hardwareRequested;
+        private bool[] _decodeFallback;
+        private int _decodeFallbackCount;
+        private bool _sessionSoftwareFallback;
 
         public MultiScreenWindow(int screenCount, Func<IReadOnlyList<Channel>>? getChannelsCallback, List<ChannelGroupData>? channelGroups = null)
         {
@@ -62,9 +68,15 @@ namespace LibmpvIptvClient.Controls
             _reconnecting = new bool[screenCount];
             _playRequested = new bool[screenCount];
             _healthMonitors = new MultiScreenPlaybackMonitor[screenCount];
+            _decodeGuards = new MultiScreenDecodeGuard[screenCount];
+            _hardwareRequested = new bool[screenCount];
+            _decodeFallback = new bool[screenCount];
+            _multiScreenDecodeMode = MultiScreenDecodeOptions.Normalize(AppSettings.Current.MultiScreenDecoder);
+            _volume = Math.Clamp(AppSettings.Current.Volume, 0, 100);
             for (int i = 0; i < screenCount; i++)
             {
                 _healthMonitors[i] = new MultiScreenPlaybackMonitor();
+                _decodeGuards[i] = new MultiScreenDecodeGuard();
             }
 
             // Set dynamic title based on screen count using localized format string
@@ -162,8 +174,16 @@ namespace LibmpvIptvClient.Controls
                 var player = _players[i];
                 if (_reconnecting[i] || player == null || _channels[i] == null || !_playRequested[i]) continue;
 
+                var snapshot = player.GetMultiScreenPlaybackSnapshot();
+                var fallbackReason = _decodeGuards[i].Observe(now, _hardwareRequested[i], snapshot);
+                if (fallbackReason != MultiScreenDecodeFallbackReason.None && !_decodeFallback[i])
+                {
+                    HandleDecodeFallback(i, fallbackReason);
+                    continue;
+                }
+
                 var monitor = _healthMonitors[i];
-                var condition = monitor.Observe(now, player.GetMultiScreenPlaybackSnapshot());
+                var condition = monitor.Observe(now, snapshot);
                 if (condition == MultiScreenPlaybackCondition.Healthy)
                 {
                     if (monitor.IsStable(now))
@@ -177,6 +197,40 @@ namespace LibmpvIptvClient.Controls
                 Logger.Info($"[MultiScreen] screen={i + 1} needs reload ({reason}), attempts={_reconnectAttempts[i]}");
                 ScheduleReconnect(i);
             }
+        }
+
+        /// <summary>
+        /// Moves one tile from the hardware decode pipeline to the software pipeline after mpv
+        /// reported no active hardware decoder or the tile kept falling behind the display rate.
+        /// The reload re-creates the decoder with hwdec=no; two fallbacks in one session mark the
+        /// machine as unable to sustain hardware decoding so later loads skip the hardware path.
+        /// </summary>
+        private void HandleDecodeFallback(int screenIndex, MultiScreenDecodeFallbackReason reason)
+        {
+            _decodeFallback[screenIndex] = true;
+            _hardwareRequested[screenIndex] = false;
+            _decodeFallbackCount++;
+            if (_decodeFallbackCount >= 2) _sessionSoftwareFallback = true;
+
+            Logger.Info($"[MultiScreen] screen={screenIndex + 1} hardware decode fallback ({reason}), sessionFallbacks={_decodeFallbackCount}");
+            try { _players[screenIndex]?.ApplyMultiScreenSoftwareDecode(); } catch { }
+
+            if (_playRequested[screenIndex] && _channels[screenIndex] != null)
+            {
+                CancelPendingReconnect(screenIndex);
+                ReconnectChannel(screenIndex, _channels[screenIndex], _sourceIndexes[screenIndex]);
+            }
+        }
+
+        /// <summary>Applies the session software fallback before a tile starts a new load.</summary>
+        private void EnsureDecodePolicyForLoad(int screenIndex)
+        {
+            if (screenIndex < 0 || screenIndex >= _screenCount) return;
+            if (!_decodeFallback[screenIndex] && !_sessionSoftwareFallback) return;
+
+            _decodeFallback[screenIndex] = true;
+            _hardwareRequested[screenIndex] = false;
+            try { _players[screenIndex]?.ApplyMultiScreenSoftwareDecode(); } catch { }
         }
 
         private void ScheduleReconnect(int screenIndex)
@@ -234,7 +288,10 @@ namespace LibmpvIptvClient.Controls
             if (url != null)
             {
                 _playRequested[screenIndex] = true;
-                _healthMonitors[screenIndex].OnLoadStarted(DateTime.UtcNow);
+                EnsureDecodePolicyForLoad(screenIndex);
+                var loadStartedUtc = DateTime.UtcNow;
+                _healthMonitors[screenIndex].OnLoadStarted(loadStartedUtc);
+                _decodeGuards[screenIndex].OnLoadStarted(loadStartedUtc);
                 _players[screenIndex]?.LoadFile(url);
             }
 
@@ -424,6 +481,8 @@ namespace LibmpvIptvClient.Controls
             playControl.DropDownItems.Add(new ToolStripMenuItem(System.Windows.Application.Current.FindResource("MultiScreen_VolumeUp")?.ToString() ?? "音量 +", null, (s, e) => AdjustVolume(screenIndex, 10)));
             playControl.DropDownItems.Add(new ToolStripMenuItem(System.Windows.Application.Current.FindResource("MultiScreen_VolumeDown")?.ToString() ?? "音量 -", null, (s, e) => AdjustVolume(screenIndex, -10)));
             playControl.DropDownItems.Add(new ToolStripMenuItem(string.Format(System.Windows.Application.Current.FindResource("MultiScreen_CurrentVolume")?.ToString() ?? "当前音量: {0}%", (int)_volume), null) { Enabled = false });
+            playControl.DropDownItems.Add(new ToolStripSeparator());
+            playControl.DropDownItems.Add(new ToolStripMenuItem(FormatDecodeStatus(screenIndex)) { Enabled = false });
             menu.Items.Add(playControl);
 
             var channelMenu = new ToolStripMenuItem(System.Windows.Application.Current.FindResource("MultiScreen_SwitchChannel")?.ToString() ?? "切换频道");
@@ -520,6 +579,29 @@ namespace LibmpvIptvClient.Controls
             menu.Show(_panels[screenIndex], position);
         }
 
+        /// <summary>Shows the decoder mpv actually uses for this tile (hardware name or software).</summary>
+        private string FormatDecodeStatus(int screenIndex)
+        {
+            string value;
+            var hwdecCurrent = _players[screenIndex]?.GetMultiScreenHwdecCurrent();
+            if (_decodeFallback[screenIndex])
+            {
+                value = Res("MultiScreen_DecodeSoftwareFallback", "软件（已回退）");
+            }
+            else if (MpvInterop.IsSoftwareHwdec(hwdecCurrent))
+            {
+                value = Res("MultiScreen_DecodeSoftware", "软件");
+            }
+            else
+            {
+                value = string.Format(Res("MultiScreen_DecodeHardware", "硬件（{0}）"), hwdecCurrent!.Trim());
+            }
+            return string.Format(Res("MultiScreen_DecodeStatus", "解码：{0}"), value);
+        }
+
+        private static string Res(string key, string fallback)
+            => System.Windows.Application.Current.FindResource(key)?.ToString() ?? fallback;
+
         private IReadOnlyList<Channel> GetChannelList()
         {
             if (_getChannelsCallback != null)
@@ -539,12 +621,21 @@ namespace LibmpvIptvClient.Controls
                 _players[i] = null;
             }
 
+            _multiScreenDecodeMode = MultiScreenDecodeOptions.Normalize(AppSettings.Current.MultiScreenDecoder);
             for (int i = 0; i < _screenCount; i++)
             {
+                _decodeFallback[i] = false;
+                _decodeGuards[i].ResetSession();
+                _hardwareRequested[i] = !string.Equals(
+                    MpvInterop.ResolveMultiScreenHwdec(_multiScreenDecodeMode, AppSettings.Current.Decoder),
+                    "no",
+                    StringComparison.OrdinalIgnoreCase);
+                if (_sessionSoftwareFallback) _hardwareRequested[i] = false;
+
                 var mpv = new MpvInterop($"multi{i + 1}");
                 mpv.Create();
                 mpv.SetSettings(AppSettings.Current);
-                mpv.ConfigureMultiScreen();
+                mpv.ConfigureMultiScreen(_sessionSoftwareFallback ? MultiScreenDecodeOptions.Software : _multiScreenDecodeMode);
                 mpv.SetWid(_panels[i].Handle);
                 mpv.Initialize();
                 // Multi-screen uses larger cache for stability when network is stressed
@@ -570,7 +661,10 @@ namespace LibmpvIptvClient.Controls
             if (url != null)
             {
                 _playRequested[screenIndex] = true;
-                _healthMonitors[screenIndex].OnLoadStarted(DateTime.UtcNow);
+                EnsureDecodePolicyForLoad(screenIndex);
+                var loadStartedUtc = DateTime.UtcNow;
+                _healthMonitors[screenIndex].OnLoadStarted(loadStartedUtc);
+                _decodeGuards[screenIndex].OnLoadStarted(loadStartedUtc);
                 _players[screenIndex]?.LoadFile(url);
             }
             else
@@ -621,7 +715,16 @@ namespace LibmpvIptvClient.Controls
         {
             if (screenIndex < 0 || screenIndex >= _screenCount) return;
             _volume = Math.Max(0, Math.Min(100, _volume + delta));
-            _players[screenIndex]?.SetVolume(_volume);
+            ApplyVolumeToAllPlayers();
+        }
+
+        /// <summary>Keeps every tile on the same shared volume so the menu value always matches what is heard.</summary>
+        private void ApplyVolumeToAllPlayers()
+        {
+            for (int i = 0; i < _screenCount; i++)
+            {
+                try { _players[i]?.SetVolume(_volume); } catch { }
+            }
         }
 
         private void SetAspectRatio(int screenIndex, string ratio)
@@ -688,7 +791,10 @@ namespace LibmpvIptvClient.Controls
             if (url != null)
             {
                 _playRequested[screenIndex] = true;
-                _healthMonitors[screenIndex].OnLoadStarted(DateTime.UtcNow);
+                EnsureDecodePolicyForLoad(screenIndex);
+                var loadStartedUtc = DateTime.UtcNow;
+                _healthMonitors[screenIndex].OnLoadStarted(loadStartedUtc);
+                _decodeGuards[screenIndex].OnLoadStarted(loadStartedUtc);
                 _players[screenIndex]?.LoadFile(url);
             }
             else

@@ -702,6 +702,15 @@
   <sys:String x:Key="UI_Decoder_DXVA2">DXVA2 (HW)</sys:String>
   <sys:String x:Key="UI_Decoder_NVDEC">NVDEC (HW)</sys:String>
   <sys:String x:Key="UI_Decoder_Software">Software</sys:String>
+  <sys:String x:Key="UI_Playback_MultiScreenDecoder">Multi-screen decoder</sys:String>
+  <sys:String x:Key="UI_MultiScreenDecoder_Auto">Auto (hardware first, software fallback)</sys:String>
+  <sys:String x:Key="UI_MultiScreenDecoder_Hardware">Hardware first</sys:String>
+  <sys:String x:Key="UI_MultiScreenDecoder_Software">Software</sys:String>
+  <sys:String x:Key="UI_MultiScreenDecoder_Hint">Multi-screen playback only: Auto follows the decoder above and prefers hardware decoding, falling back to software when hardware is unavailable or keeps dropping frames.</sys:String>
+  <sys:String x:Key="MultiScreen_DecodeStatus">Decode: {0}</sys:String>
+  <sys:String x:Key="MultiScreen_DecodeHardware">Hardware ({0})</sys:String>
+  <sys:String x:Key="MultiScreen_DecodeSoftware">Software</sys:String>
+  <sys:String x:Key="MultiScreen_DecodeSoftwareFallback">Software (fallback)</sys:String>
 
   <!-- Settings Deinterlace ComboBox -->
   <sys:String x:Key="UI_Deinterlace_Auto">Auto</sys:String>

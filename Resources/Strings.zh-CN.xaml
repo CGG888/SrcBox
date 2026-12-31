@@ -699,6 +699,15 @@
   <sys:String x:Key="UI_Decoder_DXVA2">DXVA2 (硬件)</sys:String>
   <sys:String x:Key="UI_Decoder_NVDEC">NVDEC (硬件)</sys:String>
   <sys:String x:Key="UI_Decoder_Software">软件解码</sys:String>
+  <sys:String x:Key="UI_Playback_MultiScreenDecoder">多屏解码</sys:String>
+  <sys:String x:Key="UI_MultiScreenDecoder_Auto">自动（优先硬件，带不动回退软件）</sys:String>
+  <sys:String x:Key="UI_MultiScreenDecoder_Hardware">硬件优先</sys:String>
+  <sys:String x:Key="UI_MultiScreenDecoder_Software">软件解码</sys:String>
+  <sys:String x:Key="UI_MultiScreenDecoder_Hint">仅影响多屏播放：自动模式跟随上方解码器并优先使用硬件解码，硬件不可用或持续掉帧时自动回退软件。</sys:String>
+  <sys:String x:Key="MultiScreen_DecodeStatus">解码：{0}</sys:String>
+  <sys:String x:Key="MultiScreen_DecodeHardware">硬件（{0}）</sys:String>
+  <sys:String x:Key="MultiScreen_DecodeSoftware">软件</sys:String>
+  <sys:String x:Key="MultiScreen_DecodeSoftwareFallback">软件（已回退）</sys:String>
 
   <!-- Settings Deinterlace ComboBox -->
   <sys:String x:Key="UI_Deinterlace_Auto">自动</sys:String>

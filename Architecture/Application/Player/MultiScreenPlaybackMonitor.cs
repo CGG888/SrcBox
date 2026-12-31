@@ -15,7 +15,120 @@ namespace LibmpvIptvClient.Architecture.Application.Player
         bool IdleActive,
         bool EofReached,
         bool PausedForCache,
-        bool Paused);
+        bool Paused,
+        string? HwdecCurrent = null,
+        double? FrameDropCount = null);
+
+    public enum MultiScreenDecodeFallbackReason
+    {
+        None = 0,
+        HardwareUnavailable = 1,
+        FrameDrops = 2
+    }
+
+    /// <summary>
+    /// Per-tile decode guard. A tile that requested hardware decoding falls back to the software
+    /// pipeline once when mpv reports no active hardware decoder after the start-up grace period,
+    /// or when mpv keeps dropping frames for two consecutive health checks. The fallback is sticky
+    /// for the whole session so a struggling tile does not oscillate between pipelines and reload
+    /// on every check. Only drop counters are used: estimated-vf-fps is the source frame rate (a
+    /// 25/50 fps channel on a 60 Hz display would otherwise be misread as falling behind).
+    /// </summary>
+    public sealed class MultiScreenDecodeGuard
+    {
+        /// <summary>Time after a load before hwdec-current is trusted to reflect the new decoder.</summary>
+        public const double HardwareCheckGraceSeconds = 3.0;
+
+        /// <summary>Consecutive health checks that must show frame drops before falling back.</summary>
+        public const int ConsecutiveDropChecks = 2;
+
+        /// <summary>Dropped frames within one health tick that already count as falling behind.</summary>
+        public const double MinDropCountDelta = 25;
+
+        private bool _loaded;
+        private DateTime _loadStartedUtc;
+        private int _consecutiveDropChecks;
+        private double? _lastFrameDropCount;
+
+        /// <summary>True once this tile must stay on the software pipeline for this session.</summary>
+        public bool SoftwareFallback { get; private set; }
+
+        public MultiScreenDecodeFallbackReason Reason { get; private set; }
+
+        public void ResetSession()
+        {
+            SoftwareFallback = false;
+            Reason = MultiScreenDecodeFallbackReason.None;
+            _loaded = false;
+            _loadStartedUtc = default;
+            _consecutiveDropChecks = 0;
+            _lastFrameDropCount = null;
+        }
+
+        /// <summary>Starts a new observation window after a load/reload; keeps the session fallback.</summary>
+        public void OnLoadStarted(DateTime nowUtc)
+        {
+            _loaded = true;
+            _loadStartedUtc = nowUtc;
+            _consecutiveDropChecks = 0;
+            _lastFrameDropCount = null;
+        }
+
+        /// <summary>
+        /// Observes one health tick. Returns the active fallback reason (None while hardware
+        /// decoding is still considered healthy).
+        /// </summary>
+        public MultiScreenDecodeFallbackReason Observe(DateTime nowUtc, bool hardwareRequested, MultiScreenPlaybackSample sample)
+        {
+            if (!hardwareRequested || !_loaded) return MultiScreenDecodeFallbackReason.None;
+            if (SoftwareFallback) return Reason;
+
+            var elapsed = (nowUtc - _loadStartedUtc).TotalSeconds;
+            if (elapsed >= HardwareCheckGraceSeconds
+                && sample.TimePos is not null
+                && !sample.Paused
+                && !sample.PausedForCache
+                && !sample.EofReached
+                && IsSoftwareHwdec(sample.HwdecCurrent))
+            {
+                SoftwareFallback = true;
+                Reason = MultiScreenDecodeFallbackReason.HardwareUnavailable;
+                return Reason;
+            }
+
+            var fallingBehind = false;
+            if (!sample.Paused && !sample.PausedForCache && sample.FrameDropCount is double drops)
+            {
+                if (_lastFrameDropCount is double previous && drops - previous >= MinDropCountDelta)
+                    fallingBehind = true;
+                _lastFrameDropCount = drops;
+            }
+            else
+            {
+                _lastFrameDropCount = null;
+            }
+
+            if (fallingBehind)
+            {
+                _consecutiveDropChecks++;
+                if (_consecutiveDropChecks >= ConsecutiveDropChecks)
+                {
+                    SoftwareFallback = true;
+                    Reason = MultiScreenDecodeFallbackReason.FrameDrops;
+                }
+            }
+            else
+            {
+                _consecutiveDropChecks = 0;
+            }
+
+            return Reason;
+        }
+
+        private static bool IsSoftwareHwdec(string? hwdecCurrent)
+            => string.IsNullOrWhiteSpace(hwdecCurrent)
+               || string.Equals(hwdecCurrent.Trim(), "no", StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>
     /// Health policy for one tile of the multi-screen wall. A tile is reloaded only when mpv

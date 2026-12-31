@@ -163,11 +163,108 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
-        public void MultiScreenPipeline_UsesFrameRateYadifAndSoftwareDecode()
+        public void MultiScreenPipeline_KeepsFrameRateYadifAndAutomaticDeinterlacing()
         {
             Assert.AreEqual("yadif=mode=0", MpvInterop.MultiScreenVideoFilter);
             Assert.AreEqual("auto", MpvInterop.MultiScreenDeinterlaceMode,
-                "Software-decode tiles must keep automatic field-doubling deinterlacing so 1080i50 renders at 50 fps like the single player.");
+                "Tiles keep automatic software field-doubling deinterlacing so 1080i50 renders at 50 fps like the single player.");
+        }
+
+        [TestMethod]
+        public void ResolveMultiScreenHwdec_AutoFollowsGlobalDecoderWithCopyBackVariants()
+        {
+            Assert.AreEqual("auto-copy", MpvInterop.ResolveMultiScreenHwdec("auto", "auto"));
+            Assert.AreEqual("d3d11va-copy", MpvInterop.ResolveMultiScreenHwdec("auto", "d3d11va"));
+            Assert.AreEqual("dxva2-copy", MpvInterop.ResolveMultiScreenHwdec("auto", "dxva2"));
+            Assert.AreEqual("nvdec-copy", MpvInterop.ResolveMultiScreenHwdec("auto", "nvdec"));
+            Assert.AreEqual("auto-copy", MpvInterop.ResolveMultiScreenHwdec("auto", "unknown"));
+            Assert.AreEqual("no", MpvInterop.ResolveMultiScreenHwdec("auto", "no"),
+                "Auto must respect a global software decoder choice.");
+        }
+
+        [TestMethod]
+        public void ResolveMultiScreenHwdec_HardwareAndSoftwareModesOverrideGlobalDecoder()
+        {
+            Assert.AreEqual("auto-copy", MpvInterop.ResolveMultiScreenHwdec("hardware", "no"));
+            Assert.AreEqual("d3d11va-copy", MpvInterop.ResolveMultiScreenHwdec("hardware", "d3d11va"));
+            Assert.AreEqual("no", MpvInterop.ResolveMultiScreenHwdec("software", "auto"));
+            Assert.AreEqual("no", MpvInterop.ResolveMultiScreenHwdec("software", "d3d11va"));
+            Assert.AreEqual("auto-copy", MpvInterop.ResolveMultiScreenHwdec("bogus", "auto"));
+        }
+
+        [TestMethod]
+        public void DecodeGuard_FallsBackWhenHardwareDecoderDidNotStart()
+        {
+            var guard = new MultiScreenDecodeGuard();
+            guard.OnLoadStarted(T0);
+            var sample = new MultiScreenPlaybackSample(1.0, false, false, false, false, HwdecCurrent: "no");
+
+            Assert.AreEqual(MultiScreenDecodeFallbackReason.None, guard.Observe(T0.AddSeconds(2.9), true, sample),
+                "hwdec-current is not trusted inside the start-up grace window.");
+            Assert.AreEqual(MultiScreenDecodeFallbackReason.HardwareUnavailable, guard.Observe(T0.AddSeconds(3), true, sample));
+            Assert.IsTrue(guard.SoftwareFallback);
+            Assert.AreEqual(MultiScreenDecodeFallbackReason.HardwareUnavailable, guard.Observe(T0.AddSeconds(8), true, sample));
+        }
+
+        [TestMethod]
+        public void DecodeGuard_KeepsHardwareWhenDecoderIsActive()
+        {
+            var guard = new MultiScreenDecodeGuard();
+            guard.OnLoadStarted(T0);
+            var sample = new MultiScreenPlaybackSample(1.0, false, false, false, false,
+                HwdecCurrent: "d3d11va-copy", FrameDropCount: 0);
+
+            Assert.AreEqual(MultiScreenDecodeFallbackReason.None, guard.Observe(T0.AddSeconds(5), true, sample));
+            Assert.AreEqual(MultiScreenDecodeFallbackReason.None, guard.Observe(T0.AddSeconds(10), true, sample));
+            Assert.IsFalse(guard.SoftwareFallback);
+        }
+
+        [TestMethod]
+        public void DecodeGuard_FallsBackAfterTwoConsecutiveDropChecks()
+        {
+            var guard = new MultiScreenDecodeGuard();
+            guard.OnLoadStarted(T0);
+            var healthy = new MultiScreenPlaybackSample(1.0, false, false, false, false,
+                HwdecCurrent: "d3d11va-copy", FrameDropCount: 0);
+            var slow1 = new MultiScreenPlaybackSample(2.0, false, false, false, false,
+                HwdecCurrent: "d3d11va-copy", FrameDropCount: 40);
+            var slow2 = new MultiScreenPlaybackSample(2.5, false, false, false, false,
+                HwdecCurrent: "d3d11va-copy", FrameDropCount: 80);
+
+            Assert.AreEqual(MultiScreenDecodeFallbackReason.None, guard.Observe(T0.AddSeconds(5), true, healthy));
+            Assert.AreEqual(MultiScreenDecodeFallbackReason.None, guard.Observe(T0.AddSeconds(10), true, slow1),
+                "One slow check is not enough to reload the tile.");
+            Assert.AreEqual(MultiScreenDecodeFallbackReason.FrameDrops, guard.Observe(T0.AddSeconds(15), true, slow2));
+            Assert.IsTrue(guard.SoftwareFallback);
+        }
+
+        [TestMethod]
+        public void DecodeGuard_IgnoresBufferStallsAndKeepsFallbackAcrossReloads()
+        {
+            var guard = new MultiScreenDecodeGuard();
+            guard.OnLoadStarted(T0);
+            var buffering = new MultiScreenPlaybackSample(1.0, false, false, PausedForCache: true, false,
+                HwdecCurrent: "no", FrameDropCount: 100);
+
+            Assert.AreEqual(MultiScreenDecodeFallbackReason.None, guard.Observe(T0.AddSeconds(5), true, buffering));
+            Assert.AreEqual(MultiScreenDecodeFallbackReason.None, guard.Observe(T0.AddSeconds(10), true, buffering));
+
+            var unavailable = new MultiScreenPlaybackSample(1.0, false, false, false, false, HwdecCurrent: "no");
+            Assert.AreEqual(MultiScreenDecodeFallbackReason.HardwareUnavailable, guard.Observe(T0.AddSeconds(15), true, unavailable));
+
+            guard.OnLoadStarted(T0.AddSeconds(20));
+            Assert.IsTrue(guard.SoftwareFallback, "Fallback stays sticky for the rest of the session.");
+            Assert.AreEqual(MultiScreenDecodeFallbackReason.None, guard.Observe(T0.AddSeconds(25), false, unavailable));
+        }
+
+        [TestMethod]
+        public void DecodeGuard_SoftwareRequestNeverFallsBack()
+        {
+            var guard = new MultiScreenDecodeGuard();
+            guard.OnLoadStarted(T0);
+            var sample = new MultiScreenPlaybackSample(1.0, false, false, false, false, HwdecCurrent: "no");
+            Assert.AreEqual(MultiScreenDecodeFallbackReason.None, guard.Observe(T0.AddSeconds(5), false, sample));
+            Assert.IsFalse(guard.SoftwareFallback);
         }
     }
 }

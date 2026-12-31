@@ -28,6 +28,29 @@ namespace LibmpvIptvClient
         }
     }
 
+    /// <summary>
+    /// Decode policy for multi-screen tiles. "auto" prefers hardware copy-back decoding and falls back
+    /// to software per tile when hardware is unavailable or cannot keep up; "hardware" forces the
+    /// hardware copy-back path (still falling back if it cannot start); "software" keeps the legacy
+    /// software-only tile pipeline.
+    /// </summary>
+    public static class MultiScreenDecodeOptions
+    {
+        public const string Auto = "auto";
+        public const string Hardware = "hardware";
+        public const string Software = "software";
+
+        public static string Normalize(string? value)
+        {
+            return (value ?? string.Empty).Trim().ToLowerInvariant() switch
+            {
+                Hardware => Hardware,
+                Software => Software,
+                _ => Auto
+            };
+        }
+    }
+
     public class M3uSource
     {
         /// <summary>Stable identity used only for gateway-import reconciliation, never for playback lookup.</summary>
@@ -222,6 +245,8 @@ namespace LibmpvIptvClient
     public class PlaybackSettings
     {
         public string Decoder { get; set; } = "auto";
+        /// <summary>Decode policy for multi-screen playback: auto / hardware / software.</summary>
+        public string MultiScreenDecoder { get; set; } = MultiScreenDecodeOptions.Auto;
         public double CacheSecs { get; set; } = 5.0;
         public int DemuxerMaxBytesMiB { get; set; } = 16;
         public int DemuxerMaxBackBytesMiB { get; set; } = 4;
@@ -439,6 +464,7 @@ namespace LibmpvIptvClient
                     {
                         MigrateLegacyKeys(json, obj);
                         MigrateChangedDefaults(json, obj);
+                        obj.MultiScreenDecoder = MultiScreenDecodeOptions.Normalize(obj.MultiScreenDecoder);
                         obj.Optimizations ??= new PlaybackOptimizationSettings();
                         obj.RealtimeTranslation ??= new RealtimeTranslationConfig();
                         obj.RealtimeTranslation.Normalize();

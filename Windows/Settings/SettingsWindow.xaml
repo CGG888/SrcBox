@@ -512,6 +512,19 @@
                         <ComboBoxItem Content="{DynamicResource UI_Decoder_Software}" Tag="no"/>
                       </ComboBox>
                     </Grid>
+                    <Grid Margin="0,14,0,0">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="220"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Style="{StaticResource SettingsRowLabel}" Text="{DynamicResource UI_Playback_MultiScreenDecoder}"/>
+                      <ComboBox x:Name="CbMultiScreenDecoder" Grid.Column="1" Width="260" HorizontalAlignment="Left">
+                        <ComboBoxItem Content="{DynamicResource UI_MultiScreenDecoder_Auto}" Tag="auto"/>
+                        <ComboBoxItem Content="{DynamicResource UI_MultiScreenDecoder_Hardware}" Tag="hardware"/>
+                        <ComboBoxItem Content="{DynamicResource UI_MultiScreenDecoder_Software}" Tag="software"/>
+                      </ComboBox>
+                    </Grid>
+                    <TextBlock Style="{StaticResource SettingsHint}" Margin="0,8,0,0" Text="{DynamicResource UI_MultiScreenDecoder_Hint}"/>
                   </StackPanel>
                 </Border>
 

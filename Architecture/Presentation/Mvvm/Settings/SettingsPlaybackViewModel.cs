@@ -31,7 +31,8 @@ public sealed record SettingsPlaybackFormState(
     string BrowseDwellSeconds = "3",
     string BrowseScopeGroup = "",
     PlaybackOptimizationSettings? Optimizations = null,
-    string LiveReconnectWait = "30");
+    string LiveReconnectWait = "30",
+    string MultiScreenDecoder = MultiScreenDecodeOptions.Auto);
 
 public sealed class SettingsPlaybackViewModel : ViewModelBase
 {
@@ -66,7 +67,8 @@ public sealed class SettingsPlaybackViewModel : ViewModelBase
             (settings.BrowseScopeGroup ?? "").Trim(),
             CloneOptimizations(settings.Optimizations),
             LibmpvIptvClient.Architecture.Application.Player.LiveReconnectController
-                .ClampWaitSeconds(settings.LiveReconnectWaitSec).ToString(CultureInfo.InvariantCulture)
+                .ClampWaitSeconds(settings.LiveReconnectWaitSec).ToString(CultureInfo.InvariantCulture),
+            MultiScreenDecodeOptions.Normalize(settings.MultiScreenDecoder)
         );
     }
 
@@ -80,6 +82,7 @@ public sealed class SettingsPlaybackViewModel : ViewModelBase
     public void UpdateSettings(PlaybackSettings settings, SettingsPlaybackFormState form)
     {
         settings.Decoder = form.Decoder;
+        settings.MultiScreenDecoder = MultiScreenDecodeOptions.Normalize(form.MultiScreenDecoder);
         
         if (double.TryParse(form.CacheSecs, NumberStyles.Any, CultureInfo.InvariantCulture, out var cache)) 
             settings.CacheSecs = Math.Max(0, cache);
