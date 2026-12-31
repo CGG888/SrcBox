@@ -95,17 +95,16 @@ After enabling VOD and adding your own lawful AppleCMS APIs (JSON / XML) under S
 - **Speed & skipping**: VOD supports 0.5x–5.0x speed; intro/outro skipping can be toggled, markers set/cleared from the speed menu and saved per series
 - **Consent & safe defaults**: VOD is off by default and enabling it requires acknowledging the risk notice. After enabling, the default is "Open site page in browser"; built-in direct playback (mpv m3u8 extraction) is an explicit opt-in, and auto-next episode / showing primary-site latest on empty search are off by default. Collection sites are configured by users; this project does not bundle, provide or recommend any site. RSS collection sites are not supported yet
 
-## Recent Updates (v1.1.33-beta.2 Pre-release)
+## Recent Updates (v1.1.33-beta.3 Pre-release)
 
-- 🎙️ **Realtime speech subtitles (Beta focus)** - New realtime subtitles: WASAPI loopback captures channel audio → local offline SenseVoice model transcribes (zh/yue/en/ja/ko) → translated to the target language and overlaid on video; original text grows incrementally with speech and translations stream chunk by chunk over SSE for OpenAI-compatible providers
-- 🀄 **Baidu Translate support** - Integrates the Baidu Translate Open Platform general text translation API with APPID + secret MD5 signing, language mapping, long-text chunking and error code classification; the Baidu preset exposes APPID and Secret Key fields
-- 🤖 **DeepSeek dual formats & multi-API compatibility** - Separates `base_url (Anthropic)` and `base_url (OpenAI)`, matches API format and read-only endpoint per model, supports OpenAI Chat Completions, Anthropic Messages and OpenAI Responses, and caches fetched model lists locally across restarts
-- 🌐 **Translation setup & consistency** - The Subtitles settings tab downloads the speech model and manages translation providers and subtitle styles; supports a glossary, recent-sentence context and non-speech filtering (music/applause, etc.). Developer testing used the official DeepSeek API; the app bundles no API keys
-- 📖 **Subtitle display polish** - Long source/translation text pages automatically without truncation and keeps a stable height across page flips; low-volume adaptive VAD avoids missed speech; visibility checks only the caption strip and recover automatically after occlusion; card/page changes use slide-and-fade transitions
-- 🐞 **Stability fixes** - Fixed subtitles not appearing at all when low volume produced no VAD segments, long text truncated with an ellipsis, flashing between preview and final cards, and stale captions after channel switches
-- 📦 **Carried over from v1.1.32 stable** - VOD poster cache and paged lists, web player episode/source/quality selection and intro/outro skipping, per-source catch-up tags and source-switch state fixes remain unchanged
+- 🖥️ **Multi-screen hardware decoding** - Multi-screen tiles now use copy-back hardware decoding instead of forced software decoding: GPU Decode is no longer 0 and CPU usage drops noticeably, while keeping the proven software deinterlacing and lightweight scaling so multiple 1080i feeds stay smooth
+- ⚙️ **Multi-screen decoder setting** - Settings → Video → Multi-screen decoder offers Auto (default: hardware first, software fallback), Hardware first and Software; right-click a tile → Play control shows the decoder actually in use
+- 🛡️ **Automatic verification and fallback** - After start-up each tile verifies that hardware decoding is active; if hardware is unavailable or keeps dropping frames, that tile falls back to software and reloads once, and two fallbacks in one session switch the whole wall to software
+- 🔊 **Unified multi-screen volume** - Initial volume now comes from the playback volume setting (no longer hard-coded to 60); adjusting any tile applies to every tile, the menu value matches reality, and switching focus no longer requires a second click
+- 🎙️ **Carried over from v1.1.33-beta.2** - Realtime subtitles, Baidu Translate general text translation, DeepSeek dual formats, the OpenAI/Anthropic/Responses compatibility layer and the model list cache remain unchanged
+- 🐞 **Fixes Issue #64** - Multi-screen GPU decoding not taking effect, CPU rising with each channel, and volume display/actual mismatch across tiles
 
-[v1.1.33-beta.2 release notes →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.33-beta.2) | [v1.1.33-beta.1 →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.33-beta.1) | [v1.1.32 stable →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.32) | [View All Updates →](https://github.com/CGG888/SrcBox/releases)
+[v1.1.33-beta.3 release notes →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.33-beta.3) | [v1.1.33-beta.2 →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.33-beta.2) | [v1.1.33-beta.1 →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.33-beta.1) | [v1.1.32 stable →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.32) | [View All Updates →](https://github.com/CGG888/SrcBox/releases)
 
 ## Architecture
 
