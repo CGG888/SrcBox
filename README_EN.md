@@ -95,16 +95,16 @@ After enabling VOD and adding your own lawful AppleCMS APIs (JSON / XML) under S
 - **Speed & skipping**: VOD supports 0.5x–5.0x speed; intro/outro skipping can be toggled, markers set/cleared from the speed menu and saved per series
 - **Consent & safe defaults**: VOD is off by default and enabling it requires acknowledging the risk notice. After enabling, the default is "Open site page in browser"; built-in direct playback (mpv m3u8 extraction) is an explicit opt-in, and auto-next episode / showing primary-site latest on empty search are off by default. Collection sites are configured by users; this project does not bundle, provide or recommend any site. RSS collection sites are not supported yet
 
-## Recent Updates (v1.1.33-beta.3 Pre-release)
+## Recent Updates (v1.1.33)
 
-- 🖥️ **Multi-screen hardware decoding** - Multi-screen tiles now use copy-back hardware decoding instead of forced software decoding: GPU Decode is no longer 0 and CPU usage drops noticeably, while keeping the proven software deinterlacing and lightweight scaling so multiple 1080i feeds stay smooth
-- ⚙️ **Multi-screen decoder setting** - Settings → Video → Multi-screen decoder offers Auto (default: hardware first, software fallback), Hardware first and Software; right-click a tile → Play control shows the decoder actually in use
-- 🛡️ **Automatic verification and fallback** - After start-up each tile verifies that hardware decoding is active; if hardware is unavailable or keeps dropping frames, that tile falls back to software and reloads once, and two fallbacks in one session switch the whole wall to software
-- 🔊 **Unified multi-screen volume** - Initial volume now comes from the playback volume setting (no longer hard-coded to 60); adjusting any tile applies to every tile, the menu value matches reality, and switching focus no longer requires a second click
-- 🎙️ **Carried over from v1.1.33-beta.2** - Realtime subtitles, Baidu Translate general text translation, DeepSeek dual formats, the OpenAI/Anthropic/Responses compatibility layer and the model list cache remain unchanged
-- 🐞 **Fixes Issue #64** - Multi-screen GPU decoding not taking effect, CPU rising with each channel, and volume display/actual mismatch across tiles
+- 🎙️ **Realtime speech-to-text & translated subtitles** - WASAPI loopback capture plus a local offline SenseVoice model for realtime transcription, with SSE-streamed translations shown block by block; adaptive VAD for low volume, non-speech filtering, paginated long subtitles, glossary and context injection
+- 🌐 **Translation integrations** - Baidu Translate general text API added; DeepSeek dual endpoints (OpenAI / Anthropic); unified compatibility with OpenAI Chat, Anthropic Messages and OpenAI Responses API formats; persistent model list cache
+- 🖥️ **Multi-screen hardware decoding** - Tiles now use copy-back hardware decoding: GPU Decode is no longer 0 and CPU usage grows far more slowly; new Multi-screen decoder setting with automatic verification and frame-drop fallback, right-click a tile to see the decoder in use
+- 🔊 **Unified multi-screen volume** - Initial volume comes from the playback setting (no longer hard-coded to 60); adjusting any tile applies to all tiles; switching focus only toggles mute
+- 🔁 **Smart live reconnect** - On live EOF or unresponsiveness the channel is kept and retried within a wait budget (default 30 s, configurable 5–120 s) with fast first retry and probe-driven recovery; VOD/replay unaffected
+- ✨ **UI & interaction** - Redesigned settings dialog; Tab media info panel; magnetic window edge snapping; resize the window from video edges when side panels are closed; volume slider and mute fixes
 
-[v1.1.33-beta.3 release notes →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.33-beta.3) | [v1.1.33-beta.2 →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.33-beta.2) | [v1.1.33-beta.1 →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.33-beta.1) | [v1.1.32 stable →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.32) | [View All Updates →](https://github.com/CGG888/SrcBox/releases)
+[v1.1.33 release notes →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.33) | [v1.1.32 stable →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.32) | [View All Updates →](https://github.com/CGG888/SrcBox/releases)
 
 ## Architecture
 
