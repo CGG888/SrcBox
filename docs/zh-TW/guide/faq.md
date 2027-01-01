@@ -38,6 +38,9 @@ A: 可以，TXT 格式每行一個 URL，程式會自動識別。
 **Q: M3U 緩存是永久的嗎？**
 A: 不是，M3U 緩存預設 12 小時（可通過設定中的 `M3uCacheTtlHours` 調整）。可通過「管理 M3U 清單」強制刷新。
 
+**Q: 頻道沒有台標怎麼辦？**
+A: 在「設定 → 台標設定」中填寫台標地址範本，推薦使用官方台標庫 M3U Logos（[m3u-logos.srcbox.top](https://m3u-logos.srcbox.top/)）的 jsDelivr 線路：`https://gcore.jsdelivr.net/gh/CGG888/m3u-logos@main/tv/{name}.png`，`{name}` 會按頻道名自動替換。詳見[配置說明 → 台標庫](./configuration.md#台標庫官方資源)。
+
 ## EPG 電子節目單
 
 **Q: EPG 顯示「無數據」怎麼辦？**

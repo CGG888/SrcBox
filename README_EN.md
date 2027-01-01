@@ -95,6 +95,20 @@ After enabling VOD and adding your own lawful AppleCMS APIs (JSON / XML) under S
 - **Speed & skipping**: VOD supports 0.5x–5.0x speed; intro/outro skipping can be toggled, markers set/cleared from the speed menu and saved per series
 - **Consent & safe defaults**: VOD is off by default and enabling it requires acknowledging the risk notice. After enabling, the default is "Open site page in browser"; built-in direct playback (mpv m3u8 extraction) is an explicit opt-in, and auto-next episode / showing primary-site latest on empty search are off by default. Collection sites are configured by users; this project does not bundle, provide or recommend any site. RSS collection sites are not supported yet
 
+## Logo Library
+
+[**M3U Logos**](https://m3u-logos.srcbox.top/) is the official TV & radio logo collection maintained for SrcBox: 4,000+ logos (300×180 PNG, with alias index), searchable, previewable and downloadable online.
+
+- **Browse online**: visit [m3u-logos.srcbox.top](https://m3u-logos.srcbox.top/) to search logos, preview them or copy direct links (GitHub Raw / jsDelivr / gh-proxy routes available)
+- **Use in SrcBox**: fill the logo address in "Settings → Logo" with a template; `{name}` is replaced by the channel name. The jsDelivr route is recommended:
+
+```text
+https://gcore.jsdelivr.net/gh/CGG888/m3u-logos@main/tv/{name}.png
+```
+
+- **Index file**: `data/logos.json` (site API <https://m3u-logos.srcbox.top/api/v1/logos.json>) provides `name`, `aliases`, `path` fields for tooling integration
+- See the [official docs · Configuration](https://srcbox.top/en/guide/configuration.html) for details.
+
 ## Recent Updates (v1.1.33)
 
 - 🎙️ **Realtime speech-to-text & translated subtitles** - WASAPI loopback capture plus a local offline SenseVoice model for realtime transcription, with SSE-streamed translations shown block by block; adaptive VAD for low volume, non-speech filtering, paginated long subtitles, glossary and context injection

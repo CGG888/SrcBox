@@ -43,6 +43,43 @@ SrcBox 提供两类配置方式：**图形界面配置** 和 **JSON 文件配置
 | **语言** | 简体中文 / 繁体中文 / English / Русский |
 | **关闭确认** | 退出时弹出确认框 |
 
+### 台标设置
+
+| 选项 | 说明 |
+|------|------|
+| **台标地址** | 频道台标图片源，支持占位符 `{name}`（按频道名替换） |
+| **启用台标** | 是否显示频道台标 |
+| **本地缓存** | 缓存开关、目录、有效期与上限 |
+
+---
+
+## 台标库（官方资源）
+
+SrcBox 提供官方台标库 **M3U Logos**：收录电视与广播台标（300×180 PNG），支持在线搜索、预览与下载，并提供三条直链线路与 JSON 索引。
+
+- **在线浏览**：<https://m3u-logos.srcbox.top/>（搜索、预览、下载或复制原图链接）
+- **索引文件**：<https://m3u-logos.srcbox.top/api/v1/logos.json>（含 `name`、`aliases`、`path` 等字段）
+
+### 推荐配置方式
+
+在播放器「设置 → 台标设置」的台标地址中填写含 `{name}` 占位符的模板，例如（jsDelivr CDN 线路）：
+
+```text
+https://gcore.jsdelivr.net/gh/CGG888/m3u-logos@main/tv/{name}.png
+```
+
+播放器会将 `{name}` 替换为频道名后请求台标图片，如 `CCTV1` → `/tv/CCTV1.png`。
+
+### 三条直链线路
+
+| 线路 | URL 前缀 | 适用场景 |
+|------|----------|----------|
+| GitHub Raw | `https://raw.githubusercontent.com/CGG888/m3u-logos/main` | 源站直链、实时更新 |
+| jsDelivr (Gcore) | `https://gcore.jsdelivr.net/gh/CGG888/m3u-logos@main` | CDN 加速，适合播放器批量加载（推荐） |
+| gh-proxy.com | `https://gh-proxy.com/https://raw.githubusercontent.com/CGG888/m3u-logos/main` | 直连源站受限的网络 |
+
+图片平铺在 `tv/`（电视）或 `radio/`（广播）目录下；文件名区分大小写、统一 `.png`，含中文或特殊字符的文件名需 URL 编码。
+
 ---
 
 ## JSON 文件配置

@@ -45,3 +45,26 @@
 - 預約播放場景建議保持 `ConfirmOnClose=true`，避免誤關導致錯過提醒。
 - 錄播上傳場景建議按網路能力調整 `Recording.UploadMaxConcurrency`。
 - 使用遠端儲存時建議同時配置 WebDAV（見設定頁「錄播」分組）。
+
+## 台標庫（官方資源）
+
+SrcBox 提供官方台標庫 **M3U Logos**：收錄電視與廣播台標（300×180 PNG），支援線上搜尋、預覽與下載，並提供三條直鏈線路與 JSON 索引。
+
+- **線上瀏覽**：<https://m3u-logos.srcbox.top/>
+- **索引檔案**：<https://m3u-logos.srcbox.top/api/v1/logos.json>（含 `name`、`aliases`、`path` 等欄位）
+
+在播放器「設定 → 台標設定」的台標地址中填寫含 `{name}` 佔位符的範本，例如（jsDelivr CDN 線路）：
+
+```text
+https://gcore.jsdelivr.net/gh/CGG888/m3u-logos@main/tv/{name}.png
+```
+
+播放器會將 `{name}` 替換為頻道名後請求台標圖片，如 `CCTV1` → `/tv/CCTV1.png`。
+
+| 線路 | URL 前綴 | 適用場景 |
+|------|----------|----------|
+| GitHub Raw | `https://raw.githubusercontent.com/CGG888/m3u-logos/main` | 原站直鏈、即時更新 |
+| jsDelivr (Gcore) | `https://gcore.jsdelivr.net/gh/CGG888/m3u-logos@main` | CDN 加速，適合播放器批次載入（推薦） |
+| gh-proxy.com | `https://gh-proxy.com/https://raw.githubusercontent.com/CGG888/m3u-logos/main` | 直連原站受限的網路 |
+
+圖片平鋪在 `tv/`（電視）或 `radio/`（廣播）目錄下；檔案名區分大小寫、統一 `.png`，含中文或特殊字元的檔案名需 URL 編碼。

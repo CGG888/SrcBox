@@ -95,6 +95,20 @@
 - **倍速与跳过**：点播支持 0.5x–5.0x 倍速；可在倍速菜单中开关「跳过片头片尾」、设为片头/设为片尾或清除，按剧集保存
 - **风险须知与默认行为**：点播默认关闭，启用前必须阅读并确认风险须知；启用后默认使用「浏览器打开站点播放页」，内置直链播放（mpv 解析 m3u8）需用户主动选择，自动连播与空搜索展示主站最新资源默认关闭；采集站由用户自行配置，本项目不内置、不提供、不推荐任何采集站。RSS 采集站暂不支持
 
+## 台标库
+
+[**M3U Logos**](https://m3u-logos.srcbox.top/) 是 SrcBox 官方维护的电视与广播台标库，收录 4000+ 台标（300×180 PNG，含别名索引），支持在线搜索、预览与下载。
+
+- **在线浏览**：访问 [m3u-logos.srcbox.top](https://m3u-logos.srcbox.top/)，搜索台标、预览或复制原图直链（提供 GitHub Raw / jsDelivr / gh-proxy 三条线路）
+- **在播放器中使用**：在「设置 → 台标设置」的台标地址中填写模板，`{name}` 会按频道名自动替换，推荐 jsDelivr 线路：
+
+```text
+https://gcore.jsdelivr.net/gh/CGG888/m3u-logos@main/tv/{name}.png
+```
+
+- **索引文件**：`data/logos.json`（站点接口 <https://m3u-logos.srcbox.top/api/v1/logos.json>）提供 `name`、`aliases`、`path` 等字段，便于工具批量对接
+- 详细说明见[官方文档 · 配置说明](https://srcbox.top/guide/configuration.html)。
+
 ## 最近更新 (v1.1.33)
 
 - 🎙️ **实时语音转写与翻译字幕** - WASAPI 回环采集 + 本地 SenseVoice 离线模型实时转写，SSE 流式译文逐块显示；低音量自适应 VAD、非语音过滤、长字幕分页不截断、术语表与上下文注入

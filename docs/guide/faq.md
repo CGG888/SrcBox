@@ -38,6 +38,9 @@ A: 可以，TXT 格式每行一个 URL，程序会自动识别。
 **Q: M3U 缓存是永久的吗？**
 A: 不是，M3U 缓存默认 12 小时（可通过设置中的 `M3uCacheTtlHours` 调整）。可通过“管理 M3U 列表”强制刷新。
 
+**Q: 频道没有台标怎么办？**
+A: 在“设置 → 台标设置”中填写台标地址模板，推荐使用官方台标库 M3U Logos（[m3u-logos.srcbox.top](https://m3u-logos.srcbox.top/)）的 jsDelivr 线路：`https://gcore.jsdelivr.net/gh/CGG888/m3u-logos@main/tv/{name}.png`，`{name}` 会按频道名自动替换。详见[配置说明 → 台标库](./configuration.md#台标库官方资源)。
+
 ## EPG 电子节目单
 
 **Q: EPG 显示“无数据”怎么办？**

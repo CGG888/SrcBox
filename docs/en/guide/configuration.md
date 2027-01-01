@@ -45,3 +45,26 @@ Located in the application run directory, stores user preferences.
 - Keep `ConfirmOnClose=true` for scheduling-heavy workflows to avoid missing due reminders.
 - Tune `Recording.UploadMaxConcurrency` based on available network bandwidth.
 - When using remote storage, configure WebDAV in the recording settings section.
+
+## Logo Library (Official Resource)
+
+SrcBox ships with the official logo library **M3U Logos**: TV & radio logos (300×180 PNG) that can be searched, previewed and downloaded online, with three direct-link routes and a JSON index.
+
+- **Browse online**: <https://m3u-logos.srcbox.top/>
+- **Index file**: <https://m3u-logos.srcbox.top/api/v1/logos.json> (`name`, `aliases`, `path` fields)
+
+Fill the logo address in "Settings → Logo" with a `{name}` template, for example (jsDelivr CDN route):
+
+```text
+https://gcore.jsdelivr.net/gh/CGG888/m3u-logos@main/tv/{name}.png
+```
+
+`{name}` is replaced by the channel name, e.g. `CCTV1` → `/tv/CCTV1.png`.
+
+| Route | URL prefix | Use case |
+|-------|------------|----------|
+| GitHub Raw | `https://raw.githubusercontent.com/CGG888/m3u-logos/main` | Origin direct links, always fresh |
+| jsDelivr (Gcore) | `https://gcore.jsdelivr.net/gh/CGG888/m3u-logos@main` | CDN acceleration, recommended for players |
+| gh-proxy.com | `https://gh-proxy.com/https://raw.githubusercontent.com/CGG888/m3u-logos/main` | Networks where the origin is unreachable |
+
+Images are flat under `tv/` (TV) or `radio/` (radio); filenames are case-sensitive, always `.png`, and non-ASCII names must be URL-encoded.

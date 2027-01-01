@@ -38,6 +38,9 @@ A: Yes, TXT format has one URL per line, the program will auto-detect.
 **Q: Is M3U cache permanent?**
 A: No, M3U cache defaults to 12 hours (adjustable via `M3uCacheTtlHours` in settings). You can force refresh via "Manage M3U Lists".
 
+**Q: Channels have no logos?**
+A: Fill the logo address in "Settings → Logo" with a template. The official logo library M3U Logos ([m3u-logos.srcbox.top](https://m3u-logos.srcbox.top/)) jsDelivr route is recommended: `https://gcore.jsdelivr.net/gh/CGG888/m3u-logos@main/tv/{name}.png` where `{name}` is replaced by the channel name. See [Configuration → Logo Library](./configuration.md#logo-library-official-resource).
+
 ## EPG Electronic Program Guide
 
 **Q: EPG shows "No Data", what to do?**
