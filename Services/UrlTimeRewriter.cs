@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient.Services
 {
@@ -9,7 +10,12 @@ namespace LibmpvIptvClient.Services
     {
         public static string RewriteIfEnabled(LibmpvIptvClient.PlaybackSettings settings, string url, DateTime start, DateTime end, bool isTimeshift)
         {
-            if (settings == null) return url;
+            var tag = isTimeshift ? "[Timeshift]" : "[Replay]";
+            if (settings == null)
+            {
+                Logger.Debug($"[Playback] URL 时间改写跳过 reason=no_settings timeshift={isTimeshift}");
+                return url;
+            }
             var cfg = settings.TimeOverride;
 
             if (cfg == null || !cfg.Enabled)
@@ -19,10 +25,21 @@ namespace LibmpvIptvClient.Services
                 // produced them already -- often in UTC or another layout -- and rewriting them into the
                 // local "yyyyMMddHHmmss" starttime/endtime pair silently broke those sources.
                 // Times are only injected when the url contains no time parameter at all.
-                return HasTimeParam(url) ? url : RewriteUrlWithDuration(url, start, end);
+                if (HasTimeParam(url))
+                {
+                    Logger.Debug($"{tag} URL 时间改写跳过 reason=existing_time_param timeshift={isTimeshift}");
+                    return url;
+                }
+                var defaultResult = RewriteUrlWithDuration(url, start, end);
+                Logger.Debug($"{tag} URL 时间改写 branch=default-duration encoding=starttime/endtime timeshift={isTimeshift} from={url} to={defaultResult}");
+                return defaultResult;
             }
             var mode = (cfg.Mode ?? "time_only").ToLowerInvariant();
-            if (mode != "time_only" && mode != "replace_all") return url;
+            if (mode != "time_only" && mode != "replace_all")
+            {
+                Logger.Debug($"{tag} URL 时间改写跳过 reason=unsupported_mode mode={mode} timeshift={isTimeshift}");
+                return url;
+            }
             var layout = (cfg.Layout ?? "start_end").ToLowerInvariant();
             var encoding = (cfg.Encoding ?? "local").ToLowerInvariant();
             var startKey = string.IsNullOrWhiteSpace(cfg.StartKey) ? "start" : cfg.StartKey;
@@ -36,7 +53,11 @@ namespace LibmpvIptvClient.Services
             // it: rewriting it into starttime/endtime (or start/duration) removes the parameter the
             // server actually understands, so the server answers with the live stream instead of the
             // requested window while the UI still shows the replay/timeshift as playing.
-            if (layout != "playseek" && HasArchiveParam(url)) return url;
+            if (layout != "playseek" && HasArchiveParam(url))
+            {
+                Logger.Debug($"{tag} URL 时间改写跳过 reason=existing_archive_param layout={layout} timeshift={isTimeshift}");
+                return url;
+            }
 
             string baseUrl = url;
             string path = url;
@@ -74,8 +95,14 @@ namespace LibmpvIptvClient.Services
             }
 
             var rebuilt = BuildQueryOrdered(items, appended);
-            if (rebuilt.Length == 0) return path;
-            return path + "?" + rebuilt;
+            if (rebuilt.Length == 0)
+            {
+                Logger.Debug($"{tag} URL 时间改写 branch={layout} encoding={encoding} timeshift={isTimeshift} from={url} to={path}");
+                return path;
+            }
+            var result = path + "?" + rebuilt;
+            Logger.Debug($"{tag} URL 时间改写 branch={layout} encoding={encoding} timeshift={isTimeshift} from={url} to={result}");
+            return result;
         }
 
         /// <summary>True when the url already carries any of the seek parameters the rewriter manages.</summary>

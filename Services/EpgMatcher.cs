@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Text.RegularExpressions;
+using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient.Services
 {
@@ -38,19 +40,30 @@ namespace LibmpvIptvClient.Services
         {
             if (string.IsNullOrWhiteSpace(sourceName)) return null;
 
+            var sw = Stopwatch.StartNew();
             var cleanSource = CleanName(sourceName);
+            var names = epgNames as IReadOnlyCollection<string> ?? epgNames.ToList();
 
-            foreach (var epgName in epgNames)
+            foreach (var epgName in names)
             {
                 var cleanEpg = CleanName(epgName);
-                if (cleanSource == cleanEpg) return epgName;
+                if (cleanSource == cleanEpg)
+                {
+                    Logger.Debug($"[EPG] 频道名匹配成功 source={sourceName} matched={epgName} level=clean-name candidates={names.Count} elapsed={sw.ElapsedMilliseconds}ms");
+                    return epgName;
+                }
             }
 
-            foreach (var epgName in epgNames)
+            foreach (var epgName in names)
             {
-                if (IsSmartMatch(sourceName, epgName)) return epgName;
+                if (IsSmartMatch(sourceName, epgName))
+                {
+                    Logger.Debug($"[EPG] 频道名匹配成功 source={sourceName} matched={epgName} level=smart candidates={names.Count} elapsed={sw.ElapsedMilliseconds}ms");
+                    return epgName;
+                }
             }
 
+            Logger.Debug($"[EPG] 频道名匹配失败 source={sourceName} candidates={names.Count} elapsed={sw.ElapsedMilliseconds}ms");
             return null;
         }
 

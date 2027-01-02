@@ -29,6 +29,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         private DateTime _lastCenteredEnd;
         private DateTime _lastLoggedEpgDate;
         private string? _lastLoggedEpgChannel;
+        private int _lastEpgProgramCount;
+        private int _lastEpgVisibleCount;
 
         public MainWindowEpgManager(MainWindow window, MainShellViewModel shell, MainWindowOverlayManager overlayManager, EpgService? epgService)
         {
@@ -182,6 +184,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             var programs = _epgService?.GetPrograms(_shell.CurrentChannel.TvgId, _shell.CurrentChannel.TvgName, _shell.CurrentChannel.Name);
             if (programs == null || programs.Count == 0)
             {
+                try { LibmpvIptvClient.Diagnostics.Logger.Debug($"[EPG] 频道无节目单数据，使用回退节目单 channel={_shell.CurrentChannel.Name} loading={_epgService?.IsLoading == true}"); } catch { }
                 programs = GenerateFallbackEpg();
             }
             var filtered = _shell.EpgActions.FilterProgramsForDate(programs, _shell.CurrentEpgDate).Items.ToList();
@@ -299,6 +302,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
 
             if (programs == null || programs.Count == 0)
             {
+                try { LibmpvIptvClient.Diagnostics.Logger.Debug($"[EPG] 频道无节目单数据，使用回退节目单 channel={ch.Name} loading={_epgService?.IsLoading == true}"); } catch { }
                 programs = GenerateFallbackEpg();
             }
             var dataSet = _shell.EpgActions.BuildEpgDataSet(programs, focusDate);
@@ -326,6 +330,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             catch { }
             var priorOffset = suppressAutoScroll ? _epgScrollViewer?.VerticalOffset : null;
             _window.ListEpg.ItemsSource = filtered;
+            var programDelta = programs.Count - _lastEpgProgramCount;
+            var visibleDelta = filtered.Count - _lastEpgVisibleCount;
+            if (programDelta != 0 || visibleDelta != 0)
+            {
+                _lastEpgProgramCount = programs.Count;
+                _lastEpgVisibleCount = filtered.Count;
+                try { LibmpvIptvClient.Diagnostics.Logger.Debug($"[EPG] 节目列表刷新 channel={ch.Name} date={_shell.CurrentEpgDate:yyyy-MM-dd} programs={programs.Count} visible={filtered.Count} programDelta={programDelta} visibleDelta={visibleDelta}"); } catch { }
+            }
             if (_shell.CurrentEpgDate.Date != _lastLoggedEpgDate.Date)
             {
                 _lastLoggedEpgDate = _shell.CurrentEpgDate.Date;
@@ -438,16 +450,24 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 var ctx = mi.DataContext as EpgProgram;
                 if (ctx == null) return;
                 var now = DateTime.Now;
-                if (!_shell.EpgReminderActions.CanCreateReminder(ctx, now)) return;
+                if (!_shell.EpgReminderActions.CanCreateReminder(ctx, now))
+                {
+                    try { LibmpvIptvClient.Diagnostics.Logger.Debug($"[EPG] 创建提醒跳过 channel={_shell.CurrentChannel?.Name} program={ctx.Title} reason=not-bookable"); } catch { }
+                    return;
+                }
                 var dlg = new ReminderDialog(_shell.CurrentChannel.Name, ctx.Title, ctx.Start) { Owner = _window, WindowStartupLocation = WindowStartupLocation.CenterOwner, Topmost = _shell.WindowStateActions.IsFullscreen };
                 if (dlg.ShowDialog() == true)
                 {
                     var r = _shell.EpgReminderActions.BuildReminder(_shell.CurrentChannel, ctx, dlg.PreAlertSeconds, dlg.Action, null, dlg.RecordMode, dlg.RecordDurationMin);
                     _shell.EpgReminderActions.SaveReminder(r);
                     _shell.EpgReminderActions.NotifyReminder(r, _shell.CurrentChannel?.Logo);
+                    try { LibmpvIptvClient.Diagnostics.Logger.Info($"[EPG] 提醒已创建 channel={_shell.CurrentChannel?.Name} program={ctx.Title} action={r.Action} start={r.StartAtUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss} preAlert={r.PreAlertSeconds}s"); } catch { }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[EPG] 菜单创建提醒失败 error={ex.GetType().Name} message={ex.Message}");
+            }
         }
 
         public void EpgRemindButton_Click(object sender, RoutedEventArgs e)
@@ -457,7 +477,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 if (sender is System.Windows.Controls.Button btn && btn.DataContext is EpgProgram ctx)
                     BookProgramme(_shell.CurrentChannel, ctx);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[EPG] 按钮创建提醒失败 error={ex.GetType().Name} message={ex.Message}");
+            }
         }
 
         /// <summary>
@@ -482,7 +505,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         internal void BookProgramme(Channel? channel, EpgProgram? program)
         {
             if (channel == null || program == null) return;
-            if (!_shell.EpgReminderActions.CanCreateReminder(program, DateTime.Now)) return;
+            if (!_shell.EpgReminderActions.CanCreateReminder(program, DateTime.Now))
+            {
+                try { LibmpvIptvClient.Diagnostics.Logger.Debug($"[EPG] 创建提醒跳过 channel={channel.Name} program={program.Title} reason=not-bookable"); } catch { }
+                return;
+            }
             var oldBooked = program.IsBooked;
             program.IsBooked = true;   // the row repaints itself through PropertyChanged
             var dlg = new ReminderDialog(channel.Name, program.Title, program.Start) { Owner = _window, WindowStartupLocation = WindowStartupLocation.CenterOwner, Topmost = _shell.WindowStateActions.IsFullscreen };
@@ -491,6 +518,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 var r = _shell.EpgReminderActions.BuildReminder(channel, program, dlg.PreAlertSeconds, dlg.Action, dlg.PlayMode, dlg.RecordMode, dlg.RecordDurationMin);
                 _shell.EpgReminderActions.SaveReminder(r);
                 _shell.EpgReminderActions.NotifyReminder(r, channel.Logo);
+                try { LibmpvIptvClient.Diagnostics.Logger.Info($"[EPG] 提醒已创建 channel={channel.Name} program={program.Title} action={r.Action} start={r.StartAtUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss} preAlert={r.PreAlertSeconds}s"); } catch { }
             }
             else
             {

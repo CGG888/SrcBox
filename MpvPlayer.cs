@@ -83,11 +83,11 @@ namespace LibmpvIptvClient
             try
             {
                 ApplyCacheProfileForLoad(log: false, url: _activeLoadUrl);
-                Logger.Debug($"[Cache] 按态缓存切换 phase={phase} url={LogRedactor.Redact(_activeLoadUrl)}");
+                Logger.Debug($"[Player] 按态缓存切换 phase={phase} url={LogRedactor.Redact(_activeLoadUrl)}");
             }
             catch (Exception ex)
             {
-                Logger.Warn($"[Cache] 按态缓存切换失败 phase={phase}: {ex.Message}");
+                Logger.Warn($"[Player] 按态缓存切换失败 phase={phase}: {ex.Message}");
             }
         }
 
@@ -132,7 +132,7 @@ namespace LibmpvIptvClient
         {
             try
             {
-                if (!Logger.DebugEnabled) return;
+                if (!Logger.IsLevelEnabled(LogLevel.Debug)) return;
 
                 var dir = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs");
                 System.IO.Directory.CreateDirectory(dir);
@@ -142,7 +142,7 @@ namespace LibmpvIptvClient
                 var rc = mpv_set_option_string(_handle, "log-file", path);
                 if (rc < 0)
                 {
-                    Logger.Warn($"[mpv] 无法启用 mpv 日志文件 (rc={rc})");
+                    Logger.Warn($"[Player] 无法启用 mpv 日志文件 (rc={rc})");
                     return;
                 }
                 _mpvDebugLogFileActive = true;
@@ -151,11 +151,11 @@ namespace LibmpvIptvClient
                 // dumps are megabytes of noise and hide the RTSP/FFmpeg lines this log exists for.
                 mpv_set_option_string(_handle, "msg-level", "all=v,vo=warn,vf=warn,af=warn,ao=warn,osd=warn");
                 PruneMpvLogs(dir);
-                Logger.Info($"[mpv] 调试日志已开启: {path}（反馈播放问题时请附上 logs 下最新的 mpv-*.log 与 SrcBox-*.log）");
+                Logger.Info($"[Player] 调试日志已开启: {path}（反馈播放问题时请附上 logs 下最新的 mpv-*.log 与 SrcBox-*.log）");
             }
             catch (Exception ex)
             {
-                Logger.Warn($"[mpv] 调试日志设置失败: {ex.Message}");
+                Logger.Warn($"[Player] 调试日志设置失败: {ex.Message}");
             }
         }
 
@@ -185,7 +185,9 @@ namespace LibmpvIptvClient
         public void Initialize()
         {
             EnableDebugLogIfRequested();
-            mpv_initialize(_handle);
+            var initRc = mpv_initialize(_handle);
+            if (initRc < 0)
+                Logger.Error($"[Player] mpv 初始化失败 rc={initRc}");
             SetFlag("keep-open", true);
             SetFlag("idle", true);
             // Prevent playback from pausing during buffering (both initial and ongoing)
@@ -239,7 +241,7 @@ namespace LibmpvIptvClient
             }
             catch (Exception ex)
             {
-                Logger.Warn($"[mpv] 反交错设置失败: {ex.Message}");
+                Logger.Warn($"[Player] 反交错设置失败: {ex.Message}");
             }
 
             // 音频设置
@@ -252,11 +254,11 @@ namespace LibmpvIptvClient
             }
             catch (Exception ex)
             {
-                Logger.Warn($"[mpv] 音频设置失败: {ex.Message}");
+                Logger.Warn($"[Player] 音频设置失败: {ex.Message}");
             }
 
             var initDiMode = string.IsNullOrWhiteSpace(_settings.Deinterlace) ? "no" : _settings.Deinterlace;
-            Logger.Debug($"[mpv] init alang={_settings.Alang} slang={_settings.Slang} di={initDiMode} gain={VolumeMath.GainDb(_settings.VolumeGain, _settings.VolumeMax).ToString("0.00", CultureInfo.InvariantCulture)}dB");
+            Logger.Debug($"[Player] 初始化参数 alang={_settings.Alang} slang={_settings.Slang} di={initDiMode} gain={VolumeMath.GainDb(_settings.VolumeGain, _settings.VolumeMax).ToString("0.00", CultureInfo.InvariantCulture)}dB");
             ApplyBrowsePreviewOverrides();
             ApplyMultiScreenOverrides();
         }
@@ -286,7 +288,9 @@ namespace LibmpvIptvClient
             mpv_set_option_string(_handle, "input-terminal", "no");
             mpv_set_option_string(_handle, "input-default-bindings", "no");
             mpv_set_option_string(_handle, "input-vo-keyboard", "no");
-            mpv_initialize(_handle);
+            var initRc = mpv_initialize(_handle);
+            if (initRc < 0)
+                Logger.Error($"[Player] 后台录制 mpv 初始化失败 rc={initRc}");
             SetFlag("keep-open", true);
             SetFlag("idle", true);
             SetString("cache-pause", "no");
@@ -298,7 +302,7 @@ namespace LibmpvIptvClient
             if (!string.IsNullOrWhiteSpace(_settings.Slang)) SetString("slang", _settings.Slang);
             if (_settings.MpvNetworkTimeoutSec > 0)
                 SetString("network-timeout", _settings.MpvNetworkTimeoutSec.ToString(CultureInfo.InvariantCulture));
-            Logger.Debug("[BackRecord] headless mpv initialized: vo=null, ao=null, video/audio decoding enabled, sid=no");
+            Logger.Debug("[Player] 后台录制 mpv 已初始化 vo=null ao=null video/audioDecoding=enabled sid=no");
         }
 
         /// <summary>
@@ -337,7 +341,7 @@ namespace LibmpvIptvClient
                         if (AudioFilterChain.VerifyApplied(readback))
                         {
                             SetString("volume-gain", "0");
-                            Logger.Info($"[mpv] 音频限幅链已启用 gain={gain.ToString("0.00", CultureInfo.InvariantCulture)}dB chain={chain}");
+                            Logger.Info($"[Player] 音频限幅链已启用 gain={gain.ToString("0.00", CultureInfo.InvariantCulture)}dB chain={chain}");
                             _appliedAudioFilterChain = chain;
                             _audioFilterChainActive = true;
                         }
@@ -348,7 +352,7 @@ namespace LibmpvIptvClient
                             SetString("volume-gain", gain.ToString(CultureInfo.InvariantCulture));
                             _appliedAudioFilterChain = "";
                             _audioFilterChainActive = false;
-                            Logger.Warn($"[mpv] 音频限幅链不可用，已回退 volume-gain（af=[{readback ?? ""}]）");
+                            Logger.Warn($"[Player] 音频限幅链不可用，已回退 volume-gain（af=[{readback ?? ""}]）");
                         }
                     }
                 }
@@ -366,11 +370,11 @@ namespace LibmpvIptvClient
                 // audio-delay: 音频延迟 (秒), -100 ~ 100
                 var delay = Math.Max(-100.0, Math.Min(100.0, _settings.AudioDelay));
                 SetString("audio-delay", delay.ToString(CultureInfo.InvariantCulture));
-                Logger.Debug($"[mpv] audio gain={gain.ToString("0.00", CultureInfo.InvariantCulture)}dB volume-max={volMax}% delay={delay.ToString(CultureInfo.InvariantCulture)}s afChain={_audioFilterChainActive}");
+                Logger.Debug($"[Player] 音频参数 gain={gain.ToString("0.00", CultureInfo.InvariantCulture)}dB volume-max={volMax}% delay={delay.ToString(CultureInfo.InvariantCulture)}s afChain={_audioFilterChainActive}");
             }
             catch (Exception ex)
             {
-                Logger.Warn($"[mpv] 音频参数应用失败: {ex.Message}");
+                Logger.Warn($"[Player] 音频参数应用失败: {ex.Message}");
             }
         }
 
@@ -383,11 +387,11 @@ namespace LibmpvIptvClient
             try
             {
                 SetString("hwdec", hwdec ?? "auto");
-                Logger.Debug($"[mpv] hwdec changed to: {hwdec}");
+                Logger.Debug($"[Player] hwdec 已切换 hwdec={hwdec}");
             }
             catch (Exception ex)
             {
-                Logger.Error($"[mpv] SetHwdec failed: {ex.Message}");
+                Logger.Error($"[Player] 设置 hwdec 失败: {ex.Message}");
             }
         }
         public void SetWid(IntPtr hwnd)
@@ -414,7 +418,7 @@ namespace LibmpvIptvClient
             if (rc < 0)
             {
                 // Silent failures used to hide broken properties (e.g. options missing from this build).
-                Logger.Warn($"[mpv] 设置 {name}={value} 失败 (rc={rc})");
+                Logger.Warn($"[Player] 设置 {name}={value} 失败 (rc={rc})");
             }
         }
 
@@ -471,7 +475,7 @@ namespace LibmpvIptvClient
                 // RTSP 认证：随包 libmpv-2.dll 没有 rtsp-user / rtsp-password 属性，写入会静默失败。
                 // 凭据改由 WithRtspCredentials 在 loadfile 前注入 URL（rtsp://user:pass@host/...）。
                 if (!string.IsNullOrWhiteSpace(headers?.RtspUser))
-                    Logger.Debug("[mpv] RTSP 凭据将注入到播放地址");
+                    Logger.Debug("[Player] RTSP 凭据将注入到播放地址");
 
                 // Enable cache for RTSP to allow smoother playback
                 SetString("cache", _settings.CacheSecs > 0 ? "yes" : "no");
@@ -514,7 +518,7 @@ namespace LibmpvIptvClient
                     SetString("demuxer-max-back-bytes", "128MiB");
                 }
 
-                Logger.Debug($"[mpv] RTP direct address, udp-optimization={_settings.EnableUdpOptimization}");
+                Logger.Debug($"[Player] RTP 直连地址 udpOptimization={_settings.EnableUdpOptimization}");
                 return;
             }
 
@@ -601,7 +605,7 @@ namespace LibmpvIptvClient
                         u.StartsWith("udp://") ? "UDP" :
                         looksTs ? "TS" :
                         u.Contains(".m3u8") ? "HLS" : "HTTP";
-            Logger.Debug($"[mpv] proto={proto} cache={_settings.CacheSecs > 0}");
+            Logger.Debug($"[Player] 协议参数 proto={proto} cache={_settings.CacheSecs > 0}");
         }
 
         /// <summary>
@@ -636,7 +640,7 @@ namespace LibmpvIptvClient
                 if (VodPlaybackProxy.TryNormalize(proxyUrl, out var normalized))
                     value = normalized;
                 else
-                    Logger.Warn("[VodProxy] 点播代理地址格式无效，仅支持 http://[用户名:密码@]主机:端口");
+                    Logger.Warn("[Vod] 点播代理地址格式无效，仅支持 http://[用户名:密码@]主机:端口");
             }
 
             if (value.Length == 0)
@@ -645,11 +649,11 @@ namespace LibmpvIptvClient
                 var clearRc = mpv_set_property_string(_handle, "http-proxy", "");
                 if (clearRc < 0)
                 {
-                    Logger.Warn($"[VodProxy] 无法关闭点播代理 (rc={clearRc})");
+                    Logger.Warn($"[Vod] 无法关闭点播代理 (rc={clearRc})");
                     return;
                 }
                 _activePlaybackProxy = "";
-                Logger.Info("[VodProxy] 当前播放直连（点播代理未启用）");
+                Logger.Info("[Vod] 当前播放直连（点播代理未启用）");
                 return;
             }
 
@@ -658,7 +662,7 @@ namespace LibmpvIptvClient
             var rc = mpv_set_property_string(_handle, "http-proxy", value);
             if (rc < 0)
             {
-                Logger.Warn($"[VodProxy] 无法启用点播代理 {display} (rc={rc})");
+                Logger.Warn($"[Vod] 无法启用点播代理 {display} (rc={rc})");
                 if (_activePlaybackProxy.Length > 0)
                 {
                     mpv_set_property_string(_handle, "http-proxy", "");
@@ -667,7 +671,7 @@ namespace LibmpvIptvClient
                 return;
             }
             _activePlaybackProxy = value;
-            Logger.Info($"[VodProxy] 点播播放代理已启用: {display}");
+            Logger.Info($"[Vod] 点播播放代理已启用: {display}");
         }
 
         static bool IsMpegTsUrl(string? url) => MpegTsProbeRules.IsMpegTsUrl(url);
@@ -696,10 +700,10 @@ namespace LibmpvIptvClient
                 var phaseSuffix = _settings?.Optimizations?.EnableCachePhaseOverlay == true && _phase != PlaybackPhase.Playing
                     ? $" phase={_phase}"
                     : "";
-                Logger.Info($"[Cache] 加载缓存策略 - {profile.Describe()}{phaseSuffix}");
+                Logger.Info($"[Player] 加载缓存策略 - {profile.Describe()}{phaseSuffix}");
             }
             else
-                Logger.Debug($"[Cache] 恢复当前播放缓存策略 - {profile.Describe()}");
+                Logger.Debug($"[Player] 恢复当前播放缓存策略 - {profile.Describe()}");
             return profile;
         }
         /// <summary>
@@ -714,7 +718,7 @@ namespace LibmpvIptvClient
                 SetString("demuxer-max-bytes", PlaybackCacheProfiles.VodHighMaxBytes);
                 SetString("demuxer-max-back-bytes", PlaybackCacheProfiles.VodHighBackBytes);
                 SetString("demuxer-readahead-secs", PlaybackCacheProfiles.VodHighReadaheadSecs.ToString("0.###", CultureInfo.InvariantCulture));
-                Logger.Debug("[Cache] VOD 高码率档位已启用 (4K/high bitrate)");
+                Logger.Debug("[Player] VOD 高码率档位已启用 (4K/high bitrate)");
             }
             catch { }
         }
@@ -762,13 +766,13 @@ namespace LibmpvIptvClient
                     throw new InvalidOperationException("mpv did not clear log-file");
                 _mpvDebugLogFileActive = false;
                 Logger.Info(proxyHasCredentials
-                    ? "[mpv] 点播代理凭据已改用脱敏日志，mpv 原始调试日志已关闭"
-                    : "[mpv] 凭据播放 URL 已改用脱敏日志，mpv 原始调试日志已关闭");
+                    ? "[Player] 点播代理凭据已改用脱敏日志，mpv 原始调试日志已关闭"
+                    : "[Player] 凭据播放 URL 已改用脱敏日志，mpv 原始调试日志已关闭");
                 return true;
             }
             catch (Exception ex)
             {
-                Logger.Warn("[mpv] 无法关闭原始调试日志，已阻止凭据播放: " + ex.GetType().Name);
+                Logger.Warn("[Player] 无法关闭原始调试日志，已阻止凭据播放: " + ex.GetType().Name);
                 return false;
             }
         }
@@ -828,7 +832,7 @@ namespace LibmpvIptvClient
             _prefetchedNeighborMpvPaths.Clear();
             _activeLoadUrl = url ?? "";
             _prefetchedNextUrl = null;
-            Logger.Log("mpv loadfile 调用完成");
+            Logger.Debug("[Player] loadfile 调用完成");
         }
 
         public void LoadWithPrefetch(string url, string? nextUrl)
@@ -857,7 +861,7 @@ namespace LibmpvIptvClient
                 var nextPath = ToMpvUrlWithAuth(nextUrl!);
                 Command("loadfile", nextPath, "append-play");
                 _prefetchedNeighborMpvPaths.Add(nextPath);
-                Logger.Log("已预取下一频道");
+                Logger.Debug("[Player] 已预取下一频道");
                 // SetupProtocolOptions(nextUrl) touched demuxer/readahead/timeout; restore the profile
                 // of the entry that is actually playing now that the prefetched entry is queued.
                 ApplyCacheProfileForLoad(log: false, url: url);
@@ -868,7 +872,7 @@ namespace LibmpvIptvClient
             _activeMpvPath = activePath;
             _activeLoadUrl = url ?? "";
             _prefetchedNextUrl = string.IsNullOrWhiteSpace(nextUrl) ? null : nextUrl!.Trim();
-            Logger.Log("mpv loadfile + prefetch 调用完成");
+            Logger.Debug("[Player] loadfile + prefetch 调用完成");
         }
         public void LoadWithPrefetch(string url, System.Collections.Generic.IEnumerable<string> nextUrls)
         {
@@ -909,7 +913,7 @@ namespace LibmpvIptvClient
             _activeMpvPath = activePath;
             _activeLoadUrl = url ?? "";
             _prefetchedNextUrl = firstNext;
-            Logger.Log("播放加载完成");
+            Logger.Debug("[Player] 播放加载完成");
         }
 
         /// <summary>
@@ -952,12 +956,12 @@ namespace LibmpvIptvClient
                 _activeMpvPath = ToMpvUrlWithAuth(next ?? "");
                 // After an explicit zap the new active entry is no longer a "neighbour".
                 _prefetchedNeighborMpvPaths.Clear();
-                Logger.Log("mpv playlist-next (fast zap): " + LogRedactor.Redact(url));
+                Logger.Debug($"[Player] fast-zap playlist-next url={LogRedactor.Redact(url)}");
                 return true;
             }
             catch (Exception ex)
             {
-                Logger.Warn($"[mpv] playlist-next failed: {ex.Message}");
+                Logger.Warn($"[Player] fast-zap playlist-next 失败: {ex.Message}");
                 return false;
             }
         }
@@ -991,11 +995,13 @@ namespace LibmpvIptvClient
                 if (hasNext)
                     ApplyCacheProfileForLoad(log: false, url: string.IsNullOrWhiteSpace(_activeLoadUrl) ? nextUrl : _activeLoadUrl);
                 _prefetchedNextUrl = hasNext ? nextUrl!.Trim() : null;
-                Logger.Log(hasNext ? "mpv prefetch anchored: " + LogRedactor.Redact(nextUrl) : "mpv prefetch cleared");
+                Logger.Debug(hasNext
+                    ? $"[Player] 预取锚点已设置 url={LogRedactor.Redact(nextUrl)}"
+                    : "[Player] 预取锚点已清除");
             }
             catch (Exception ex)
             {
-                Logger.Warn($"[mpv] AnchorPrefetch failed: {ex.Message}");
+                Logger.Warn($"[Player] 预取锚点设置失败: {ex.Message}");
             }
         }
         public void Pause(bool pause)
@@ -1195,7 +1201,9 @@ namespace LibmpvIptvClient
             ptrs[args.Length] = IntPtr.Zero;
             try
             {
-                mpv_command_ptr(_handle, ptrs);
+                var rc = mpv_command_ptr(_handle, ptrs);
+                if (rc < 0)
+                    Logger.Warn($"[Player] mpv 命令失败 cmd={(args.Length > 0 ? args[0] : "")} rc={rc}");
             }
             finally
             {

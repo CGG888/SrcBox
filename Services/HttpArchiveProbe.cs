@@ -28,10 +28,16 @@ namespace LibmpvIptvClient.Services
             string url, int timeoutMs = 2500, HttpMessageHandler? handler = null)
         {
             var hops = new List<string>();
-            if (string.IsNullOrWhiteSpace(url)) return "无效地址";
+            string Finish(string result)
+            {
+                if (Logger.IsLevelEnabled(LogLevel.Debug))
+                    Logger.Debug($"[Probe] HTTP 归档探测 hops={hops.Count} result={result}");
+                return result;
+            }
+            if (string.IsNullOrWhiteSpace(url)) return Finish("无效地址");
             if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var start)
                 || (start.Scheme != Uri.UriSchemeHttp && start.Scheme != Uri.UriSchemeHttps))
-                return "非 HTTP 地址";
+                return Finish("非 HTTP 地址");
 
             var budget = Math.Max(500, timeoutMs);
             using var client = handler != null
@@ -66,21 +72,21 @@ namespace LibmpvIptvClient.Services
                         if (!string.IsNullOrEmpty(snippet)) status += $" [{snippet}]";
                     }
                     hops.Add(status);
-                    return hops.Count == 1 ? hops[0] : string.Join(" → ", hops);
+                    return Finish(hops.Count == 1 ? hops[0] : string.Join(" → ", hops));
                 }
 
                 hops.Add("重定向层数过多");
-                return string.Join(" → ", hops);
+                return Finish(string.Join(" → ", hops));
             }
             catch (TaskCanceledException)
             {
                 hops.Add("无响应");
-                return hops.Count == 1 ? hops[0] : string.Join(" → ", hops);
+                return Finish(hops.Count == 1 ? hops[0] : string.Join(" → ", hops));
             }
             catch (Exception ex)
             {
                 hops.Add(ex.GetType().Name);
-                return hops.Count == 1 ? hops[0] : string.Join(" → ", hops);
+                return Finish(hops.Count == 1 ? hops[0] : string.Join(" → ", hops));
             }
         }
 

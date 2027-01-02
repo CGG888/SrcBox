@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Net.Http;
 using System.Threading.Tasks;
@@ -91,17 +92,31 @@ namespace LibmpvIptvClient.Services
         public Task<BitmapImage?> GetPreviewAsync(string streamUrl)
         {
             if (string.IsNullOrWhiteSpace(streamUrl))
+            {
+                Logger.Debug("[Thumbnail] 预览跳过 reason=empty-url");
                 return Task.FromResult<BitmapImage?>(null);
+            }
             // Snapshots are unauthenticated HTTP GETs. A protected gateway origin needs its
             // credential, so hover/preload previews are disabled (fail closed) for those URLs.
             if (GatewayPlaybackPolicy.IsProtectedOriginUrl(streamUrl))
+            {
+                Logger.Debug($"[Thumbnail] 预览跳过 reason=protected-gateway url={streamUrl}");
                 return Task.FromResult<BitmapImage?>(null);
+            }
 
             // Check LRU cache first
             if (_cache.TryGetValue(streamUrl, out var cached) && !cached.IsExpired)
+            {
+                Logger.Debug($"[Thumbnail] 缓存命中 url={streamUrl}");
                 return Task.FromResult<BitmapImage?>(cached.Image);
+            }
 
             // Deduplicate concurrent requests for the same URL
+            if (_pendingRequests.TryGetValue(streamUrl, out var pending))
+            {
+                Logger.Debug($"[Thumbnail] 请求去重 url={streamUrl}");
+                return pending;
+            }
             var task = _pendingRequests.GetOrAdd(streamUrl, url => FetchSnapshotAsync(url));
             return task;
         }
@@ -109,7 +124,11 @@ namespace LibmpvIptvClient.Services
         private async Task<BitmapImage?> FetchSnapshotAsync(string streamUrl)
         {
             if (GatewayPlaybackPolicy.IsProtectedOriginUrl(streamUrl))
+            {
+                Logger.Debug("[Thumbnail] 快照跳过 reason=protected-gateway");
                 return null;
+            }
+            var sw = Stopwatch.StartNew();
             try
             {
                 await AcquireSlotAsync().ConfigureAwait(false);
@@ -117,13 +136,17 @@ namespace LibmpvIptvClient.Services
                 {
                     // Double-check cache after acquiring the slot (another request might have populated it)
                     if (_cache.TryGetValue(streamUrl, out var cached) && !cached.IsExpired)
+                    {
+                        Logger.Debug($"[Thumbnail] 缓存命中（等待后） url={streamUrl}");
                         return cached.Image;
+                    }
 
                     // Only request snapshot for HTTP/HTTPS URLs (rtp2httpd proxy URLs).
                     // Raw UDP/RTP/file URLs are NOT proxy URLs — skip them entirely.
                     if (!streamUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
                         !streamUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
                     {
+                        Logger.Debug($"[Thumbnail] 快照跳过 reason=non-http url={streamUrl}");
                         return null;
                     }
 
@@ -135,38 +158,38 @@ namespace LibmpvIptvClient.Services
 
                     if (!response.IsSuccessStatusCode)
                     {
-                        Logger.Debug($"[Thumbnail] rtp2httpd snapshot failed: {response.StatusCode} for {streamUrl}");
+                        Logger.Debug($"[Thumbnail] 快照获取失败 url={streamUrl} status={(int)response.StatusCode} elapsed={sw.ElapsedMilliseconds}ms");
                         return null;
                     }
 
                     var contentType = response.Content.Headers.ContentType?.MediaType;
                     if (string.IsNullOrEmpty(contentType) || !contentType.Contains("image/jpeg", StringComparison.OrdinalIgnoreCase))
                     {
-                        Logger.Debug($"[Thumbnail] rtp2httpd snapshot returned non-JPEG content-type: {contentType} for {streamUrl}");
+                        Logger.Debug($"[Thumbnail] 快照获取失败 url={streamUrl} reason=content-type contentType={contentType} elapsed={sw.ElapsedMilliseconds}ms");
                         return null;
                     }
 
                     var bytes = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
                     if (bytes == null || bytes.Length == 0)
                     {
-                        Logger.Debug($"[Thumbnail] rtp2httpd snapshot returned empty data for {streamUrl}");
+                        Logger.Debug($"[Thumbnail] 快照获取失败 url={streamUrl} reason=empty-data elapsed={sw.ElapsedMilliseconds}ms");
                         return null;
                     }
 
                     // Validate minimum JPEG size (SOI marker = 0xFF 0xD8)
                     if (bytes.Length < 2 || bytes[0] != 0xFF || bytes[1] != 0xD8)
                     {
-                        Logger.Debug($"[Thumbnail] rtp2httpd snapshot returned non-JPEG data ({bytes.Length} bytes) for {streamUrl}");
+                        Logger.Debug($"[Thumbnail] 快照获取失败 url={streamUrl} reason=invalid-jpeg bytes={bytes.Length} elapsed={sw.ElapsedMilliseconds}ms");
                         return null;
                     }
 
-                    var bitmap = LoadBitmapFromBytes(bytes);
+                    var bitmap = LoadBitmapFromBytes(bytes, streamUrl);
                     if (bitmap != null)
                     {
                         // Evict oldest entries if cache is full
                         EvictIfNeeded();
                         _cache[streamUrl] = new CachedThumbnail(bitmap);
-                        Logger.Debug($"[Thumbnail] Cached snapshot ({bytes.Length} bytes) for {streamUrl}");
+                        Logger.Debug($"[Thumbnail] 快照获取成功 url={streamUrl} bytes={bytes.Length} cached=true elapsed={sw.ElapsedMilliseconds}ms");
                     }
                     return bitmap;
                 }
@@ -175,9 +198,14 @@ namespace LibmpvIptvClient.Services
                     ReleaseSlot();
                 }
             }
+            catch (TaskCanceledException)
+            {
+                Logger.Debug($"[Thumbnail] 快照获取超时 url={streamUrl} timeout=5s elapsed={sw.ElapsedMilliseconds}ms");
+                return null;
+            }
             catch (Exception ex)
             {
-                Logger.Debug($"[Thumbnail] Snapshot fetch failed: {ex.Message} for {streamUrl}");
+                Logger.Debug($"[Thumbnail] 快照获取异常 url={streamUrl} error={ex.GetType().Name} message={ex.Message} elapsed={sw.ElapsedMilliseconds}ms");
                 return null;
             }
             finally
@@ -186,7 +214,7 @@ namespace LibmpvIptvClient.Services
             }
         }
 
-        private static BitmapImage? LoadBitmapFromBytes(byte[] bytes)
+        private static BitmapImage? LoadBitmapFromBytes(byte[] bytes, string url)
         {
             try
             {
@@ -220,7 +248,7 @@ namespace LibmpvIptvClient.Services
             }
             catch (Exception ex)
             {
-                Logger.Debug($"[Thumbnail] Failed to decode JPEG: {ex.Message}");
+                Logger.Debug($"[Thumbnail] 快照解码失败 url={url} error={ex.GetType().Name} message={ex.Message}");
                 return null;
             }
         }
@@ -247,23 +275,74 @@ namespace LibmpvIptvClient.Services
         /// </summary>
         public void Preload(IEnumerable<string> streamUrls)
         {
+            var tasks = new List<Task<bool>>();
+            int skipped = 0;
             foreach (var url in streamUrls.Take(20))
             {
-                if (string.IsNullOrWhiteSpace(url)) continue;
-                if (GatewayPlaybackPolicy.IsProtectedOriginUrl(url)) continue;
-                if (_cache.ContainsKey(url)) continue;
-                if (_pendingRequests.ContainsKey(url)) continue;
+                if (string.IsNullOrWhiteSpace(url))
+                {
+                    skipped++;
+                    Logger.Debug("[Thumbnail] 预加载跳过 reason=empty-url");
+                    continue;
+                }
+                if (GatewayPlaybackPolicy.IsProtectedOriginUrl(url))
+                {
+                    skipped++;
+                    Logger.Debug($"[Thumbnail] 预加载跳过 reason=protected-gateway url={url}");
+                    continue;
+                }
+                if (_cache.ContainsKey(url))
+                {
+                    skipped++;
+                    Logger.Debug($"[Thumbnail] 预加载跳过 reason=cached url={url}");
+                    continue;
+                }
+                if (_pendingRequests.ContainsKey(url))
+                {
+                    skipped++;
+                    Logger.Debug($"[Thumbnail] 预加载跳过 reason=in-flight url={url}");
+                    continue;
+                }
 
                 // Fire-and-forget background preload
-                _ = Task.Run(async () =>
+                tasks.Add(Task.Run(async () =>
                 {
                     try
                     {
-                        await GetPreviewAsync(url).ConfigureAwait(false);
+                        var preview = await GetPreviewAsync(url).ConfigureAwait(false);
+                        return preview != null;
                     }
-                    catch { }
-                });
+                    catch (Exception ex)
+                    {
+                        Logger.Debug($"[Thumbnail] 预加载异常 url={url} error={ex.GetType().Name} message={ex.Message}");
+                        return false;
+                    }
+                }));
             }
+
+            if (tasks.Count == 0)
+            {
+                Logger.Debug($"[Thumbnail] 预加载跳过 total=0 skipped={skipped}");
+                return;
+            }
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    var results = await Task.WhenAll(tasks).ConfigureAwait(false);
+                    var ok = results.Count(r => r);
+                    var failed = results.Length - ok;
+                    if (failed > 0)
+                        Logger.Warn($"[Thumbnail] 预加载失败汇总 total={results.Length} ok={ok} failed={failed} skipped={skipped}");
+                    else
+                        Logger.Debug($"[Thumbnail] 预加载完成 total={results.Length} ok={ok} failed=0 skipped={skipped}");
+                }
+                catch (Exception ex)
+                {
+                    Logger.Debug($"[Thumbnail] 预加载汇总异常 error={ex.GetType().Name} message={ex.Message}");
+                }
+            });
         }
 
         /// <summary>
@@ -271,7 +350,9 @@ namespace LibmpvIptvClient.Services
         /// </summary>
         public void ClearCache()
         {
+            var count = _cache.Count;
             _cache.Clear();
+            Logger.Debug($"[Thumbnail] 缓存已清空 entries={count}");
         }
 
         private class CachedThumbnail

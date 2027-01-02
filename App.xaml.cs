@@ -108,27 +108,33 @@ namespace LibmpvIptvClient
                     var logDir = System.IO.Path.Combine(baseDir, "logs");
                     Directory.CreateDirectory(logDir);
 
+                    var levelFromEnv = false;
                     var envLevel = Environment.GetEnvironmentVariable("SRCBOX_LOG_LEVEL");
                     if (!string.IsNullOrWhiteSpace(envLevel))
                     {
                         try
                         {
-                            if (Enum.TryParse<LibmpvIptvClient.Diagnostics.LogLevel>(envLevel, true, out var lvl))
+                            if (LibmpvIptvClient.Diagnostics.Logger.TryParseLevel(envLevel, out var lvl))
+                            {
                                 LibmpvIptvClient.Diagnostics.Logger.MinimumLevel = lvl;
+                                levelFromEnv = true;
+                            }
                         }
                         catch { }
                     }
 
                     var envDebug = Environment.GetEnvironmentVariable("SRCBOX_DEBUG");
-                    if (!string.IsNullOrWhiteSpace(envDebug) && envDebug.Equals("1", StringComparison.OrdinalIgnoreCase))
+                    if (!levelFromEnv && !string.IsNullOrWhiteSpace(envDebug) && envDebug.Equals("1", StringComparison.OrdinalIgnoreCase))
                     {
-                        LibmpvIptvClient.Diagnostics.Logger.DebugEnabled = true;
+                        LibmpvIptvClient.Diagnostics.Logger.MinimumLevel = LibmpvIptvClient.Diagnostics.LogLevel.Debug;
                     }
-                    // A debug mode switched on in the F1 window is remembered: mpv's own log file and the
-                    // RTSP archive probe attach while starting up, so the restart has to keep it on.
-                    else if (AppSettings.Current?.DebugLoggingEnabled == true)
+                    // The level selected in the F1 window is the single switch: TRACE/DEBUG enable detailed
+                    // capture and must be applied before any mpv instance starts, because mpv's own log file
+                    // is a start-up option. Higher selections keep the normal Info minimum.
+                    else if (!levelFromEnv)
                     {
-                        LibmpvIptvClient.Diagnostics.Logger.DebugEnabled = true;
+                        LibmpvIptvClient.Diagnostics.Logger.MinimumLevel =
+                            LibmpvIptvClient.Diagnostics.LogLevelSelection.ToCaptureMinimum(AppSettings.Current?.LogLevelFilter);
                     }
 
                     LibmpvIptvClient.Diagnostics.Logger.InitializeFileLogging(logDir);

@@ -47,10 +47,18 @@ namespace LibmpvIptvClient.Services
 
         public string? GetCachedPath(string url)
         {
-            if (string.IsNullOrWhiteSpace(url)) return null;
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                Logger.Debug("[Logo] 缓存查询跳过 reason=empty-url");
+                return null;
+            }
             var hash = Sha1(url);
             var dir = CacheDir;
-            if (!Directory.Exists(dir)) return null;
+            if (!Directory.Exists(dir))
+            {
+                Logger.Debug("[Logo] 缓存查询未命中 reason=no-cache-dir");
+                return null;
+            }
 
             try
             {
@@ -59,15 +67,28 @@ namespace LibmpvIptvClient.Services
                 if (File.Exists(hashPath))
                 {
                     var age = DateTime.UtcNow - File.GetLastWriteTimeUtc(hashPath);
-                    if (age < Ttl) return hashPath;
+                    if (age < Ttl)
+                    {
+                        Logger.Debug($"[Logo] 缓存命中 url={url} level=hash age={age.TotalHours:F1}h ttl={Ttl.TotalHours:F0}h");
+                        return hashPath;
+                    }
                 }
 
                 // The stored file may carry a different extension than the url, so the name is matched
                 // without it - which is also why the negative marker (<sha1>.neg) used to be handed out as
                 // if it were the logo: the web remote then asked the player for a file that is not an image.
-                return FindCachedFile(dir, hash, Ttl);
+                var found = FindCachedFile(dir, hash, Ttl);
+                if (!string.IsNullOrEmpty(found))
+                {
+                    Logger.Debug($"[Logo] 缓存命中 url={url} level=fallback file={Path.GetFileName(found)}");
+                    return found;
+                }
+                Logger.Debug($"[Logo] 缓存未命中 url={url}");
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Debug($"[Logo] 缓存查询异常 url={url} error={ex.GetType().Name} message={ex.Message}");
+            }
             return null;
         }
 
@@ -104,14 +125,27 @@ namespace LibmpvIptvClient.Services
 
         public async Task<string?> GetLogoPathAsync(string channelName, string logoUrl)
         {
-            if (AppSettings.Current?.Logo?.EnableCache != true) return null;
-            if (string.IsNullOrWhiteSpace(logoUrl)) return null;
+            if (AppSettings.Current?.Logo?.EnableCache != true)
+            {
+                Logger.Debug("[Logo] 缓存未启用，跳过台标缓存查找");
+                return null;
+            }
+            if (string.IsNullOrWhiteSpace(logoUrl))
+            {
+                Logger.Debug("[Logo] 台标地址为空，跳过");
+                return null;
+            }
 
             var dir = EnsureCacheDir();
-            if (string.IsNullOrWhiteSpace(dir)) return null;
+            if (string.IsNullOrWhiteSpace(dir))
+            {
+                Logger.Debug("[Logo] 缓存目录不可用，跳过台标缓存查找");
+                return null;
+            }
 
             if (IsNegative(logoUrl))
             {
+                Logger.Debug($"[Logo] 负缓存命中 url={logoUrl}");
                 return null;
             }
 
@@ -124,6 +158,7 @@ namespace LibmpvIptvClient.Services
                 var age = DateTime.UtcNow - File.GetLastWriteTimeUtc(hashPath);
                 if (age < Ttl)
                 {
+                    Logger.Debug($"[Logo] 缓存命中 url={logoUrl} level=hash age={age.TotalHours:F1}h ttl={Ttl.TotalHours:F0}h");
                     return hashPath;
                 }
             }
@@ -138,32 +173,38 @@ namespace LibmpvIptvClient.Services
                     var age = DateTime.UtcNow - File.GetLastWriteTimeUtc(namePath);
                     if (age < Ttl)
                     {
+                        Logger.Debug($"[Logo] 备选命中 url={logoUrl} level=name name={channelName} age={age.TotalHours:F1}h ttl={Ttl.TotalHours:F0}h");
                         return namePath;
                     }
                 }
             }
 
+            Logger.Debug($"[Logo] 缓存未命中 name={channelName}，开始下载");
             return await DownloadLogoAsync(logoUrl, channelName, dir);
         }
 
         private async Task<string?> DownloadLogoAsync(string url, string channelName, string dir)
         {
             var tmp = Path.Combine(dir, ".dl_" + Guid.NewGuid().ToString("N"));
+            var sw = Stopwatch.StartNew();
+            long downloadedBytes = 0;
+            int httpStatus = 0;
             try
             {
-                try { Logger.Debug($"[LogoCache] Downloading: {url}"); } catch { }
                 using (var resp = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
                 {
                     if (!resp.IsSuccessStatusCode)
                     {
-                        try { Logger.Debug($"[LogoCache] HTTP failed: {resp.StatusCode} for {url}"); } catch { }
+                        try { Logger.Warn($"[Logo] 台标下载失败 url={url} status={(int)resp.StatusCode} elapsed={sw.ElapsedMilliseconds}ms"); } catch { }
                         MarkNegative(url);
                         return null;
                     }
                     using (var fs = File.Create(tmp))
                     {
                         await resp.Content.CopyToAsync(fs);
+                        downloadedBytes = fs.Length;
                     }
+                    httpStatus = (int)resp.StatusCode;
                 }
 
                 var hash = Sha1(url);
@@ -199,12 +240,12 @@ namespace LibmpvIptvClient.Services
                 if (File.Exists(targetPath) && !targetPath.Equals(tmp)) File.Delete(targetPath);
                 if (!tmp.Equals(targetPath)) File.Move(tmp, targetPath);
                 _ = Task.Run(() => TryCleanup()); // NEW-16: TryCleanup has internal try-catch
-                try { Logger.Debug($"[LogoCache] Downloaded: {targetPath}"); } catch { }
+                try { Logger.Debug($"[Logo] 台标下载完成 url={url} status={httpStatus} bytes={downloadedBytes} elapsed={sw.ElapsedMilliseconds}ms"); } catch { }
                 return targetPath;
             }
             catch (Exception ex)
             {
-                try { Logger.Debug($"[LogoCache] Download failed: {ex.Message} for {url}"); } catch { }
+                try { Logger.Warn($"[Logo] 台标下载异常 url={url} error={ex.GetType().Name} message={ex.Message} elapsed={sw.ElapsedMilliseconds}ms"); } catch { }
                 MarkNegative(url);
             }
             finally
@@ -216,14 +257,16 @@ namespace LibmpvIptvClient.Services
 
         public async Task WarmupAndSwapAsync(IEnumerable<Channel> list)
         {
+            var sw = Stopwatch.StartNew();
             var enableCache = AppSettings.Current?.Logo?.EnableCache;
             if (enableCache != true)
             {
-                try { Logger.Info($"[LogoCache] Warmup skipped: EnableCache={enableCache}"); } catch { }
+                try { Logger.Debug($"[Logo] 预热跳过 reason=cache-disabled enableCache={enableCache}"); } catch { }
                 return;
             }
-            try { Logger.Info($"[LogoCache] Warmup starting: {list.Count()} channels"); } catch { }
-            int ok = 0, fail = 0;
+            var total = list.Count();
+            try { Logger.Debug($"[Logo] 预热开始 channels={total} concurrency={WarmupConcurrency}"); } catch { }
+            int ok = 0, fail = 0, attempted = 0;
             var tasks = new List<Task>();
             // Bound the fan-out: a large playlist used to start one request per channel at once, which
             // floods the connection pool and gets the logo host to rate limit or block us.
@@ -232,6 +275,7 @@ namespace LibmpvIptvClient.Services
             {
                 var logo = ch?.Logo ?? "";
                 if (string.IsNullOrWhiteSpace(logo)) continue;
+                attempted++;
                 tasks.Add(Task.Run(async () =>
                 {
                     await gate.WaitAsync().ConfigureAwait(false);
@@ -261,19 +305,32 @@ namespace LibmpvIptvClient.Services
                                 var dispatcher = System.Windows.Application.Current?.Dispatcher;
                                 if (dispatcher != null) dispatcher.BeginInvoke(new Action(() => ch.Logo = local));
                             }
-                            catch { }
+                            catch (Exception ex)
+                            {
+                                try { Logger.Debug($"[Logo] 台标回写UI失败 channel={ch.Name} error={ex.GetType().Name}"); } catch { }
+                            }
                         }
                         else
                         {
                             System.Threading.Interlocked.Increment(ref fail);
                         }
                     }
-                    catch { System.Threading.Interlocked.Increment(ref fail); }
+                    catch (Exception ex)
+                    {
+                        System.Threading.Interlocked.Increment(ref fail);
+                        try { Logger.Debug($"[Logo] 预热单条异常 channel={ch.Name} error={ex.GetType().Name} message={ex.Message}"); } catch { }
+                    }
                     finally { gate.Release(); }
                 }));
             }
-            try { await Task.WhenAll(tasks); } catch { }
-            try { Logger.Info($"[LogoCache] Warmup: {ok} ok, {fail} failed"); } catch { }
+            try { await Task.WhenAll(tasks); } catch (Exception ex) { try { Logger.Debug($"[Logo] 预热等待异常 error={ex.GetType().Name} message={ex.Message}"); } catch { } }
+            try
+            {
+                if (fail > 0)
+                    Logger.Warn($"[Logo] 台标预热失败汇总 failed={fail} ok={ok} attempted={attempted} elapsed={sw.ElapsedMilliseconds}ms");
+                Logger.Info($"[Logo] 预热完成 channels={total} attempted={attempted} ok={ok} failed={fail} elapsed={sw.ElapsedMilliseconds}ms");
+            }
+            catch { }
         }
 
         private string SanitizeFileName(string name)
@@ -384,13 +441,19 @@ namespace LibmpvIptvClient.Services
                         Directory.CreateDirectory(fallback);
                         AppSettings.Current.Logo.CacheDir = fallback;
                         AppSettings.Current.Save();
-                        try { Logger.Info($"Logo缓存目录切换: {fallback}"); } catch { }
+                        try { Logger.Warn($"[Logo] 缓存目录已切换 path={fallback} reason=unauthorized"); } catch { }
                         return fallback;
                     }
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    try { Logger.Debug($"[Logo] 缓存目录切换失败 error={ex.GetType().Name} message={ex.Message}"); } catch { }
+                }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                try { Logger.Debug($"[Logo] 缓存目录不可用 path={dir} error={ex.GetType().Name} message={ex.Message}"); } catch { }
+            }
             return dir;
         }
 

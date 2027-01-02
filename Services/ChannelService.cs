@@ -1,5 +1,6 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Net.Http;
 using System.Threading.Tasks;
@@ -34,11 +35,13 @@ namespace LibmpvIptvClient.Services
         public async Task<(List<Channel> channels, string? tvgUrl)> LoadChannelsAsync(
             string? m3uUrl, bool m3uPriority, bool forceRefresh = false)
         {
+            var sw = Stopwatch.StartNew();
             LastGatewayFailure = GatewayPlaylistFailure.None;
             LastLoadUsedGatewayPipeline = false;
             var fromM3u = new List<Channel>();
             var gatewayFailed = false;
             var cacheFallbackAllowed = false;
+            var sourceKind = "none";
             if (!string.IsNullOrWhiteSpace(m3uUrl))
             {
                 try
@@ -52,6 +55,7 @@ namespace LibmpvIptvClient.Services
                         if (gatewaySource?.Gateway != null)
                         {
                             LastLoadUsedGatewayPipeline = true;
+                            sourceKind = "gateway";
                             var gatewayResult = await LoadGatewayPlaylistAsync(gatewaySource, u, cacheEnabled, forceRefresh).ConfigureAwait(false);
                             fromM3u = gatewayResult.channels;
                             foreach (var gatewayChannel in fromM3u) gatewayChannel.OwnerSourceId = gatewaySource.Id;
@@ -66,6 +70,7 @@ namespace LibmpvIptvClient.Services
                             if (cached != null && cached.Count > 0)
                             {
                                 fromM3u = cached;
+                                sourceKind = "cache";
                                 if (!string.IsNullOrEmpty(cachedTvgUrl))
                                 {
                                     _m3u.TvgUrl = cachedTvgUrl;
@@ -76,6 +81,7 @@ namespace LibmpvIptvClient.Services
                                 fromM3u = isTxt
                                     ? await _txt.ParseFromUrlAsync(m3uUrl).ConfigureAwait(false)
                                     : await _m3u.ParseFromUrlAsync(m3uUrl).ConfigureAwait(false);
+                                sourceKind = isTxt ? "txt" : "m3u";
                                 if (fromM3u.Count > 0)
                                 {
                                     await _cache.SaveToCacheAsync(m3uUrl, fromM3u, null, null, _m3u.TvgUrl).ConfigureAwait(false);
@@ -87,6 +93,7 @@ namespace LibmpvIptvClient.Services
                             fromM3u = isTxt
                                 ? await _txt.ParseFromUrlAsync(m3uUrl).ConfigureAwait(false)
                                 : await _m3u.ParseFromUrlAsync(m3uUrl).ConfigureAwait(false);
+                            sourceKind = isTxt ? "txt" : "m3u";
                             if (cacheEnabled && fromM3u.Count > 0)
                             {
                                 await _cache.SaveToCacheAsync(m3uUrl, fromM3u, null, null, _m3u.TvgUrl).ConfigureAwait(false);
@@ -105,6 +112,7 @@ namespace LibmpvIptvClient.Services
                             if (cached != null && cached.Count > 0)
                             {
                                 fromM3u = cached;
+                                sourceKind = "local-cache";
                                 if (!string.IsNullOrEmpty(cachedTvgUrl))
                                 {
                                     _m3u.TvgUrl = cachedTvgUrl;
@@ -115,6 +123,7 @@ namespace LibmpvIptvClient.Services
                                 fromM3u = isTxt
                                     ? await _txt.ParseFromPathAsync(m3uUrl).ConfigureAwait(false)
                                     : await _m3u.ParseFromPathAsync(m3uUrl).ConfigureAwait(false);
+                                sourceKind = isTxt ? "local-txt" : "local-m3u";
                                 if (fromM3u.Count > 0)
                                 {
                                     var fileInfo = new System.IO.FileInfo(m3uUrl);
@@ -127,6 +136,7 @@ namespace LibmpvIptvClient.Services
                             fromM3u = isTxt
                                 ? await _txt.ParseFromPathAsync(m3uUrl).ConfigureAwait(false)
                                 : await _m3u.ParseFromPathAsync(m3uUrl).ConfigureAwait(false);
+                            sourceKind = isTxt ? "local-txt" : "local-m3u";
                             if (cacheEnabled && fromM3u.Count > 0)
                             {
                                 var fileInfo = new System.IO.FileInfo(m3uUrl);
@@ -143,15 +153,15 @@ namespace LibmpvIptvClient.Services
                         gatewayFailed = true;
                         _m3u.TvgUrl = "";
                     }
-                    LibmpvIptvClient.Diagnostics.Logger.Error("[ChannelService] M3U/TXT 加载失败: " + ex.Message);
+                    LibmpvIptvClient.Diagnostics.Logger.Error($"[Playlist] 播放列表加载失败 url={m3uUrl} error={ex.GetType().Name} message={ex.Message}");
                 }
             }
-            LibmpvIptvClient.Diagnostics.Logger.Info("M3U频道数量 " + fromM3u.Count);
             if (gatewayFailed)
             {
                 // A broken credential/malformed protected playlist must not silently degrade to a
                 // checker-only channel list and must not be overwritten in the cache.
-                LibmpvIptvClient.Diagnostics.Logger.Warn("[ChannelService] Gateway M3U 加载失败: " + LastGatewayFailure);
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Playlist] 网关播放列表加载失败 reason={LastGatewayFailure}");
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Channel] 频道加载完成 source=gateway channels=0 dedupBefore=0 dedupAfter=0 groups=0 logoFilled=0 elapsed={sw.ElapsedMilliseconds}ms reason=gateway-failed");
                 return (new List<Channel>(), _m3u.TvgUrl);
             }
             if (fromM3u.Count == 0 && cacheFallbackAllowed && !string.IsNullOrWhiteSpace(m3uUrl))
@@ -163,26 +173,29 @@ namespace LibmpvIptvClient.Services
                 if (stale != null && stale.Count > 0)
                 {
                     fromM3u = stale;
+                    sourceKind = "last-good-cache";
                     if (!string.IsNullOrEmpty(staleTvgUrl)) _m3u.TvgUrl = staleTvgUrl;
-                    LibmpvIptvClient.Diagnostics.Logger.Warn("[ChannelService] 刷新失败，已回退到上一份有效缓存");
+                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Playlist] 刷新失败，已回退上一份有效缓存 channels={stale.Count}");
                 }
             }
-            LibmpvIptvClient.Diagnostics.Logger.Info("M3U频道数量 " + fromM3u.Count);
             if (fromM3u.Count > 0)
             {
-                ApplyCustomLogoPattern(fromM3u);
+                var logoFilled = ApplyCustomLogoPattern(fromM3u);
                 try
                 {
-                    LibmpvIptvClient.Diagnostics.Logger.Info("[ChannelService] Calling LogoCacheService.WarmupAndSwapAsync...");
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Logo] 异步预热台标开始 channels={fromM3u.Count} from=playlist");
                     _ = LibmpvIptvClient.Services.LogoCacheService.Instance.WarmupAndSwapAsync(fromM3u);
                 }
                 catch (Exception ex)
                 {
-                    LibmpvIptvClient.Diagnostics.Logger.Error("[ChannelService] LogoCacheService call failed: " + ex.Message);
+                    LibmpvIptvClient.Diagnostics.Logger.Error($"[Logo] 台标预热启动失败 error={ex.GetType().Name} message={ex.Message}");
                 }
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Channel] 频道加载完成 source={sourceKind} channels={fromM3u.Count} dedupBefore={fromM3u.Count} dedupAfter={fromM3u.Count} groups={CountGroups(fromM3u)} logoFilled={logoFilled} elapsed={sw.ElapsedMilliseconds}ms");
                 return (fromM3u, _m3u.TvgUrl);
             }
+            LibmpvIptvClient.Diagnostics.Logger.Debug("[Channel] 播放列表无数据，回退到后端频道");
             var fromChecker = new List<Channel>();
+            sourceKind = "checker";
             try
             {
                 if (_checker != null && _checker.IsConfigured)
@@ -192,21 +205,22 @@ namespace LibmpvIptvClient.Services
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Error("[ChannelService] Checker 频道加载失败: " + ex.Message);
+                LibmpvIptvClient.Diagnostics.Logger.Error($"[Channel] 后端频道加载失败 error={ex.GetType().Name} message={ex.Message}");
             }
-            LibmpvIptvClient.Diagnostics.Logger.Info("后端频道数量 " + fromChecker.Count);
             var merged = MergeChannels(fromM3u, fromChecker, m3uPriority);
 
-            ApplyCustomLogoPattern(merged);
+            var mergedLogoFilled = ApplyCustomLogoPattern(merged);
 
             try
             {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Logo] 异步预热台标开始 channels={merged.Count} from=merged");
                 _ = LibmpvIptvClient.Services.LogoCacheService.Instance.WarmupAndSwapAsync(merged);
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Error("[ChannelService] LogoCacheService 异步预热失败: " + ex.Message);
+                LibmpvIptvClient.Diagnostics.Logger.Error($"[Logo] 台标预热启动失败 error={ex.GetType().Name} message={ex.Message}");
             }
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Channel] 频道加载完成 source={sourceKind} channels={merged.Count} dedupBefore={fromM3u.Count + fromChecker.Count} dedupAfter={merged.Count} groups={CountGroups(merged)} logoFilled={mergedLogoFilled} elapsed={sw.ElapsedMilliseconds}ms");
             return (merged, _m3u.TvgUrl);
         }
 
@@ -261,12 +275,14 @@ namespace LibmpvIptvClient.Services
         /// source (m3u, txt, cached) so a template actually takes effect. The name is
         /// percent-encoded because logo repositories use raw channel names including '+' and CJK.
         /// </summary>
-        static void ApplyCustomLogoPattern(List<Channel> channels)
+        static int ApplyCustomLogoPattern(List<Channel> channels)
         {
             var pattern = AppSettings.Current?.CustomLogoUrl;
             if (string.IsNullOrWhiteSpace(pattern) || !pattern!.Contains("{name}", StringComparison.OrdinalIgnoreCase))
-                return;
+                return 0;
 
+            var sw = Stopwatch.StartNew();
+            int filled = 0;
             foreach (var ch in channels)
             {
                 if (!string.IsNullOrWhiteSpace(ch.Logo) || string.IsNullOrWhiteSpace(ch.Name)) continue;
@@ -284,9 +300,25 @@ namespace LibmpvIptvClient.Services
                     {
                         ch.LogoAlternates.Add(pattern.Replace("{name}", Uri.EscapeDataString(candidates[i]), StringComparison.OrdinalIgnoreCase));
                     }
+                    filled++;
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Logo] 自定义台标补全失败 channel={ch.Name} error={ex.GetType().Name} message={ex.Message}");
+                }
             }
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Logo] 自定义台标补全完成 channels={channels.Count} filled={filled} elapsed={sw.ElapsedMilliseconds}ms");
+            return filled;
+        }
+
+        static int CountGroups(IEnumerable<Channel> channels)
+        {
+            return channels
+                .Where(c => c != null)
+                .Select(c => c.Group ?? "")
+                .Where(g => !string.IsNullOrEmpty(g))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Count();
         }
 
         List<Channel> MergeChannels(List<Channel> a, List<Channel> b, bool aPriority)

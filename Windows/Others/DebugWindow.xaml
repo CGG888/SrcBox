@@ -1,26 +1,320 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        xmlns:diag="clr-namespace:LibmpvIptvClient.Diagnostics"
         x:Class="LibmpvIptvClient.DebugWindow"
-        Title="{DynamicResource UI_DebugLog}" Width="900" Height="500" WindowStartupLocation="CenterOwner" Icon="pack://application:,,,/srcbox.ico">
+        Title="{DynamicResource UI_DebugLog}" Width="1080" Height="620" MinWidth="900" MinHeight="420"
+        WindowStartupLocation="CenterOwner" WindowStyle="None" ResizeMode="CanResize"
+        Background="{DynamicResource AppBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="{DynamicResource ContentControlThemeFontFamily}"
+        Icon="pack://application:,,,/SrcBox;component/srcbox.ico">
+  <WindowChrome.WindowChrome>
+    <shell:WindowChrome CaptionHeight="40" GlassFrameThickness="0" CornerRadius="8" ResizeBorderThickness="6" UseAeroCaptionButtons="False"/>
+  </WindowChrome.WindowChrome>
+
+  <Window.Resources>
+    <!-- Custom title-bar buttons (window chrome is self-drawn so the dark theme stays consistent) -->
+    <Style x:Key="LogTitleBarButton" TargetType="Button">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Width" Value="46"/>
+      <Setter Property="Height" Value="32"/>
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="4">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource ButtonHoverBackgroundBrush}"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource ButtonPressedBackgroundBrush}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="LogTitleBarCloseButton" TargetType="Button" BasedOn="{StaticResource LogTitleBarButton}">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="4">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource StatusLiveBrush}"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource StatusLiveBrush}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Compact toolbar toggle (used for "follow latest") -->
+    <Style x:Key="LogToggleButton" TargetType="ToggleButton">
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+      <Setter Property="Background" Value="{DynamicResource ChipButtonBackgroundBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource ChipButtonBorderBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Height" Value="28"/>
+      <Setter Property="Padding" Value="10,0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToggleButton">
+            <Border x:Name="bd" CornerRadius="6" Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.6"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Log row container: full-width subtle hover + selection, no default blue highlight -->
+    <Style x:Key="LogRowStyle" TargetType="ListBoxItem">
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Margin" Value="0"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Border x:Name="bd" Background="Transparent" Padding="10,2,10,2">
+              <ContentPresenter/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource LogRowHoverBrush}"/>
+              </Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource LogRowSelectedBrush}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+
+  <Border Background="{DynamicResource AppBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}"
+          BorderThickness="1" CornerRadius="8">
     <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="36"/>
-        </Grid.RowDefinitions>
-        <TextBox x:Name="TxtLog" Grid.Row="0" FontFamily="Consolas" FontSize="10" IsReadOnly="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Background="{DynamicResource AppBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderThickness="0"/>
-        <DockPanel Grid.Row="1" LastChildFill="False" Margin="5">
-            <TextBlock Text="{DynamicResource UI_LogLevel}" VerticalAlignment="Center" FontSize="10" Margin="0,0,5,0"/>
-            <ComboBox x:Name="CmbLogLevel" Width="70" VerticalAlignment="Center" FontSize="10" Margin="0,0,10,0" SelectionChanged="CmbLogLevel_SelectionChanged">
-                <ComboBoxItem Content="TRACE" Tag="0"/>
-                <ComboBoxItem Content="DEBUG" Tag="1"/>
-                <ComboBoxItem Content="INFO" Tag="2" IsSelected="True"/>
-                <ComboBoxItem Content="WARN" Tag="3"/>
-                <ComboBoxItem Content="ERROR" Tag="4"/>
-                <ComboBoxItem Content="FATAL" Tag="5"/>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="40"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="28"/>
+      </Grid.RowDefinitions>
+
+      <!-- Title bar: title, live badge, window buttons -->
+      <Border Grid.Row="0" Background="{DynamicResource TitleBarBrush}" BorderBrush="{DynamicResource DividerBrush}"
+              BorderThickness="0,0,0,1" CornerRadius="8,8,0,0" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+        <Grid Margin="12,0,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <Border Width="22" Height="22" CornerRadius="6" Background="{DynamicResource AccentSubtleBrush}" VerticalAlignment="Center">
+            <TextBlock Text="&gt;_" FontFamily="Consolas" FontSize="10" FontWeight="Bold"
+                       Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+          <TextBlock Grid.Column="1" Text="{DynamicResource UI_DebugLog}" Foreground="{DynamicResource TextPrimaryBrush}"
+                     FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0"/>
+          <Border Grid.Column="2" Background="{DynamicResource AccentSubtleBrush}" CornerRadius="9" Padding="8,2"
+                  Margin="12,0,0,0" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal">
+              <Ellipse Width="6" Height="6" Fill="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,5,0"/>
+              <TextBlock Text="{DynamicResource UI_LogLive}" Foreground="{DynamicResource AccentBrush}" FontSize="11" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Border>
+          <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="0,0,0,0" VerticalAlignment="Center">
+            <Button Style="{StaticResource LogTitleBarButton}" Click="BtnMinimize_Click" ToolTip="{DynamicResource UI_LogMinimize}" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+              <Path Data="M0,0 H10" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Button>
+            <Button Style="{StaticResource LogTitleBarButton}" Click="BtnMaximize_Click" ToolTip="{DynamicResource UI_LogMaximize}" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+              <Path Data="M0.5,0.5 H9.5 V8.5 H0.5 Z" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Button>
+            <Button Style="{StaticResource LogTitleBarCloseButton}" Click="BtnClose_Click" ToolTip="{DynamicResource Common_Close}" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+              <Path Data="M0,0 L10,10 M10,0 L0,10" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Button>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Toolbar: filters on the left, actions on the right -->
+      <Border Grid.Row="1" Padding="12,10,12,6">
+        <DockPanel LastChildFill="False">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+            <ToggleButton x:Name="BtnFollow" Style="{StaticResource LogToggleButton}" Content="{DynamicResource UI_LogFollow}"
+                          IsChecked="True" Click="BtnFollow_Click" Margin="6,0,0,0"/>
+            <Button x:Name="BtnBackToLatest" Style="{StaticResource ChipButton}" MinWidth="0" Height="28" FontSize="12"
+                    Padding="10,0" Content="{DynamicResource UI_LogBackToLatest}" Click="BtnBackToLatest_Click"
+                    Margin="6,0,0,0" Visibility="Collapsed"/>
+            <Button Style="{StaticResource ChipButton}" MinWidth="0" Height="28" FontSize="12" Padding="10,0"
+                    Content="{DynamicResource UI_LogCopy}" Click="BtnCopy_Click" Margin="6,0,0,0"/>
+            <Button Style="{StaticResource ChipButton}" MinWidth="0" Height="28" FontSize="12" Padding="10,0"
+                    Content="{DynamicResource UI_ExportLog}" Click="BtnExport_Click" Margin="6,0,0,0"/>
+            <Button Style="{StaticResource ChipButton}" MinWidth="0" Height="28" FontSize="12" Padding="10,0"
+                    Content="{DynamicResource UI_Clear}" Click="BtnClear_Click" Margin="6,0,0,0"
+                    ToolTip="{DynamicResource UI_LogClearTip}"/>
+            <Button Style="{StaticResource ChipButton}" MinWidth="0" Height="28" FontSize="12" Padding="10,0"
+                    Content="{DynamicResource UI_LogOpenFolder}" Click="BtnOpenFolder_Click" Margin="6,0,0,0"/>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock Text="{DynamicResource UI_LogLevel}" VerticalAlignment="Center" FontSize="12"
+                       Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,6,0"/>
+            <ComboBox x:Name="CmbLogLevel" Width="136" Height="28" FontSize="12" VerticalAlignment="Center"
+                      SelectionChanged="CmbLogLevel_SelectionChanged">
+              <ComboBoxItem Content="{DynamicResource UI_LogLevelAll}" Tag="All"/>
+              <ComboBoxItem Content="{DynamicResource UI_LogLevelTrace}" Tag="Trace"/>
+              <ComboBoxItem Content="{DynamicResource UI_LogLevelDebug}" Tag="Debug"/>
+              <ComboBoxItem Content="{DynamicResource UI_LogLevelInfo}" Tag="Info"/>
+              <ComboBoxItem Content="{DynamicResource UI_LogLevelWarn}" Tag="Warning"/>
+              <ComboBoxItem Content="{DynamicResource UI_LogLevelError}" Tag="Error"/>
+              <ComboBoxItem Content="{DynamicResource UI_LogLevelFatal}" Tag="Fatal"/>
             </ComboBox>
-            <Button x:Name="BtnDebug" Content="{DynamicResource UI_DebugMode}" Width="70" FontSize="10" Click="BtnDebug_Click" Style="{StaticResource ChipButton}" Margin="0,0,5,0"/>
-            <Button Content="{DynamicResource UI_ExportLog}" Width="60" FontSize="10" Click="BtnExport_Click" Style="{StaticResource ChipButton}" Margin="0,0,5,0"/>
-            <Button Content="{DynamicResource UI_Clear}" Width="50" FontSize="10" Click="BtnClear_Click" Style="{StaticResource ChipButton}"/>
+            <TextBlock Text="{DynamicResource UI_LogModule}" VerticalAlignment="Center" FontSize="12"
+                       Foreground="{DynamicResource TextSecondaryBrush}" Margin="12,0,6,0"/>
+            <ComboBox x:Name="CmbModule" Width="124" Height="28" FontSize="12" VerticalAlignment="Center"
+                      SelectionChanged="CmbModule_SelectionChanged"/>
+            <Grid Width="190" Height="28" VerticalAlignment="Center" Margin="12,0,0,0">
+              <TextBox x:Name="TxtSearch" FontSize="12" Padding="8,0" VerticalContentAlignment="Center"
+                       Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource InputTextBrush}"
+                       BorderBrush="{DynamicResource InputBorderBrush}" BorderThickness="1" CaretBrush="{DynamicResource InputTextBrush}"
+                       TextChanged="TxtSearch_TextChanged"/>
+              <TextBlock x:Name="TxtSearchHint" Text="{DynamicResource UI_LogSearchHint}" FontSize="12"
+                         Foreground="{DynamicResource MutedBrush}" Margin="9,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+            </Grid>
+          </StackPanel>
         </DockPanel>
+      </Border>
+
+      <!-- Level definition: makes the meaning of the selected level explicit -->
+      <TextBlock Grid.Row="2" x:Name="TxtLevelHint" Margin="14,0,14,6" FontSize="11"
+                 Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                 ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+
+      <!-- Column header -->
+      <Border Grid.Row="3" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}"
+              BorderThickness="0,1,0,1" Padding="10,4">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="86"/>
+            <ColumnDefinition Width="56"/>
+            <ColumnDefinition Width="78"/>
+            <ColumnDefinition Width="128"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <TextBlock Text="{DynamicResource UI_LogColTime}" FontSize="11" Foreground="{DynamicResource MutedBrush}"/>
+          <TextBlock Grid.Column="1" Text="{DynamicResource UI_LogColLevel}" FontSize="11" Foreground="{DynamicResource MutedBrush}"/>
+          <TextBlock Grid.Column="2" Text="{DynamicResource UI_LogColModule}" FontSize="11" Foreground="{DynamicResource MutedBrush}"/>
+          <TextBlock Grid.Column="3" Text="{DynamicResource UI_LogColCaller}" FontSize="11" Foreground="{DynamicResource MutedBrush}"/>
+          <TextBlock Grid.Column="4" Text="{DynamicResource UI_LogColMessage}" FontSize="11" Foreground="{DynamicResource MutedBrush}"/>
+        </Grid>
+      </Border>
+
+      <!-- Log list -->
+      <Grid Grid.Row="4">
+        <ListBox x:Name="LstLog" Background="Transparent" BorderThickness="0" SelectionMode="Extended"
+                 VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                 VirtualizingPanel.ScrollUnit="Pixel" ScrollViewer.CanContentScroll="True"
+                 ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 ItemContainerStyle="{StaticResource LogRowStyle}"
+                 FontFamily="Consolas, Microsoft YaHei UI" FontSize="12"
+                 PreviewMouseWheel="LstLog_PreviewMouseWheel">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="86"/>
+                  <ColumnDefinition Width="56"/>
+                  <ColumnDefinition Width="78"/>
+                  <ColumnDefinition Width="128"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding TimeText}" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Top"/>
+                <Border Grid.Column="1" Background="{DynamicResource LogBadgeBackgroundBrush}" CornerRadius="4"
+                        Padding="5,1" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,1,6,0">
+                  <TextBlock Text="{Binding LevelText}" FontSize="10" FontWeight="SemiBold" FontFamily="Consolas">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{DynamicResource LogInfoBrush}"/>
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding Level}" Value="{x:Static diag:LogLevel.Trace}">
+                            <Setter Property="Foreground" Value="{DynamicResource LogTraceBrush}"/>
+                          </DataTrigger>
+                          <DataTrigger Binding="{Binding Level}" Value="{x:Static diag:LogLevel.Debug}">
+                            <Setter Property="Foreground" Value="{DynamicResource LogDebugBrush}"/>
+                          </DataTrigger>
+                          <DataTrigger Binding="{Binding Level}" Value="{x:Static diag:LogLevel.Warning}">
+                            <Setter Property="Foreground" Value="{DynamicResource LogWarnBrush}"/>
+                          </DataTrigger>
+                          <DataTrigger Binding="{Binding Level}" Value="{x:Static diag:LogLevel.Error}">
+                            <Setter Property="Foreground" Value="{DynamicResource LogErrorBrush}"/>
+                          </DataTrigger>
+                          <DataTrigger Binding="{Binding Level}" Value="{x:Static diag:LogLevel.Fatal}">
+                            <Setter Property="Foreground" Value="{DynamicResource LogFatalBrush}"/>
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                </Border>
+                <TextBlock Grid.Column="2" Text="{Binding Category}" Foreground="{DynamicResource TextSecondaryBrush}"
+                           FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" VerticalAlignment="Top"/>
+                <TextBlock Grid.Column="3" Text="{Binding Caller}" Foreground="{DynamicResource MutedBrush}"
+                           FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" VerticalAlignment="Top"/>
+                <TextBlock Grid.Column="4" Text="{Binding Message}" Foreground="{DynamicResource TextPrimaryBrush}"
+                           FontSize="12" TextWrapping="Wrap" VerticalAlignment="Top"/>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock x:Name="TxtEmpty" Text="{DynamicResource UI_LogEmpty}" FontSize="12"
+                   Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   IsHitTestVisible="False" Visibility="Collapsed"/>
+      </Grid>
+
+      <!-- Status bar: visible count, buffer count, capture level and current file -->
+      <Border Grid.Row="5" Background="{DynamicResource TitleBarBrush}" BorderBrush="{DynamicResource DividerBrush}"
+              BorderThickness="0,1,0,0" CornerRadius="0,0,8,8">
+        <Grid Margin="12,0">
+          <TextBlock x:Name="TxtStatus" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+          <TextBlock x:Name="TxtCapture" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11"
+                     Foreground="{DynamicResource TextSecondaryBrush}"/>
+        </Grid>
+      </Border>
     </Grid>
+  </Border>
 </Window>

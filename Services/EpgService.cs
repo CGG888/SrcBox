@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
@@ -47,6 +48,7 @@ namespace LibmpvIptvClient.Services
         /// </param>
         public async Task LoadEpgAsync(IEnumerable<string> urls, Action? onProgress)
         {
+            var sw = Stopwatch.StartNew();
             var list = urls?
                 .Where(u => !string.IsNullOrWhiteSpace(u))
                 .Select(u => u.Trim())
@@ -56,8 +58,13 @@ namespace LibmpvIptvClient.Services
             // Skip any guide URL on a protected gateway origin (fail closed, no request/cache read).
             var skippedProtected = list.RemoveAll(u => GatewayPlaybackPolicy.IsProtectedOriginUrl(u));
             if (skippedProtected > 0)
-                LibmpvIptvClient.Diagnostics.Logger.Info($"[EPG] Skipped {skippedProtected} protected gateway guide URL(s)");
-            if (list.Count == 0) return;
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[EPG] 已跳过受保护网关节目单 sources={skippedProtected}");
+            if (list.Count == 0)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug("[EPG] 节目单加载跳过 reason=no-valid-urls");
+                return;
+            }
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[EPG] 节目单加载开始 sources={list.Count}");
 
             // Clear cache on reload
             _smartMatchCache.Clear();
@@ -66,20 +73,32 @@ namespace LibmpvIptvClient.Services
             var mergedNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var mergedTvgNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int failedSources = 0;
 
             IsLoading = true;
             try
             {
                 foreach (var url in list)
                 {
+                    var sourceSw = Stopwatch.StartNew();
+                    var stage = "download";
                     try
                     {
                         var data = await DownloadEpgDataAsync(url).ConfigureAwait(false);
-                        if (data == null || data.Length == 0) continue;
+                        if (data == null || data.Length == 0)
+                        {
+                            failedSources++;
+                            if (data != null)
+                                LibmpvIptvClient.Diagnostics.Logger.Debug($"[EPG] 节目单来源跳过 url={url} reason=empty-data");
+                            else
+                                LibmpvIptvClient.Diagnostics.Logger.Debug("[EPG] 节目单来源跳过 reason=download-failed");
+                            continue;
+                        }
 
-                        LibmpvIptvClient.Diagnostics.Logger.Info($"节目单数据大小: {data.Length} bytes ({url})");
+                        stage = "parse";
                         var parsed = await Task.Run(() => ParseXmlResult(OpenEpgStream(data)));
 
+                        stage = "merge";
                         foreach (var kv in parsed.Programs)
                         {
                             if (!mergedPrograms.TryGetValue(kv.Key, out var target))
@@ -95,11 +114,13 @@ namespace LibmpvIptvClient.Services
                         foreach (var kv in parsed.ChannelNames) mergedNames.TryAdd(kv.Key, kv.Value);
                         foreach (var kv in parsed.TvgNames) mergedTvgNames.TryAdd(kv.Key, kv.Value);
 
-                        LibmpvIptvClient.Diagnostics.Logger.Info($"节目单已合并 {url}: {parsed.Programs.Count} 个频道");
+                        var programCount = parsed.Programs.Values.Sum(v => v.Count);
+                        LibmpvIptvClient.Diagnostics.Logger.Debug($"[EPG] 节目单来源已合并 url={url} bytes={data.Length} channels={parsed.Programs.Count} programs={programCount} elapsed={sourceSw.ElapsedMilliseconds}ms" + (programCount == 0 ? " reason=no-programmes" : ""));
                     }
                     catch (Exception ex)
                     {
-                        LibmpvIptvClient.Diagnostics.Logger.Error($"EPG Load Error ({url}): {ex.Message}");
+                        failedSources++;
+                        LibmpvIptvClient.Diagnostics.Logger.Error($"[EPG] 节目单来源加载失败 url={url} stage={stage} error={ex.GetType().Name} message={ex.Message}");
                     }
 
                     // Publish source by source: the first guide is usable while the remaining ones are
@@ -116,7 +137,8 @@ namespace LibmpvIptvClient.Services
                 onProgress?.Invoke();
             }
 
-            LibmpvIptvClient.Diagnostics.Logger.Info($"节目单加载完成，包含 {_programs.Count} 个频道（来源 {list.Count} 个）");
+            var totalPrograms = _programs.Values.Sum(v => v.Count);
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[EPG] 节目单加载完成 sources={list.Count} channels={_programs.Count} programs={totalPrograms} failedSources={failedSources} elapsed={sw.ElapsedMilliseconds}ms");
         }
 
         /// <summary>
@@ -148,28 +170,42 @@ namespace LibmpvIptvClient.Services
         private async Task<byte[]?> DownloadEpgDataAsync(string url)
         {
             // Defense in depth: never download or reuse the temp cache for a protected gateway URL.
-            if (GatewayPlaybackPolicy.IsProtectedOriginUrl(url)) return null;
+            if (GatewayPlaybackPolicy.IsProtectedOriginUrl(url))
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug("[EPG] 节目单来源跳过 reason=protected-origin");
+                return null;
+            }
             // 使用 URL 的 Hash 作为缓存文件名的一部分
             var hash = Convert.ToHexString(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes(url)));
             var cachePath = Path.Combine(Path.GetTempPath(), $"iptv_epg_{hash}.dat");
 
             // 简单的缓存策略：文件存在且小于 12 小时则直接使用
-            if (File.Exists(cachePath) && (DateTime.Now - File.GetLastWriteTime(cachePath)).TotalHours < 12)
+            var cacheExists = File.Exists(cachePath);
+            var cacheAgeHours = cacheExists ? (DateTime.Now - File.GetLastWriteTime(cachePath)).TotalHours : 0;
+            if (cacheExists && cacheAgeHours < 12)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Info("正在从缓存加载节目单...");
-                return await File.ReadAllBytesAsync(cachePath).ConfigureAwait(false);
+                var cached = await File.ReadAllBytesAsync(cachePath).ConfigureAwait(false);
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[EPG] 节目单缓存命中 size={cached.Length} age={cacheAgeHours:F1}h ttl=12h");
+                return cached;
             }
+            if (cacheExists)
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[EPG] 节目单缓存过期 age={cacheAgeHours:F1}h ttl=12h");
+            else
+                LibmpvIptvClient.Diagnostics.Logger.Debug("[EPG] 节目单缓存未命中");
 
-            LibmpvIptvClient.Diagnostics.Logger.Info("正在下载节目单...");
+            var sw = Stopwatch.StartNew();
+            LibmpvIptvClient.Diagnostics.Logger.Debug("[EPG] 节目单下载开始");
             try
             {
                 var data = await _http.GetByteArrayAsyncWithRetry(url).ConfigureAwait(false);
+                sw.Stop();
                 _ = File.WriteAllBytesAsync(cachePath, data);
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[EPG] 节目单下载完成 bytes={data.Length} elapsed={sw.ElapsedMilliseconds}ms");
                 return data;
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Error($"EPG Download Failed: {ex.Message}");
+                LibmpvIptvClient.Diagnostics.Logger.Error($"[EPG] 节目单下载失败 url={url} stage=download error={ex.GetType().Name} message={ex.Message}");
                 return null;
             }
         }
@@ -179,11 +215,11 @@ namespace LibmpvIptvClient.Services
             var ms = new MemoryStream(data);
             if (data.Length > 2 && data[0] == 0x1F && data[1] == 0x8B)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Info("节目单已解压");
+                LibmpvIptvClient.Diagnostics.Logger.Debug("[EPG] 节目单格式检测 format=gzip");
                 return new GZipStream(ms, CompressionMode.Decompress);
             }
 
-            LibmpvIptvClient.Diagnostics.Logger.Info("节目单格式: XML");
+            LibmpvIptvClient.Diagnostics.Logger.Debug("[EPG] 节目单格式检测 format=xml");
             return ms;
         }
 
@@ -267,7 +303,7 @@ namespace LibmpvIptvClient.Services
             }
             catch (Exception ex) 
             {
-                LibmpvIptvClient.Diagnostics.Logger.Warn("EPG XML 解析失败: " + ex.Message);
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[EPG] 节目单XML解析失败 stage=parse error={ex.GetType().Name} message={ex.Message}");
             }
 
             // Sort
@@ -406,7 +442,7 @@ namespace LibmpvIptvClient.Services
             var list = GetPrograms(tvgId, tvgName, channelName);
             if (list.Count == 0 && !string.IsNullOrEmpty(channelName))
             {
-                LibmpvIptvClient.Diagnostics.Logger.Debug($"[EPG] GetCurrentProgram no match for channelName={channelName}, tvgId={tvgId}, tvgName={tvgName}");
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[EPG] 当前节目未匹配 channelName={channelName} tvgId={tvgId} tvgName={tvgName}");
             }
             var now = DateTime.Now;
             // 优化：节目表可能跨越日期，或者节目时间存在时区偏差

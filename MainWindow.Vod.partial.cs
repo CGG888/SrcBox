@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading;
@@ -273,6 +273,7 @@ namespace LibmpvIptvClient
                     var duration = engine.GetPropertyDouble("duration") ?? 0;
                     var target = Math.Max(0, seconds);
                     if (double.IsFinite(duration) && duration > 0) target = Math.Min(target, duration);
+                    Diagnostics.Logger.Info($"[Vod] 进度定位 title={_owner._currentVodItem?.Title ?? ""} episode={_owner._currentVodEpisode} target={target:0.###}s duration={duration:0.###}s source=web-remote");
                     engine.SeekAbsolute(target);
                     return true;
                 });
@@ -417,6 +418,7 @@ namespace LibmpvIptvClient
                 {
                     _vodStarted = true;
                     EndVodStartupWatchdog();
+                    Diagnostics.Logger.Info($"[Vod] 起播成功 title={_currentVodItem?.Title ?? ""} episode={_currentVodEpisode} elapsed={(DateTime.UtcNow - _vodLoadStartedUtc).TotalMilliseconds:0}ms source=tick");
                 }
                 if (_vodStarted)
                 {
@@ -452,8 +454,13 @@ namespace LibmpvIptvClient
                     var durVal = duration ?? 0;
                     if (canAutoSeek && durVal > 0 && target < durVal - 2 && (timePos ?? 0) < target - 3)
                     {
+                        Diagnostics.Logger.Info($"[Vod] 续播定位 title={_currentVodItem?.Title ?? ""} episode={_currentVodEpisode} target={target:0.###}s position={timePos ?? 0:0.###}s duration={durVal:0.###}s");
                         _vodPendingJumpTarget = target;
                         try { _shell.PlayerEngine?.SeekAbsolute(target); } catch { _vodPendingJumpTarget = -1; }
+                    }
+                    else
+                    {
+                        Diagnostics.Logger.Debug($"[Vod] 续播定位跳过 title={_currentVodItem?.Title ?? ""} episode={_currentVodEpisode} target={target:0.###}s position={timePos ?? 0:0.###}s duration={durVal:0.###}s reason={(canAutoSeek ? "out_of_range" : "unseekable")}");
                     }
                 }
 
@@ -483,10 +490,12 @@ namespace LibmpvIptvClient
                     _vodIntroSeekApplied = true;
                     if (canAutoSeek && introTarget.Value < dur - 2)
                     {
+                        Diagnostics.Logger.Info($"[Vod] 跳过片头 title={_currentVodItem.Title} episode={_currentVodEpisode} target={introTarget.Value:0.###}s position={pos:0.###}s duration={dur:0.###}s");
                         _vodPendingJumpTarget = introTarget.Value;
                         try { _shell.PlayerEngine?.SeekAbsolute(introTarget.Value); } catch { _vodPendingJumpTarget = -1; }
                         return;
                     }
+                    Diagnostics.Logger.Debug($"[Vod] 跳过片头未执行 title={_currentVodItem.Title} episode={_currentVodEpisode} target={introTarget.Value:0.###}s duration={dur:0.###}s reason={(canAutoSeek ? "target_too_close_to_end" : "unseekable")}");
                 }
 
                 if (_vodEndHandled) return;
@@ -496,12 +505,13 @@ namespace LibmpvIptvClient
                 if (!inOutro && !eof) return;
 
                 _vodEndHandled = true;
+                Diagnostics.Logger.Info($"[Vod] 本集播放结束 title={_currentVodItem?.Title ?? ""} episode={_currentVodEpisode} reason={(inOutro ? "outro" : "eof")} position={pos:0.###}s duration={dur:0.###}s autoNext={settings.AutoNextEpisode}");
                 if (!settings.AutoNextEpisode) return;
                 _ = PlayNextVodEpisodeAsync();
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Warn($"[Vod] playback tick failed: {ex.Message}");
+                Diagnostics.Logger.Warn($"[Vod] 点播进度处理失败 title={_currentVodItem?.Title ?? ""} episode={_currentVodEpisode}: {ex.Message}");
             }
         }
 
@@ -538,7 +548,7 @@ namespace LibmpvIptvClient
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Debug($"[Vod] metrics sample failed: {ex.Message}");
+                Diagnostics.Logger.Debug($"[Vod] 采集点播质量指标失败: {ex.Message}");
             }
         }
 
@@ -586,7 +596,7 @@ namespace LibmpvIptvClient
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Debug($"[Vod] auto recover failed: {ex.Message}");
+                Diagnostics.Logger.Debug($"[Vod] 自动恢复处理失败: {ex.Message}");
             }
         }
 
@@ -644,7 +654,7 @@ namespace LibmpvIptvClient
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Debug($"[Vod] buffer hint failed: {ex.Message}");
+                Diagnostics.Logger.Debug($"[Vod] 更新缓冲提示失败: {ex.Message}");
             }
         }
 
@@ -697,7 +707,7 @@ namespace LibmpvIptvClient
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Warn($"[Vod] start watchdog failed: {ex.Message}");
+                Diagnostics.Logger.Warn($"[Vod] 启动起播看门狗失败: {ex.Message}");
             }
         }
 
@@ -742,6 +752,7 @@ namespace LibmpvIptvClient
             {
                 _vodStarted = true;
                 EndVodStartupWatchdog();
+                Diagnostics.Logger.Info($"[Vod] 起播成功 title={_currentVodItem?.Title ?? ""} episode={_currentVodEpisode} elapsed={(DateTime.UtcNow - _vodLoadStartedUtc).TotalMilliseconds:0}ms source=watchdog");
                 return;
             }
 
@@ -758,6 +769,7 @@ namespace LibmpvIptvClient
             if (_vodStartWatchdogFired) return;
 
             _vodStartWatchdogFired = true;
+            Diagnostics.Logger.Warn($"[Vod] 起播超时 watchdog title={_currentVodItem?.Title ?? ""} episode={_currentVodEpisode} site={_currentVodSource?.SiteName ?? ""} elapsed={(now - _vodLoadStartedUtc).TotalSeconds:0.#}s timeout={VodStartTimeoutSeconds}s");
             try { _vodStartTimer?.Stop(); } catch { }
             _ = RecoverVodStartupAsync();
         }
@@ -783,16 +795,22 @@ namespace LibmpvIptvClient
 
                 // 1) Another line of the preferred site (same episode number).
                 // Before switching away, retry the same URL without the VOD HTTP proxy once.
-                if (_vodRecoveryStage == 0 && TryVodDirectFallback()) return;
+                if (_vodRecoveryStage == 0)
+                {
+                    Diagnostics.Logger.Info($"[Vod] 起播恢复 title={item.Title} episode={_currentVodEpisode} stage=0-direct-fallback");
+                    if (TryVodDirectFallback()) return;
+                }
 
                 if (_vodRecoveryStage == 0)
                 {
                     _vodRecoveryStage = 1;
+                    Diagnostics.Logger.Info($"[Vod] 起播恢复 title={item.Title} episode={_currentVodEpisode} stage=1-next-line line={_currentVodLine}");
                     if (await PlayVodForRecoveryAsync(NextLineRequest(item, source))) return;
                 }
 
                 // 2) Another enabled site that shares this title.
                 _vodRecoveryStage = 2;
+                Diagnostics.Logger.Info($"[Vod] 起播恢复 title={item.Title} episode={_currentVodEpisode} stage=2-next-site site={source.SiteName}");
                 _shell.VodDock.VodBufferingText = Localize("Vod_Playback_SwitchSite", "正在切换站点…");
                 if (await PlayVodForRecoveryAsync(NextSiteRequest(item, source))) return;
 
@@ -800,6 +818,7 @@ namespace LibmpvIptvClient
                 _vodRecoveryStage = 3;
                 if (!string.IsNullOrWhiteSpace(_lastVodMediaUrl))
                 {
+                    Diagnostics.Logger.Info($"[Vod] 起播恢复 title={item.Title} episode={_currentVodEpisode} stage=3-reconnect-url");
                     _shell.VodDock.VodBufferingText = Localize("Vod_Playback_Reconnect", "正在重连…");
                     StartVodPlaybackAgain();
                     return;
@@ -807,11 +826,12 @@ namespace LibmpvIptvClient
 
                 // 4) Give up on the player and hand the page to the browser.
                 _vodRecoveryStage = 4;
+                Diagnostics.Logger.Warn($"[Vod] 起播恢复放弃 title={item.Title} episode={_currentVodEpisode} stage=4-give-up site={source.SiteName}");
                 FailVodStartup();
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Warn($"[Vod] recovery failed: {ex.Message}");
+                Diagnostics.Logger.Warn($"[Vod] 起播恢复失败 title={_currentVodItem?.Title ?? ""} episode={_currentVodEpisode} stage={_vodRecoveryStage}: {ex.Message}");
                 FailVodStartup();
             }
             finally
@@ -847,19 +867,22 @@ namespace LibmpvIptvClient
         async Task<bool> PlayVodForRecoveryAsync(VodPlaybackRequest? request)
         {
             if (request == null || _vodCoordinator == null) return false;
+            var sw = Stopwatch.StartNew();
             try
             {
                 var result = await _vodCoordinator.PlayAsync(request).ConfigureAwait(true);
                 if (result.Outcome is VodPlayOutcome.Direct or VodPlayOutcome.Extracted &&
                     !string.IsNullOrWhiteSpace(result.MediaUrl))
                 {
+                    Diagnostics.Logger.Info($"[Vod] 恢复重试解析成功 title={request.Detail.Title} site={result.Source.SiteName} line={result.LineIndex + 1} episode={result.EpisodeIndex + 1} outcome={result.Outcome} triedSites={result.TriedSites} elapsed={sw.ElapsedMilliseconds}ms");
                     StartVodPlayback(result);
                     return true;
                 }
+                Diagnostics.Logger.Debug($"[Vod] 恢复重试未得到可播地址 title={request.Detail.Title} site={request.Source.SiteName} outcome={result.Outcome} triedSites={result.TriedSites} elapsed={sw.ElapsedMilliseconds}ms");
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Warn($"[Vod] recovery attempt failed: {ex.Message}");
+                Diagnostics.Logger.Warn($"[Vod] 恢复重试异常 title={request.Detail.Title} site={request.Source.SiteName} elapsed={sw.ElapsedMilliseconds}ms: {ex.Message}");
             }
             return false;
         }
@@ -880,7 +903,7 @@ namespace LibmpvIptvClient
             if (string.IsNullOrWhiteSpace(_lastVodMediaUrl) || _currentVodItem == null) return false;
             _vodDirectFallbackDone = true;
             Diagnostics.Logger.Warn(
-                $"[VodProxy] 代理播放未能起播，自动改用直连重试 - {_currentVodItem.Title} #{_currentVodEpisode}");
+                $"[Vod] 代理播放未能起播，自动改用直连重试 title={_currentVodItem.Title} episode={_currentVodEpisode}");
             RestartVodStreamAtCurrentPosition();
             return true;
         }
@@ -905,7 +928,7 @@ namespace LibmpvIptvClient
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Warn($"[Vod] retry failed: {ex.Message}");
+                Diagnostics.Logger.Warn($"[Vod] 点播重试失败 title={_currentVodItem?.Title ?? ""} episode={_currentVodEpisode}: {ex.Message}");
                 return false;
             }
         }
@@ -939,7 +962,7 @@ namespace LibmpvIptvClient
             if (target > 0) SaveVodProgress(target);
 
             Diagnostics.Logger.Info(
-                $"[Vod] reconnect at {target:0.###}s - {_currentVodItem.Title} #{_currentVodEpisode}");
+                $"[Vod] 重新连接 title={_currentVodItem.Title} episode={_currentVodEpisode} line={_currentVodLine + 1} position={target:0.###}s proxy={!_vodDirectFallbackDone}");
             _shell.ChannelPlaybackActions.PlayVodUrl(
                 _lastVodMediaUrl!, _currentVodItem.Title, _currentVodEpisode, allowProxy: !_vodDirectFallbackDone);
             _vodProxyAttempted = _shell.ChannelPlaybackActions.LastVodProxyUsed;
@@ -950,6 +973,7 @@ namespace LibmpvIptvClient
         void FailVodStartup()
         {
             var page = _lastVodPageUrl;
+            Diagnostics.Logger.Error($"[Vod] 起播失败，停止播放器并改用浏览器 title={_currentVodItem?.Title ?? ""} episode={_currentVodEpisode} line={_currentVodLine} site={_currentVodSource?.SiteName ?? ""} recoveryStage={_vodRecoveryStage} hasPageUrl={!string.IsNullOrWhiteSpace(page)}");
             EndVodStartupWatchdog();
             FinalizeVodSession();
             try { _shell.PlayerEngine?.Stop(); } catch { }
@@ -973,7 +997,7 @@ namespace LibmpvIptvClient
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Warn($"[Vod] open browser failed: {ex.Message}");
+                Diagnostics.Logger.Warn($"[Vod] 打开浏览器失败: {ex.Message}");
             }
         }
 
@@ -981,10 +1005,12 @@ namespace LibmpvIptvClient
 
         void OpenVodDetail(VodItem item)
         {
+            var sw = Stopwatch.StartNew();
             try
             {
                 if (VodAdultProtection.IsActive(AppSettings.Current.Vod) && VodAdultContentFilter.IsAdult(item))
                 {
+                    Diagnostics.Logger.Warn($"[Vod] 详情打开被拦截 reason=adult_filter title={item.Title} site={item.SiteName}");
                     _shell.VodDock.Notify(Localize("Vod_Adult_Blocked", "该内容已被成人内容过滤隐藏"));
                     return;
                 }
@@ -993,19 +1019,30 @@ namespace LibmpvIptvClient
                 var merged = _shell.VodDock.FindMergedItem(item);
                 if (merged != null && merged.Sources.Count > item.Sources.Count) item = merged;
 
+                var episodeCount = 0;
+                try
+                {
+                    foreach (var group in VodPlayUrlParser.Parse(item.PlayUrl)) episodeCount += group.Episodes.Count;
+                }
+                catch { }
                 var viewModel = new VodDetailViewModel(
                     item,
                     VodAggregator.Instance,
                     _vodResumeStore,
                     preferredSiteId: _currentVodSource?.SiteId);
                 viewModel.Initialize();
+                var loadMs = sw.ElapsedMilliseconds;
                 var dialog = new VodDetailWindow(viewModel) { Owner = this };
-                if (dialog.ShowDialog() == true && dialog.Result != null)
+                var accepted = dialog.ShowDialog() == true && dialog.Result != null;
+                Diagnostics.Logger.Info($"[Vod] 详情打开完成 title={item.Title} site={item.SiteName} episodes={episodeCount} accepted={accepted} elapsed={loadMs}ms");
+                if (accepted)
+                {
                     _ = PlayVodRequestAsync(dialog.Result);
+                }
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Error($"[Vod] open detail failed: {ex.Message}");
+                Diagnostics.Logger.Error($"[Vod] 详情打开失败 title={item.Title} site={item.SiteName} elapsed={sw.ElapsedMilliseconds}ms: {ex.Message}");
             }
         }
 
@@ -1014,6 +1051,7 @@ namespace LibmpvIptvClient
         {
             var entry = historyItem?.Entry;
             if (entry == null || string.IsNullOrWhiteSpace(entry.Title)) return;
+            Diagnostics.Logger.Debug($"[Vod] 从历史打开详情 title={entry.Title} site={entry.SiteName}");
 
             var item = new VodItem
             {
@@ -1072,7 +1110,7 @@ namespace LibmpvIptvClient
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Warn($"[Vod] save progress failed: {ex.Message}");
+                Diagnostics.Logger.Warn($"[Vod] 保存点播进度失败 title={detail.Title} episode={_currentVodEpisode}: {ex.Message}");
             }
         }
 
@@ -1125,7 +1163,7 @@ namespace LibmpvIptvClient
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Warn($"[Vod] final progress save failed: {ex.Message}");
+                Diagnostics.Logger.Warn($"[Vod] 退出时保存点播进度失败: {ex.Message}");
             }
         }
 
@@ -1143,7 +1181,7 @@ namespace LibmpvIptvClient
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Warn($"[Vod] final progress save failed: {ex.Message}");
+                Diagnostics.Logger.Warn($"[Vod] 结束点播会话时保存进度失败: {ex.Message}");
             }
 
             try { EndVodStartupWatchdog(); } catch { }
@@ -1194,16 +1232,19 @@ namespace LibmpvIptvClient
             var coordinator = _vodCoordinator;
             if (coordinator == null) return;
 
+            var sw = Stopwatch.StartNew();
             _vodRecoveryStage = 0;
+            Diagnostics.Logger.Debug($"[Vod] 开始解析起播地址 title={request.Detail.Title} site={request.Source.SiteName} line={request.LineIndex + 1} episode={request.EpisodeIndex + 1}");
 
             try
             {
                 var result = await coordinator.PlayAsync(request).ConfigureAwait(true);
+                Diagnostics.Logger.Info($"[Vod] 解析起播地址完成 title={request.Detail.Title} site={request.Source.SiteName} line={result.LineIndex + 1} episode={result.EpisodeIndex + 1} outcome={result.Outcome} triedSites={result.TriedSites} elapsed={sw.ElapsedMilliseconds}ms");
                 ApplyVodPlaybackResult(result);
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Error($"[Vod] playback resolve failed: {ex.Message}");
+                Diagnostics.Logger.Error($"[Vod] 解析起播地址失败 title={request.Detail.Title} site={request.Source.SiteName} outcome=failed elapsed={sw.ElapsedMilliseconds}ms: {ex.Message}");
                 _shell.VodDock.Notify(string.Format(
                     Helpers.ResxLocalizer.Get("Vod_Playback_Failed", "点播失败：{0}"), ex.Message));
             }
@@ -1220,10 +1261,12 @@ namespace LibmpvIptvClient
 
             if (result.Outcome == VodPlayOutcome.BrowserOpened)
             {
+                Diagnostics.Logger.Warn($"[Vod] 无法直接播放，已在浏览器打开 title={result.Detail?.Title ?? ""} site={result.Source?.SiteName ?? ""} outcome={result.Outcome}");
                 _shell.VodDock.Notify(Helpers.ResxLocalizer.Get("Vod_Playback_BrowserOpened", "已在浏览器打开播放页"));
                 return;
             }
 
+            Diagnostics.Logger.Error($"[Vod] 没有可用的播放地址 title={result.Detail?.Title ?? ""} site={result.Source?.SiteName ?? ""} outcome={result.Outcome} triedSites={result.TriedSites}");
             _shell.VodDock.Notify(Helpers.ResxLocalizer.Get("Vod_Playback_Failed", "点播失败：没有可用的播放地址"));
         }
 
@@ -1297,6 +1340,7 @@ namespace LibmpvIptvClient
             _shell.ChannelPlaybackActions.PlayVodUrl(result.MediaUrl!, result.Detail.Title, _currentVodEpisode);
             _vodProxyAttempted = _shell.ChannelPlaybackActions.LastVodProxyUsed;
             _vodLoadStartedUtc = DateTime.UtcNow;
+            Diagnostics.Logger.Info($"[Vod] 开始播放 title={result.Detail.Title} site={result.Source.SiteName} line={result.LineIndex + 1} episode={_currentVodEpisode}/{_vodEpisodeCount} resume={_vodResumeSeekSeconds:0.###}s proxy={_vodProxyAttempted}");
             _shell.VodDock.SetNowPlaying(result.Detail, _currentVodEpisode, result.Source.SiteName);
             _shell.RefreshPlaybackInfo();
 
@@ -1326,7 +1370,7 @@ namespace LibmpvIptvClient
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Debug($"[Vod] quality probe skipped: {ex.Message}");
+                Diagnostics.Logger.Debug($"[Vod] 清晰度探测跳过: {ex.Message}");
             }
         }
 
@@ -1365,11 +1409,11 @@ namespace LibmpvIptvClient
                 _lastVodMediaUrl = url;
                 _shell.ChannelPlaybackActions.PlayVodUrl(url!, _currentVodItem.Title, _currentVodEpisode);
                 BeginVodStartupWatchdog();
-                Diagnostics.Logger.Info($"[Vod] 切换清晰度 -> {(qualityIndex < 0 ? "自动" : _vodHlsVariants[qualityIndex].Label)}");
+                Diagnostics.Logger.Info($"[Vod] 切换清晰度 title={_currentVodItem.Title} episode={_currentVodEpisode} quality={(qualityIndex < 0 ? "auto" : _vodHlsVariants[qualityIndex].Label)} position={position:0.###}s");
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Warn($"[Vod] quality switch failed: {ex.Message}");
+                Diagnostics.Logger.Warn($"[Vod] 切换清晰度失败 title={_currentVodItem?.Title ?? ""} episode={_currentVodEpisode}: {ex.Message}");
             }
         }
 
@@ -1395,7 +1439,7 @@ namespace LibmpvIptvClient
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Debug($"[Vod] next-episode prefetch skipped: {ex.Message}");
+                Diagnostics.Logger.Debug($"[Vod] 下一集预取跳过: {ex.Message}");
             }
         }
 
@@ -1408,6 +1452,7 @@ namespace LibmpvIptvClient
 
             if (_vodEpisodeCount > 0 && _currentVodEpisode >= _vodEpisodeCount)
             {
+                Diagnostics.Logger.Info($"[Vod] 已是最后一集 title={item.Title} episode={_currentVodEpisode}/{_vodEpisodeCount}");
                 _shell.VodDock.Notify(Helpers.ResxLocalizer.Get("Vod_Playback_LastEpisode", "已是最后一集"));
                 return;
             }
@@ -1419,14 +1464,17 @@ namespace LibmpvIptvClient
                 _currentVodEpisode, // 0-based index of the next episode
                 OpenInBrowser: false);
 
+            var sw = Stopwatch.StartNew();
+            Diagnostics.Logger.Info($"[Vod] 请求下一集 title={item.Title} fromEpisode={_currentVodEpisode} toEpisode={_currentVodEpisode + 1} line={_currentVodLine + 1} site={source.SiteName}");
             try
             {
                 var result = await coordinator.PlayAsync(request).ConfigureAwait(true);
+                Diagnostics.Logger.Info($"[Vod] 下一集解析完成 title={item.Title} episode={_currentVodEpisode + 1} outcome={result.Outcome} triedSites={result.TriedSites} elapsed={sw.ElapsedMilliseconds}ms");
                 ApplyVodPlaybackResult(result);
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Error($"[Vod] next episode failed: {ex.Message}");
+                Diagnostics.Logger.Error($"[Vod] 下一集播放失败 title={item.Title} episode={_currentVodEpisode + 1} elapsed={sw.ElapsedMilliseconds}ms: {ex.Message}");
             }
         }
 
@@ -1436,7 +1484,7 @@ namespace LibmpvIptvClient
             FinalizeVodSession();
             if (channel != null)
             {
-                try { PlayChannel(channel); } catch (Exception ex) { Diagnostics.Logger.Warn($"[Vod] back to live failed: {ex.Message}"); }
+                try { PlayChannel(channel); } catch (Exception ex) { Diagnostics.Logger.Warn($"[Vod] 返回直播失败: {ex.Message}"); }
                 return;
             }
 
@@ -1454,7 +1502,7 @@ namespace LibmpvIptvClient
             var settings = AppSettings.Current.Vod;
             if (VodAdultProtection.IsActive(settings) && _currentVodItem != null && VodAdultContentFilter.IsAdult(_currentVodItem))
             {
-                try { BackToLiveFromVod(); } catch (Exception ex) { Diagnostics.Logger.Warn($"[Vod] stop protected playback failed: {ex.Message}"); }
+                try { BackToLiveFromVod(); } catch (Exception ex) { Diagnostics.Logger.Warn($"[Vod] 关闭受保护点播失败: {ex.Message}"); }
             }
             try { _shell.VodDock.RefreshAdultProtection(); } catch { }
             try { Services.WebRemote.WebRemoteManager.RefreshVodProtection(); } catch { }

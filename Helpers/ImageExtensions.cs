@@ -78,7 +78,7 @@ namespace LibmpvIptvClient.Helpers
                 }
                 catch (Exception ex)
                 {
-                    Logger.Error($"Failed to load {url}: {ex.Message}");
+                    Logger.Debug($"[Logo] 图片加载失败 url={url} error={ex.GetType().Name} message={ex.Message}");
                 }
             }
         }
@@ -125,7 +125,10 @@ namespace LibmpvIptvClient.Helpers
                 }
 
                 if (imageBytes == null || imageBytes.Length == 0)
+                {
+                    Logger.Debug($"[Logo] 图片来源为空 url={processedUrl}");
                     return null;
+                }
 
                 return await Task.Run(() =>
                 {
@@ -143,14 +146,14 @@ namespace LibmpvIptvClient.Helpers
                     }
                     catch (Exception ex)
                     {
-                        Logger.Error($"Bitmap decode error for {url}: {ex.Message}");
+                        Logger.Debug($"[Logo] 图片解码失败 url={url} error={ex.GetType().Name} message={ex.Message}");
                         return null;
                     }
                 });
             }
             catch (Exception ex)
             {
-                Logger.Error($"Load image error for {url}: {ex.Message}");
+                Logger.Debug($"[Logo] 图片读取失败 url={url} error={ex.GetType().Name} message={ex.Message}");
             }
             return null;
         }

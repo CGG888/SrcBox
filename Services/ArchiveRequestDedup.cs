@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient.Services
 {
@@ -30,7 +31,9 @@ namespace LibmpvIptvClient.Services
             if (string.IsNullOrWhiteSpace(key)) return false;
             Prune(utcNow);
             if (!_confirmedUtc.TryGetValue(key, out var at)) return false;
-            return utcNow - at < Window;
+            var hit = utcNow - at < Window;
+            if (hit) Logger.Debug($"[Playback] 归档请求去重命中 windowSec={(int)Window.TotalSeconds}");
+            return hit;
         }
 
         public void Confirm(string key, DateTime utcNow)
@@ -41,6 +44,7 @@ namespace LibmpvIptvClient.Services
             {
                 var oldest = _confirmedUtc.OrderBy(kv => kv.Value).First().Key;
                 _confirmedUtc.Remove(oldest);
+                Logger.Debug($"[Playback] 归档请求去重缓存淘汰 entryCount={_confirmedUtc.Count}");
             }
             _confirmedUtc[key] = utcNow;
         }

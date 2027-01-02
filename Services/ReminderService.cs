@@ -78,11 +78,15 @@ namespace LibmpvIptvClient.Services
                 _list = AppSettings.Current.ScheduledReminders ?? new List<ScheduledReminder>();
                 try
                 {
-                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Reminder] start loaded={_list.Count} enabled={_list.Count(x=>x.Enabled && !x.Completed)}");
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Reminder] 启动 loaded={_list.Count} enabled={_list.Count(x=>x.Enabled && !x.Completed)}");
                 }
                 catch { }
             }
-            catch { _list = new List<ScheduledReminder>(); }
+            catch (Exception ex)
+            {
+                _list = new List<ScheduledReminder>();
+                try { LibmpvIptvClient.Diagnostics.Logger.Debug($"[Reminder] 加载预约列表失败，使用空列表 error={ex.GetType().Name} message={ex.Message}"); } catch { }
+            }
             // 先处理已经到点或刚过点（宽限内）的预约，然后再安排下一次
             ProcessDue();
             ScheduleNext();
@@ -92,14 +96,17 @@ namespace LibmpvIptvClient.Services
         {
             if (items == null) return;
             var map = _list.ToDictionary(x => x.Id, StringComparer.OrdinalIgnoreCase);
+            int imported = 0;
             foreach (var it in items)
             {
                 if (it == null || string.IsNullOrWhiteSpace(it.Id)) continue;
                 map[it.Id] = it;
+                imported++;
             }
             _list = map.Values.ToList();
             AppSettings.Current.ScheduledReminders = _list;
             AppSettings.Current.Save();
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Reminder] 导入预约 imported={imported} total={_list.Count}");
             ScheduleNext();
         }
 
@@ -123,11 +130,14 @@ namespace LibmpvIptvClient.Services
                 try
                 {
                     var act = next.Item?.Action ?? "";
-                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Reminder] next={due.ToLocalTime():yyyy-MM-dd HH:mm:ss} action={act} count={_list.Count(r=>r.Enabled && !r.Completed)}");
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Reminder] 下次触发 at={due.ToLocalTime():yyyy-MM-dd HH:mm:ss} action={act} count={_list.Count(r=>r.Enabled && !r.Completed)}");
                 }
                 catch { }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                try { LibmpvIptvClient.Diagnostics.Logger.Debug($"[Reminder] 调度下一次失败 error={ex.GetType().Name} message={ex.Message}"); } catch { }
+            }
         }
 
         private static string ReminderKey(ScheduledReminder reminder)
@@ -164,7 +174,8 @@ namespace LibmpvIptvClient.Services
                 var name = channelName ?? "";
                 _ = System.Threading.Tasks.Task.Run(async () =>
                 {
-                    try { await LogoCacheService.Instance.GetLogoPathAsync(name, url); } catch { }
+                    try { await LogoCacheService.Instance.GetLogoPathAsync(name, url); }
+                    catch (Exception ex) { try { LibmpvIptvClient.Diagnostics.Logger.Debug($"[Reminder] 提醒台标预热失败 error={ex.GetType().Name} message={ex.Message}"); } catch { } }
                 });
 
                 return url;
@@ -184,7 +195,10 @@ namespace LibmpvIptvClient.Services
                         action == "record_front" ? "front" : "back",
                         r.PlayMode ?? "default", 0);
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    try { LibmpvIptvClient.Diagnostics.Logger.Debug($"[Reminder] 录制提醒提示显示失败 id={r.Id} error={ex.GetType().Name} message={ex.Message}"); } catch { }
+                }
             }
             // Use custom duration if set, otherwise use EPG program end time
             var scheduledEnd = r.RecordDurationMin.HasValue
@@ -197,24 +211,24 @@ namespace LibmpvIptvClient.Services
             try { RecordingTriggered?.Invoke(this, args); }
             catch (Exception ex)
             {
-                try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Reminder] recording handler failed id={r.Id}: {ex.Message}"); } catch { }
+                try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Reminder] 录制处理失败 id={r.Id} error={ex.GetType().Name} message={ex.Message}"); } catch { }
             }
 
             if (args.Disposition == RecordingTriggerDisposition.Accepted)
             {
                 r.Completed = true;
                 ForgetReminderKeys(r);
-                try { LibmpvIptvClient.Diagnostics.Logger.Info($"[Reminder] recording accepted id={r.Id} ch={r.ChannelName} action={action}"); } catch { }
+                try { LibmpvIptvClient.Diagnostics.Logger.Info($"[Reminder] 录制已接受 id={r.Id} ch={r.ChannelName} action={action}"); } catch { }
             }
             else if (args.Disposition == RecordingTriggerDisposition.Rejected)
             {
                 r.Completed = true;
                 ForgetReminderKeys(r);
-                try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Reminder] recording rejected id={r.Id} ch={r.ChannelName} action={action} reason={args.RejectionReason}"); } catch { }
+                try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Reminder] 录制已拒绝 id={r.Id} ch={r.ChannelName} action={action} reason={args.RejectionReason}"); } catch { }
             }
             else
             {
-                try { LibmpvIptvClient.Diagnostics.Logger.Debug($"[Reminder] recording pending consumer id={r.Id} action={action}"); } catch { }
+                try { LibmpvIptvClient.Diagnostics.Logger.Debug($"[Reminder] 录制等待处理 id={r.Id} action={action}"); } catch { }
             }
             return args.Disposition;
         }
@@ -232,7 +246,10 @@ namespace LibmpvIptvClient.Services
             {
                 ProcessDue();
             }
-            catch { }
+            catch (Exception ex)
+            {
+                try { LibmpvIptvClient.Diagnostics.Logger.Debug($"[Reminder] 定时处理异常 error={ex.GetType().Name} message={ex.Message}"); } catch { }
+            }
             ScheduleNext();
         }
 
@@ -302,7 +319,7 @@ namespace LibmpvIptvClient.Services
                             catch { }
                             LibmpvIptvClient.Services.ToastService.ShowReminder(
                                 r.ChannelId ?? "", r.ChannelName ?? "", r.Note ?? "", local, logoLocal, false);
-                            LibmpvIptvClient.Diagnostics.Logger.Info($"[Reminder] pre-alert recording id={r.Id} ch={r.ChannelName} start={local:yyyy-MM-dd HH:mm:ss}");
+                            LibmpvIptvClient.Diagnostics.Logger.Info($"[Reminder] 录制预提醒 id={r.Id} ch={r.ChannelName} start={local:yyyy-MM-dd HH:mm:ss}");
                         }
                         catch { }
                     }
@@ -319,7 +336,7 @@ namespace LibmpvIptvClient.Services
                         changed = true;
                         miss++;
                         ForgetReminderKeys(r);
-                        try { LibmpvIptvClient.Diagnostics.Logger.Info($"[Reminder] missed id={r.Id} ch={r.ChannelName} action={r.Action} due={triggerAt.ToLocalTime():yyyy-MM-dd HH:mm:ss} delta={delta:F1}s"); } catch { }
+                        try { LibmpvIptvClient.Diagnostics.Logger.Info($"[Reminder] 已错过触发 id={r.Id} ch={r.ChannelName} action={r.Action} due={triggerAt.ToLocalTime():yyyy-MM-dd HH:mm:ss} delta={delta:F1}s"); } catch { }
                         continue;
                     }
                     try
@@ -381,13 +398,16 @@ namespace LibmpvIptvClient.Services
                             deferred++;
                         }
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Reminder] 触发失败 id={r.Id} ch={r.ChannelName} action={r.Action} error={ex.GetType().Name} message={ex.Message}"); } catch { }
+                    }
                 }
                 else
                 {
                     try
                     {
-                        LibmpvIptvClient.Diagnostics.Logger.Debug($"[Reminder] pending id={r.Id} action={r.Action} due={triggerAt.ToLocalTime():yyyy-MM-dd HH:mm:ss}");
+                        LibmpvIptvClient.Diagnostics.Logger.Debug($"[Reminder] 等待触发 id={r.Id} action={r.Action} due={triggerAt.ToLocalTime():yyyy-MM-dd HH:mm:ss}");
                     }
                     catch { }
                 }
@@ -396,7 +416,7 @@ namespace LibmpvIptvClient.Services
             {
                 if (ok + miss + rejected + deferred > 0)
                 {
-                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Reminder] summary ok={ok} missed={miss} rejected={rejected} deferred={deferred}");
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Reminder] 处理汇总 ok={ok} missed={miss} rejected={rejected} deferred={deferred}");
                 }
             }
             catch { }

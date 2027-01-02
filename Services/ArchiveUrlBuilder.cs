@@ -1,4 +1,5 @@
-﻿using System;
+using System;
+using LibmpvIptvClient.Diagnostics;
 using LibmpvIptvClient.Models;
 
 namespace LibmpvIptvClient.Services
@@ -144,33 +145,70 @@ namespace LibmpvIptvClient.Services
             if (source != null && source.CatchupSupported != false && !string.IsNullOrWhiteSpace(source.CatchupSource))
             {
                 var fromSource = BuildFromFormat(ch, source.CatchupSource, appendOnly, liveUrl);
-                if (!string.IsNullOrEmpty(fromSource)) return fromSource;
+                if (!string.IsNullOrEmpty(fromSource))
+                {
+                    Logger.Debug($"[Source] 归档地址命中 branch=source-catchup-source format=catchup-source channel={ch.Name} source={source.Name} appendOnly={appendOnly} template={source.CatchupSource} url={fromSource}");
+                    return fromSource;
+                }
+                Logger.Debug($"[Source] 源级归档模板未生成地址 branch=source-catchup-source format=catchup-source channel={ch.Name} source={source.Name} reason=empty_live_url");
+            }
+            else if (source != null && source.CatchupSupported == false && !string.IsNullOrWhiteSpace(source.CatchupSource))
+            {
+                Logger.Debug($"[Source] 跳过源级归档模板 branch=source-catchup-source format=catchup-source channel={ch.Name} source={source.Name} reason=source_unsupported");
             }
 
             // Legacy compatibility only: when no source carries per-source metadata, the channel
             // level catchup-source is still the template for the current live url.
-            if (!perSourceMetadata && ch.CatchupSupported != false && !string.IsNullOrWhiteSpace(ch.CatchupSource))
+            var channelTemplateUsable = !perSourceMetadata && ch.CatchupSupported != false && !string.IsNullOrWhiteSpace(ch.CatchupSource);
+            if (channelTemplateUsable)
             {
                 var fromChannel = BuildFromFormat(ch, ch.CatchupSource, appendOnly, liveUrl);
-                if (!string.IsNullOrEmpty(fromChannel)) return fromChannel;
+                if (!string.IsNullOrEmpty(fromChannel))
+                {
+                    Logger.Debug($"[Source] 归档地址命中 branch=channel-catchup-source format=catchup-source channel={ch.Name} appendOnly={appendOnly} template={ch.CatchupSource} url={fromChannel}");
+                    return fromChannel;
+                }
+                Logger.Debug($"[Source] 频道级归档模板未生成地址 branch=channel-catchup-source format=catchup-source channel={ch.Name} reason=empty_live_url");
+            }
+            else if (!perSourceMetadata && ch.CatchupSupported == false && !string.IsNullOrWhiteSpace(ch.CatchupSource))
+            {
+                Logger.Debug($"[Source] 跳过频道级归档模板 branch=channel-catchup-source format=catchup-source channel={ch.Name} reason=channel_unsupported");
+            }
+            else if (perSourceMetadata && !string.IsNullOrWhiteSpace(ch.CatchupSource))
+            {
+                Logger.Debug($"[Source] 跳过频道级归档模板 branch=channel-catchup-source format=catchup-source channel={ch.Name} reason=per_source_metadata");
             }
 
             var fromReplay = BuildFromFormat(ch, replayFormat, false, liveUrl);
-            if (!string.IsNullOrEmpty(fromReplay)) return fromReplay;
+            if (!string.IsNullOrEmpty(fromReplay))
+            {
+                Logger.Debug($"[Source] 归档地址命中 branch=replay-format format=replay channel={ch.Name} template={replayFormat} url={fromReplay}");
+                return fromReplay;
+            }
 
             var fromTimeshift = BuildFromFormat(ch, timeshiftFormat, false, liveUrl);
-            if (!string.IsNullOrEmpty(fromTimeshift)) return fromTimeshift;
+            if (!string.IsNullOrEmpty(fromTimeshift))
+            {
+                Logger.Debug($"[Source] 归档地址命中 branch=timeshift-format format=timeshift channel={ch.Name} template={timeshiftFormat} url={fromTimeshift}");
+                return fromTimeshift;
+            }
 
             // rtp2httpd answers an archive request on the live url with "playseek=START-END", so a
             // channel that carries no template at all is still replayable on such a url. Naive times
             // are read as UTC unless the request carries the "TZ/UTC+N" user agent marker, therefore
             // the time zone aware request can use local times and the plain one has to use UTC.
-            if (!LooksLikeRtp2httpd(liveUrl)) return null;
+            if (!LooksLikeRtp2httpd(liveUrl))
+            {
+                Logger.Debug($"[Source] 归档地址未命中 branch=none channel={ch.Name} reason=no_template_or_playseek_unsupported replayConfigured={!string.IsNullOrWhiteSpace(replayFormat)} timeshiftConfigured={!string.IsNullOrWhiteSpace(timeshiftFormat)} perSourceMetadata={perSourceMetadata}");
+                return null;
+            }
 
             var playseek = rtp2httpdTimeZoneMarker
                 ? "playseek={start}-{end}"
                 : "playseek={utc:yyyyMMddHHmmss}-{utcend:yyyyMMddHHmmss}";
-            return AppendToLiveUrl(liveUrl, playseek);
+            var rtp2httpdUrl = AppendToLiveUrl(liveUrl, playseek);
+            Logger.Debug($"[Source] 归档地址命中 branch=rtp2httpd-playseek format=playseek channel={ch.Name} tzMarker={rtp2httpdTimeZoneMarker} template={playseek} url={rtp2httpdUrl}");
+            return rtp2httpdUrl;
         }
     }
 }

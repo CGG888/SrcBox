@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -58,7 +59,10 @@ public class M3UCacheService
                 Directory.CreateDirectory(_cacheDir);
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Logger.Debug($"[Playlist] 缓存目录创建失败 path={_cacheDir} error={ex.GetType().Name} message={ex.Message}");
+        }
     }
 
     public string CacheDir => _cacheDir;
@@ -83,7 +87,11 @@ public class M3UCacheService
 
     public async Task<(List<Channel>? channels, bool fromCache, string? tvgUrl)> LoadFromCacheAsync(string url)
     {
-        if (string.IsNullOrWhiteSpace(url)) return (null, false, null);
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            Logger.Debug("[Playlist] 缓存读取跳过 reason=empty-url");
+            return (null, false, null);
+        }
 
         var cachePath = GetCacheFilePath(url);
         var metaPath = GetMetaFilePath(url);
@@ -92,6 +100,7 @@ public class M3UCacheService
         {
             if (!File.Exists(cachePath) || !File.Exists(metaPath))
             {
+                Logger.Debug($"[Playlist] 缓存未命中 reason=no-cache-file data={File.Exists(cachePath)} meta={File.Exists(metaPath)}");
                 return (null, false, null);
             }
 
@@ -101,25 +110,32 @@ public class M3UCacheService
                 var metaJson = await File.ReadAllTextAsync(metaPath).ConfigureAwait(false);
                 meta = JsonSerializer.Deserialize<M3UCacheEntry>(metaJson);
             }
-            catch
+            catch (Exception ex)
             {
+                Logger.Warn($"[Playlist] 缓存元数据解析失败 error={ex.GetType().Name} message={ex.Message}");
                 return (null, false, null);
             }
 
-            if (meta == null) return (null, false, null);
+            if (meta == null)
+            {
+                Logger.Debug("[Playlist] 缓存未命中 reason=empty-meta");
+                return (null, false, null);
+            }
 
             if (meta.SchemaVersion != M3UCacheEntry.CurrentSchemaVersion)
             {
-                Logger.Info($"[M3U Cache] Schema {meta.SchemaVersion} != {M3UCacheEntry.CurrentSchemaVersion}, ignoring cache");
+                Logger.Debug($"[Playlist] 缓存已忽略 reason=schema-mismatch schema={meta.SchemaVersion} expected={M3UCacheEntry.CurrentSchemaVersion}");
                 return (null, false, null);
             }
 
             var ttl = AppSettings.Current?.M3uCacheTtlHours ?? meta.CacheTtlHours;
-            bool isCacheExpired = (DateTime.Now - meta.CachedAt).TotalHours > ttl;
+            var cacheAgeHours = (DateTime.Now - meta.CachedAt).TotalHours;
+            bool isCacheExpired = cacheAgeHours > ttl;
 
             // 缓存未过期：直接使用本地缓存，跳过网络验证
             if (!isCacheExpired)
             {
+                var remainingHours = Math.Max(0, ttl - cacheAgeHours);
                 try
                 {
                     var data = await File.ReadAllBytesAsync(cachePath).ConfigureAwait(false);
@@ -130,19 +146,20 @@ public class M3UCacheService
                     var channels = JsonSerializer.Deserialize<List<Channel>>(data, options);
                     if (channels != null)
                     {
-                        Logger.Info($"从缓存加载了 {channels.Count} 个频道 (TTL={ttl}h，未过期)");
+                        Logger.Info($"[Playlist] 从缓存加载频道 channels={channels.Count} ttl={ttl:F1}h remaining={remainingHours:F1}h bytes={data.Length}");
                         return (channels, true, meta.TvgUrl);
                     }
+                    Logger.Debug("[Playlist] 缓存未命中 reason=empty-cache-data");
                 }
                 catch (Exception ex)
                 {
-                    Logger.Warn($"[M3U Cache] Failed to deserialize cache: {ex.Message}");
+                    Logger.Warn($"[Playlist] 缓存反序列化失败 error={ex.GetType().Name} message={ex.Message}");
                 }
                 return (null, false, null);
             }
 
             // 缓存已过期：发起 HEAD 验证
-            Logger.Info($"M3U缓存已过期 (TTL={ttl}h)，验证服务器...");
+            Logger.Debug($"[Playlist] 缓存已过期 ttl={ttl:F1}h age={cacheAgeHours:F1}h，开始服务器校验");
 
             bool needRefresh = false;
 
@@ -156,6 +173,7 @@ public class M3UCacheService
 
                 if (!urlHasDynamicToken)
                 {
+                    var headSw = Stopwatch.StartNew();
                     try
                     {
                         using var request = new HttpRequestMessage(HttpMethod.Head, url);
@@ -174,12 +192,12 @@ public class M3UCacheService
                             // 优先使用 Last-Modified 比较（更可靠），ETag 作为备用
                             if (!string.IsNullOrEmpty(serverLastModified) && !string.Equals(meta.LastModified, serverLastModified, StringComparison.Ordinal))
                             {
-                                Logger.Info("M3U缓存已修改，需要刷新");
+                                Logger.Debug($"[Playlist] 缓存已失效 reason=last-modified-changed elapsed={headSw.ElapsedMilliseconds}ms");
                                 needRefresh = true;
                             }
                             else if (string.IsNullOrEmpty(serverLastModified) && !string.IsNullOrEmpty(serverEtag) && !string.Equals(meta.ETag, serverEtag, StringComparison.Ordinal))
                             {
-                                Logger.Info("M3U缓存ETag已变化，需要刷新");
+                                Logger.Debug($"[Playlist] 缓存已失效 reason=etag-changed elapsed={headSw.ElapsedMilliseconds}ms");
                                 needRefresh = true;
                             }
                             else
@@ -188,7 +206,7 @@ public class M3UCacheService
                                 meta.CachedAt = DateTime.Now;
                                 var metaJson = JsonSerializer.Serialize(meta, new JsonSerializerOptions { WriteIndented = false });
                                 await File.WriteAllTextAsync(metaPath, metaJson).ConfigureAwait(false);
-                                Logger.Info("M3U缓存验证通过，已延长TTL");
+                                Logger.Debug($"[Playlist] 缓存校验通过，已延长TTL ttl={ttl:F1}h elapsed={headSw.ElapsedMilliseconds}ms");
 
                                 var data = await File.ReadAllBytesAsync(cachePath).ConfigureAwait(false);
                                 var options = new JsonSerializerOptions
@@ -198,20 +216,25 @@ public class M3UCacheService
                                 var channels = JsonSerializer.Deserialize<List<Channel>>(data, options);
                                 if (channels != null)
                                 {
-                                    Logger.Info($"从缓存加载了 {channels.Count} 个频道");
+                                    Logger.Info($"[Playlist] 从缓存加载频道 channels={channels.Count} ttl={ttl:F1}h remaining={ttl:F1}h bytes={data.Length}");
                                     return (channels, true, meta.TvgUrl);
                                 }
+                                Logger.Debug("[Playlist] 缓存未命中 reason=empty-cache-data");
                             }
+                        }
+                        else
+                        {
+                            Logger.Debug($"[Playlist] 缓存HEAD校验失败 status={(int)response.StatusCode} elapsed={headSw.ElapsedMilliseconds}ms");
                         }
                     }
                     catch (Exception ex)
                     {
-                        Logger.Debug($"[M3U缓存] HEAD请求失败: {ex.Message}，依赖TTL判断");
+                        Logger.Debug($"[Playlist] 缓存HEAD校验异常 error={ex.GetType().Name} message={ex.Message} elapsed={headSw.ElapsedMilliseconds}ms");
                     }
                 }
                 else
                 {
-                    Logger.Info("M3U URL包含动态参数，依赖TTL判断");
+                    Logger.Debug("[Playlist] 缓存校验跳过 reason=dynamic-token");
                 }
             }
             else if (File.Exists(url))
@@ -220,7 +243,7 @@ public class M3UCacheService
                 var fileLastModified = fileInfo.LastWriteTimeUtc.ToString("O");
                 if (!string.Equals(meta.LastModified, fileLastModified, StringComparison.Ordinal))
                 {
-                    Logger.Info("M3U本地文件已修改，需要刷新");
+                    Logger.Debug("[Playlist] 缓存已失效 reason=local-file-modified");
                     needRefresh = true;
                 }
             }
@@ -240,18 +263,20 @@ public class M3UCacheService
                 var channels = JsonSerializer.Deserialize<List<Channel>>(data, options);
                 if (channels != null)
                 {
-                    Logger.Info($"从缓存加载了 {channels.Count} 个频道");
+                    var remainingHours = Math.Max(0, ttl - cacheAgeHours);
+                    Logger.Info($"[Playlist] 从缓存加载频道 channels={channels.Count} ttl={ttl:F1}h remaining={remainingHours:F1}h bytes={data.Length}");
                     return (channels, true, meta.TvgUrl);
                 }
+                Logger.Debug("[Playlist] 缓存未命中 reason=empty-cache-data");
             }
             catch (Exception ex)
             {
-                Logger.Warn($"[M3U Cache] Failed to deserialize cache: {ex.Message}");
+                Logger.Warn($"[Playlist] 缓存反序列化失败 error={ex.GetType().Name} message={ex.Message}");
             }
         }
         catch (Exception ex)
         {
-            Logger.Warn($"[M3U Cache] Load failed: {ex.Message}");
+            Logger.Warn($"[Playlist] 缓存读取失败 error={ex.GetType().Name} message={ex.Message}");
         }
 
         return (null, false, null);
@@ -264,38 +289,58 @@ public class M3UCacheService
     /// </summary>
     public async Task<(List<Channel>? channels, bool fromCache, string? tvgUrl)> LoadLastGoodCacheAsync(string url)
     {
-        if (string.IsNullOrWhiteSpace(url)) return (null, false, null);
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            Logger.Debug("[Playlist] 回退缓存读取跳过 reason=empty-url");
+            return (null, false, null);
+        }
         var cachePath = GetCacheFilePath(url);
         var metaPath = GetMetaFilePath(url);
         try
         {
-            if (!File.Exists(cachePath) || !File.Exists(metaPath)) return (null, false, null);
+            if (!File.Exists(cachePath) || !File.Exists(metaPath))
+            {
+                Logger.Debug("[Playlist] 回退缓存未命中 reason=no-cache-file");
+                return (null, false, null);
+            }
             var meta = JsonSerializer.Deserialize<M3UCacheEntry>(
                 await File.ReadAllTextAsync(metaPath).ConfigureAwait(false));
             if (meta == null || meta.SchemaVersion != M3UCacheEntry.CurrentSchemaVersion)
+            {
+                Logger.Debug($"[Playlist] 回退缓存未命中 reason=schema-or-meta-invalid schema={meta?.SchemaVersion}");
                 return (null, false, null);
+            }
 
             var data = await File.ReadAllBytesAsync(cachePath).ConfigureAwait(false);
             var channels = JsonSerializer.Deserialize<List<Channel>>(data,
                 new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-            if (channels == null || channels.Count == 0) return (null, false, null);
+            if (channels == null || channels.Count == 0)
+            {
+                Logger.Debug("[Playlist] 回退缓存未命中 reason=empty-data");
+                return (null, false, null);
+            }
 
-            Logger.Warn($"从过期缓存回退加载了 {channels.Count} 个频道");
+            Logger.Warn($"[Playlist] 从过期缓存回退加载频道 channels={channels.Count}");
             return (channels, true, meta.TvgUrl);
         }
         catch (Exception ex)
         {
-            Logger.Warn($"[M3U Cache] Last-good fallback failed: {ex.Message}");
+            Logger.Warn($"[Playlist] 回退缓存读取失败 error={ex.GetType().Name} message={ex.Message}");
             return (null, false, null);
         }
     }
 
     public async Task SaveToCacheAsync(string url, List<Channel> channels, string? etag = null, string? lastModified = null, string? tvgUrl = null)
     {
-        if (string.IsNullOrWhiteSpace(url) || channels == null || channels.Count == 0) return;
+        if (string.IsNullOrWhiteSpace(url) || channels == null || channels.Count == 0)
+        {
+            Logger.Debug($"[Playlist] 缓存保存跳过 reason=empty-input channels={channels?.Count ?? 0}");
+            return;
+        }
 
         var cachePath = GetCacheFilePath(url);
         var metaPath = GetMetaFilePath(url);
+        var sw = Stopwatch.StartNew();
 
         try
         {
@@ -336,11 +381,11 @@ public class M3UCacheService
                 _writeGate.Release();
             }
 
-            Logger.Info($"已保存 {channels.Count} 个频道到缓存");
+            Logger.Info($"[Playlist] 频道缓存已保存 channels={channels.Count} bytes={data.Length} elapsed={sw.ElapsedMilliseconds}ms");
         }
         catch (Exception ex)
         {
-            Logger.Warn($"[M3U Cache] Save failed: {ex.Message}");
+            Logger.Warn($"[Playlist] 缓存保存失败 error={ex.GetType().Name} message={ex.Message}");
         }
     }
 
@@ -373,7 +418,10 @@ public class M3UCacheService
                 }
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Logger.Debug($"[Playlist] 获取服务器ETag失败 error={ex.GetType().Name} message={ex.Message}");
+        }
         return null;
     }
 
@@ -388,16 +436,25 @@ public class M3UCacheService
                 {
                     if (Directory.Exists(_cacheDir))
                     {
+                        int deleted = 0;
                         foreach (var file in Directory.GetFiles(_cacheDir, $"{CacheFileName}_*"))
                         {
-                            try { File.Delete(file); } catch { }
+                            try
+                            {
+                                File.Delete(file);
+                                deleted++;
+                            }
+                            catch (Exception ex)
+                            {
+                                Logger.Debug($"[Playlist] 缓存文件删除失败 file={Path.GetFileName(file)} error={ex.GetType().Name}");
+                            }
                         }
-                        Logger.Info("M3U缓存已清除");
+                        Logger.Info($"[Playlist] M3U缓存已清除 dir={_cacheDir} files={deleted}");
                     }
                 }
                 catch (Exception ex)
                 {
-                    Logger.Warn($"[M3U Cache] Clear failed: {ex.Message}");
+                    Logger.Warn($"[Playlist] 缓存清除失败 error={ex.GetType().Name} message={ex.Message}");
                 }
             }
         }
@@ -413,10 +470,15 @@ public class M3UCacheService
             {
                 var cachePath = GetCacheFilePath(url);
                 var metaPath = GetMetaFilePath(url);
-                if (File.Exists(cachePath)) File.Delete(cachePath);
-                if (File.Exists(metaPath)) File.Delete(metaPath);
+                int removed = 0;
+                if (File.Exists(cachePath)) { File.Delete(cachePath); removed++; }
+                if (File.Exists(metaPath)) { File.Delete(metaPath); removed++; }
+                Logger.Debug($"[Playlist] 缓存已移除 url={url} files={removed}");
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Debug($"[Playlist] 缓存移除失败 url={url} error={ex.GetType().Name} message={ex.Message}");
+            }
         }
         finally { _writeGate.Release(); }
     }

@@ -1,5 +1,6 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
@@ -22,23 +23,24 @@ namespace LibmpvIptvClient.Services
         }
         public async Task<List<Channel>> ParseFromUrlAsync(string url)
         {
+            var sw = Stopwatch.StartNew();
             try
             {
-                LibmpvIptvClient.Diagnostics.Logger.Info("正在下载播放列表...");
+                LibmpvIptvClient.Diagnostics.Logger.Info("[Playlist] 开始下载播放列表");
                 // Bounded download (64 MB default): an oversized or hostile playlist used to be buffered in
                 // full and could take the process down.
                 var data = await _http.GetByteArrayAsyncWithRetry(url);
-                LibmpvIptvClient.Diagnostics.Logger.Info($"播放列表下载完成: {data.Length} bytes");
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Playlist] 播放列表下载完成 bytes={data.Length} elapsed={sw.ElapsedMilliseconds}ms");
                 
                 string text;
                 if (IsGzip(data))
                 {
-                    LibmpvIptvClient.Diagnostics.Logger.Info("播放列表已解压");
                     using var ms = new MemoryStream(data);
                     using var gz = new GZipStream(ms, CompressionMode.Decompress);
                     // Bound the decompressed size as well: the compressed payload can be tiny and expand far
                     // beyond the download limit (gzip bomb).
                     text = await ReadBoundedTextAsync(gz);
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Playlist] 播放列表已解压 bytes={data.Length} elapsed={sw.ElapsedMilliseconds}ms");
                 }
                 else
                 {
@@ -48,7 +50,7 @@ namespace LibmpvIptvClient.Services
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Error($"M3U ParseFromUrlAsync failed: {ex}");
+                LibmpvIptvClient.Diagnostics.Logger.Error($"[Playlist] 播放列表加载失败 url={url} stage=download-or-parse error={ex.GetType().Name} message={ex.Message}");
                 throw; // Rethrow to let caller handle
             }
         }
@@ -82,18 +84,30 @@ namespace LibmpvIptvClient.Services
         }
 
         public async Task<List<Channel>> ParseFromPathAsync(string path)        {
+            var sw = Stopwatch.StartNew();
             var bytes = await File.ReadAllBytesAsync(path);
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playlist] 本地播放列表读取完成 path={path} bytes={bytes.Length} elapsed={sw.ElapsedMilliseconds}ms");
             var text = DetectAndDecodeText(bytes);
             return Parse(text, null);
         }
         public List<Channel> Parse(string content, Uri? baseUri = null)
         {
             TvgUrl = "";
-            if (string.IsNullOrEmpty(content)) return new List<Channel>();
+            if (string.IsNullOrEmpty(content))
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug("[Playlist] 解析跳过 reason=empty-content");
+                return new List<Channel>();
+            }
+            var sw = Stopwatch.StartNew();
             content = content.TrimStart('\uFEFF', '\u200B');
             var lines = content.Replace("\r\n", "\n").Split('\n', StringSplitOptions.RemoveEmptyEntries);
             var channels = new List<Channel>();
-            if (lines.Length == 0) return channels;
+            if (lines.Length == 0)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug("[Playlist] 解析跳过 reason=no-lines");
+                return channels;
+            }
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playlist] 解析开始 lines={lines.Length} contentLength={content.Length}");
             // 容忍前面有备注行，查找第一行 #EXTM3U
             int startIdx = 0;
             while (startIdx < lines.Length && !lines[startIdx].TrimStart().StartsWith("#EXTM3U", StringComparison.OrdinalIgnoreCase))
@@ -112,7 +126,12 @@ namespace LibmpvIptvClient.Services
                     }
                 }
                 // 如果也没找到 #EXTINF，则无法解析（因为我们需要 EXTINF 元数据）
-                if (startIdx == -1) return ParseAsTxtFallback(content);
+                if (startIdx == -1)
+                {
+                    var fallback = ParseAsTxtFallback(content);
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Playlist] 解析完成 format=txt-fallback lines={lines.Length} channels={fallback.Count} skipped=0 txtFallback=true elapsed={sw.ElapsedMilliseconds}ms");
+                    return fallback;
+                }
             }
             
             // 解析头部属性
@@ -126,6 +145,7 @@ namespace LibmpvIptvClient.Services
 
             string? currentInf = null;
             string currentGroup = "";
+            int skipped = 0;
             for (int i = startIdx + 1; i < lines.Length; i++)
             {
                 var line = lines[i].Trim();
@@ -136,6 +156,7 @@ namespace LibmpvIptvClient.Services
                 }
                 else if (line.StartsWith("#EXTINF", StringComparison.OrdinalIgnoreCase))
                 {
+                    if (currentInf != null) skipped++;
                     currentInf = line;
                 }
                 else if (!line.StartsWith("#"))
@@ -144,16 +165,22 @@ namespace LibmpvIptvClient.Services
                     {
                         var ch = BuildChannel(currentInf.AsSpan(), line, baseUri, currentGroup);
                         if (ch != null) channels.Add(ch);
+                        else skipped++;
                     }
+                    else skipped++;
                     currentInf = null;
                 }
             }
 
             if (channels.Count == 0)
             {
-                return ParseAsTxtFallback(content);
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playlist] M3U解析未得到频道，尝试TXT回退 lines={lines.Length} skipped={skipped} elapsed={sw.ElapsedMilliseconds}ms");
+                var fallback = ParseAsTxtFallback(content);
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Playlist] 解析完成 format=txt-fallback lines={lines.Length} channels={fallback.Count} skipped={skipped} txtFallback=true elapsed={sw.ElapsedMilliseconds}ms");
+                return fallback;
             }
 
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Playlist] 解析完成 format=m3u lines={lines.Length} channels={channels.Count} skipped={skipped} txtFallback=false elapsed={sw.ElapsedMilliseconds}ms");
             return channels;
         }
 
@@ -164,7 +191,11 @@ namespace LibmpvIptvClient.Services
         static List<Channel> ParseAsTxtFallback(string content)
         {
             try { return new TxtParser().Parse(content); }
-            catch { return new List<Channel>(); }
+            catch (Exception ex)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playlist] TXT回退解析异常 error={ex.GetType().Name} message={ex.Message}");
+                return new List<Channel>();
+            }
         }
         Channel? BuildChannel(ReadOnlySpan<char> extinf, string url, Uri? baseUri, string? fallbackGroup = null)
         {

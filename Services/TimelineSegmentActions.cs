@@ -1,4 +1,5 @@
 using System;
+using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient.Services
 {
@@ -107,17 +108,39 @@ namespace LibmpvIptvClient.Services
                                                    bool replayAvailable, DateTime replayFloor,
                                                    bool timeshiftActive, DateTime timeshiftMin, DateTime timeshiftMax)
         {
-            if (end <= start) return TimelineSegmentMode.Unavailable;
+            TimelineSegmentMode mode;
+            if (end <= start) mode = TimelineSegmentMode.Unavailable;
             // The slot on air right now wins over the buffer: with a running session its window reaches back
             // over the current slot too, and the user still expects to see which programme is live.
-            if (now >= start && now < end) return TimelineSegmentMode.Live;
-            if (timeshiftActive && replayAvailable && start < timeshiftMax && end > timeshiftMin)
-                return TimelineSegmentMode.Timeshift;
+            else if (now >= start && now < end) mode = TimelineSegmentMode.Live;
+            else if (timeshiftActive && replayAvailable && start < timeshiftMax && end > timeshiftMin)
+                mode = TimelineSegmentMode.Timeshift;
             // Only a slot that has already aired can be replayed: a future slot sits above the replay floor
             // too (the floor is in the past), so it must be excluded explicitly.
-            if (replayAvailable && end <= now && end > replayFloor) return TimelineSegmentMode.Replay;
-            return TimelineSegmentMode.Unavailable;
+            else if (replayAvailable && end <= now && end > replayFloor) mode = TimelineSegmentMode.Replay;
+            else mode = TimelineSegmentMode.Unavailable;
+            if (Logger.IsLevelEnabled(LogLevel.Debug))
+            {
+                Logger.Debug($"{TagForMode(mode)} 时间轴分段分类 start={start:yyyy-MM-dd HH:mm:ss} end={end:yyyy-MM-dd HH:mm:ss} now={now:yyyy-MM-dd HH:mm:ss} mode={mode} replayAvailable={replayAvailable} timeshiftActive={timeshiftActive}");
+            }
+            return mode;
         }
+
+        static string TagForMode(TimelineSegmentMode mode) => mode switch
+        {
+            TimelineSegmentMode.Live => "[Live]",
+            TimelineSegmentMode.Replay => "[Replay]",
+            TimelineSegmentMode.Timeshift => "[Timeshift]",
+            _ => "[Playback]"
+        };
+
+        static string TagForAction(TimelineSegmentAction action) => action switch
+        {
+            TimelineSegmentAction.GoLive => "[Live]",
+            TimelineSegmentAction.PlayReplay => "[Replay]",
+            TimelineSegmentAction.SeekTimeshift => "[Timeshift]",
+            _ => "[Playback]"
+        };
 
         /// <summary>Click label of a verdict ("回到直播" / "回看" / "时移" / "预约").</summary>
         public static string GetActionLabel(TimelineSegmentAction action, TimelineSegmentLabels? labels)
@@ -166,8 +189,13 @@ namespace LibmpvIptvClient.Services
             if (mode == TimelineSegmentMode.Unavailable && start > now)
             {
                 var captions = labels ?? TimelineSegmentLabels.Default;
-                return new TimelineSegmentVerdict(TimelineSegmentAction.Book, start, false,
+                var bookVerdict = new TimelineSegmentVerdict(TimelineSegmentAction.Book, start, false,
                     "点击：" + captions.Scheduled + " " + FormatSpan(start, end));
+                if (Logger.IsLevelEnabled(LogLevel.Debug))
+                {
+                    Logger.Debug($"[Playback] 时间轴分段点击 action={bookVerdict.Action} mode={mode} target={bookVerdict.Target:yyyy-MM-dd HH:mm:ss} keepTimeshift={bookVerdict.KeepTimeshiftMode}");
+                }
+                return bookVerdict;
             }
             return VerdictFor(mode, start, end, labels);
         }
@@ -177,21 +205,22 @@ namespace LibmpvIptvClient.Services
                                                         TimelineSegmentLabels? labels = null)
         {
             var captions = labels ?? TimelineSegmentLabels.Default;
-            switch (mode)
+            var verdict = mode switch
             {
-                case TimelineSegmentMode.Live:
-                    return new TimelineSegmentVerdict(TimelineSegmentAction.GoLive, start, false,
-                        "点击：" + captions.Live);
-                case TimelineSegmentMode.Timeshift:
-                    return new TimelineSegmentVerdict(TimelineSegmentAction.SeekTimeshift, start, true,
-                        "点击：" + captions.Timeshift + " " + FormatSpan(start, end));
-                case TimelineSegmentMode.Replay:
-                    return new TimelineSegmentVerdict(TimelineSegmentAction.PlayReplay, start, false,
-                        "点击：" + captions.Replay + " " + FormatSpan(start, end));
-                default:
-                    return new TimelineSegmentVerdict(TimelineSegmentAction.None, start, false,
-                        captions.Scheduled);
+                TimelineSegmentMode.Live => new TimelineSegmentVerdict(TimelineSegmentAction.GoLive, start, false,
+                    "点击：" + captions.Live),
+                TimelineSegmentMode.Timeshift => new TimelineSegmentVerdict(TimelineSegmentAction.SeekTimeshift, start, true,
+                    "点击：" + captions.Timeshift + " " + FormatSpan(start, end)),
+                TimelineSegmentMode.Replay => new TimelineSegmentVerdict(TimelineSegmentAction.PlayReplay, start, false,
+                    "点击：" + captions.Replay + " " + FormatSpan(start, end)),
+                _ => new TimelineSegmentVerdict(TimelineSegmentAction.None, start, false,
+                    captions.Scheduled)
+            };
+            if (Logger.IsLevelEnabled(LogLevel.Debug))
+            {
+                Logger.Debug($"{TagForAction(verdict.Action)} 时间轴分段点击 action={verdict.Action} mode={mode} target={verdict.Target:yyyy-MM-dd HH:mm:ss} keepTimeshift={verdict.KeepTimeshiftMode}");
             }
+            return verdict;
         }
 
         /// <summary>Formats a target instant as HH:mm, carrying the date when it runs into another day.</summary>
@@ -223,20 +252,21 @@ namespace LibmpvIptvClient.Services
                 ? TimelineSegmentMode.Live
                 : Classify(time, time.AddSeconds(1), now, replayAvailable, replayFloor, timeshiftActive, timeshiftMin, timeshiftMax);
 
-            switch (mode)
+            var verdict = mode switch
             {
-                case TimelineSegmentMode.Live:
-                    return new TimelineSegmentVerdict(TimelineSegmentAction.GoLive, time, false,
-                        "点击：" + captions.Live);
-                case TimelineSegmentMode.Timeshift:
-                    return new TimelineSegmentVerdict(TimelineSegmentAction.SeekTimeshift, time, true,
-                        "点击：" + captions.Timeshift + " " + FormatClockSeconds(time, now));
-                case TimelineSegmentMode.Replay:
-                    return new TimelineSegmentVerdict(TimelineSegmentAction.PlayReplay, time, false,
-                        "点击：" + captions.Replay + " " + FormatClockSeconds(time, now));
-                default:
-                    return new TimelineSegmentVerdict(TimelineSegmentAction.None, time, false, captions.Scheduled);
+                TimelineSegmentMode.Live => new TimelineSegmentVerdict(TimelineSegmentAction.GoLive, time, false,
+                    "点击：" + captions.Live),
+                TimelineSegmentMode.Timeshift => new TimelineSegmentVerdict(TimelineSegmentAction.SeekTimeshift, time, true,
+                    "点击：" + captions.Timeshift + " " + FormatClockSeconds(time, now)),
+                TimelineSegmentMode.Replay => new TimelineSegmentVerdict(TimelineSegmentAction.PlayReplay, time, false,
+                    "点击：" + captions.Replay + " " + FormatClockSeconds(time, now)),
+                _ => new TimelineSegmentVerdict(TimelineSegmentAction.None, time, false, captions.Scheduled)
+            };
+            if (Logger.IsLevelEnabled(LogLevel.Debug))
+            {
+                Logger.Debug($"{TagForAction(verdict.Action)} 时间轴瞬时点击 action={verdict.Action} mode={mode} time={time:yyyy-MM-dd HH:mm:ss} keepTimeshift={verdict.KeepTimeshiftMode}");
             }
+            return verdict;
         }
 
         /// <summary>

@@ -171,6 +171,9 @@ public sealed class MainWindowEpgActionsViewModel : ViewModelBase
 
         var changed = 0;
         var total = 0;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var unmatchedCount = 0;
+        var unmatchedSamples = new List<string>(5);
         var unmatched = new System.Text.StringBuilder();
         foreach (var ch in channels)
         {
@@ -193,6 +196,11 @@ public sealed class MainWindowEpgActionsViewModel : ViewModelBase
                 }
                 else
                 {
+                    unmatchedCount++;
+                    if (unmatchedSamples.Count < 5 && !string.IsNullOrWhiteSpace(ch.Name))
+                    {
+                        unmatchedSamples.Add(ch.Name);
+                    }
                     if (!string.IsNullOrEmpty(ch.CurrentProgramTitle))
                     {
                         ch.CurrentProgramTitle = "";
@@ -218,6 +226,7 @@ public sealed class MainWindowEpgActionsViewModel : ViewModelBase
             }
         }
         LibmpvIptvClient.Diagnostics.Logger.Debug($"[EPG] SyncChannelCurrentProgramTitles: processed {total} channels, changed {changed}, unmatched: {unmatched}");
+        LibmpvIptvClient.Diagnostics.Logger.Debug($"[EPG] 频道匹配汇总 total={total} matched={total - unmatchedCount} unmatched={unmatchedCount} elapsed={sw.ElapsedMilliseconds}ms samples={string.Join("|", unmatchedSamples)}");
         if (unmatched.Length > 0)
         {
             LibmpvIptvClient.Diagnostics.Logger.Info($"[EPG] Unmatched channels (no current program): {unmatched}");

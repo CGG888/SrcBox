@@ -1,5 +1,6 @@
 using System;
 using System.Text.RegularExpressions;
+using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient.Services
 {
@@ -23,6 +24,14 @@ namespace LibmpvIptvClient.Services
     public static class ArchiveFailureClassifier
     {
         public static ArchiveFailureAssessment Classify(string? statusChain)
+        {
+            var assessment = ClassifyCore(statusChain);
+            if (Logger.IsLevelEnabled(LogLevel.Debug))
+                Logger.Debug($"[Probe] 归档失败分类 kind={assessment.Kind} reason={assessment.Reason}");
+            return assessment;
+        }
+
+        static ArchiveFailureAssessment ClassifyCore(string? statusChain)
         {
             var text = statusChain ?? "";
             if (text.Length == 0) return new ArchiveFailureAssessment(ArchiveFailureKind.Unknown, "");

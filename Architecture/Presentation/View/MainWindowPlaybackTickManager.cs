@@ -87,16 +87,16 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                         _window.PlayStartTimeForManager = url.Length == 0 ? default : DateTime.Now;
                         if (url.Length > 0)
                         {
-                            Logger.Info($"[Playback] 开始加载媒体 - 频道={_shell.CurrentChannel?.Name ?? ""}, 模式={_shell.PlaybackMode}, 端点={DescribeEndpoint(url)}");
+                            Logger.Info($"[Playback] 开始加载媒体 channel={_shell.CurrentChannel?.Name ?? ""} mode={_shell.PlaybackMode} endpoint={DescribeEndpoint(url)}");
                         }
                     }
 
                     if (!_window.FirstFrameLoggedForManager && w1 > 0 && h1 > 0)
                     {
-                        Logger.Info("首帧出现");
                         var elapsedMs = _window.PlayStartTimeForManager == default
                             ? 0
                             : (DateTime.Now - _window.PlayStartTimeForManager).TotalMilliseconds;
+                        Logger.Info($"[Playback] 首帧出现 channel={_shell.CurrentChannel?.Name ?? ""} mode={_shell.PlaybackMode} elapsed={elapsedMs:0}ms");
                         if (AppSettings.Current.Optimizations?.EnableWarmPoolTable == true
                             && elapsedMs > 0 && url.Length > 0)
                         {
@@ -130,7 +130,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                                      ? PlaybackStartRetryPolicy.TieredAttemptWaitSeconds(_archiveAttempts)
                                      : limit))
                         {
-                            Logger.Warn($"[Playback] 起播{waited:0.#}s未见画面 time-pos={_window.PlayerInterop.GetTimePos() ?? 0:0.##} URL={_shell.CurrentUrl}");
+                            Logger.Warn($"[Playback] 起播超时未见画面 channel={_shell.CurrentChannel?.Name ?? ""} mode={_shell.PlaybackMode} waited={waited:0.#}s timePos={_window.PlayerInterop.GetTimePos() ?? 0:0.##} url={_shell.CurrentUrl}");
                             _window.FirstFrameLoggedForManager = true;
                             if (IsArchivePlayback()) DiagnoseArchiveFailure(url);
                         }
@@ -172,13 +172,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 var channelLogo = channel?.Logo ?? "";
                 var requestedStart = _shell.ArchiveRequestedStart ?? default;
                 var keepTimeshiftMode = _shell.PlaybackMode == PlaybackMode.Timeshift;
+                var archiveTag = keepTimeshiftMode ? "[Timeshift]" : "[Replay]";
                 _ = Task.Run(async () =>
                 {
                     try
                     {
                         var chain = LibmpvIptvClient.Services.HttpArchiveProbe.Describe(url, 2500);
                         var assessment = LibmpvIptvClient.Services.ArchiveFailureClassifier.Classify(chain);
-                        Logger.Warn($"[Replay] 归档失败状态分类 kind={assessment.Kind} reason={assessment.Reason} status=[{chain}]");
+                        Logger.Warn($"{archiveTag} 归档失败状态分类 channel={channelName} kind={assessment.Kind} reason={assessment.Reason} status=[{chain}]");
                         if (assessment.Kind == LibmpvIptvClient.Services.ArchiveFailureKind.SourceUnsupported)
                         {
                             if (channel != null)
@@ -200,7 +201,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                             _shell.UserDataStore, channel, DateTime.UtcNow);
                         if (!hasRecentPlayable)
                         {
-                            Logger.Info("[Replay] 502 越界证据但同源近期无可播证据，按源/网关故障处理，不刷新不重试");
+                            Logger.Info($"{archiveTag} 502 越界证据但同源近期无可播证据，按源/网关故障处理 channel={channelName} reason=no_recent_playable_evidence");
                             return;
                         }
 
@@ -219,7 +220,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                                 }
                                 catch (Exception ex)
                                 {
-                                    Logger.Warn($"[Replay] 刷新重试调度失败: {ex.GetType().Name}");
+                                    Logger.Warn($"{archiveTag} 刷新重试调度失败 channel={channelName}: {ex.GetType().Name}");
                                 }
                             }
                         }
@@ -235,7 +236,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     }
                     catch (Exception ex)
                     {
-                        Logger.Warn($"[Replay] 归档失败状态探测异常: {ex.GetType().Name}");
+                        Logger.Warn($"{archiveTag} 归档失败状态探测异常 channel={channelName}: {ex.GetType().Name}");
                     }
                 });
             }
@@ -293,7 +294,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             }
             catch (Exception ex)
             {
-                Logger.Warn($"[HealthMemory] 记录直播成功失败: {ex.GetType().Name}");
+                Logger.Warn($"[Source] 记录直播健康成功失败: {ex.GetType().Name}");
             }
         }
 
@@ -408,11 +409,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 var summary = PlaybackMediaDetails.FormatSummary(snapshot);
                 var channel = _shell.CurrentChannel?.Name ?? _shell.PlaybackInfoTitle ?? "";
                 var program = _shell.CurrentPlayingProgram?.Title ?? "";
-                Logger.Info($"[Media] 首次加载频道详情 - 频道={channel}, 节目={program}, 模式={_shell.PlaybackMode}, 端点={DescribeEndpoint(url)} | {summary}");
+                Logger.Info($"[Player] 首次加载频道详情 channel={channel} program={program} mode={_shell.PlaybackMode} endpoint={DescribeEndpoint(url)} | {summary}");
             }
             catch (Exception ex)
             {
-                Logger.Warn($"[Media] 记录媒体详情失败: {ex.GetType().Name}: {ex.Message}");
+                Logger.Warn($"[Player] 记录媒体详情失败: {ex.GetType().Name}: {ex.Message}");
             }
         }
 

@@ -384,8 +384,9 @@ namespace LibmpvIptvClient
         // Full metadata of the newer release found by the last successful check, including the channel it
         // belongs to. Lets the title-bar dot open the update window directly (and offline) after a restart.
         public ReleaseInfo? KnownNewerRelease { get; set; }
-        // 调试模式（F1 调试窗口里的开关）：持久化后重启才会挂上 mpv 自身日志文件与 RTSP 探测
-        public bool DebugLoggingEnabled { get; set; } = false;
+        // 调试日志窗口的级别选择（All/Trace/Debug/Info/Warning/Error/Fatal）：选择 TRACE/DEBUG 时会采集
+        // 详细调试日志（并从下次启动起挂上 mpv 自身日志文件与 RTSP 探测）
+        public string LogLevelFilter { get; set; } = "All";
         // M3U 缓存设置
         public bool EnableM3uCache { get; set; } = true;
         public double M3uCacheTtlHours { get; set; } = 12;
@@ -470,6 +471,10 @@ namespace LibmpvIptvClient
                     {
                         MigrateLegacyKeys(json, obj);
                         MigrateChangedDefaults(json, obj);
+                        obj.LogLevelFilter = LibmpvIptvClient.Diagnostics.LogLevelSelection.Normalize(obj.LogLevelFilter);
+                        // The old boolean toggle is now represented by LogLevelFilter; drop it from the
+                        // preserved unknown fields so it cannot resurrect on the next save.
+                        obj.UnknownFields?.Remove("DebugLoggingEnabled");
                         obj.MultiScreenDecoder = MultiScreenDecodeOptions.Normalize(obj.MultiScreenDecoder);
                         obj.Optimizations ??= new PlaybackOptimizationSettings();
                         obj.RealtimeTranslation ??= new RealtimeTranslationConfig();
@@ -560,6 +565,13 @@ namespace LibmpvIptvClient
                     && root.TryGetProperty("BrowsePreviewAudio", out var legacyHover)
                     && (legacyHover.ValueKind == JsonValueKind.True || legacyHover.ValueKind == JsonValueKind.False))
                     settings.BrowseLiveWallHoverAudio = legacyHover.GetBoolean();
+
+                // Old builds persisted the debug-window toggle as a boolean; that toggle is now the
+                // "Debug" level selection. Only migrate when the new token is absent.
+                if (!root.TryGetProperty("LogLevelFilter", out _)
+                    && root.TryGetProperty("DebugLoggingEnabled", out var legacyDebug)
+                    && legacyDebug.ValueKind == JsonValueKind.True)
+                    settings.LogLevelFilter = "Debug";
             }
             catch { }
         }

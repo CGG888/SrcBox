@@ -73,7 +73,7 @@ namespace LibmpvIptvClient.Services
                 _channelProbeTasks.Clear();
                 _lastMarkHealthy.Clear();
             }
-            Logger.Debug("[Source] Health service stopped");
+            Logger.Debug("[Health] 健康探测服务已停止");
         }
 
         /// <summary>Calls ch.NotifySourceHealthChanged() at most once per NotifyThrottleMs to prevent log flooding.</summary>
@@ -107,7 +107,11 @@ namespace LibmpvIptvClient.Services
             lock (_lock)
             {
                 if (id != null && _lastMarkHealthy.TryGetValue(id, out var last) &&
-                    (DateTime.Now - last).TotalMilliseconds < MarkHealthyMinIntervalMs) return;
+                    (DateTime.Now - last).TotalMilliseconds < MarkHealthyMinIntervalMs)
+                {
+                    Logger.Debug($"[Health] 播放健康标记跳过 channel={channel.Name} reason=throttled interval={MarkHealthyMinIntervalMs}ms");
+                    return;
+                }
                 if (id != null) _lastMarkHealthy[id] = DateTime.Now;
             }
 
@@ -116,7 +120,7 @@ namespace LibmpvIptvClient.Services
             source.FailureCount = 0;
             source.LastChecked = DateTime.UtcNow;
             ThrottledNotify(channel);
-            Logger.Info($"[Source] Playback confirmed healthy (no probe): {channel.Name} -> {source.Url}");
+            Logger.Debug($"[Health] 播放确认健康（免探测） channel={channel.Name} url={source.Url}");
         }
 
         /// <summary>
@@ -130,20 +134,29 @@ namespace LibmpvIptvClient.Services
             // Protected gateway sources are not probed with unauthenticated HTTP HEAD requests.
             if (GatewayPlaybackPolicy.IsProtectedChannel(channel))
             {
-                Logger.Debug($"[Source] Auto health probe skipped for protected gateway channel: {channel.Name}");
+                Logger.Debug($"[Health] 自动探测跳过 channel={channel.Name} reason=protected-gateway");
                 return;
             }
-            if (!AutoScanEnabled) return;
+            if (!AutoScanEnabled)
+            {
+                Logger.Debug($"[Health] 自动探测跳过 channel={channel.Name} reason=auto-scan-disabled");
+                return;
+            }
 
             var id = GetChannelKey(channel);
             lock (_lock)
             {
                 if (id != null && _lastChannelProbe.TryGetValue(id, out var last) &&
-                    (DateTime.Now - last).TotalMilliseconds < ChannelProbeMinIntervalMs) return;
+                    (DateTime.Now - last).TotalMilliseconds < ChannelProbeMinIntervalMs)
+                {
+                    Logger.Debug($"[Health] 自动探测跳过 channel={channel.Name} reason=throttled interval={ChannelProbeMinIntervalMs}ms");
+                    return;
+                }
                 if (id != null) _lastChannelProbe[id] = DateTime.Now;
             }
 
             WireChannel(channel);
+            Logger.Debug($"[Health] 自动探测开始 channel={channel.Name} delay={ProbeStartDelayMs}ms");
             var task = ProbeChannelCoreAsync(channel, delayBeforeProbe: true, store);
             if (id != null)
             {
@@ -160,10 +173,11 @@ namespace LibmpvIptvClient.Services
             if (channel?.Sources == null) return;
             if (GatewayPlaybackPolicy.IsProtectedChannel(channel))
             {
-                Logger.Debug($"[Source] Manual health probe skipped for protected gateway channel: {channel.Name}");
+                Logger.Debug($"[Health] 手动探测跳过 channel={channel.Name} reason=protected-gateway");
                 return;
             }
             WireChannel(channel);
+            Logger.Debug($"[Health] 手动探测开始 channel={channel.Name} sources={channel.Sources.Count}");
             _ = ProbeChannelCoreAsync(channel, delayBeforeProbe: false, store);
         }
 
@@ -195,11 +209,18 @@ namespace LibmpvIptvClient.Services
         private async Task ProbeSourceCoreAsync(Source source, string? channelKey, UserDataStore? store)
         {
             if (source == null || string.IsNullOrWhiteSpace(source.Url))
+            {
+                Logger.Debug("[Health] 源探测跳过 reason=empty-url");
                 return;
+            }
 
             // Split $$-separated multi-URL sources; probe each and aggregate results
             var urls = source.Url.Split(new[] { "$$" }, StringSplitOptions.RemoveEmptyEntries);
-            if (urls.Length == 0) return;
+            if (urls.Length == 0)
+            {
+                Logger.Debug("[Health] 源探测跳过 reason=no-url-parts");
+                return;
+            }
 
             var httpUrls = urls
                 .Select(u => SanitizeUrl(u.Trim()))
@@ -210,10 +231,16 @@ namespace LibmpvIptvClient.Services
                 .Cast<string>()
                 .ToList();
 
-            if (httpUrls.Count == 0) return;
+            if (httpUrls.Count == 0)
+            {
+                Logger.Debug($"[Health] 源探测跳过 reason=no-http-url url={source.Url}");
+                return;
+            }
 
             // Probe all HTTP URLs concurrently, track best result
             var timeoutSec = Math.Max(1, AppSettings.Current.SourceHealthProbeTimeoutSec);
+            var sw = Stopwatch.StartNew();
+            Logger.Debug($"[Health] 源探测开始 urls={httpUrls.Count} timeout={timeoutSec}s");
             var probeTasks = httpUrls.Select(url => ProbeSingleUrlAsync(url, timeoutSec)).ToList();
             var results = await Task.WhenAll(probeTasks).ConfigureAwait(false);
 
@@ -229,7 +256,7 @@ namespace LibmpvIptvClient.Services
                 {
                     var adjusted = ApplyPlaybackEvidence(anyReachable, maxFailCount, verdict);
                     if (!string.IsNullOrEmpty(adjusted.Note))
-                        Logger.Info($"[HealthMemory] {adjusted.Note} headReachable={anyReachable} -> reachable={adjusted.Reachable}");
+                        Logger.Debug($"[Health] 播放证据修正 note={adjusted.Note} headReachable={anyReachable} reachable={adjusted.Reachable} failCount={adjusted.FailureCount}");
                     anyReachable = adjusted.Reachable;
                     maxFailCount = adjusted.FailureCount;
                 }
@@ -243,7 +270,8 @@ namespace LibmpvIptvClient.Services
             source.LatencyMs = bestLatency;
             source.LastChecked = DateTime.UtcNow;
             source.FailureCount = anyReachable ? 0 : maxFailCount;
-            try { source.OnHealthChanged?.Invoke(); } catch (Exception ex) { Logger.Warn($"[Source] OnHealthChanged error: {ex.Message}"); }
+            try { source.OnHealthChanged?.Invoke(); } catch (Exception ex) { Logger.Warn($"[Health] 健康状态回调异常 error={ex.GetType().Name} message={ex.Message}"); }
+            Logger.Debug($"[Health] 源探测完成 urls={httpUrls.Count} reachable={anyReachable} latency={bestLatency}ms failCount={source.FailureCount} elapsed={sw.ElapsedMilliseconds}ms");
         }
 
         /// <summary>
@@ -293,29 +321,40 @@ namespace LibmpvIptvClient.Services
             if (!mine && pendingTcs != null)
             {
                 // Another probe for this URL is in progress — wait for it
+                Logger.Debug("[Health] 探测等待合并到进行中的请求");
                 return await pendingTcs.Task.ConfigureAwait(false);
             }
 
             // We own this probe — run it and broadcast result to any waiters
             ProbeResult result = new ProbeResult(false, 0, 1);
+            var sw = Stopwatch.StartNew();
+            Logger.Debug($"[Health] 探测开始 timeout={timeoutSec}s");
             try
             {
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSec));
-                var sw = Stopwatch.StartNew();
                 using var request = new HttpRequestMessage(HttpMethod.Head, url);
                 var response = await HttpClientService.Instance.Client.SendAsync(request, cts.Token).ConfigureAwait(false);
                 sw.Stop();
 
-                result = response.IsSuccessStatusCode
-                    ? new ProbeResult(true, (int)sw.ElapsedMilliseconds, 0)
-                    : new ProbeResult(false, 0, 1);
+                if (response.IsSuccessStatusCode)
+                {
+                    Logger.Debug($"[Health] 探测完成 url={url} status={(int)response.StatusCode} reachable=true latency={sw.ElapsedMilliseconds}ms");
+                    result = new ProbeResult(true, (int)sw.ElapsedMilliseconds, 0);
+                }
+                else
+                {
+                    Logger.Debug($"[Health] 探测完成 url={url} status={(int)response.StatusCode} reachable=false reason=http-status elapsed={sw.ElapsedMilliseconds}ms");
+                    result = new ProbeResult(false, 0, 1);
+                }
             }
             catch (OperationCanceledException)
             {
+                Logger.Debug($"[Health] 探测超时 url={url} timeout={timeoutSec}s elapsed={sw.ElapsedMilliseconds}ms");
                 result = new ProbeResult(false, 0, 1);
             }
-            catch
+            catch (Exception ex)
             {
+                Logger.Debug($"[Health] 探测异常 url={url} error={ex.GetType().Name} message={ex.Message} elapsed={sw.ElapsedMilliseconds}ms");
                 result = new ProbeResult(false, 0, 1);
             }
             finally
@@ -350,7 +389,8 @@ namespace LibmpvIptvClient.Services
             var sourceList = sources.Where(s => s != null).ToList();
             if (sourceList.Count == 0) return;
 
-            Logger.Info($"[Source] ProbeSourcesAsync starting {sourceList.Count} sources");
+            var sw = Stopwatch.StartNew();
+            Logger.Debug($"[Health] 批量探测开始 sources={sourceList.Count}");
 
             await _sem.WaitAsync().ConfigureAwait(false);
             try
@@ -372,6 +412,8 @@ namespace LibmpvIptvClient.Services
                 });
 
                 await Task.WhenAll(tasks).ConfigureAwait(false);
+                var reachable = sourceList.Count(s => s.IsReachable);
+                Logger.Info($"[Health] 批量探测完成 total={sourceList.Count} reachable={reachable} unreachable={sourceList.Count - reachable} elapsed={sw.ElapsedMilliseconds}ms");
             }
             finally
             {
@@ -383,16 +425,28 @@ namespace LibmpvIptvClient.Services
         {
             try
             {
-                if (GatewayPlaybackPolicy.IsProtectedChannel(channel)) return;
+                if (GatewayPlaybackPolicy.IsProtectedChannel(channel))
+                {
+                    Logger.Debug($"[Health] 频道探测跳过 channel={channel?.Name} reason=protected-gateway");
+                    return;
+                }
                 if (delayBeforeProbe)
                 {
                     // Give an in-progress mpv stream start a head start (ONU/modem line budget).
                     await Task.Delay(ProbeStartDelayMs).ConfigureAwait(false);
                     // Only the automatic channel probe respects the scan switch; an explicit
                     // manual re-check (right-click menu) is always allowed as documented.
-                    if (!AutoScanEnabled) return;
+                    if (!AutoScanEnabled)
+                    {
+                        Logger.Debug($"[Health] 自动探测跳过 channel={channel?.Name} reason=auto-scan-disabled");
+                        return;
+                    }
                 }
-                if (channel?.Sources == null || channel.Sources.Count == 0) return;
+                if (channel?.Sources == null || channel.Sources.Count == 0)
+                {
+                    Logger.Debug($"[Health] 频道探测跳过 channel={channel?.Name} reason=no-sources");
+                    return;
+                }
 
                 // Deduplicate by sanitized URL; always include the current Tag source.
                 var list = new List<Source>();
@@ -408,14 +462,21 @@ namespace LibmpvIptvClient.Services
                     var key = SanitizeUrl(channel.Tag.Url) ?? channel.Tag.Url;
                     if (seen.Add(key)) list.Add(channel.Tag);
                 }
-                if (list.Count == 0) return;
+                if (list.Count == 0)
+                {
+                    Logger.Debug($"[Health] 频道探测跳过 channel={channel.Name} reason=no-probe-urls");
+                    return;
+                }
 
                 // Playback evidence is stored under UserDataStore.ComputeChannelKey (TvgId or
                 // name + first URL). Using GetChannelKey here missed channels without a tvg-id,
                 // whose generated Id differs from the memory key.
                 await ProbeSourcesAsync(list, UserDataStore.ComputeChannelKey(channel), store).ConfigureAwait(false);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Debug($"[Health] 频道探测异常 channel={channel?.Name} error={ex.GetType().Name} message={ex.Message}");
+            }
             finally
             {
                 var id = GetChannelKey(channel);

@@ -1,117 +1,328 @@
 using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
 using LibmpvIptvClient.Diagnostics;
 using WinDialog = System.Windows.MessageBox;
 
 namespace LibmpvIptvClient
 {
+    /// <summary>Row shown in the debug log list; a presentation-only projection of a Logger entry.</summary>
+    public sealed class DebugLogRow
+    {
+        public DebugLogRow(LogEntry entry)
+        {
+            Timestamp = entry.Timestamp;
+            TimeText = entry.TimeText;
+            Level = entry.Level;
+            LevelText = entry.LevelText;
+            Category = entry.Category;
+            Caller = entry.Caller;
+            Message = entry.Message;
+            CopyText = $"[{entry.TimeText}][{entry.LevelText}][{entry.Category}][{entry.Caller}] {entry.Message}";
+        }
+
+        public DateTime Timestamp { get; }
+        public string TimeText { get; }
+        public LogLevel Level { get; }
+        public string LevelText { get; }
+        public string Category { get; }
+        public string Caller { get; }
+        public string Message { get; }
+        public string CopyText { get; }
+    }
+
     public partial class DebugWindow : Window
     {
-        private bool _isDebugMode;
+        /// <summary>The window loads at most the newest 500 matching entries by default to keep it light.</summary>
+        internal const int MaxVisibleEntries = 500;
+
+        private readonly ObservableCollection<DebugLogRow> _rows = new ObservableCollection<DebugLogRow>();
+        private readonly ConcurrentQueue<LogEntry> _pending = new ConcurrentQueue<LogEntry>();
+        private readonly HashSet<string> _knownCategories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly DispatcherTimer _flushTimer;
+        private readonly DispatcherTimer _searchTimer;
+
+        private bool _syncing;
+        private bool _followTail = true;
+        private LogLevel? _levelFilter;
+        private string _categoryFilter = "";
+        private string _searchText = "";
 
         public DebugWindow()
         {
+            _syncing = true;
             InitializeComponent();
-            _isDebugMode = LibmpvIptvClient.AppSettings.Current.DebugLoggingEnabled || Logger.DebugEnabled;
-            Logger.OnMessage += OnLog;
+            LstLog.ItemsSource = _rows;
+
+            var saved = LogLevelSelection.Normalize(AppSettings.Current?.LogLevelFilter);
+            _levelFilter = LogLevelSelection.ToViewLevel(saved);
+            SelectLevelItem(saved);
+            RefreshCategoryItems();
+            _syncing = false;
+
+            Logger.OnEntry += OnEntry;
             Closed += OnClosed;
             PreviewKeyDown += OnPreviewKeyDown;
-            UpdateDebugButton();
-            LoadRecentLog();
+
+            // Batch UI updates instead of touching the list on every log call: the logger can fire from
+            // any thread and high-frequency debug capture would otherwise flood the dispatcher.
+            _flushTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(80) };
+            _flushTimer.Tick += (_, _) => DrainPending();
+            _flushTimer.Start();
+
+            _searchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
+            _searchTimer.Tick += (_, _) =>
+            {
+                _searchTimer.Stop();
+                RebuildView();
+            };
+
+            UpdateLevelHint();
+            RebuildView();
         }
 
-        private void LoadRecentLog()
+        private static string L(string key, string fallback)
+            => Helpers.ResxLocalizer.Get(key, fallback);
+
+        // ---- Logger events / list maintenance ------------------------------------------------
+
+        void OnEntry(LogEntry entry)
         {
-            const int MAX_LINES = 2000;
+            if (entry == null) return;
+            _pending.Enqueue(entry);
+        }
+
+        void DrainPending()
+        {
+            if (_pending.IsEmpty) return;
+
+            var hasNewCategory = false;
+            while (_pending.TryDequeue(out var entry))
+            {
+                if (!_knownCategories.Contains(entry.Category)) hasNewCategory = true;
+                if (!LogViewFilter.Matches(entry, _levelFilter, _categoryFilter, _searchText)) continue;
+
+                _rows.Add(new DebugLogRow(entry));
+                while (_rows.Count > MaxVisibleEntries) _rows.RemoveAt(0);
+            }
+
+            if (hasNewCategory) RefreshCategoryItems();
+            if (_followTail) ScrollToLatest();
+            UpdateEmptyState();
+            UpdateStatus();
+        }
+
+        void RebuildView()
+        {
+            IEnumerable<LogEntry> source = Logger.GetRecentEntries();
+            var matched = source
+                .Where(e => LogViewFilter.Matches(e, _levelFilter, _categoryFilter, _searchText))
+                .ToList();
+            if (matched.Count > MaxVisibleEntries)
+                matched = matched.GetRange(matched.Count - MaxVisibleEntries, MaxVisibleEntries);
+
+            _rows.Clear();
+            foreach (var entry in matched) _rows.Add(new DebugLogRow(entry));
+
+            if (_followTail) ScrollToLatest();
+            UpdateEmptyState();
+            UpdateStatus();
+        }
+
+        void ScrollToLatest()
+        {
+            if (_rows.Count == 0) return;
+            try { LstLog.ScrollIntoView(_rows[_rows.Count - 1]); } catch { }
+        }
+
+        void UpdateEmptyState()
+        {
+            TxtEmpty.Visibility = _rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        void UpdateStatus()
+        {
+            TxtStatus.Text = string.Format(
+                L("UI_LogStatus", "显示 {0} 条（最近 {1} 条）· 缓冲 {2} 条"),
+                _rows.Count, MaxVisibleEntries, Logger.BufferedCount);
+
+            var capture = string.Format(L("UI_LogCapture", "采集下限：{0}"), Logger.LevelToText(Logger.MinimumLevel));
+            var file = Logger.GetLatestLogFile();
+            var fileName = string.IsNullOrEmpty(file) ? "" : Path.GetFileName(file);
+            TxtCapture.Text = string.IsNullOrEmpty(fileName) ? capture : $"{capture}  ·  {fileName}";
+            TxtCapture.ToolTip = file;
+        }
+
+        void RefreshCategoryItems()
+        {
+            var categories = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var e in Logger.GetRecentEntries()) categories.Add(e.Category);
+            _knownCategories.Clear();
+            foreach (var c in categories) _knownCategories.Add(c);
+
+            var existing = CmbModule.Items.OfType<ComboBoxItem>().Skip(1).Select(i => i.Tag as string ?? "").ToList();
+            if (CmbModule.Items.Count > 0 && existing.Count == categories.Count
+                && existing.SequenceEqual(categories, StringComparer.OrdinalIgnoreCase))
+                return;
+
+            var previous = _syncing;
+            _syncing = true;
             try
             {
-                var latestLog = Logger.GetLatestLogFile();
-                if (!string.IsNullOrEmpty(latestLog) && File.Exists(latestLog))
+                CmbModule.Items.Clear();
+                CmbModule.Items.Add(new ComboBoxItem { Content = L("UI_LogModuleAll", "全部模块"), Tag = "" });
+                foreach (var c in categories) CmbModule.Items.Add(new ComboBoxItem { Content = c, Tag = c });
+                var target = _categoryFilter;
+                var select = CmbModule.Items.OfType<ComboBoxItem>()
+                    .FirstOrDefault(i => string.Equals(i.Tag as string, target, StringComparison.OrdinalIgnoreCase))
+                    ?? CmbModule.Items[0];
+                CmbModule.SelectedItem = select;
+            }
+            finally { _syncing = previous; }
+        }
+
+        // ---- Level selection (the single capture switch) ------------------------------------
+
+        void SelectLevelItem(string token)
+        {
+            var normalized = LogLevelSelection.Normalize(token);
+            foreach (var item in CmbLogLevel.Items.OfType<ComboBoxItem>())
+            {
+                if (string.Equals(item.Tag as string, normalized, StringComparison.OrdinalIgnoreCase))
                 {
-                    var lines = File.ReadLines(latestLog).TakeLast(MAX_LINES);
-                    var sb = new System.Text.StringBuilder();
-                    foreach (var line in lines)
-                    {
-                        if (!string.IsNullOrWhiteSpace(line))
-                            sb.AppendLine(line);
-                    }
-                    TxtLog.Text = sb.ToString();
-                    TxtLog.ScrollToEnd();
+                    CmbLogLevel.SelectedItem = item;
+                    return;
                 }
             }
-            catch { }
-        }
-
-        void OnLog(string msg)
-        {
-            Dispatcher.Invoke(() =>
-            {
-                TxtLog.AppendText(msg + Environment.NewLine);
-                TxtLog.ScrollToEnd();
-            });
-        }
-
-        void OnPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
-        {
-            try
-            {
-                if (e.Key == System.Windows.Input.Key.F1)
-                {
-                    Close();
-                    e.Handled = true;
-                }
-            }
-            catch { }
-        }
-
-        void OnClosed(object? sender, EventArgs e)
-        {
-            Logger.OnMessage -= OnLog;
-        }
-
-        void BtnClear_Click(object sender, RoutedEventArgs e)
-        {
-            TxtLog.Clear();
-        }
-
-        void BtnDebug_Click(object sender, RoutedEventArgs e)
-        {
-            _isDebugMode = !_isDebugMode;
-            Logger.DebugEnabled = _isDebugMode;
-            UpdateDebugButton();
-
-            // Remembered across restarts: mpv's own log file and the RTSP archive probe only attach while
-            // starting up, so a user who needs to send those files must not have to set an env var.
-            try
-            {
-                LibmpvIptvClient.AppSettings.Current.DebugLoggingEnabled = _isDebugMode;
-                LibmpvIptvClient.AppSettings.Current.Save();
-            }
-            catch { }
-
-            var status = _isDebugMode ? "开启" : "关闭";
-            Logger.Info($"[App] Debug模式 {status}");
-        }
-
-        private void UpdateDebugButton()
-        {
-            BtnDebug.Content = _isDebugMode
-                ? $"[ON] {Helpers.ResxLocalizer.Get("UI_DebugMode", "调试模式")}"
-                : Helpers.ResxLocalizer.Get("UI_DebugMode", "调试模式");
+            CmbLogLevel.SelectedIndex = 0;
         }
 
         void CmbLogLevel_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (CmbLogLevel.SelectedItem is ComboBoxItem item && item.Tag is string tagStr)
+            if (_syncing) return;
+            if (CmbLogLevel.SelectedItem is not ComboBoxItem item || item.Tag is not string rawToken) return;
+
+            var normalized = LogLevelSelection.Normalize(rawToken);
+            _levelFilter = LogLevelSelection.ToViewLevel(normalized);
+            // Picking DEBUG/TRACE starts detailed collection; selecting another level stops it but keeps
+            // the normal Info-and-above minimum so warnings and errors are never lost from the files.
+            Logger.MinimumLevel = LogLevelSelection.ToCaptureMinimum(normalized);
+
+            try
             {
-                if (int.TryParse(tagStr, out int level))
+                AppSettings.Current.LogLevelFilter = normalized;
+                AppSettings.Current.Save();
+            }
+            catch { }
+
+            UpdateLevelHint();
+            RebuildView();
+        }
+
+        void UpdateLevelHint()
+        {
+            var (key, fallback) = _levelFilter switch
+            {
+                LogLevel.Trace => ("UI_LogLevelHintTrace", "跟踪：最详细的执行步骤；选择后开始采集调试日志，仅显示 TRACE"),
+                LogLevel.Debug => ("UI_LogLevelHintDebug", "调试：详细调试信息；选择后开始采集调试日志，仅显示 DEBUG"),
+                LogLevel.Info => ("UI_LogLevelHintInfo", "信息：常规运行里程碑（起播、频道与节目单加载等），仅显示 INFO"),
+                LogLevel.Warning => ("UI_LogLevelHintWarn", "警告：降级、回退、重试与拦截，仅显示 WARN"),
+                LogLevel.Error => ("UI_LogLevelHintError", "错误：操作失败，仅显示 ERROR"),
+                LogLevel.Fatal => ("UI_LogLevelHintFatal", "致命：未处理异常或崩溃，仅显示 FATAL"),
+                _ => ("UI_LogLevelHintAll", "全部：显示所有级别（默认加载最近 500 条）")
+            };
+            TxtLevelHint.Text = L(key, fallback);
+        }
+
+        void CmbModule_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_syncing) return;
+            _categoryFilter = (CmbModule.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+            RebuildView();
+        }
+
+        // ---- Search ------------------------------------------------------------------------
+
+        void TxtSearch_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (TxtSearchHint != null)
+                TxtSearchHint.Visibility = string.IsNullOrEmpty(TxtSearch.Text) ? Visibility.Visible : Visibility.Collapsed;
+            if (_syncing) return;
+            _searchText = TxtSearch.Text ?? "";
+            _searchTimer.Stop();
+            _searchTimer.Start();
+        }
+
+        // ---- Follow latest / pause ----------------------------------------------------------
+
+        void SetFollow(bool follow)
+        {
+            _followTail = follow;
+            if (BtnFollow.IsChecked != follow) BtnFollow.IsChecked = follow;
+            BtnBackToLatest.Visibility = follow ? Visibility.Collapsed : Visibility.Visible;
+            if (follow) ScrollToLatest();
+        }
+
+        void BtnFollow_Click(object sender, RoutedEventArgs e) => SetFollow(BtnFollow.IsChecked == true);
+
+        void BtnBackToLatest_Click(object sender, RoutedEventArgs e) => SetFollow(true);
+
+        void LstLog_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            // Scrolling up means the user is reading history: pause the auto-follow instead of fighting them.
+            if (e.Delta > 0 && _followTail) SetFollow(false);
+        }
+
+        // ---- Actions -----------------------------------------------------------------------
+
+        void CopyVisible()
+        {
+            var selected = LstLog.SelectedItems.OfType<DebugLogRow>().ToList();
+            var rows = selected.Count > 0 ? selected : _rows.ToList();
+            if (rows.Count == 0) return;
+
+            var sb = new StringBuilder();
+            foreach (var row in rows) sb.AppendLine(row.CopyText);
+            try { System.Windows.Clipboard.SetText(sb.ToString()); } catch { }
+        }
+
+        void BtnCopy_Click(object sender, RoutedEventArgs e) => CopyVisible();
+
+        void BtnClear_Click(object sender, RoutedEventArgs e)
+        {
+            // View-only clear: the log files and the in-memory buffer stay intact.
+            _rows.Clear();
+            UpdateEmptyState();
+            UpdateStatus();
+        }
+
+        void BtnOpenFolder_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var dir = Logger.GetLogDirectory();
+                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir))
                 {
-                    Logger.MinimumLevel = (LogLevel)level;
-                    Logger.Info($"[App] 日志级别调整为 {(LogLevel)level}");
+                    WinDialog.Show("日志目录不存在", "打开失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
                 }
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = dir,
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception ex)
+            {
+                WinDialog.Show($"打开日志目录失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -164,6 +375,69 @@ namespace LibmpvIptvClient
             {
                 WinDialog.Show($"导出失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
             }
+        }
+
+        // ---- Window chrome -----------------------------------------------------------------
+
+        void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            try
+            {
+                if (e.ClickCount == 2)
+                {
+                    WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+                    return;
+                }
+                if (e.ButtonState == MouseButtonState.Pressed) DragMove();
+            }
+            catch { }
+        }
+
+        void BtnMinimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+        void BtnMaximize_Click(object sender, RoutedEventArgs e)
+            => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+        void BtnClose_Click(object sender, RoutedEventArgs e) => Close();
+
+        void OnPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            try
+            {
+                if (e.Key == Key.F1)
+                {
+                    Close();
+                    e.Handled = true;
+                    return;
+                }
+                if (e.Key == Key.F && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+                {
+                    TxtSearch.Focus();
+                    TxtSearch.SelectAll();
+                    e.Handled = true;
+                    return;
+                }
+                if (e.Key == Key.Escape && TxtSearch.IsKeyboardFocusWithin)
+                {
+                    TxtSearch.Clear();
+                    e.Handled = true;
+                    return;
+                }
+                if (e.Key == Key.C && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control
+                    && !TxtSearch.IsKeyboardFocusWithin)
+                {
+                    CopyVisible();
+                    e.Handled = true;
+                }
+            }
+            catch { }
+        }
+
+        void OnClosed(object? sender, EventArgs e)
+        {
+            Logger.OnEntry -= OnEntry;
+            _flushTimer.Stop();
+            _searchTimer.Stop();
         }
     }
 }

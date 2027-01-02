@@ -106,4 +106,14 @@
   <SolidColorBrush x:Key="UpdateErrorBrush" Color="#FFFF6B6B"/>
   <SolidColorBrush x:Key="UpdateErrorSubtleBrush" Color="#33FF6B6B"/>
   <SolidColorBrush x:Key="UpdateTrackBrush" Color="#1AFFFFFF"/>
+  <!-- Debug log window: level colors, badge tint and row states for the dark theme -->
+  <SolidColorBrush x:Key="LogTraceBrush" Color="#9AA0A6"/>
+  <SolidColorBrush x:Key="LogDebugBrush" Color="#6FA8FF"/>
+  <SolidColorBrush x:Key="LogInfoBrush" Color="#EEEEEE"/>
+  <SolidColorBrush x:Key="LogWarnBrush" Color="#E3A33B"/>
+  <SolidColorBrush x:Key="LogErrorBrush" Color="#FF6B6B"/>
+  <SolidColorBrush x:Key="LogFatalBrush" Color="#C678DD"/>
+  <SolidColorBrush x:Key="LogBadgeBackgroundBrush" Color="#14FFFFFF"/>
+  <SolidColorBrush x:Key="LogRowHoverBrush" Color="#14FFFFFF"/>
+  <SolidColorBrush x:Key="LogRowSelectedBrush" Color="#3335C759"/>
 </ResourceDictionary>

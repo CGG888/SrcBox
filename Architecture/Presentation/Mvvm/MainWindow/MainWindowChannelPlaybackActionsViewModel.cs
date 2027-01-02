@@ -1,5 +1,6 @@
-﻿using LibmpvIptvClient.Architecture.Presentation.Mvvm;
+using LibmpvIptvClient.Architecture.Presentation.Mvvm;
 using LibmpvIptvClient.Architecture.Application.Player;
+using LibmpvIptvClient.Diagnostics;
 using LibmpvIptvClient.Models;
 using LibmpvIptvClient.Services;
 using LibmpvIptvClient.Services.Vod;
@@ -91,6 +92,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         {
             if (_shell.PlayerEngine == null || ch == null || _shell.UserDataStore == null) return;
 
+            var startReason = reconnecting ? "reconnect"
+                : viaZap ? "fast-zap"
+                : ReferenceEquals(ch, _shell.CurrentChannel) ? "auto-retry" : "user-switch";
             var suppressPrefetchOnce = _suppressPrefetchOnce;
             _suppressPrefetchOnce = false;
             _pendingArchiveRequestKey = "";
@@ -103,6 +107,21 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             // Restore the stream variant the user picked for this channel before (the call itself skips
             // the channel that is already playing, so an automatic degrade is never undone here).
             _shell.ApplyRememberedChannelSource(ch);
+
+            var entrySource = ch.Tag as Source;
+            var entrySourceCount = ch.Sources?.Count ?? 0;
+            if (entrySource != null && entrySourceCount == 0) entrySourceCount = 1;
+            var entrySourceIndex = entrySource != null && ch.Sources != null ? ch.Sources.IndexOf(entrySource) + 1 : (entrySource != null ? 1 : 0);
+            var entryRoute = "unknown";
+            try
+            {
+                var entryUrl = entrySource != null ? _shell.SourceLoader.SanitizeUrl(entrySource.Url) : "";
+                if (!string.IsNullOrWhiteSpace(entryUrl))
+                    entryRoute = LibmpvIptvClient.Services.StreamRouteClassifier.Classify(entryUrl).Kind.ToString();
+            }
+            catch { }
+            Logger.Info($"[Live] 开始播放 reason={startReason} channel={ch.Name} channelId={ch.Id} source={entrySourceIndex}/{entrySourceCount} mode=Live route={entryRoute} viaZap={viaZap} reconnecting={reconnecting}");
+            var playSw = System.Diagnostics.Stopwatch.StartNew();
 
             // A non-zap switch (click / history / web-remote / auto-degrade / resume) cancels
             // any pending fast-zap intent and its prefetch anchor. Any play restarts the
@@ -146,7 +165,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 var preflight = GatewayPlaybackPolicy.ResolveForChannel(ch, ApplyExtraPlaybackQuery(url));
                 if (preflight.IsBlocked)
                 {
-                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Live] Playback blocked: protected gateway credential unavailable for {ch.Name}");
+                    Logger.Warn($"[Live] 播放被拦截 reason=protected_gateway_credential channel={ch.Name} channelId={ch.Id} stage=preflight");
                     return;
                 }
 
@@ -174,13 +193,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 else if (src.Name.Contains("组播")) streamType = "Multicast(Proxy)";
                 else if (src.Name.Contains("单播")) streamType = "Unicast(Proxy)";
 
-                LibmpvIptvClient.Diagnostics.Logger.Info($"[Live] 开始直播播放 - 频道: {ch.Name}, 类型: {streamType}, URL: {url}");
+                Logger.Info($"[Live] 开始直播播放 channel={ch.Name} channelId={ch.Id} type={streamType} source={entrySourceIndex}/{entrySourceCount} reason={startReason} url={url}");
                 try
                 {
                     // Read-only CAP-SRC-ROUTE observation: never changes the legacy IsMulticast/FCC/UDP routing.
                     var route = LibmpvIptvClient.Services.StreamRouteClassifier.Classify(url);
-                    LibmpvIptvClient.Diagnostics.Logger.Debug(
-                        $"[Route] kind={route.Kind} protocol={route.Protocol} multicastAddr={route.IsMulticastAddress} legacyMulticast={streamType == "Multicast"} reason={route.Reason}");
+                    Logger.Debug(
+                        $"[Live] 直播路由 channel={ch.Name} kind={route.Kind} protocol={route.Protocol} multicastAddr={route.IsMulticastAddress} legacyMulticast={streamType == "Multicast"} reason={route.Reason}");
                 }
                 catch { }
 
@@ -192,7 +211,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 }
                 catch (Exception ex)
                 {
-                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Live] Failed to set mpv properties: {ex.Message}");
+                    Logger.Warn($"[Live] 设置 mpv 属性失败 channel={ch.Name} property=force-seekable: {ex.Message}");
                 }
 
                 _shell.CurrentChannel = ch;
@@ -204,6 +223,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 _sourceTimeoutTimer.Stop();
                 _degradeRetried = false;
                 _singleSourceRetryDone = false;
+                if (reconnecting)
+                {
+                    Logger.Debug($"[Live] 重连重新加载 channel={ch.Name} channelId={ch.Id} source={entrySourceIndex}/{entrySourceCount} attempt={_shell.LiveReconnect.Attempts} wait={_shell.LiveReconnect.WaitSeconds}s holding={_shell.IsLiveReconnectHolding}");
+                }
                 // The reconnect loop owns its own attempt deadline; a reconnect reload must not arm
                 // the startup-timeout auto-degrade behind it (nor while the reconnect wait is active).
                 if (!reconnecting && !SuppressAutoDegrade && !_shell.IsLiveReconnectHolding)
@@ -228,6 +251,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     bool zapHit = _shell.PlayerEngine.SwitchToPrefetchedNext(playbackUrl);
                     if (!zapHit)
                     {
+                        Logger.Debug($"[Live] fast-zap 未命中预取，回退直接加载 channel={ch.Name} path={(isMulticastWithFcc ? "fcc" : "direct")}");
                         if (isMulticastWithFcc)
                         {
                             ApplyRememberedProbeTier(ch);
@@ -243,7 +267,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     }
                     else
                     {
-                        LibmpvIptvClient.Diagnostics.Logger.Info($"[Live] Fast zap via mpv prefetch: {ch.Name} {url}");
+                        Logger.Info($"[Live] fast-zap 命中预取直接切换 channel={ch.Name} url={url}");
                         // Arm a one-shot verification: playlist-next could silently fail, and
                         // we do not want to wait for the 5s source timeout in that case.
                         _zapVerifyChannel = ch;
@@ -300,7 +324,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
                 try
                 {
-                    LibmpvIptvClient.Diagnostics.Logger.Info("[Live] 请求显示视频画面");
+                    Logger.Debug($"[Live] 请求显示视频画面 channel={ch.Name} mode=Live");
                     RequestVideoShow?.Invoke();
                     _shell.DispatchPlaybackEvent(new StartLivePlayback(
                         ch.TvgId ?? ch.Id ?? ch.Name ?? "",
@@ -309,14 +333,15 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 }
                 catch (Exception ex)
                 {
-                    LibmpvIptvClient.Diagnostics.Logger.Error($"[Live] RequestVideoShow error: {ex.Message}");
+                    Logger.Error($"[Live] 请求显示视频画面失败 channel={ch.Name}: {ex.Message}");
                 }
 
                 RequestEpgReload?.Invoke(ch, null);
+                Logger.Debug($"[Live] 起播指令完成 channel={ch.Name} reason={startReason} elapsed={playSw.ElapsedMilliseconds}ms");
             }
             else
             {
-                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Live] PlayChannel skipped: ch.Tag is not Source (ch.Tag={(ch.Tag == null ? "null" : ch.Tag.GetType().Name)}, ch.Name={ch.Name}, ch.Id={ch.Id})");
+                Logger.Warn($"[Live] PlayChannel 跳过 channel={ch.Name} channelId={ch.Id} reason=tag_not_source tagType={(ch.Tag == null ? "null" : ch.Tag.GetType().Name)}");
             }
         }
 
@@ -325,7 +350,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             _sourceTimeoutTimer.Stop();
             if (SuppressAutoDegrade || _shell.IsLiveReconnectHolding)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Info("[Source] 直播重连等待中，暂不自动换源");
+                Logger.Debug($"[Source] 直播重连等待中，暂不自动换源 channel={_shell.CurrentChannel?.Name ?? ""} holding={_shell.IsLiveReconnectHolding}");
                 return;
             }
             if (_shell.PlayerEngine == null || _shell.CurrentChannel == null || _shell.CurrentSources == null) return;
@@ -347,29 +372,43 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
             var currentUrl = _shell.SourceLoader.SanitizeUrl(_shell.CurrentChannel.Tag is Source src ? src.Url : "");
 
+            var sources = _shell.CurrentSources;
+            var priorIndex = sources.IndexOf(_shell.CurrentChannel.Tag ?? sources[0]);
             // Log all source health statuses
-            var healthSummary = string.Join(", ", _shell.CurrentSources
-                .Select(s => $"{s.Name ?? ShortenUrl(s.Url)}={s.IsHealthy}({s.LatencyMs}ms)"));
-            LibmpvIptvClient.Diagnostics.Logger.Warn($"[Source] Auto-degrade for {_shell.CurrentChannel.Name}. Health: {healthSummary}");
+            var healthSummary = string.Join("; ", sources
+                .Select(s => $"{s.Name ?? ShortenUrl(s.Url)}(healthy={s.IsHealthy},reachable={s.IsReachable},latency={s.LatencyMs}ms,fail={s.FailureCount})"));
+            Logger.Warn($"[Source] 起播超时自动降级 channel={_shell.CurrentChannel.Name} current={priorIndex + 1}/{sources.Count} timeout={Math.Max(1, AppSettings.Current.SourceTimeoutSec)}s health=[{healthSummary}]");
 
             // Try to find the first healthy source, preferring the one after the current.
             // With the opt-in health memory, sources inside an active failure cooldown are skipped
             // even when a stale HEAD probe still marks them healthy.
-            var sources = _shell.CurrentSources;
             Source? healthySource = null;
             var channelKey = LibmpvIptvClient.Services.UserDataStore.ComputeChannelKey(_shell.CurrentChannel);
             var nowUtc = DateTime.UtcNow;
+            var skipped = new List<string>();
             bool Eligible(Source s)
             {
-                if (s == null || !s.IsHealthy) return false;
+                if (s == null) return false;
+                if (!s.IsHealthy)
+                {
+                    var skip = $"{s.Name ?? ShortenUrl(s.Url)}=unhealthy";
+                    if (!skipped.Contains(skip)) skipped.Add(skip);
+                    return false;
+                }
                 if (AppSettings.Current.Optimizations?.EnableSourceHealthMemory != true) return true;
-                return !LibmpvIptvClient.Services.PlaybackHealthMemory.IsCoolingDown(_shell.UserDataStore, channelKey, s.Url, nowUtc);
+                if (LibmpvIptvClient.Services.PlaybackHealthMemory.IsCoolingDown(_shell.UserDataStore, channelKey, s.Url, nowUtc))
+                {
+                    var skip = $"{s.Name ?? ShortenUrl(s.Url)}=cooldown";
+                    if (!skipped.Contains(skip)) skipped.Add(skip);
+                    return false;
+                }
+                return true;
             }
 
             // First pass: healthy sources after current index
             for (int i = 1; i < sources.Count; i++)
             {
-                var idx = (sources.IndexOf(_shell.CurrentChannel.Tag ?? sources[0]) + i) % sources.Count;
+                var idx = (priorIndex + i) % sources.Count;
                 if (Eligible(sources[idx]))
                 {
                     healthySource = sources[idx];
@@ -382,10 +421,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
             if (healthySource != null)
             {
+                var healthyIndex = sources.IndexOf(healthySource);
                 var logMsg = healthySource.Url != currentUrl
-                    ? $"[Source] Health-aware switch: {currentUrl} → {healthySource.Url ?? healthySource.Name}"
-                    : $"[Source] Health check passed, continuing: {currentUrl}";
-                LibmpvIptvClient.Diagnostics.Logger.Warn(logMsg);
+                    ? $"[Source] 健康感知换源 channel={_shell.CurrentChannel.Name} from={ShortenUrl(currentUrl)} to={ShortenUrl(healthySource.Url ?? healthySource.Name)} source={healthyIndex + 1}/{sources.Count} skipped=[{string.Join(",", skipped)}]"
+                    : $"[Source] 健康检查通过，继续当前源 channel={_shell.CurrentChannel.Name} source={healthyIndex + 1}/{sources.Count}";
+                Logger.Warn(logMsg);
                 _shell.CurrentChannel.Tag = healthySource;
                 MarkRecoveringLoad();
                 PlayChannel(_shell.CurrentChannel);
@@ -402,10 +442,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     var retrySec = Math.Max(1, AppSettings.Current.SourceHealthProbeTimeoutSec) + 1;
                     _sourceTimeoutTimer.Interval = TimeSpan.FromSeconds(retrySec);
                     _sourceTimeoutTimer.Start();
-                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Source] Probe still in flight, retrying auto-degrade in {retrySec}s");
+                    Logger.Warn($"[Source] 探测仍在进行，延后自动降级 channel={_shell.CurrentChannel.Name} retry={retrySec}s sources={sources.Count} skipped=[{string.Join(",", skipped)}]");
                     return;
                 }
-                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Source] All sources unreachable for {_shell.CurrentChannel.Name}, no more to switch to.");
+                Logger.Warn($"[Source] 所有源均不可用，停止换源 channel={_shell.CurrentChannel.Name} sources={sources.Count} skipped=[{string.Join(",", skipped)}]");
             }
         }
 
@@ -425,8 +465,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             if (ch == null || string.IsNullOrWhiteSpace(url)) return;
             if (!_shell.SourceLoader.IsMulticast(url)) return;
 
-            LibmpvIptvClient.Diagnostics.Logger.Warn(
-                $"[Source] Single multicast source produced no frame, rebuilding once: {ch.Name} URL={url}");
+            Logger.Warn(
+                $"[Source] 单源直播未出画面，重建一次 channel={ch.Name} source=1/{Math.Max(1, _shell.CurrentSources.Count)} attempt=1 url={url} reason=single_source_retry");
             try
             {
                 // Stop first so mpv closes the old demuxer/socket before the new group is joined;
@@ -437,7 +477,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Source] Single source retry failed: {ex.Message}");
+                Logger.Warn($"[Source] 单源重建失败 channel={ch.Name}: {ex.Message}");
             }
             finally
             {
@@ -485,7 +525,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             _pendingAnchorUrl = null;
             _anchorReleaseTimer.Stop();
             _queuedZap = null;
-            LibmpvIptvClient.Diagnostics.Logger.Warn($"[Live] Playback blocked: protected gateway credential unavailable for {ch?.Name}");
+            Logger.Warn($"[Live] 播放被拦截 reason=protected_gateway_credential channel={ch?.Name ?? ""} channelId={ch?.Id ?? ""}");
         }
 
         /// <summary>
@@ -519,7 +559,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 engine.SetProbeOverride(
                     LibmpvIptvClient.Architecture.Application.Player.ProbeRecoveryBudgets.StableProbeSize,
                     LibmpvIptvClient.Architecture.Application.Player.ProbeRecoveryBudgets.StableAnalyzeDuration);
-                LibmpvIptvClient.Diagnostics.Logger.Info($"[Probe] 按源记忆直走稳定探测档: {ch.Name}");
+                Logger.Debug($"[Probe] 按源记忆直走稳定探测档 channel={ch.Name} source={ShortenUrl(src.Url)}");
             }
             catch { }
         }
@@ -579,6 +619,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     _shell.PlayerEngine?.AnchorPrefetch(anchor);
                     _anchorReleaseTimer.Stop();
                     _anchorReleaseTimer.Start(); // drop the extra stream line if zapping stops
+                    Logger.Debug($"[Live] fast-zap 预取锚点已设置 channel={_shell.CurrentChannel?.Name ?? ""}");
                 }
                 if (onLiveZapTarget && _queuedZap != null)
                 {
@@ -587,15 +628,18 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     if (age > ZapQueueExpiryMs)
                     {
                         _queuedZap = null; // stale intent: the user has moved on
+                        Logger.Debug($"[Live] fast-zap 丢弃过期排队 channel={q.Name} age={age:0}ms limit={ZapQueueExpiryMs:0}ms");
                     }
                     else if (q == _shell.CurrentChannel)
                     {
                         _queuedZap = null; // already there
+                        Logger.Debug($"[Live] fast-zap 排队目标已是当前频道 channel={q.Name}");
                     }
                     else if ((DateTime.Now - _lastZapAt).TotalMilliseconds >= ZapMinApplyGapMs)
                     {
                         _queuedZap = null;
                         _lastZapAt = DateTime.Now;
+                        Logger.Info($"[Live] fast-zap 应用排队切换 channel={q.Name} age={age:0}ms");
                         PlayChannel(q, null, viaZap: true);
                     }
                     // else: KEEP it queued — this method runs every playback tick, so the
@@ -623,8 +667,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 var engine = _shell.PlayerEngine;
                 if (ch == null || string.IsNullOrWhiteSpace(url) || engine == null) return;
 
-                bool switched;
                 var path = engine.GetPropertyString("path");
+                long? posAfter = null;
+                bool switched;
                 if (!string.IsNullOrWhiteSpace(path) &&
                     string.Equals(path.Trim(), url.Trim(), StringComparison.OrdinalIgnoreCase))
                 {
@@ -633,14 +678,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 else
                 {
                     // Fallback signal: the playlist position advanced past the pre-command value.
-                    var posAfter = engine.GetPropertyLong("playlist-pos");
+                    posAfter = engine.GetPropertyLong("playlist-pos");
                     switched = _zapVerifyPosBefore.HasValue && posAfter.HasValue &&
                                posAfter.Value > _zapVerifyPosBefore.Value;
                 }
 
                 if (!switched)
                 {
-                    LibmpvIptvClient.Diagnostics.Logger.Warn("[Live] Fast zap verify failed, direct load fallback");
+                    Logger.Warn($"[Live] fast-zap 校验失败，回退直接加载 channel={ch.Name} url={url} posBefore={_zapVerifyPosBefore?.ToString() ?? ""} posAfter={posAfter?.ToString() ?? ""} reason=playlist_not_switched");
                     ApplyRememberedProbeTier(ch);
                     if (AppSettings.Current.FccPrefetchCount > 0 && _shell.SourceLoader.IsMulticast(url))
                         engine.LoadWithPrefetch(url, BuildFccNeighborUrls(ch));
@@ -650,7 +695,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Live] Fast zap verify failed: {ex.GetType().Name}: {ex.Message}");
+                Logger.Warn($"[Live] fast-zap 校验异常 channel={_zapVerifyChannel?.Name ?? ""} url={_zapVerifyUrl ?? ""}: {ex.GetType().Name}: {ex.Message}");
             }
         }
 
@@ -663,15 +708,18 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         {
             if (_shell.PlayerEngine == null || target == null || _shell.UserDataStore == null) return;
             var now = DateTime.Now;
-            if ((now - _lastZapAt).TotalMilliseconds < ZapCoalesceMs)
+            var gapMs = (now - _lastZapAt).TotalMilliseconds;
+            if (gapMs < ZapCoalesceMs)
             {
                 // Still loading (or just requested) — remember the newest intent.
                 _queuedZap = target;
                 _queuedZapAt = now;
+                Logger.Debug($"[Live] fast-zap 合并排队 channel={target.Name} gap={gapMs:0}ms coalesce={ZapCoalesceMs:0}ms");
                 return;
             }
             _lastZapAt = now;
             _queuedZap = null;
+            Logger.Info($"[Live] fast-zap 请求切换 channel={target.Name} gap={gapMs:0}ms");
             PlayChannel(target, null, viaZap: true);
         }
 
@@ -773,6 +821,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         public void PlayCatchup(Channel ch, EpgProgram prog)
         {
             if (_shell.PlayerEngine == null) return;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             if (prog != null && !AllowArchiveStart(ch, prog.Start, keepTimeshiftMode: false)) return;
             var archiveRequestKey = "";
             if (prog != null && ShouldSkipDuplicateArchiveRequest(ch, prog.Start, keepTimeshiftMode: false, out archiveRequestKey)) return;
@@ -784,7 +833,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             _shell.PlayerEngine.EnsureReadyForLoad();
             
             var url = ResolveArchiveUrl(ch);
-            if (string.IsNullOrEmpty(url)) return;
+            if (string.IsNullOrEmpty(url))
+            {
+                Logger.Warn($"[Replay] 无法回看：未解析到回看地址 channel={ch?.Name ?? ""} program={prog.Title} start={prog.Start:yyyy-MM-dd HH:mm:ss} reason=no_archive_template");
+                return;
+            }
 
             try
             {
@@ -793,12 +846,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 url = ProcessUrlPlaceholders(url, prog.Start, prog.End, AppSettings.Current.Replay.AppendEpgTime);
                 try { url = LibmpvIptvClient.Services.UrlTimeRewriter.RewriteIfEnabled(AppSettings.Current, url, prog.Start, prog.End, false); } catch { }
 
-                LibmpvIptvClient.Diagnostics.Logger.Info($"[Replay] 开始回看: {prog.Title} ({prog.Start:HH:mm}-{prog.End:HH:mm}), URL: {url}");
+                Logger.Info($"[Replay] 开始回看 channel={ch?.Name ?? ""} program={prog.Title} window={prog.Start:HH:mm}-{prog.End:HH:mm} start={prog.Start:yyyy-MM-dd HH:mm:ss} url={url}");
                 url = ApplyExtraPlaybackQuery(url);
                 var resolved = GatewayPlaybackPolicy.ResolveForChannel(ch, url);
                 if (resolved.IsBlocked)
                 {
-                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Replay] Playback blocked: protected gateway credential unavailable for {ch?.Name}");
+                    Logger.Warn($"[Replay] 回看被拦截 reason=protected_gateway_credential channel={ch?.Name ?? ""} program={prog.Title} stage=gateway_resolve");
                     return;
                 }
                 var playbackUrl = resolved.Url;
@@ -849,10 +902,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     RequestHistoryRefresh?.Invoke();
                 }
                 catch { }
+                Logger.Debug($"[Replay] 回看起播指令完成 channel={ch?.Name ?? ""} program={prog.Title} elapsed={sw.ElapsedMilliseconds}ms");
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Error($"[Replay] Playback failed: {ex.Message}");
+                Logger.Error($"[Replay] 回看起播失败 channel={ch?.Name ?? ""} program={prog.Title} elapsed={sw.ElapsedMilliseconds}ms: {ex.Message}");
             }
         }
 
@@ -873,17 +927,19 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             var owner = ResolveHistoryOwnerChannel(url, historyKey, historyName);
             if (GatewayPlaybackPolicy.IsProtectedChannel(owner) && !ChannelCanOwnProtectedHistoryUrl(owner!, url))
             {
-                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Replay] Playback blocked: history URL is not owned by its protected gateway channel ({playTypeLabel})");
+                Logger.Warn($"[Playback] 历史播放被拦截 reason=url_owner_mismatch type={playTypeLabel} channel={owner?.Name ?? ""}");
                 return;
             }
             var resolved = GatewayPlaybackPolicy.ResolveForChannel(owner, url);
             if (resolved.IsBlocked)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Replay] Playback blocked: protected gateway credential unavailable for history replay ({playTypeLabel})");
+                Logger.Warn($"[Playback] 历史播放被拦截 reason=protected_gateway_credential type={playTypeLabel} channel={owner?.Name ?? ""}");
                 return;
             }
             bool isReplay = playTypeLabel == "回放" || playTypeLabel == LibmpvIptvClient.Helpers.ResxLocalizer.Get("EPG_Status_Playback", "回放") || playTypeLabel == "catchup";
             bool isTimeshift = playTypeLabel == "时移" || playTypeLabel == LibmpvIptvClient.Helpers.ResxLocalizer.Get("EPG_Status_Timeshift", "时移") || playTypeLabel == "timeshift";
+            var modeTag = isTimeshift ? "[Timeshift]" : isReplay ? "[Replay]" : "[Live]";
+            Logger.Info($"{modeTag} 开始播放历史记录 type={playTypeLabel} channel={_shell.CurrentChannel?.Name ?? owner?.Name ?? ""} url={url}");
             _shell.PlayerEngine.SetPlaybackBufferMode(isTimeshift ? PlaybackBufferMode.Timeshift
                 : isReplay ? PlaybackBufferMode.Replay
                 : PlaybackBufferMode.Live);
@@ -1074,6 +1130,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 playbackProxy = proxyUrl;
             LastVodProxyUsed = playbackProxy != null;
             _shell.PlayerEngine.PlayVod(url, playbackProxy);
+            Logger.Debug($"[Vod] 播放器加载点播地址 title={title} episode={episodeNumber} proxy={playbackProxy != null} allowProxy={allowProxy} url={url}");
             _shell.CurrentUrl = url;
             _shell.CurrentPlayingProgram = null;
             _shell.IsPaused = false;
@@ -1115,10 +1172,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         /// </summary>
         ArchiveStartPlan? BuildArchiveStartPlan(Channel ch, DateTime start, bool keepTimeshiftMode)
         {
+            var archiveTag = keepTimeshiftMode ? "[Timeshift]" : "[Replay]";
             var url = ResolveArchiveUrl(ch);
             if (string.IsNullOrEmpty(url))
             {
-                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Replay] No catchup url for {ch?.Name}: channel has no catchup-source and no replay/timeshift format is configured");
+                Logger.Warn($"{archiveTag} 无法起播：未解析到归档地址 channel={ch?.Name ?? ""} start={start:yyyy-MM-dd HH:mm:ss} keepTimeshift={keepTimeshiftMode} reason=no_archive_template");
                 return null;
             }
 
@@ -1167,9 +1225,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             var resolved = GatewayPlaybackPolicy.ResolveForChannel(ch, url);
             if (resolved.IsBlocked)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Replay] Playback blocked: protected gateway credential unavailable for {ch.Name}");
+                Logger.Warn($"{archiveTag} 归档起播被拦截 reason=protected_gateway_credential channel={ch.Name} stage=gateway_resolve");
                 return null;
             }
+            Logger.Debug($"{archiveTag} 归档窗口已确定 channel={ch.Name} start={start:yyyy-MM-dd HH:mm:ss} end={end:yyyy-MM-dd HH:mm:ss} keepTimeshift={keepTimeshiftMode} targetProgram={targetProgram?.Title ?? ""} urlResolved=true");
             return new ArchiveStartPlan
             {
                 RawUrl = url,
@@ -1182,20 +1241,24 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
         void ExecuteArchiveStart(Channel ch, DateTime start, bool keepTimeshiftMode, ArchiveStartPlan plan, string archiveRequestKey)
         {
+            var archiveTag = keepTimeshiftMode ? "[Timeshift]" : "[Replay]";
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             try
             {
                 var url = plan.RawUrl;
-                LibmpvIptvClient.Diagnostics.Logger.Info($"[Replay] Start Replay - Channel: {ch.Name}, Time: {start:yyyy-MM-dd HH:mm:ss}, URL: {url}");
+                Logger.Info($"{archiveTag} {(keepTimeshiftMode ? "开始时移" : "开始回看")} channel={ch.Name} start={start:yyyy-MM-dd HH:mm:ss} end={plan.End:yyyy-MM-dd HH:mm:ss} url={url}");
                 ExecuteArchiveStartCore(ch, start, keepTimeshiftMode, plan, archiveRequestKey);
+                Logger.Debug($"{archiveTag} 起播指令完成 channel={ch.Name} start={start:yyyy-MM-dd HH:mm:ss} elapsed={sw.ElapsedMilliseconds}ms");
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Replay] PlayCatchupAt failed for {ch?.Name}: {ex.GetType().Name}: {ex.Message}");
+                Logger.Warn($"{archiveTag} 归档起播失败 channel={ch?.Name ?? ""} start={start:yyyy-MM-dd HH:mm:ss} elapsed={sw.ElapsedMilliseconds}ms: {ex.GetType().Name}: {ex.Message}");
             }
         }
 
         void ExecuteArchiveStartCore(Channel ch, DateTime start, bool keepTimeshiftMode, ArchiveStartPlan plan, string archiveRequestKey)
         {
+            var archiveTag = keepTimeshiftMode ? "[Timeshift]" : "[Replay]";
             _shell.MarkTimeshiftSeeked();
             RememberArchiveOwner(ch, plan.RawUrl);
             ProbeArchiveUrl(plan.PlaybackUrl);
@@ -1205,9 +1268,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             _pendingArchiveChannel = ch;
             _pendingArchiveStart = start;
             _shell.CurrentUrl = plan.RawUrl;
-            LibmpvIptvClient.Diagnostics.Logger.Info($"[Replay] After Play - CurrentPlayingProgram={_shell.CurrentPlayingProgram?.Title ?? "null"}");
+            Logger.Debug($"{archiveTag} 起播状态更新 channel={ch.Name} stage=after-play program={_shell.CurrentPlayingProgram?.Title ?? "null"}");
             _shell.CurrentPlayingProgram = plan.TargetProgram ?? plan.PreviousProgram;
-            LibmpvIptvClient.Diagnostics.Logger.Info($"[Replay] After assignment - CurrentPlayingProgram={_shell.CurrentPlayingProgram?.Title ?? "null"}");
+            Logger.Debug($"{archiveTag} 当前播放节目已更新 channel={ch.Name} stage=after-assignment program={_shell.CurrentPlayingProgram?.Title ?? "null"}");
             if (!keepTimeshiftMode) _shell.IsTimeshiftActive = false;
             RequestVideoShow?.Invoke();
 
@@ -1263,6 +1326,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         public async System.Threading.Tasks.Task<bool> TryRefreshArchiveAndRetryAsync(
             Channel? failedChannel, DateTime start, string failedUrl, bool keepTimeshiftMode)
         {
+            var archiveTag = keepTimeshiftMode ? "[Timeshift]" : "[Replay]";
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             try
             {
                 if (AppSettings.Current.Optimizations?.EnableArchiveWindowGuard != true) return false;
@@ -1289,14 +1354,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 }
                 if (!refreshedOk)
                 {
-                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Replay] M3U 刷新失败，不重试回看 channel={failedChannel.Name}");
+                    Logger.Warn($"{archiveTag} M3U 刷新失败，不重试 channel={failedChannel.Name} start={start:yyyy-MM-dd HH:mm:ss} elapsed={sw.ElapsedMilliseconds}ms");
                     return false;
                 }
 
                 var refreshed = FindRefreshedChannel(failedChannel);
                 if (refreshed == null)
                 {
-                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Replay] M3U 刷新后未找到原频道，不重试回看 channel={failedChannel.Name}");
+                    Logger.Warn($"{archiveTag} M3U 刷新后未找到原频道，不重试 channel={failedChannel.Name} elapsed={sw.ElapsedMilliseconds}ms");
                     return false;
                 }
                 if (!string.Equals(_shell.CurrentUrl ?? "", failedUrl, StringComparison.Ordinal))
@@ -1306,20 +1371,20 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 if (plan == null) return false;
                 if (!LibmpvIptvClient.Services.ArchiveSignatureRetry.IsUrlChanged(failedUrl, plan.RawUrl))
                 {
-                    LibmpvIptvClient.Diagnostics.Logger.Warn(
-                        $"[Replay] M3U 刷新后回看地址未变化，按无存档处理 channel={failedChannel.Name} start={start:yyyy-MM-dd HH:mm:ss}");
+                    Logger.Warn(
+                        $"{archiveTag} M3U 刷新后归档地址未变化，按无存档处理 channel={failedChannel.Name} start={start:yyyy-MM-dd HH:mm:ss} elapsed={sw.ElapsedMilliseconds}ms reason=url_unchanged");
                     return false;
                 }
 
                 _archiveSignatureRetried = true;
-                LibmpvIptvClient.Diagnostics.Logger.Info(
-                    $"[Replay] M3U 刷新后回看地址已变化，重试一次 channel={failedChannel.Name} start={start:yyyy-MM-dd HH:mm:ss}");
+                Logger.Info(
+                    $"{archiveTag} M3U 刷新后归档地址已变化，重试一次 channel={failedChannel.Name} start={start:yyyy-MM-dd HH:mm:ss} elapsed={sw.ElapsedMilliseconds}ms");
                 ExecuteArchiveStart(refreshed, start, keepTimeshiftMode, plan, "");
                 return true;
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Replay] 刷新 M3U 并重试回看异常: {ex.GetType().Name}: {ex.Message}");
+                Logger.Warn($"{archiveTag} 刷新 M3U 并重试异常 channel={failedChannel?.Name ?? ""} start={start:yyyy-MM-dd HH:mm:ss} elapsed={sw.ElapsedMilliseconds}ms: {ex.GetType().Name}: {ex.Message}");
                 return false;
             }
         }
@@ -1364,7 +1429,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 if (_shell.TimeshiftMax > _shell.TimeshiftMin && target > _shell.TimeshiftMax) target = _shell.TimeshiftMax;
                 _shell.TimeshiftCursorSec = Math.Max(0, (target - _shell.TimeshiftMin).TotalSeconds);
                 _shell.TimeshiftStart = target;
-                try { LibmpvIptvClient.Diagnostics.Logger.Info($"时移定位到 {target:yyyy-MM-dd HH:mm:ss}"); } catch { }
+                Logger.Info($"[Timeshift] 时间轴定位 target={target:yyyy-MM-dd HH:mm:ss} cursor={_shell.TimeshiftCursorSec:0.###}s channel={_shell.CurrentChannel.Name} value={secs:0.###}s");
                 PlayCatchupAt(_shell.CurrentChannel, target, keepTimeshiftMode: true);
                 return;
             }
@@ -1382,11 +1447,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 var target = intervalStart.AddSeconds(secs);
                 if (target >= intervalEnd) target = intervalEnd.AddSeconds(-1);
                 if (target < intervalStart) target = intervalStart;
-                try { LibmpvIptvClient.Diagnostics.Logger.Info($"回看定位到 {target:yyyy-MM-dd HH:mm:ss}"); } catch { }
+                Logger.Info($"[Replay] 时间轴定位 target={target:yyyy-MM-dd HH:mm:ss} channel={_shell.CurrentChannel.Name} value={secs:0.###}s");
                 PlayCatchupAt(_shell.CurrentChannel, target);
                 return;
             }
 
+            Logger.Debug($"[Playback] 直播进度定位 target={secs:0.###}s channel={_shell.CurrentChannel?.Name ?? ""}");
             _shell.PlayerEngine?.SeekAbsolute(secs);
         }
 
@@ -1409,11 +1475,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         {
             try
             {
-                if (!LibmpvIptvClient.Diagnostics.Logger.DebugEnabled) return;
+                if (!Logger.IsLevelEnabled(LogLevel.Debug)) return;
                 if (url.StartsWith("rtsp://", StringComparison.OrdinalIgnoreCase))
                 {
                     var verdict = LibmpvIptvClient.Services.RtspUrlProbe.Describe(url);
-                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Replay] RTSP 探测: {verdict}");
+                    Logger.Debug($"[Probe] 归档 RTSP 探测: {verdict}");
                     return;
                 }
                 if (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
@@ -1422,7 +1488,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     // Debug-only read-only observation (A-03): records HTTP status chains such as
                     // 502/409 for later archive-window evidence; normal playback sends no probe.
                     var httpVerdict = LibmpvIptvClient.Services.HttpArchiveProbe.Describe(url);
-                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Replay] HTTP 探测: {httpVerdict}");
+                    Logger.Debug($"[Probe] 归档 HTTP 探测: {httpVerdict}");
                 }
             }
             catch { }
@@ -1451,7 +1517,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             key = LibmpvIptvClient.Services.ArchiveRequestDedup.ComposeKey(
                 LibmpvIptvClient.Services.UserDataStore.ComputeChannelKey(ch), sourceUrl, start, keepTimeshiftMode);
             if (!_archiveRequestDedup.IsDuplicate(key, DateTime.UtcNow)) return false;
-            LibmpvIptvClient.Diagnostics.Logger.Info($"[Replay] 5 分钟内重复的回看/时移请求，命中确认缓存不重发 start={start:yyyy-MM-dd HH:mm}");
+            var archiveTag = keepTimeshiftMode ? "[Timeshift]" : "[Replay]";
+            Logger.Info($"{archiveTag} 5 分钟内重复的归档请求，命中确认缓存不重发 channel={ch.Name} start={start:yyyy-MM-dd HH:mm} keepTimeshift={keepTimeshiftMode}");
             return true;
         }
 
@@ -1462,6 +1529,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         bool AllowArchiveStart(Channel? ch, DateTime start, bool keepTimeshiftMode)
         {
             if (ch == null || AppSettings.Current.Optimizations?.EnableArchiveWindowGuard != true) return true;
+            var archiveTag = keepTimeshiftMode ? "[Timeshift]" : "[Replay]";
             var configuredHours = keepTimeshiftMode
                 ? AppSettings.Current.Timeshift?.DurationHours ?? 6
                 : AppSettings.Current.Replay?.DurationHours ?? 72;
@@ -1474,7 +1542,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 string sourceMessage;
                 try { sourceMessage = LibmpvIptvClient.Helpers.ResxLocalizer.Get(sourceKey, sourceFallback); }
                 catch { sourceMessage = sourceFallback; }
-                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Replay] 本地拦截无回看源请求 {ch.Name} start={start:yyyy-MM-dd HH:mm:ss} reason=source_unsupported");
+                Logger.Warn($"{archiveTag} 本地拦截无回看源请求 channel={ch.Name} start={start:yyyy-MM-dd HH:mm:ss} keepTimeshift={keepTimeshiftMode} reason=source_unsupported");
                 try { LibmpvIptvClient.Services.ToastService.ShowSimple(LibmpvIptvClient.Services.ToastKind.Error, ch.Name, sourceMessage, ch.Logo, 5000); }
                 catch { }
                 return false;
@@ -1490,7 +1558,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             string message;
             try { message = LibmpvIptvClient.Helpers.ResxLocalizer.Get(key, fallback); }
             catch { message = fallback; }
-            LibmpvIptvClient.Diagnostics.Logger.Warn($"[Replay] 本地拦截越界请求 {ch.Name} start={start:yyyy-MM-dd HH:mm:ss} reason={verdict} window={configuredHours}h effective={effectiveHours:0.#}h");
+            Logger.Warn($"{archiveTag} 本地拦截越界请求 channel={ch.Name} start={start:yyyy-MM-dd HH:mm:ss} keepTimeshift={keepTimeshiftMode} reason={verdict} window={configuredHours}h effective={effectiveHours:0.#}h");
             try { LibmpvIptvClient.Services.ToastService.ShowSimple(LibmpvIptvClient.Services.ToastKind.Error, ch.Name, message, ch.Logo, 5000); }
             catch { }
             return false;
@@ -1531,7 +1599,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             catch (Exception ex)
             {
                 try { _shell.PlayerEngine.SetProbeOverride(null, null); } catch { }
-                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Probe] 重开播放失败: {ex.GetType().Name}: {ex.Message}");
+                Logger.Warn($"[Probe] 重开播放失败 channel={_shell.CurrentChannel?.Name ?? ""} mode={_shell.PlaybackMode}: {ex.GetType().Name}: {ex.Message}");
                 return false;
             }
         }
@@ -1563,7 +1631,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             var resolved = GatewayPlaybackPolicy.ResolveForChannel(owner, raw);
             if (resolved.IsBlocked)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Warn("[Replay] Archive retry blocked: protected gateway credential unavailable");
+                var archiveTag = _shell.PlaybackMode == PlaybackMode.Timeshift ? "[Timeshift]" : "[Replay]";
+                Logger.Warn($"{archiveTag} 归档重试被拦截 reason=protected_gateway_credential channel={owner?.Name ?? ""} mode={_shell.PlaybackMode}");
                 return false;
             }
             signedUrl = resolved.Url;
@@ -1595,8 +1664,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     if (choice.HasValue && choice.Value.UsedSibling)
                     {
                         target = LibmpvIptvClient.Services.ArchiveSourceSelector.BuildArchiveView(ch, choice.Value);
-                        LibmpvIptvClient.Diagnostics.Logger.Info(
-                            $"[Replay] 源跟随：使用带 catchup-source 的同名源 {choice.Value.Source?.Url ?? ""} 频道={ch.Name}");
+                        Logger.Debug(
+                            $"[Source] 归档源跟随：使用带 catchup-source 的同名源 channel={ch.Name} source={choice.Value.Source?.Name ?? ""} url={choice.Value.Source?.Url ?? ""}");
                     }
                 }
                 catch { target = ch; }

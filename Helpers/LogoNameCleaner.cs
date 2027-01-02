@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient.Helpers
 {
@@ -21,7 +22,12 @@ namespace LibmpvIptvClient.Helpers
 
         public static string Clean(string? name)
         {
-            if (string.IsNullOrWhiteSpace(name)) return "";
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                Logger.Debug("[Logo] 台标名称清洗跳过 reason=empty-name");
+                return "";
+            }
+            var rawName = name;
             var s = name.Trim();
 
             foreach (var token in NoiseTokens)
@@ -34,7 +40,9 @@ namespace LibmpvIptvClient.Helpers
                  .Replace("CCTV-", "CCTV", StringComparison.OrdinalIgnoreCase);
 
             s = new string(s.Where(c => !char.IsWhiteSpace(c)).ToArray());
-            return s.Trim('-', '_', '·', '|', '/', '\\', '.');
+            var cleaned = s.Trim('-', '_', '·', '|', '/', '\\', '.');
+            Logger.Debug($"[Logo] 台标名称清洗 raw={rawName} cleaned={cleaned}");
+            return cleaned;
         }
 
         /// <summary>Candidate logo names in the order to try them: cleaned first, then the raw name.</summary>
@@ -52,6 +60,7 @@ namespace LibmpvIptvClient.Helpers
 
             add(Clean(name));
             add(name);
+            Logger.Debug($"[Logo] 台标候选名 raw={name} count={list.Count} candidates={string.Join("|", list)}");
             return list;
         }
     }
