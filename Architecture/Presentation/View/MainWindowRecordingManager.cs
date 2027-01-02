@@ -390,7 +390,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         {
             try
             {
-                try { LibmpvIptvClient.Diagnostics.Logger.Info("点击了录制刷新按钮"); } catch { }
+                try { LibmpvIptvClient.Diagnostics.Logger.Debug("[Recording] 刷新录制列表"); } catch { }
                 await LoadRecordingsLocalGrouped();
             }
             catch { }
@@ -674,7 +674,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             _recordingSizeTimer?.Start();
             try { WriteRecordingMeta(_recordFilePath, _recordStartUtc, null, false); } catch { }
 
-            try { LibmpvIptvClient.Diagnostics.Logger.Info("开始录制: " + Path.GetFileName(_recordFilePath)); } catch { }
+            try { LibmpvIptvClient.Diagnostics.Logger.Info("[Recording] 开始录制 file=" + Path.GetFileName(_recordFilePath)); } catch { }
 
             // Enable recording mode for larger cache
             _shell.PlayerEngine?.SetRecordingMode(true);
@@ -758,7 +758,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
 
             UpdateRecordButtonState(false);
             
-            try { LibmpvIptvClient.Diagnostics.Logger.Info("停止录制"); } catch { }
+            try { LibmpvIptvClient.Diagnostics.Logger.Info("[Recording] 停止录制"); } catch { }
             
             string? logoPathStop = _shell.CurrentChannel?.Logo;
             try
@@ -1382,7 +1382,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 var tempPath = path + ".part";
                 logoForToast = TryResolveChannelLogo(safe) ?? _shell.CurrentChannel?.Logo;
 
-                try { LibmpvIptvClient.Diagnostics.Logger.Info("正在下载录制文件..."); } catch { }
+                try { LibmpvIptvClient.Diagnostics.Logger.Info("[Recording] 正在下载录制文件"); } catch { }
                 var res = await cli.GetBytesAsync(tsUrl);
                 if (!res.ok || res.bytes == null || res.bytes.Length == 0)
                 {
@@ -1412,7 +1412,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 {
                     try
                     {
-                        try { LibmpvIptvClient.Diagnostics.Logger.Info("正在下载录制元数据..."); } catch { }
+                        try { LibmpvIptvClient.Diagnostics.Logger.Info("[Recording] 正在下载录制元数据"); } catch { }
                         var sideRes = await cli.GetBytesAsync(jsonUrl);
                         if (sideRes.ok && sideRes.bytes != null && sideRes.bytes.Length > 0)
                         {
@@ -1601,12 +1601,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                                     if (!string.IsNullOrWhiteSpace(hrefTs))
                                     {
                                         var cli = new WebDavClient(wd);
-                                        try { LibmpvIptvClient.Diagnostics.Logger.Info("正在删除远程录制..."); } catch { }
+                                        try { LibmpvIptvClient.Diagnostics.Logger.Info("[Recording] 正在删除远程录制"); } catch { }
                                         var mediaDeleted = await cli.DeleteAsync(hrefTs);
                                         var metadataDeleted = true;
                                         if (mediaDeleted && !string.IsNullOrWhiteSpace(hrefJson))
                                         {
-                                            try { LibmpvIptvClient.Diagnostics.Logger.Info("正在删除远程元数据..."); } catch { }
+                                            try { LibmpvIptvClient.Diagnostics.Logger.Info("[Recording] 正在删除远程元数据"); } catch { }
                                             metadataDeleted = await cli.DeleteAsync(hrefJson);
                                         }
                                         remoteDeleted = mediaDeleted && metadataDeleted;

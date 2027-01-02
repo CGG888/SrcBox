@@ -32,13 +32,11 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
-        public void Describe_NeverExposesProxyCredentials()
+        public void Describe_ShowsFullProxyAddressForDiagnosis()
         {
             var display = VodPlaybackProxy.Describe("http://alice:s3cret@proxy.example:8080");
 
-            Assert.AreEqual("http://***@proxy.example:8080", display);
-            Assert.IsFalse(display.Contains("alice", StringComparison.Ordinal));
-            Assert.IsFalse(display.Contains("s3cret", StringComparison.Ordinal));
+            Assert.AreEqual("http://alice:s3cret@proxy.example:8080", display);
         }
 
         [TestMethod]

@@ -63,7 +63,7 @@ namespace LibmpvIptvClient
                 if (channel == null || programme == null) return;
 
                 var target = verdict.Target == default(DateTime) ? programme.Start : verdict.Target;
-                Diagnostics.Logger.Info($"节目单跳转 {verdict.Action} -> {target:yyyy-MM-dd HH:mm:ss}");
+                Diagnostics.Logger.Info($"[Playback] 时间轴节目跳转 action={verdict.Action} target={target:yyyy-MM-dd HH:mm:ss}");
 
                 switch (verdict.Action)
                 {
@@ -112,7 +112,7 @@ namespace LibmpvIptvClient
                 {
                     if (target < _shell.TimeshiftMin) target = _shell.TimeshiftMin;
                     if (_shell.TimeshiftMax > _shell.TimeshiftMin && target > _shell.TimeshiftMax) target = _shell.TimeshiftMax;
-                    Diagnostics.Logger.Info($"节目重播（时移） {target:yyyy-MM-dd HH:mm:ss}");
+                    Diagnostics.Logger.Info($"[Timeshift] 节目重播 target={target:yyyy-MM-dd HH:mm:ss}");
                     _shell.TimeshiftCursorSec = Math.Max(0, (target - _shell.TimeshiftMin).TotalSeconds);
                     _shell.TimeshiftStart = target;
                     _shell.ChannelPlaybackActions.PlayCatchupAt(channel, target, keepTimeshiftMode: true);
@@ -121,7 +121,7 @@ namespace LibmpvIptvClient
 
                 if (target > Services.ArchiveWindow.ReplayFloor)
                 {
-                    Diagnostics.Logger.Info($"节目重播 {target:yyyy-MM-dd HH:mm:ss}");
+                    Diagnostics.Logger.Info($"[Replay] 节目重播 target={target:yyyy-MM-dd HH:mm:ss}");
                     _shell.ChannelPlaybackActions.PlayCatchupAt(channel, target, keepTimeshiftMode: false);
                 }
             }
@@ -148,7 +148,7 @@ namespace LibmpvIptvClient
                 {
                     if (_shell.IsTimeshiftActive)
                     {
-                        Diagnostics.Logger.Info($"时间轴跳转（回到直播） {target:yyyy-MM-dd HH:mm:ss}");
+                        Diagnostics.Logger.Info($"[Live] 时间轴回到直播 target={target:yyyy-MM-dd HH:mm:ss}");
                         _shell.IsTimeshiftActive = false;
                     }
                     else if (_shell.PlaybackMode != PlaybackMode.Live)
@@ -164,7 +164,7 @@ namespace LibmpvIptvClient
                     if (clamped < _shell.TimeshiftMin) clamped = _shell.TimeshiftMin;
                     if (_shell.TimeshiftMax > _shell.TimeshiftMin && clamped > _shell.TimeshiftMax) clamped = _shell.TimeshiftMax;
 
-                    Diagnostics.Logger.Info($"时间轴跳转 {clamped:yyyy-MM-dd HH:mm:ss}");
+                    Diagnostics.Logger.Info($"[Timeshift] 时间轴跳转 target={clamped:yyyy-MM-dd HH:mm:ss}");
                     _shell.TimeshiftCursorSec = Math.Max(0, (clamped - _shell.TimeshiftMin).TotalSeconds);
                     _shell.TimeshiftStart = clamped;
                     _shell.ChannelPlaybackActions.PlayCatchupAt(channel, clamped, keepTimeshiftMode: true);
@@ -174,12 +174,12 @@ namespace LibmpvIptvClient
                 // Live playback: the click starts ordinary catchup at the exact second under the pointer.
                 if (target > Services.ArchiveWindow.ReplayFloor)
                 {
-                    Diagnostics.Logger.Info($"时间轴跳转（回看） {target:yyyy-MM-dd HH:mm:ss}");
+                    Diagnostics.Logger.Info($"[Replay] 时间轴跳转 target={target:yyyy-MM-dd HH:mm:ss}");
                     _shell.ChannelPlaybackActions.PlayCatchupAt(channel, target, keepTimeshiftMode: false);
                     return;
                 }
 
-                Diagnostics.Logger.Info($"时间轴跳转被忽略：{target:yyyy-MM-dd HH:mm:ss} 不支持时移且不可回看");
+                Diagnostics.Logger.Info($"[Playback] 时间轴跳转被忽略 target={target:yyyy-MM-dd HH:mm:ss} reason=unsupported");
             }
             catch { }
         }

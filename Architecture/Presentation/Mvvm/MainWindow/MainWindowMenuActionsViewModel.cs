@@ -1,4 +1,4 @@
-﻿using LibmpvIptvClient.Architecture.Presentation.Mvvm;
+using LibmpvIptvClient.Architecture.Presentation.Mvvm;
 using LibmpvIptvClient.Models;
 using LibmpvIptvClient.Services;
 using System;
@@ -144,7 +144,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             catch (Exception ex)
             {
                 // 检测失败，当作单个播放源处理
-                LibmpvIptvClient.Diagnostics.Logger.Warn($"URL 类型检测失败: {ex.Message}");
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Playlist] URL 类型检测失败: {ex.Message}");
                 return (false, null);
             }
         }
@@ -402,7 +402,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             _shell.CurrentChannel.Tag = newSrc;
             // User picked this variant on purpose: remember it for the next playback / session.
             _shell.RememberChannelSource(_shell.CurrentChannel, newSrc);
-            LibmpvIptvClient.Diagnostics.Logger.Info("切换到 " + u);
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Source] 切换播放源 channel={_shell.CurrentChannel.Name} url={u}");
             _shell.CurrentUrl = u;
             // Route through the normal live-play path instead of calling the engine directly:
             // this resets PlaybackMode to Live, clears the timeshift flag and archive window, and

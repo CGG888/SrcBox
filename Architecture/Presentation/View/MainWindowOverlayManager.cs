@@ -822,8 +822,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 bool visibleAfter = IsOsCursorVisible();
                 if (wasHidden != hide || visibleAfter != desiredVisible)
                 {
-                    LibmpvIptvClient.Diagnostics.Logger.Info(
-                        $"[Cursor] {(hide ? "hide" : "show")} pointer, before={visibleBefore} attempts={attempts} after={visibleAfter}");
+                    LibmpvIptvClient.Diagnostics.Logger.Debug(
+                        $"[Overlay] 全屏光标{(hide ? "隐藏" : "显示")} before={visibleBefore} attempts={attempts} after={visibleAfter}");
                 }
             }
             catch { }
@@ -842,7 +842,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             if (GetCursorPos(out POINT p)) _lastCursorPos = p;
             _lastCursorMoveUtc = DateTime.UtcNow;
             _cursorIdleTimer.Start();
-            LibmpvIptvClient.Diagnostics.Logger.Info("[Cursor] fullscreen idle watcher started");
+            LibmpvIptvClient.Diagnostics.Logger.Debug("[Overlay] 全屏光标自动隐藏已启动");
         }
 
         /// <summary>Stops the watcher and restores the pointer (fullscreen exit / window close).</summary>

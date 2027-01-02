@@ -568,7 +568,7 @@ namespace LibmpvIptvClient
             }
             catch (Exception ex)
             {
-                try { Logger.Error("初始化失败 " + ex.ToString()); } catch { }
+                try { Logger.Error("[App] 初始化失败 " + ex.ToString()); } catch { }
                 System.Windows.MessageBox.Show(this, ex.Message, LibmpvIptvClient.Helpers.ResxLocalizer.Get("Err_StartupFailed", "启动失败"), MessageBoxButton.OK, MessageBoxImage.Error);
                 Close();
                 return;
@@ -818,7 +818,7 @@ namespace LibmpvIptvClient
                 }
                 catch { }
             };
-            _shell.ChannelPlaybackActions.RequestVideoShow += () => { try { PlaceholderPanel.Visibility = Visibility.Collapsed; VideoHost.Visibility = Visibility.Visible; Diagnostics.Logger.Info($"[WebRemote] 已切到视频区域（等待首帧）"); } catch (Exception ex) { Diagnostics.Logger.Error($"[WebRemote] RequestVideoShow error: {ex.Message}"); } };
+            _shell.ChannelPlaybackActions.RequestVideoShow += () => { try { PlaceholderPanel.Visibility = Visibility.Collapsed; VideoHost.Visibility = Visibility.Visible; Diagnostics.Logger.Debug("[Playback] 已切换到视频显示区域，等待首帧"); } catch (Exception ex) { Diagnostics.Logger.Error($"[Playback] 切换视频显示区域失败: {ex.Message}"); } };
 
             _shell.RecordingPlaybackActions.RequestEpgRefresh += () => { try { ListEpg.Items.Refresh(); } catch { } };
             _shell.RecordingPlaybackActions.RequestVideoShow += () => { try { PlaceholderPanel.Visibility = Visibility.Collapsed; VideoHost.Visibility = Visibility.Visible; } catch { } };
@@ -942,7 +942,7 @@ namespace LibmpvIptvClient
             _epgTimer.Interval = TimeSpan.FromMinutes(1);
             _epgTimer.Tick += (s, e) => _epgManager?.UpdateEpgDisplay();
             _epgTimer.Start();
-            Logger.Info("应用启动完成");
+            Logger.Info("[App] 应用启动完成");
 
             try { _userDataStore.Load(); } catch { }
             LocationChanged += (_, __) => PositionMinimalToolbar();

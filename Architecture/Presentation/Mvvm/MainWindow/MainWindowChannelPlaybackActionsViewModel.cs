@@ -120,7 +120,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     entryRoute = LibmpvIptvClient.Services.StreamRouteClassifier.Classify(entryUrl).Kind.ToString();
             }
             catch { }
-            Logger.Info($"[Live] 开始播放 reason={startReason} channel={ch.Name} channelId={ch.Id} source={entrySourceIndex}/{entrySourceCount} mode=Live route={entryRoute} viaZap={viaZap} reconnecting={reconnecting}");
+            Logger.Debug($"[Live] 准备直播播放 reason={startReason} channel={ch.Name} channelId={ch.Id} source={entrySourceIndex}/{entrySourceCount} mode=Live route={entryRoute} viaZap={viaZap} reconnecting={reconnecting}");
             var playSw = System.Diagnostics.Stopwatch.StartNew();
 
             // A non-zap switch (click / history / web-remote / auto-degrade / resume) cancels
@@ -193,7 +193,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 else if (src.Name.Contains("组播")) streamType = "Multicast(Proxy)";
                 else if (src.Name.Contains("单播")) streamType = "Unicast(Proxy)";
 
-                Logger.Info($"[Live] 开始直播播放 channel={ch.Name} channelId={ch.Id} type={streamType} source={entrySourceIndex}/{entrySourceCount} reason={startReason} url={url}");
+                Logger.Info($"[Live] 开始播放 channel={ch.Name} channelId={ch.Id} type={streamType} source={entrySourceIndex}/{entrySourceCount} reason={startReason} mode=Live route={entryRoute} viaZap={viaZap} reconnecting={reconnecting} url={url}");
                 try
                 {
                     // Read-only CAP-SRC-ROUTE observation: never changes the legacy IsMulticast/FCC/UDP routing.
@@ -267,7 +267,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     }
                     else
                     {
-                        Logger.Info($"[Live] fast-zap 命中预取直接切换 channel={ch.Name} url={url}");
+                        Logger.Debug($"[Live] fast-zap 命中预取直接切换 channel={ch.Name} url={url}");
                         // Arm a one-shot verification: playlist-next could silently fail, and
                         // we do not want to wait for the 5s source timeout in that case.
                         _zapVerifyChannel = ch;
@@ -511,7 +511,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         private static string ShortenUrl(string url)
         {
             if (string.IsNullOrWhiteSpace(url)) return "(空)";
-            try { return new Uri(url).Host; } catch { return url.Length > 30 ? url.Substring(0, 30) + "..." : url; }
+            // Logs keep the full source address: the host alone cannot tell same-host feed variants apart.
+            return url;
         }
 
         /// <summary>Stops the live playback timers after a protected source was blocked.</summary>
@@ -709,7 +710,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             if (_shell.PlayerEngine == null || target == null || _shell.UserDataStore == null) return;
             var now = DateTime.Now;
             var gapMs = (now - _lastZapAt).TotalMilliseconds;
-            if (gapMs < ZapCoalesceMs)
+            var hasPreviousZap = _lastZapAt != DateTime.MinValue;
+            if (hasPreviousZap && gapMs < ZapCoalesceMs)
             {
                 // Still loading (or just requested) — remember the newest intent.
                 _queuedZap = target;
@@ -719,7 +721,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             }
             _lastZapAt = now;
             _queuedZap = null;
-            Logger.Info($"[Live] fast-zap 请求切换 channel={target.Name} gap={gapMs:0}ms");
+            Logger.Debug($"[Live] fast-zap 请求切换 channel={target.Name} gap={(hasPreviousZap ? $"{gapMs:0}ms" : "first")}");
             PlayChannel(target, null, viaZap: true);
         }
 

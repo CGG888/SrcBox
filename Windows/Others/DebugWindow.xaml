@@ -178,17 +178,17 @@
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
             <ToggleButton x:Name="BtnFollow" Style="{StaticResource LogToggleButton}" Content="{DynamicResource UI_LogFollow}"
                           IsChecked="True" Click="BtnFollow_Click" Margin="6,0,0,0"/>
-            <Button x:Name="BtnBackToLatest" Style="{StaticResource ChipButton}" MinWidth="0" Height="28" FontSize="12"
+            <Button x:Name="BtnBackToLatest" Style="{DynamicResource ChipButton}" MinWidth="0" Height="28" FontSize="12"
                     Padding="10,0" Content="{DynamicResource UI_LogBackToLatest}" Click="BtnBackToLatest_Click"
                     Margin="6,0,0,0" Visibility="Collapsed"/>
-            <Button Style="{StaticResource ChipButton}" MinWidth="0" Height="28" FontSize="12" Padding="10,0"
+            <Button Style="{DynamicResource ChipButton}" MinWidth="0" Height="28" FontSize="12" Padding="10,0"
                     Content="{DynamicResource UI_LogCopy}" Click="BtnCopy_Click" Margin="6,0,0,0"/>
-            <Button Style="{StaticResource ChipButton}" MinWidth="0" Height="28" FontSize="12" Padding="10,0"
+            <Button Style="{DynamicResource ChipButton}" MinWidth="0" Height="28" FontSize="12" Padding="10,0"
                     Content="{DynamicResource UI_ExportLog}" Click="BtnExport_Click" Margin="6,0,0,0"/>
-            <Button Style="{StaticResource ChipButton}" MinWidth="0" Height="28" FontSize="12" Padding="10,0"
+            <Button Style="{DynamicResource ChipButton}" MinWidth="0" Height="28" FontSize="12" Padding="10,0"
                     Content="{DynamicResource UI_Clear}" Click="BtnClear_Click" Margin="6,0,0,0"
                     ToolTip="{DynamicResource UI_LogClearTip}"/>
-            <Button Style="{StaticResource ChipButton}" MinWidth="0" Height="28" FontSize="12" Padding="10,0"
+            <Button Style="{DynamicResource ChipButton}" MinWidth="0" Height="28" FontSize="12" Padding="10,0"
                     Content="{DynamicResource UI_LogOpenFolder}" Click="BtnOpenFolder_Click" Margin="6,0,0,0"/>
           </StackPanel>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Net.Sockets;
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace LibmpvIptvClient.Services
 {
@@ -32,8 +31,6 @@ namespace LibmpvIptvClient.Services
             "start", "end", "time", "timestamp", "seek", "tvdr"
         };
 
-        private static readonly Regex CredentialsRegex = new Regex(@"://([^:/@]+):([^@/]+)@", RegexOptions.Compiled);
-
         public static string Describe(string url, int timeoutMs = 2500)
         {
             try
@@ -54,7 +51,7 @@ namespace LibmpvIptvClient.Services
                     }
 
                     var location = reply.Value.Location!;
-                    hops.Add($"{reply.Value.Describe()} → {MaskCredentials(AbsoluteLocation(location, current))}"
+                    hops.Add($"{reply.Value.Describe()} → {AbsoluteLocation(location, current)}"
                              + (archiveKey != null && !HasKey(location, archiveKey) ? $"[重定向丢弃 {archiveKey}]" : ""));
                     current = AbsoluteLocation(location, current);
                 }
@@ -86,10 +83,6 @@ namespace LibmpvIptvClient.Services
             catch { }
             return location;
         }
-
-        /// <summary>Portal redirects carry the account token as a query value; never copy a password into the log.</summary>
-        private static string MaskCredentials(string url)
-            => CredentialsRegex.Replace(url, "://$1:***@");
 
         private static string? FindArchiveKey(string url)
         {

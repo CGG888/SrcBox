@@ -174,7 +174,7 @@ public sealed class MainWindowEpgActionsViewModel : ViewModelBase
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var unmatchedCount = 0;
         var unmatchedSamples = new List<string>(5);
-        var unmatched = new System.Text.StringBuilder();
+        var seenUnmatched = new HashSet<string>(StringComparer.Ordinal);
         foreach (var ch in channels)
         {
             total++;
@@ -197,7 +197,7 @@ public sealed class MainWindowEpgActionsViewModel : ViewModelBase
                 else
                 {
                     unmatchedCount++;
-                    if (unmatchedSamples.Count < 5 && !string.IsNullOrWhiteSpace(ch.Name))
+                    if (unmatchedSamples.Count < 5 && !string.IsNullOrWhiteSpace(ch.Name) && seenUnmatched.Add(ch.Name))
                     {
                         unmatchedSamples.Add(ch.Name);
                     }
@@ -205,14 +205,6 @@ public sealed class MainWindowEpgActionsViewModel : ViewModelBase
                     {
                         ch.CurrentProgramTitle = "";
                         changed++;
-                    }
-                    else
-                    {
-                        // 只记录有问题的频道名称（卫视、电台等）
-                        if (ch.Name.Contains("卫视") || ch.Name.Contains("央视") || ch.Name.Contains("广播"))
-                        {
-                            unmatched.Append(ch.Name).Append(" ");
-                        }
                     }
                 }
             }
@@ -225,12 +217,8 @@ public sealed class MainWindowEpgActionsViewModel : ViewModelBase
                 }
             }
         }
-        LibmpvIptvClient.Diagnostics.Logger.Debug($"[EPG] SyncChannelCurrentProgramTitles: processed {total} channels, changed {changed}, unmatched: {unmatched}");
-        LibmpvIptvClient.Diagnostics.Logger.Debug($"[EPG] 频道匹配汇总 total={total} matched={total - unmatchedCount} unmatched={unmatchedCount} elapsed={sw.ElapsedMilliseconds}ms samples={string.Join("|", unmatchedSamples)}");
-        if (unmatched.Length > 0)
-        {
-            LibmpvIptvClient.Diagnostics.Logger.Info($"[EPG] Unmatched channels (no current program): {unmatched}");
-        }
+        // One compact Debug summary per sync: no full unmatched name list at Info and no repeated names.
+        LibmpvIptvClient.Diagnostics.Logger.Debug($"[EPG] 频道匹配汇总 total={total} matched={total - unmatchedCount} unmatched={unmatchedCount} changed={changed} elapsed={sw.ElapsedMilliseconds}ms samples={string.Join("|", unmatchedSamples)}");
 
         return changed;
     }

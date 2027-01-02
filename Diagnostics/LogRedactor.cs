@@ -1,29 +1,29 @@
 using System;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace LibmpvIptvClient.Diagnostics
 {
+    /// <summary>
+    /// Log text post-processing. Addresses are deliberately NOT redacted: the debug log is a local
+    /// troubleshooting aid, and masked hosts / IPs / query strings made it impossible to tell which
+    /// server or source actually failed. URLs, IPs, user info and query parameters are logged verbatim.
+    /// Only standalone credential fields outside addresses (password=..., pwd: ...) are still masked.
+    /// </summary>
     public static class LogRedactor
     {
-        // Regex to identify URLs (HTTP/HTTPS/FTP/RTSP/UDP/MMS)
-        // [^\s"<>]+ matches non-whitespace and non-quote characters, common delimiters in logs
-        private static readonly Regex UrlRegex = new Regex(@"(https?|ftp|rtmp|rtsp|udp|mms)://[^\s""<>]+", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-        
-        // Regex for sensitive query parameters
-        private static readonly Regex QueryParamRegex = new Regex(
-            @"([?&])(r2h(?:-|%2[dD]|[_-])?token|admin_token|admin%5[fF]token|token|key|pass|password|auth|sig|sign|access_token|secret)=([^&\s]+)",
+        // URL spans are kept exactly as logged. The same shape the old URL rule used, now only to find
+        // which parts of a line must NOT be touched by the standalone-secret rule.
+        private static readonly Regex UrlRegex = new Regex(
+            @"(https?|ftp|rtmp|rtsp|udp|mms)://[^\s""<>]+",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
-        
-        // Regex for IPv4 addresses (standalone)
-        private static readonly Regex IpRegex = new Regex(@"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b", RegexOptions.Compiled);
 
-        // key: value / key=value / "key": "value" forms outside urls (the query rule only covers urls).
-        // Without this a line like "Authentication failed with password: hunter2" was written as is.
+        // Standalone key/value secrets outside addresses, e.g. "password: hunter2" or "token=abc".
         private static readonly Regex SecretValueRegex = new Regex(
             @"(?i)\b(password|passwd|pwd|secret|token|r2h[_-]?token|admin[_-]?token|apikey|api_key|access_token)""?\s*[:=]\s*""?([^\s"";,}]+)""?",
             RegexOptions.Compiled);
 
-        // User-Agent credential carrier supported by rtp2httpd.
+        // User-Agent credential carrier supported by rtp2httpd (not an address).
         private static readonly Regex UserAgentTokenRegex = new Regex(
             @"(?i)\bR2HTOKEN/[^\s"";,]+", RegexOptions.Compiled);
 
@@ -33,98 +33,33 @@ namespace LibmpvIptvClient.Diagnostics
 
             try
             {
-                // 1. Redact URLs
-                string processed = UrlRegex.Replace(input, match => 
+                var matches = UrlRegex.Matches(input);
+                if (matches.Count == 0) return MaskStandaloneSecrets(input);
+
+                var sb = new StringBuilder(input.Length);
+                var cursor = 0;
+                foreach (Match match in matches)
                 {
-                    string originalUrl = match.Value;
-                    
-                    // Trim common trailing punctuation that might be captured
-                    string trailing = "";
-                    if (originalUrl.EndsWith(".")) { originalUrl = originalUrl.TrimEnd('.'); trailing = "."; }
-                    else if (originalUrl.EndsWith(",")) { originalUrl = originalUrl.TrimEnd(','); trailing = ","; }
-                    else if (originalUrl.EndsWith(";")) { originalUrl = originalUrl.TrimEnd(';'); trailing = ";"; }
-                    else if (originalUrl.EndsWith(")")) { originalUrl = originalUrl.TrimEnd(')'); trailing = ")"; }
-                    else if (originalUrl.EndsWith("]")) { originalUrl = originalUrl.TrimEnd(']'); trailing = "]"; }
-
-                    if (Uri.TryCreate(originalUrl, UriKind.Absolute, out Uri? uri))
-                    {
-                        try
-                        {
-                            var scheme = uri.Scheme;
-                            var host = uri.Host;
-                            var port = uri.IsDefaultPort ? "" : ":" + uri.Port;
-                            var path = uri.AbsolutePath;
-                            var query = uri.Query;
-                            var fragment = uri.Fragment;
-                            var userInfo = uri.UserInfo;
-
-                            // Keep the host visible so playback URLs in logs stay diagnosable
-                            // (e.g. whether a request went through a proxy/parse interface).
-                            string redactedHost = host;
-
-                            // Redact UserInfo
-                            string redactedUserInfo = "";
-                            if (!string.IsNullOrEmpty(userInfo))
-                            {
-                                redactedUserInfo = "***:***@";
-                            }
-
-                            // Redact Query Params
-                            if (!string.IsNullOrEmpty(query))
-                            {
-                                query = QueryParamRegex.Replace(query, "$1$2=***");
-                            }
-
-                            return $"{scheme}://{redactedUserInfo}{redactedHost}{port}{path}{query}{fragment}{trailing}";
-                        }
-                        catch
-                        {
-                            return RedactFallback(originalUrl) + trailing;
-                        }
-                    }
-                    else
-                    {
-                        return RedactFallback(originalUrl) + trailing;
-                    }
-                });
-
-                // 2. Redact standalone IPs (not part of URL)
-                processed = IpRegex.Replace(processed, ipMatch => 
-                {
-                    string ip = ipMatch.Value;
-                    if (ip == "127.0.0.1" || ip == "0.0.0.0") return ip;
-                    // Check if this IP is inside an already redacted URL (simple heuristic check)
-                    // If the input string was modified by UrlRegex, the IP might have been replaced by ***
-                    // But IpRegex runs on the result. 
-                    // If the URL was http://1.2.3.4, it is now http://***
-                    // So IpRegex won't find it.
-                    // If there is a standalone IP "Connected to 1.2.3.4", it will be found here.
-                    return "***.***.***.***"; 
-                });
-
-                // 3. Redact key/value style secrets that are not part of a url
-                processed = SecretValueRegex.Replace(processed, m => m.Groups[1].Value + "=***");
-                processed = UserAgentTokenRegex.Replace(processed, "R2HTOKEN/***");
-
-                return processed;
+                    if (match.Index > cursor)
+                        sb.Append(MaskStandaloneSecrets(input.Substring(cursor, match.Index - cursor)));
+                    sb.Append(match.Value);
+                    cursor = match.Index + match.Length;
+                }
+                if (cursor < input.Length)
+                    sb.Append(MaskStandaloneSecrets(input.Substring(cursor)));
+                return sb.ToString();
             }
             catch
             {
-                return input; 
+                return input;
             }
         }
 
-        private static string RedactFallback(string url)
+        private static string MaskStandaloneSecrets(string text)
         {
-            // Simple regex fallback for malformed URLs or failure cases
-            // Mask user info: ://user:pass@ -> ://***:***@
-            url = Regex.Replace(url, @"://([^:/@]+):([^@]+)@", "://***:***@");
-            
-            // Mask host: try to find host part between :// and / or :
-            // This is tricky with regex alone, so we just do best effort on query params
-            url = QueryParamRegex.Replace(url, "$1$2=***");
-            
-            return url;
+            if (string.IsNullOrEmpty(text)) return text;
+            var processed = SecretValueRegex.Replace(text, m => m.Groups[1].Value + "=***");
+            return UserAgentTokenRegex.Replace(processed, "R2HTOKEN/***");
         }
     }
 }

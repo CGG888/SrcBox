@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -700,7 +700,7 @@ namespace LibmpvIptvClient
                 var phaseSuffix = _settings?.Optimizations?.EnableCachePhaseOverlay == true && _phase != PlaybackPhase.Playing
                     ? $" phase={_phase}"
                     : "";
-                Logger.Info($"[Player] 加载缓存策略 - {profile.Describe()}{phaseSuffix}");
+                Logger.Debug($"[Player] 加载缓存策略 - {profile.Describe()}{phaseSuffix}");
             }
             else
                 Logger.Debug($"[Player] 恢复当前播放缓存策略 - {profile.Describe()}");

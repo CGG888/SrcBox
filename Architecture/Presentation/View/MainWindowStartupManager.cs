@@ -57,7 +57,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 {
                     AppSettings.Current.Logo.CacheDir = "";
                     AppSettings.Current.Save();
-                    try { Logger.Info("Logo缓存目录已迁移"); } catch { }
+                    try { Logger.Info("[App] Logo缓存目录已迁移"); } catch { }
                 }
             }
             catch { }
@@ -75,7 +75,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             if (!AppSettings.Current.AutoLoadLastSource)
             {
                 // "Remember the last playlist source" is off: the user picks the source manually.
-                Logger.Info("启动时不自动载入列表源（设置已关闭）");
+                Logger.Info("[App] 启动时不自动载入列表源（设置已关闭）");
                 return;
             }
 
@@ -83,7 +83,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             if (!string.IsNullOrWhiteSpace(AppSettings.Current.LastLocalM3uPath) &&
                 File.Exists(AppSettings.Current.LastLocalM3uPath))
             {
-                Logger.Info("正在自动加载上次本地 M3U...");
+                Logger.Info($"[Playlist] 正在自动加载上次本地 M3U path={AppSettings.Current.LastLocalM3uPath}");
                 _ = _shell.LoadChannels(AppSettings.Current.LastLocalM3uPath);
                 loadStarted = true;
             }
@@ -92,7 +92,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 var lastSelected = AppSettings.Current.SavedSources.FirstOrDefault(s => s.IsSelected);
                 if (lastSelected != null)
                 {
-                    Logger.Info("正在自动加载上次选择的源: " + lastSelected.Name);
+                    Logger.Info($"[Playlist] 正在自动加载上次选择的源 name={lastSelected.Name} url={lastSelected.Url}");
                     // The load itself must not start playback; the channel memory is resumed afterwards.
                     _shell.MenuActions.LoadM3u(lastSelected, restoreChannel: false);
                     loadStarted = true;

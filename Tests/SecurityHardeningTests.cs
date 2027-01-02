@@ -7,8 +7,10 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace LibmpvIptvClient.Tests
 {
     /// <summary>
-    /// Security fixes from the code review: the /logo/ endpoint must not serve arbitrary files, and secrets
-    /// must not reach the log file in clear text.
+    /// Security fixes from the code review: the /logo/ endpoint must not serve arbitrary files, and
+    /// standalone credentials must not reach the log file in clear text. Addresses themselves (URLs,
+    /// IPs, hosts, ports, paths, query strings and user info) are intentionally logged verbatim so
+    /// playback failures stay diagnosable.
     /// </summary>
     [TestClass]
     public class SecurityHardeningTests
@@ -57,14 +59,24 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
-        public void Redactor_StillMasksUrls()
+        public void Redactor_KeepsAddressesVerbatim()
         {
             var redacted = LogRedactor.Redact("http://user:pass@example.com/live.m3u8?token=abc&x=1");
 
-            Assert.IsFalse(redacted.Contains("abc"), redacted);
-            StringAssert.Contains(redacted, "***");
-            // Host stays visible so playback URLs remain diagnosable in logs.
-            StringAssert.Contains(redacted, "example.com");
+            Assert.AreEqual("http://user:pass@example.com/live.m3u8?token=abc&x=1", redacted,
+                "addresses must be logged verbatim so playback URLs remain diagnosable");
+            StringAssert.Contains(redacted, "token=abc");
+            StringAssert.Contains(redacted, "user:pass@example.com");
+        }
+
+        [TestMethod]
+        public void Redactor_KeepsIpsAndPortsVisible()
+        {
+            var redacted = LogRedactor.Redact("连接 192.168.1.50:8089 失败，fcc=239.0.0.1:8027");
+
+            StringAssert.Contains(redacted, "192.168.1.50:8089");
+            StringAssert.Contains(redacted, "239.0.0.1:8027");
+            Assert.IsFalse(redacted.Contains("***"), redacted);
         }
 
         [TestMethod]
@@ -73,8 +85,18 @@ namespace LibmpvIptvClient.Tests
             var url = "https://play.srcbox.top/?url=https://b3.bdzybf22.com/videos/1/index.m3u8";
             var redacted = LogRedactor.Redact("[Playback] URL=" + url);
 
-            StringAssert.Contains(redacted, "play.srcbox.top");
-            StringAssert.Contains(redacted, "b3.bdzybf22.com");
+            Assert.AreEqual("[Playback] URL=" + url, redacted);
+        }
+
+        [TestMethod]
+        public void Redactor_StillMasksStandaloneSecretFieldsOutsideAddresses()
+        {
+            var redacted = LogRedactor.Redact("token=abc123 password: hunter2");
+
+            Assert.IsFalse(redacted.Contains("abc123"), redacted);
+            Assert.IsFalse(redacted.Contains("hunter2"), redacted);
+            StringAssert.Contains(redacted, "token=***");
+            StringAssert.Contains(redacted, "password=***");
         }
     }
 }

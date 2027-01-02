@@ -36,13 +36,13 @@ public static class VodPlaybackProxy
         return TryNormalize(settings.PlaybackProxyUrl, out proxyUrl);
     }
 
-    /// <summary>Address for logs/UI: hides credentials so passwords never reach diagnostic output.</summary>
+    /// <summary>Address for logs: logged verbatim so a failing proxy endpoint can be identified.</summary>
     public static string Describe(string? input)
     {
         if (!TryNormalize(input, out var normalized)) return "";
         if (!Uri.TryCreate(normalized, UriKind.Absolute, out var uri)) return "";
         var host = uri.HostNameType == UriHostNameType.IPv6 ? "[" + uri.Host + "]" : uri.Host;
-        var credentials = string.IsNullOrEmpty(uri.UserInfo) ? "" : "***@";
+        var credentials = string.IsNullOrEmpty(uri.UserInfo) ? "" : uri.UserInfo + "@";
         return $"{uri.Scheme}://{credentials}{host}:{uri.Port}";
     }
 }

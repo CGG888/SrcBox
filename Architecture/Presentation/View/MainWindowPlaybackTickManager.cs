@@ -59,7 +59,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 }
                 catch (Exception ex)
                 {
-                    Logger.Warn($"[Playback] 回传上游探测结果失败: {ex.GetType().Name}");
+                    Logger.Warn($"[Probe] 回传上游探测结果失败: {ex.GetType().Name}");
                 }
             });
         }
@@ -79,24 +79,28 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     // so the warning below fired on any zap and reported the distance from year 1 (~63.9
                     // billion seconds), and the "first frame" flag stayed set from the previous channel.
                     var url = _shell.CurrentUrl ?? "";
+                    var urlChanged = false;
                     if (!string.Equals(url, _playbackUrl, StringComparison.Ordinal))
                     {
                         _playbackUrl = url;
+                        urlChanged = true;
                         _window.FirstFrameLoggedForManager = false;
                         _archiveAttempts = 1;
                         _window.PlayStartTimeForManager = url.Length == 0 ? default : DateTime.Now;
                         if (url.Length > 0)
                         {
-                            Logger.Info($"[Playback] 开始加载媒体 channel={_shell.CurrentChannel?.Name ?? ""} mode={_shell.PlaybackMode} endpoint={DescribeEndpoint(url)}");
+                            Logger.Debug($"{_shell.PlaybackLogTag()} 开始加载媒体 {_shell.PlaybackLogSubject()} mode={_shell.PlaybackMode} url={url}");
                         }
                     }
 
-                    if (!_window.FirstFrameLoggedForManager && w1 > 0 && h1 > 0)
+                    // Skip the URL-change tick itself: the previous stream's geometry is still reported
+                    // there, which made "first frame" fire immediately with elapsed=0ms.
+                    if (!urlChanged && !_window.FirstFrameLoggedForManager && w1 > 0 && h1 > 0)
                     {
                         var elapsedMs = _window.PlayStartTimeForManager == default
                             ? 0
                             : (DateTime.Now - _window.PlayStartTimeForManager).TotalMilliseconds;
-                        Logger.Info($"[Playback] 首帧出现 channel={_shell.CurrentChannel?.Name ?? ""} mode={_shell.PlaybackMode} elapsed={elapsedMs:0}ms");
+                        Logger.Info($"{_shell.PlaybackLogTag()} 首帧出现 {_shell.PlaybackLogSubject()} mode={_shell.PlaybackMode} elapsed={elapsedMs:0}ms");
                         if (AppSettings.Current.Optimizations?.EnableWarmPoolTable == true
                             && elapsedMs > 0 && url.Length > 0)
                         {
@@ -120,17 +124,17 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                             // Ask the relay for the very same window again before calling the stream dead: the
                             // server regularly stays silent for the first session or two and then plays.
                             _archiveAttempts++;
-                            Logger.Warn($"[Playback] 归档起播 {waited:0.#}s 未见画面，第 {_archiveAttempts}/{PlaybackStartRetryPolicy.MaxArchiveAttempts} 次请求 URL={url}");
+                            Logger.Warn($"{_shell.PlaybackLogTag()} 归档起播 {waited:0.#}s 未见画面，第 {_archiveAttempts}/{PlaybackStartRetryPolicy.MaxArchiveAttempts} 次请求 {_shell.PlaybackLogSubject()} url={url}");
                             // Re-issue the credential for the owner instead of replaying the raw URL.
                             try { _shell.ChannelPlaybackActions.RetryArchivePlayback(); }
-                            catch (Exception ex) { Logger.Warn($"[Playback] 归档重试失败: {ex.GetType().Name}: {ex.Message}"); }
+                            catch (Exception ex) { Logger.Warn($"{_shell.PlaybackLogTag()} 归档重试失败: {ex.GetType().Name}: {ex.Message}"); }
                             _window.PlayStartTimeForManager = DateTime.Now;
                         }
                         else if (waited > (tieredTimeouts && IsArchivePlayback()
                                      ? PlaybackStartRetryPolicy.TieredAttemptWaitSeconds(_archiveAttempts)
                                      : limit))
                         {
-                            Logger.Warn($"[Playback] 起播超时未见画面 channel={_shell.CurrentChannel?.Name ?? ""} mode={_shell.PlaybackMode} waited={waited:0.#}s timePos={_window.PlayerInterop.GetTimePos() ?? 0:0.##} url={_shell.CurrentUrl}");
+                            Logger.Warn($"{_shell.PlaybackLogTag()} 起播超时未见画面 {_shell.PlaybackLogSubject()} mode={_shell.PlaybackMode} waited={waited:0.#}s timePos={_window.PlayerInterop.GetTimePos() ?? 0:0.##} url={_shell.CurrentUrl}");
                             _window.FirstFrameLoggedForManager = true;
                             if (IsArchivePlayback()) DiagnoseArchiveFailure(url);
                         }
@@ -387,14 +391,6 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         private bool IsArchivePlayback()
             => _shell.PlaybackMode == PlaybackMode.Replay || _shell.PlaybackMode == PlaybackMode.Timeshift;
 
-        private static string DescribeEndpoint(string url)
-        {
-            if (string.IsNullOrWhiteSpace(url)) return "";
-            if (!UpstreamReachabilityProbe.TryGetEndpoint(url, out var host, out var port, out var scheme))
-                return "(invalid-url)";
-            return port > 0 ? $"{scheme}://{host}:{port}" : $"{scheme}://{host}";
-        }
-
         /// <summary>
         /// Logs the first-frame video/audio details of the stream that just loaded. Runs once per load so
         /// the log shows the actual codecs, resolution, frame rate and bitrates instead of only "首帧出现".
@@ -407,9 +403,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 if (engine == null) return;
                 var snapshot = PlaybackMediaDetails.Capture(engine, engine.GetDuration());
                 var summary = PlaybackMediaDetails.FormatSummary(snapshot);
-                var channel = _shell.CurrentChannel?.Name ?? _shell.PlaybackInfoTitle ?? "";
-                var program = _shell.CurrentPlayingProgram?.Title ?? "";
-                Logger.Info($"[Player] 首次加载频道详情 channel={channel} program={program} mode={_shell.PlaybackMode} endpoint={DescribeEndpoint(url)} | {summary}");
+                Logger.Debug($"[Player] 媒体详情 {_shell.PlaybackLogSubject()} mode={_shell.PlaybackMode} url={url} | {summary}");
             }
             catch (Exception ex)
             {

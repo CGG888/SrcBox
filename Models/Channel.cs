@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Linq;
 using System.Runtime.CompilerServices;
 
@@ -125,7 +125,9 @@ namespace LibmpvIptvClient.Models
 
                 var hasHealthyFallback = sources.Count > 1 && sources.Any(s => s != tag && s.IsHealthy && s.IsHttpSource);
                 var result = tag.IsHealthy ? GreenBrush : (hasHealthyFallback ? YellowBrush : RedBrush);
-                Diagnostics.Logger.Info($"[HealthColor] {Name} tag.LastChecked={tag.LastChecked} tagHealthy={tag.IsHealthy} returning {(tag.IsHealthy ? "Green" : hasHealthyFallback ? "Yellow" : "Red")}");
+                // Property getter used by list bindings: the per-render detail is Debug-only and filed
+                // under the Channel module, never at Info where it flooded the log.
+                Diagnostics.Logger.Debug($"[Channel] 健康色 channel={Name} checked={tag.LastChecked:yyyy-MM-dd HH:mm:ss} healthy={tag.IsHealthy} fallback={hasHealthyFallback} color={(tag.IsHealthy ? "Green" : hasHealthyFallback ? "Yellow" : "Red")}");
                 return result;
             }
         }

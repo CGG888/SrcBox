@@ -1000,7 +1000,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 if (match == null || ReferenceEquals(channel.Tag, match)) return;
 
                 channel.Tag = match;
-                LibmpvIptvClient.Diagnostics.Logger.Info(
+                LibmpvIptvClient.Diagnostics.Logger.Debug(
                     $"[Source] 恢复记住的频道源 channel={channel.Name} source={match.Name ?? match.Url}");
             }
             catch (Exception ex)
@@ -1146,7 +1146,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             {
                 LibmpvIptvClient.Diagnostics.Logger.Info($"[Playlist] 正在加载频道 url={url} forceRefresh={forceRefresh}");
 
-                var (loadedChannels, loadedTvgUrl) = await SourceLoader.LoadChannelsAsync(ChannelService, url, msg => LibmpvIptvClient.Diagnostics.Logger.Info($"[Playlist] {msg}"), forceRefresh);
+                var (loadedChannels, loadedTvgUrl) = await SourceLoader.LoadChannelsAsync(ChannelService, url, msg => LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playlist] {msg}"), forceRefresh);
 
                 ChannelListActions.ComputeGlobalIndices(loadedChannels);
                 ApplyFavoritesFromStore(loadedChannels);
@@ -1173,7 +1173,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     RestoreRememberedChannel(loadedChannels);
                 });
                 LastChannelLoadSucceeded = true;
-                LibmpvIptvClient.Diagnostics.Logger.Info($"[Playlist] 频道加载完成 channels={loadedChannels.Count} elapsed={sw.ElapsedMilliseconds}ms url={url}");
+                // ChannelService already logs the completion summary under [Channel]; this line records
+                // that the UI has applied the list, so keep it as detail to avoid duplicate "加载完成" lines.
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playlist] 频道列表已应用到界面 channels={loadedChannels.Count} elapsed={sw.ElapsedMilliseconds}ms url={url}");
 
                 // No full-list health scan here: sources are probed only when their channel
                 // starts playing (SourceHealthService.ProbeChannelSourcesAsync), keeping
@@ -1211,7 +1213,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
                 if (epgUrls.Count > 0 && _epgService != null)
                 {
-                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Playlist] 正在加载节目单 sources={epgUrls.Count}");
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[EPG] 开始加载节目单 sources={epgUrls.Count}");
                     _ = System.Threading.Tasks.Task.Run(async () =>
                     {
                         try
@@ -1665,6 +1667,55 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         public bool PlaybackInfoVisible =>
             PlaybackMode != PlaybackMode.Stopped && !string.IsNullOrWhiteSpace(PlaybackInfoTitle);
 
+        /// <summary>
+        /// Domain tag matching the playback that is actually on screen, so buffering/recovery logs are
+        /// grouped under the same module the user picked (Live/Replay/Timeshift/Vod) instead of a
+        /// generic [Playback].
+        /// </summary>
+        public string PlaybackLogTag() => PlaybackMode switch
+        {
+            PlaybackMode.Live => "[Live]",
+            PlaybackMode.Vod => "[Vod]",
+            PlaybackMode.Replay => "[Replay]",
+            PlaybackMode.Timeshift => "[Timeshift]",
+            PlaybackMode.RecordingPlayback => "[Recording]",
+            _ => "[Playback]"
+        };
+
+        /// <summary>
+        /// Identity fields for playback logs. VOD and recordings never name a stale live channel:
+        /// VOD logs title/episode/site, live/archive logs channel (plus programme for replay/timeshift).
+        /// </summary>
+        public string PlaybackLogSubject()
+        {
+            switch (PlaybackMode)
+            {
+                case PlaybackMode.Vod:
+                {
+                    var title = VodDock.NowTitle;
+                    if (string.IsNullOrWhiteSpace(title)) title = PlaybackInfoTitle;
+                    var site = VodDock.NowSourceName;
+                    var episode = VodDock.NowPlayingEpisode;
+                    return string.IsNullOrWhiteSpace(site)
+                        ? $"title={title} episode={episode}"
+                        : $"title={title} episode={episode} site={site}";
+                }
+                case PlaybackMode.RecordingPlayback:
+                    return $"recording={CurrentRecordingPlaying?.Title ?? ""}";
+                case PlaybackMode.LocalFile:
+                    return $"file={System.IO.Path.GetFileName(CurrentUrl ?? "")}";
+                default:
+                {
+                    var chName = ResolvePlaybackChannel()?.Name ?? CurrentChannel?.Name ?? "";
+                    var program = CurrentPlayingProgram?.Title ?? "";
+                    var includeProgram = PlaybackMode == PlaybackMode.Replay || PlaybackMode == PlaybackMode.Timeshift;
+                    return includeProgram && !string.IsNullOrWhiteSpace(program)
+                        ? $"channel={chName} program={program}"
+                        : $"channel={chName}";
+                }
+            }
+        }
+
         // Tab-toggled PotPlayer-style media info panel over the video area.
         private bool _mediaInfoPanelVisible;
         public bool MediaInfoPanelVisible
@@ -2041,14 +2092,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             var observation = _playbackStallWatchdog.Observe(now, signals);
             var state = observation.State;
             var channel = NoticeChannelName();
-            var stallTag = PlaybackMode switch
-            {
-                PlaybackMode.Live => "[Live]",
-                PlaybackMode.Vod => "[Vod]",
-                PlaybackMode.Replay => "[Replay]",
-                PlaybackMode.Timeshift => "[Timeshift]",
-                _ => "[Playback]"
-            };
+            var stallTag = PlaybackLogTag();
+            var subject = PlaybackLogSubject();
 
             // Live signal loss: mpv reached EOF (the backend closed the stream) or the watchdog saw
             // no bytes for a sustained period. Keep the current channel and start the bounded wait.
@@ -2070,7 +2115,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     if (!signals.UserPaused)
                     {
                         LibmpvIptvClient.Diagnostics.Logger.Info(
-                            $"{stallTag} 播放已恢复 channel={channel} mode={PlaybackMode}");
+                            $"{stallTag} 播放已恢复 {subject} mode={PlaybackMode}");
                     }
                     HidePlaybackNotice();
                 }
@@ -2084,7 +2129,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 if (_lastStallState != PlaybackStallState.Buffering)
                 {
                     LibmpvIptvClient.Diagnostics.Logger.Info(
-                        $"{stallTag} 检测到缓冲 channel={channel} mode={PlaybackMode} stalled={observation.StalledSeconds:0.0}s dataFlowing={observation.DataFlowing} rate={FormatTransferRate(observation.InputRateBytesPerSec ?? 0)}");
+                        $"{stallTag} 检测到缓冲 {subject} mode={PlaybackMode} stalled={observation.StalledSeconds:0.0}s dataFlowing={observation.DataFlowing} rate={FormatTransferRate(observation.InputRateBytesPerSec ?? 0)}");
                 }
                 _lastStallState = state;
                 ShowBufferingNotice(observation);
@@ -2099,7 +2144,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 Services.UpstreamReachabilityProbe.TryGetEndpoint(rawUrl, out var host, out var port, out _);
                 var endpoint = port > 0 ? $"{host}:{port}" : host;
                 LibmpvIptvClient.Diagnostics.Logger.Warn(
-                    $"{stallTag} 上游长时间无数据 channel={channel} mode={PlaybackMode} stalled={observation.StalledSeconds:0.0}s endpoint={endpoint} probing=true");
+                    $"{stallTag} 上游长时间无数据 {subject} mode={PlaybackMode} stalled={observation.StalledSeconds:0.0}s endpoint={endpoint} url={CurrentUrl} probing=true");
             }
             _lastStallState = state;
 
@@ -2108,7 +2153,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             {
                 _upstreamProbeInFlight = false;
                 LibmpvIptvClient.Diagnostics.Logger.Warn(
-                    $"[Probe] 上游探测超时未回传 channel={channel} mode={PlaybackMode} timeout=8s");
+                    $"[Probe] 上游探测超时未回传 {subject} mode={PlaybackMode} timeout=8s");
             }
 
             // Once a probe explained the stall (offline / source silent / inconclusive), keep that
@@ -2161,7 +2206,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             {
                 _upstreamProbeInFlight = false;
                 LibmpvIptvClient.Diagnostics.Logger.Warn(
-                    $"[Probe] 发起上游探测失败 channel={channel}: {ex.GetType().Name}");
+                    $"[Probe] 发起上游探测失败 {subject}: {ex.GetType().Name}");
                 ShowProbeFallbackNotice();
             }
         }
@@ -2185,7 +2230,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             Services.UpstreamReachabilityProbe.TryGetEndpoint(CurrentUrl, out var host, out var port, out _);
             var endpoint = port > 0 ? $"{host}:{port}" : host;
             LibmpvIptvClient.Diagnostics.Logger.Warn(
-                $"[Live] 直播信号中断，保持频道并等待恢复 channel={NoticeChannelName()} reason={reason} wait={_liveReconnect.WaitSeconds}s endpoint={endpoint} attempt=0");
+                $"[Live] 直播信号中断，保持频道并等待恢复 channel={NoticeChannelName()} reason={reason} wait={_liveReconnect.WaitSeconds}s endpoint={endpoint} url={CurrentUrl} attempt=0");
 
             _lastStallState = PlaybackStallState.Healthy;
             ShowReconnectNotice(nowUtc);
@@ -2456,11 +2501,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         /// </summary>
         public void ReportUpstreamProbeResult(int generation, UpstreamProbeResult result)
         {
-            var channel = NoticeChannelName();
+            var subject = PlaybackLogSubject();
             if (generation != _playbackGeneration)
             {
                 LibmpvIptvClient.Diagnostics.Logger.Debug(
-                    $"[Probe] 忽略过期的上游探测结果 channel={channel} reason=stale_generation outcome={result.Outcome} detail={result.Detail}");
+                    $"[Probe] 忽略过期的上游探测结果 {subject} reason=stale_generation outcome={result.Outcome} detail={result.Detail}");
                 return;
             }
 
@@ -2468,7 +2513,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             {
                 _upstreamProbeInFlight = false;
                 LibmpvIptvClient.Diagnostics.Logger.Debug(
-                    $"[Probe] 直播重连探测结果 channel={channel} endpoint={result.Endpoint} outcome={result.Outcome} detail={result.Detail}");
+                    $"[Probe] 直播重连探测结果 {subject} endpoint={result.Endpoint} outcome={result.Outcome} detail={result.Detail}");
                 // Reachable pulls the next reload forward; the reload itself confirms playback.
                 if (result.IsReachable) _reconnectProbeSawReachable = true;
                 return;
@@ -2482,13 +2527,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             if (_playbackStallWatchdog.State != PlaybackStallState.Unresponsive)
             {
                 LibmpvIptvClient.Diagnostics.Logger.Debug(
-                    $"[Probe] 忽略过期的上游探测结果 channel={channel} reason=stream_recovered outcome={result.Outcome} detail={result.Detail}");
+                    $"[Probe] 忽略过期的上游探测结果 {subject} reason=stream_recovered outcome={result.Outcome} detail={result.Detail}");
                 return;
             }
 
             _upstreamProbeInFlight = false;
             LibmpvIptvClient.Diagnostics.Logger.Warn(
-                $"[Probe] 上游探测结果 channel={channel} endpoint={result.Endpoint} outcome={result.Outcome} detail={result.Detail}");
+                $"[Probe] 上游探测结果 {subject} endpoint={result.Endpoint} url={CurrentUrl} outcome={result.Outcome} detail={result.Detail}");
 
             switch (result.Outcome)
             {
@@ -2539,17 +2584,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             }
 
             var mode = PlaybackMode;
-            var channel = NoticeChannelName();
-            var retryTag = mode switch
-            {
-                PlaybackMode.Live => "[Live]",
-                PlaybackMode.Vod => "[Vod]",
-                PlaybackMode.Replay => "[Replay]",
-                PlaybackMode.Timeshift => "[Timeshift]",
-                _ => "[Playback]"
-            };
+            var subject = PlaybackLogSubject();
+            var retryTag = PlaybackLogTag();
             var attempt = ++_playbackRetryAttempt;
-            LibmpvIptvClient.Diagnostics.Logger.Info($"{retryTag} 重试播放 channel={channel} mode={mode} attempt={attempt} reason=manual_retry");
+            LibmpvIptvClient.Diagnostics.Logger.Info($"{retryTag} 重试播放 {subject} mode={mode} attempt={attempt} reason=manual_retry");
 
             _playbackGeneration++;
             _playbackStallWatchdog.Reset();
@@ -2579,7 +2617,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     if (!ChannelPlaybackActions.TryResolveArchiveResumeUrl(raw, out url))
                     {
                         LibmpvIptvClient.Diagnostics.Logger.Warn(
-                            $"{retryTag} 重试播放被阻止 channel={channel} mode={mode} attempt={attempt} reason=archive_credential_resolve_failed");
+                            $"{retryTag} 重试播放被阻止 {subject} mode={mode} attempt={attempt} reason=archive_credential_resolve_failed");
                         return;
                     }
                 }
@@ -2591,7 +2629,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             catch (Exception ex)
             {
                 LibmpvIptvClient.Diagnostics.Logger.Warn(
-                    $"{retryTag} 重试播放失败 channel={channel} mode={mode} attempt={attempt} reason=exception error={ex.GetType().Name}: {ex.Message}");
+                    $"{retryTag} 重试播放失败 {subject} mode={mode} attempt={attempt} reason=exception error={ex.GetType().Name}: {ex.Message}");
             }
             finally
             {

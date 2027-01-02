@@ -81,17 +81,53 @@ namespace LibmpvIptvClient.Tests
             Logger.OnEntry += Handler;
             try
             {
-                Logger.Debug("[ChannelService] 频道数量 channels=10");
+                Logger.Debug("[RealtimeSubtitle] 字幕同步 tracks=10");
                 Logger.Info("[EPG] 节目单加载完成");
 
-                var channel = entries.FirstOrDefault(e => e.Category == "ChannelService");
-                Assert.IsNotNull(channel, "long domain tags beyond 13 chars must still be recognized");
-                Assert.AreEqual(LogLevel.Debug, channel!.Level);
-                Assert.AreEqual("DEBUG", channel.LevelText);
-                Assert.AreEqual("频道数量 channels=10", channel.Message);
-                Assert.IsTrue(channel.Caller.EndsWith("Log_EmitsStructuredEntry_AndSplitsDomainTag"));
-                StringAssert.Contains(channel.RawText, "[ChannelService]");
+                var subtitle = entries.FirstOrDefault(e => e.Category == "RealtimeSubtitle");
+                Assert.IsNotNull(subtitle, "long domain tags beyond 13 chars must still be recognized");
+                Assert.AreEqual(LogLevel.Debug, subtitle!.Level);
+                Assert.AreEqual("DEBUG", subtitle.LevelText);
+                Assert.AreEqual("字幕同步 tracks=10", subtitle.Message);
+                Assert.IsTrue(subtitle.Caller.EndsWith("Log_EmitsStructuredEntry_AndSplitsDomainTag"));
+                StringAssert.Contains(subtitle.RawText, "[RealtimeSubtitle]");
                 Assert.IsTrue(entries.Any(e => e.Category == "EPG" && e.Message == "节目单加载完成"));
+            }
+            finally
+            {
+                Logger.OnEntry -= Handler;
+                Logger.MinimumLevel = previous;
+            }
+        }
+
+        [TestMethod]
+        public void Log_NormalizesLegacyDomainAliases()
+        {
+            var previous = Logger.MinimumLevel;
+            var entries = new List<LogEntry>();
+            void Handler(LogEntry e) => entries.Add(e);
+            Logger.MinimumLevel = LogLevel.Info;
+            Logger.OnEntry += Handler;
+            try
+            {
+                Logger.Info("[mpv] 初始化参数");
+                Logger.Info("[HealthColor] 健康色");
+                Logger.Info("[Cursor] 光标");
+                Logger.Info("[LogoCache] 预热");
+                Logger.Info("[ChannelService] 频道");
+                Logger.Info("[Channel] 频道加载完成");
+
+                Assert.AreEqual("Player", entries.Single(e => e.Message == "初始化参数").Category);
+                Assert.AreEqual("Channel", entries.Single(e => e.Message == "健康色").Category);
+                Assert.AreEqual("Overlay", entries.Single(e => e.Message == "光标").Category);
+                Assert.AreEqual("Logo", entries.Single(e => e.Message == "预热").Category);
+                var legacy = entries.Single(e => e.Message == "频道");
+                Assert.AreEqual("Channel", legacy.Category);
+                StringAssert.Contains(legacy.RawText, "[Channel] 频道",
+                    "the canonical tag is written to the file too");
+                Assert.IsFalse(legacy.RawText.Contains("[ChannelService]"));
+                Assert.AreEqual(3, entries.Count(e => e.Category == "Channel"),
+                    "HealthColor, ChannelService and Channel all land in the same Channel module");
             }
             finally
             {
@@ -196,7 +232,7 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
-        public void Log_RedactsSecretsButKeepsDomain()
+        public void Log_KeepsFullAddressesButMasksStandaloneSecrets()
         {
             var previous = Logger.MinimumLevel;
             var entries = new List<LogEntry>();
@@ -208,7 +244,16 @@ namespace LibmpvIptvClient.Tests
                 Logger.Info("[Live] token=abc123 url=http://user:pass@host.example/x?token=secret");
                 var entry = entries.FirstOrDefault(e => e.Category == "Live");
                 Assert.IsNotNull(entry);
-                StringAssert.DoesNotMatch(entry!.Message, new System.Text.RegularExpressions.Regex("abc123|secret|user:pass"));
+                StringAssert.Contains(entry!.Message, "url=http://user:pass@host.example/x?token=secret",
+                    "addresses must reach the log verbatim");
+                StringAssert.Contains(entry.Message, "token=***",
+                    "standalone credential fields outside addresses stay masked");
+                StringAssert.DoesNotMatch(entry.Message, new System.Text.RegularExpressions.Regex("abc123"));
+
+                Logger.Info("[Live] 连接 192.168.1.50:8089 失败 fcc=239.0.0.1:8027");
+                var network = entries.Last(e => e.Category == "Live");
+                StringAssert.Contains(network.Message, "192.168.1.50:8089");
+                StringAssert.Contains(network.Message, "239.0.0.1:8027");
             }
             finally
             {

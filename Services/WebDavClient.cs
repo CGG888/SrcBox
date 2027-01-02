@@ -620,16 +620,8 @@ namespace LibmpvIptvClient.Services
         }
         static string SanUrl(string url)
         {
-            try
-            {
-                if (Uri.TryCreate(url, UriKind.Absolute, out var u))
-                {
-                    var port = u.IsDefaultPort ? "" : ":" + u.Port.ToString();
-                    var maskedHost = "***";
-                    return $"{u.Scheme}://{maskedHost}{port}{u.AbsolutePath}";
-                }
-            }
-            catch { }
+            // Addresses are logged verbatim: the debug log is local and masked hosts made WebDAV
+            // failures impossible to tell apart.
             return url;
         }
     }

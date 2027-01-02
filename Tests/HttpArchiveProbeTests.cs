@@ -86,7 +86,7 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
-        public async Task CredentialsInRedirect_AreMasked()
+        public async Task CredentialsInRedirect_AreLoggedVerbatim()
         {
             var handler = new StubHandler(_ =>
             {
@@ -97,8 +97,7 @@ namespace LibmpvIptvClient.Tests
 
             var verdict = await HttpArchiveProbe.DescribeAsync("http://relay.test/x", 1000, handler);
 
-            StringAssert.Contains(verdict, "http://user:***@relay.test/final");
-            Assert.IsFalse(verdict.Contains("secret", StringComparison.Ordinal));
+            StringAssert.Contains(verdict, "http://user:secret@relay.test/final");
         }
     }
 }

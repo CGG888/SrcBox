@@ -358,8 +358,8 @@ namespace LibmpvIptvClient
                 SetWindowPos(popupHandle, IntPtr.Zero, 0, 0, 0, 0,
                     SwpNoMove | SwpNoSize | SwpNoZOrder | SwpNoActivate | SwpFrameChanged);
                 var verified = GetWindowLong(popupHandle, GwlExStyle);
-                LibmpvIptvClient.Diagnostics.Logger.Info(
-                    $"[Playback] 浮层直通模式 - hwnd=0x{popupHandle.ToInt64():X}, style=0x{verified:X8}");
+                LibmpvIptvClient.Diagnostics.Logger.Debug(
+                    $"[Overlay] 播放提示浮层直通已启用 hwnd=0x{popupHandle.ToInt64():X} style=0x{verified:X8}");
             }
             catch { }
         }

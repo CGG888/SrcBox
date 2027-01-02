@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Net.Http;
 using System.Net.Http.Headers;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using LibmpvIptvClient.Diagnostics;
@@ -18,8 +17,6 @@ namespace LibmpvIptvClient.Services
     {
         public const int MaxRedirects = 2;
         private const int MaxBodySnippet = 160;
-
-        private static readonly Regex CredentialsRegex = new Regex(@"://([^:/@]+):([^@/]+)@", RegexOptions.Compiled);
 
         public static string Describe(string url, int timeoutMs = 2500)
             => DescribeAsync(url, timeoutMs, null).GetAwaiter().GetResult();
@@ -61,7 +58,7 @@ namespace LibmpvIptvClient.Services
                     if (IsRedirect(response.StatusCode) && response.Headers.Location != null)
                     {
                         var next = new Uri(current, response.Headers.Location);
-                        hops.Add($"{status} → {Mask(next.ToString())}");
+                        hops.Add($"{status} → {next}");
                         current = next;
                         continue;
                     }
@@ -116,7 +113,5 @@ namespace LibmpvIptvClient.Services
                 return "";
             }
         }
-
-        static string Mask(string url) => CredentialsRegex.Replace(url, "://$1:***@");
     }
 }

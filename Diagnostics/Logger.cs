@@ -63,6 +63,61 @@ namespace LibmpvIptvClient.Diagnostics
 
         private const int MaxBufferedEntries = 5000;
 
+        /// <summary>
+        /// Legacy tags are folded into the canonical module names the debug window groups by, so the same
+        /// subsystem never appears under two different types (e.g. [mpv]/[Cache] -> Player, [HealthColor]
+        /// -> Channel, [Cursor] -> Overlay). The canonical tag is also written to the log file.
+        /// </summary>
+        private static readonly Dictionary<string, string> CategoryAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["mpv"] = "Player",
+            ["Cache"] = "Player",
+            ["Media"] = "Player",
+            ["MediaInfo"] = "Player",
+            ["Audio"] = "Player",
+            ["Deinterlace"] = "Player",
+            ["Decoder"] = "Player",
+            ["MpvPlayerEngineAdapter"] = "Player",
+            ["VodProxy"] = "Vod",
+            ["VodWeb"] = "Vod",
+            ["VodPlayback"] = "Vod",
+            ["LogoCache"] = "Logo",
+            ["M3U Cache"] = "Playlist",
+            ["TxtDetect"] = "Playlist",
+            ["ChannelService"] = "Channel",
+            ["ChannelList"] = "Channel",
+            ["SourceLoader"] = "Channel",
+            ["SourceLoader.RememberChannel"] = "Channel",
+            ["SourceMemory"] = "Source",
+            ["HealthMemory"] = "Health",
+            ["ProbeMemory"] = "Probe",
+            ["HealthColor"] = "Channel",
+            ["Cursor"] = "Overlay",
+            ["Fullscreen"] = "Overlay",
+            ["Remote"] = "WebRemote",
+            ["Epg"] = "EPG",
+            ["Record"] = "Recording",
+            ["Recordings"] = "Recording",
+            ["Recordings.Remote"] = "Recording",
+            ["ScheduledRecord"] = "Recording",
+            ["StopRecording"] = "Recording",
+            ["BackRecord"] = "Recording",
+            ["RecordHTTP"] = "Recording",
+            ["Download"] = "Update",
+            ["Resume"] = "Playback",
+            ["Timeline"] = "Timeshift",
+            ["Program"] = "Timeshift",
+            ["Seek"] = "Playback",
+            ["BrowseHoverAudio"] = "Browse",
+            ["BrowseWall"] = "Browse",
+            ["Startup"] = "App",
+            ["UserDataStore.Load"] = "App",
+            ["UserDataStore.Save"] = "App",
+            ["SYSTEM"] = "App",
+            ["GatewayDiscovery"] = "Gateway",
+            ["MediaProbe"] = "Probe"
+        };
+
         private static readonly object _bufferLock = new object();
         private static readonly Queue<LogEntry> _buffer = new Queue<LogEntry>(MaxBufferedEntries);
 
@@ -94,10 +149,10 @@ namespace LibmpvIptvClient.Diagnostics
                 _debugLogFilePath = Path.Combine(_logDirectory, $"SrcBox-{_currentDate}.debug.log");
 
                 var stamp = DateTime.Now.ToString("HH:mm:ss.fff");
-                AppendLineLocked(ref _mainWriter, _logFilePath, $"[{stamp}][INFO][Logger] [SYSTEM] 日志文件创建: {_logFilePath}");
+                AppendLineLocked(ref _mainWriter, _logFilePath, $"[{stamp}][INFO][Logger] [App] 日志文件创建: {_logFilePath}");
                 if (MinimumLevel <= LogLevel.Debug)
                 {
-                    AppendLineLocked(ref _debugWriter, _debugLogFilePath, $"[{stamp}][INFO][Logger] [SYSTEM] Debug日志文件创建: {_debugLogFilePath}");
+                    AppendLineLocked(ref _debugWriter, _debugLogFilePath, $"[{stamp}][INFO][Logger] [App] Debug日志文件创建: {_debugLogFilePath}");
                 }
             }
         }
@@ -242,10 +297,11 @@ namespace LibmpvIptvClient.Diagnostics
         /// Splits the leading "[Tag]" from a message. Unlike the old fixed length rule this accepts any
         /// reasonable tag length, so "[ChannelService]" or "[M3U Cache]" are still recognized as domains.
         /// </summary>
-        private static void SplitTag(string message, out string category, out string body)
+        private static void SplitTag(string message, out string category, out string body, out bool hasTag)
         {
             category = "General";
             body = message;
+            hasTag = false;
             if (string.IsNullOrEmpty(message) || message[0] != '[') return;
 
             var endIdx = message.IndexOf(']', 1);
@@ -258,8 +314,9 @@ namespace LibmpvIptvClient.Diagnostics
                 if (c == '[' || c == ']' || c == '\r' || c == '\n') return;
             }
 
-            category = tag;
+            category = CategoryAliases.TryGetValue(tag, out var canonical) ? canonical : tag;
             body = message.Substring(endIdx + 1).TrimStart(' ', ']');
+            hasTag = true;
         }
 
         private static void RaiseMessage(string display)
@@ -288,7 +345,7 @@ namespace LibmpvIptvClient.Diagnostics
 
             var now = DateTime.Now;
             var redacted = LogRedactor.Redact(message ?? string.Empty);
-            SplitTag(redacted, out var category, out var body);
+            SplitTag(redacted, out var category, out var body, out var hasTag);
 
             var fileName = Path.GetFileNameWithoutExtension(filePath);
             var callerName = string.IsNullOrEmpty(fileName)
@@ -297,7 +354,10 @@ namespace LibmpvIptvClient.Diagnostics
 
             var levelText = LevelToText(level);
             var display = $"[{now:HH:mm:ss}] [{levelText}] [{category}] {body}";
-            var fileFormat = $"[{now:HH:mm:ss.fff}][{levelText}][{callerName}] {redacted}";
+            // Write the canonical domain tag to the file as well so aliases like [mpv] or [HealthColor]
+            // never split one module across two names.
+            var fileMessage = hasTag ? $"[{category}] {body}" : redacted;
+            var fileFormat = $"[{now:HH:mm:ss.fff}][{levelText}][{callerName}] {fileMessage}";
             var entry = new LogEntry(now, level, category, callerName, body, fileFormat);
 
             AddToBuffer(entry);
