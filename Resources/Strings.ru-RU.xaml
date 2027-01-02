@@ -664,7 +664,10 @@
   <sys:String x:Key="Shortcuts_Fullscreen">Полноэкранный режим</sys:String>
   <sys:String x:Key="Shortcuts_ChannelList">Список каналов</sys:String>
   <sys:String x:Key="Shortcuts_MinimalMode">Минимальный режим</sys:String>
-  <sys:String x:Key="Shortcuts_EpgToggle">Переключить EPG</sys:String>
+  <sys:String x:Key="Shortcuts_EpgToggle">Показать/скрыть EPG</sys:String>
+  <sys:String x:Key="Shortcuts_MediaInfo">Показать/скрыть информацию о видео</sys:String>
+  <sys:String x:Key="Shortcuts_WheelEpgArea">Колесо (область EPG)</sys:String>
+  <sys:String x:Key="Shortcuts_EpgWheel">Прокрутка шкалы EPG влево/вправо</sys:String>
   <sys:String x:Key="Shortcuts_DoubleClickVideo">Двойной клик на видео</sys:String>
   <sys:String x:Key="Shortcuts_FileChannel">Файл/Канал</sys:String>
   <sys:String x:Key="Shortcuts_OpenFile">Открыть файл</sys:String>
@@ -675,9 +678,9 @@
   <sys:String x:Key="Shortcuts_RefreshChannels">Обновить каналы</sys:String>
   <sys:String x:Key="Shortcuts_Volume">Громкость</sys:String>
   <sys:String x:Key="Shortcuts_Mute">Без звука</sys:String>
-  <sys:String x:Key="Shortcuts_VolumeUp">Громкость+</sys:String>
-  <sys:String x:Key="Shortcuts_VolumeDown">Громкость-</sys:String>
-  <sys:String x:Key="Shortcuts_MouseWheel">Колёсико мыши</sys:String>
+  <sys:String x:Key="Shortcuts_VolumeUp">Увеличить громкость</sys:String>
+  <sys:String x:Key="Shortcuts_VolumeDown">Уменьшить громкость</sys:String>
+  <sys:String x:Key="Shortcuts_MouseWheel">Колесо (область видео)</sys:String>
   <sys:String x:Key="Shortcuts_VolumeAdjust">Регулировка громкости</sys:String>
   <sys:String x:Key="Shortcuts_Other">Другое</sys:String>
   <sys:String x:Key="Shortcuts_DebugWindow">Окно отладки</sys:String>

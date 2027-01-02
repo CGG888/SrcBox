@@ -663,7 +663,10 @@
   <sys:String x:Key="Shortcuts_Fullscreen">全螢幕切換</sys:String>
   <sys:String x:Key="Shortcuts_ChannelList">頻道列表</sys:String>
   <sys:String x:Key="Shortcuts_MinimalMode">精簡模式</sys:String>
-  <sys:String x:Key="Shortcuts_EpgToggle">EPG開關</sys:String>
+  <sys:String x:Key="Shortcuts_EpgToggle">顯示/隱藏 EPG</sys:String>
+  <sys:String x:Key="Shortcuts_MediaInfo">顯示/隱藏視訊資訊</sys:String>
+  <sys:String x:Key="Shortcuts_WheelEpgArea">滾輪（EPG 區域）</sys:String>
+  <sys:String x:Key="Shortcuts_EpgWheel">左右移動 EPG 進度條</sys:String>
   <sys:String x:Key="Shortcuts_DoubleClickVideo">雙擊視訊區</sys:String>
   <sys:String x:Key="Shortcuts_FileChannel">檔案/頻道</sys:String>
   <sys:String x:Key="Shortcuts_OpenFile">打開檔案</sys:String>
@@ -674,10 +677,10 @@
   <sys:String x:Key="Shortcuts_RefreshChannels">重新整理頻道</sys:String>
   <sys:String x:Key="Shortcuts_Volume">音量</sys:String>
   <sys:String x:Key="Shortcuts_Mute">靜音</sys:String>
-  <sys:String x:Key="Shortcuts_VolumeUp">音量+</sys:String>
-  <sys:String x:Key="Shortcuts_VolumeDown">音量-</sys:String>
-  <sys:String x:Key="Shortcuts_MouseWheel">滾輪</sys:String>
-  <sys:String x:Key="Shortcuts_VolumeAdjust">音量調節</sys:String>
+  <sys:String x:Key="Shortcuts_VolumeUp">增大音量</sys:String>
+  <sys:String x:Key="Shortcuts_VolumeDown">減小音量</sys:String>
+  <sys:String x:Key="Shortcuts_MouseWheel">滾輪（視訊區域）</sys:String>
+  <sys:String x:Key="Shortcuts_VolumeAdjust">調整音量</sys:String>
   <sys:String x:Key="Shortcuts_Other">其他</sys:String>
   <sys:String x:Key="Shortcuts_DebugWindow">除錯視窗</sys:String>
   <sys:String x:Key="Shortcuts_Settings">設定</sys:String>

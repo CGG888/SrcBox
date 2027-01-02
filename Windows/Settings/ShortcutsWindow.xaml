@@ -37,6 +37,7 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
                         <TextBlock Grid.Row="0" Grid.Column="0" Text="Space" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
@@ -50,6 +51,10 @@
 
                         <TextBlock Grid.Row="3" Grid.Column="0" Text="&#x2191; / &#x2193;" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
                         <TextBlock Grid.Row="3" Grid.Column="1" Text="{DynamicResource Shortcuts_PrevNextChannel}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
+
+                        <!-- Mouse wheel over the EPG programme strip pans the EPG timeline instead of changing volume. -->
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource Shortcuts_WheelEpgArea}" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas" TextWrapping="Wrap"/>
+                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{DynamicResource Shortcuts_EpgWheel}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4" TextWrapping="Wrap"/>
                     </Grid>
 
                     <!-- 界面控制 -->
@@ -60,6 +65,7 @@
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
@@ -79,8 +85,11 @@
                         <TextBlock Grid.Row="3" Grid.Column="0" Text="E" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
                         <TextBlock Grid.Row="3" Grid.Column="1" Text="{DynamicResource Shortcuts_EpgToggle}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
 
-                        <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource Shortcuts_DoubleClickVideo}" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
-                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{DynamicResource Shortcuts_Fullscreen}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="Tab" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{DynamicResource Shortcuts_MediaInfo}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4" TextWrapping="Wrap"/>
+
+                        <TextBlock Grid.Row="5" Grid.Column="0" Text="{DynamicResource Shortcuts_DoubleClickVideo}" Foreground="{DynamicResource ShortcutsKeyTextBrush}" FontFamily="Consolas"/>
+                        <TextBlock Grid.Row="5" Grid.Column="1" Text="{DynamicResource Shortcuts_Fullscreen}" Foreground="{DynamicResource ShortcutsDescTextBrush}" Margin="20,0,0,4"/>
                     </Grid>
 
                     <!-- 文件/频道 -->
