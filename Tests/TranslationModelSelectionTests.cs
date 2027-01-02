@@ -238,6 +238,26 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public void AiApiPreset_KeepsItsOwnEndpointsForGlmModels()
+        {
+            var row = TranslationProviderRow.FromConfig(TranslationProviderPresets.CreateConfig("aiapi-network"));
+            Assert.AreEqual("glm-5.3-flash", row.Model);
+            Assert.AreEqual("https://api.aiapi.network/v1", row.BaseUrl);
+
+            row.Model = "deepseek-v4.1-flash";
+            row.Model = "glm-5.3-flash";
+
+            Assert.AreEqual("glm-5.3-flash", row.Model);
+            Assert.AreEqual(AiApiFormat.OpenAiChat, row.ApiFormat);
+            Assert.AreEqual("https://api.aiapi.network/v1", row.BaseUrl,
+                "a glm model must not redirect this preset to open.bigmodel.cn");
+
+            row.ApiFormat = AiApiFormat.AnthropicMessages;
+            Assert.AreEqual("https://api.aiapi.network", row.BaseUrl,
+                "the Anthropic format must not redirect this preset to api.anthropic.com");
+        }
+
+        [TestMethod]
         public void PresetAddresses_IncludeProviderSpecificAnthropicEndpoints()
         {
             var zhipu = TranslationProviderRow.FromConfig(TranslationProviderPresets.CreateConfig("zhipu-flash"));

@@ -232,6 +232,15 @@ namespace LibmpvIptvClient.Services.Translation
             },
             new()
             {
+                PresetId = "aiapi-network", DisplayName = "AI API (aiapi.network)", Kind = TranslationProviderKind.OpenAiCompatible,
+                Group = "global", BaseUrl = "https://api.aiapi.network/v1",
+                BaseUrlOpenAI = "https://api.aiapi.network/v1",
+                BaseUrlAnthropic = "https://api.aiapi.network", PinEndpoint = true,
+                DefaultModel = "glm-5.3-flash",
+                RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_Paid"
+            },
+            new()
+            {
                 PresetId = CustomOpenAiPresetId, DisplayName = "Custom OpenAI-compatible", Kind = TranslationProviderKind.OpenAiCompatible,
                 Group = "custom", BaseUrl = "", DefaultModel = "",
                 RequiresKey = false, QuotaHint = "RealtimeTranslation_PresetHint_Custom"
