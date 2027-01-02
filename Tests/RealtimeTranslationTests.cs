@@ -314,6 +314,10 @@ namespace LibmpvIptvClient.Tests
             var moonshot = TranslationProviderPresets.CreateConfig("moonshot");
             Assert.AreEqual("https://api.moonshot.cn/v1", moonshot.BaseUrl);
             Assert.AreEqual("kimi-k3.2-flash", moonshot.Model);
+
+            var aiApi = TranslationProviderPresets.CreateConfig("aiapi-network");
+            Assert.AreEqual("https://api.aiapi.network/v1", aiApi.BaseUrl);
+            Assert.AreEqual("glm-5.3-flash", aiApi.Model);
         }
 
         [TestMethod]
