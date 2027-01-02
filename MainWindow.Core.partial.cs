@@ -27,6 +27,7 @@ namespace LibmpvIptvClient
         private LibmpvIptvClient.Architecture.Presentation.View.MainWindowEpgManager? _epgManager;
         private LibmpvIptvClient.Architecture.Presentation.View.MainWindowSettingsManager? _settingsManager;
         private LibmpvIptvClient.Architecture.Presentation.View.MainWindowStartupManager? _startupManager;
+        private LibmpvIptvClient.Architecture.Presentation.View.UpdateFlowCoordinator? _updateCoordinator;
         private LibmpvIptvClient.Architecture.Presentation.View.MainWindowHistoryManager? _historyManager;
         private LibmpvIptvClient.Architecture.Presentation.View.MainWindowShellSyncManager? _shellSyncManager;
         private LibmpvIptvClient.Architecture.Presentation.View.MainWindowPlaybackTickManager? _playbackTickManager;
@@ -82,6 +83,8 @@ namespace LibmpvIptvClient
             _shell.ChannelPlaybackActions.PlaybackStarting += OnPlaybackStartingForAspect;
             _settingsManager = new LibmpvIptvClient.Architecture.Presentation.View.MainWindowSettingsManager(this, _shell, _overlayManager);
             _startupManager = new LibmpvIptvClient.Architecture.Presentation.View.MainWindowStartupManager(this, _shell);
+            _updateCoordinator = new LibmpvIptvClient.Architecture.Presentation.View.UpdateFlowCoordinator(
+                this, _shell.UpdateBadge, _startupManager, () => _shell.WindowStateActions.IsFullscreen);
             _historyManager = new LibmpvIptvClient.Architecture.Presentation.View.MainWindowHistoryManager(this, _shell, _userDataStore);
             _shellSyncManager = new LibmpvIptvClient.Architecture.Presentation.View.MainWindowShellSyncManager(this, _shell, _overlayManager);
             _playbackTickManager = new LibmpvIptvClient.Architecture.Presentation.View.MainWindowPlaybackTickManager(this, _shell, _overlayManager);

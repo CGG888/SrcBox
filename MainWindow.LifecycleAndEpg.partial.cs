@@ -171,10 +171,16 @@ namespace LibmpvIptvClient
         }
         internal void UpdatePlayPauseIconFromManager() => UpdatePlayPauseIcon();
 
-        internal void OpenSettings(int tabIndex = 0, bool triggerUpdateCheck = false)
+        internal void OpenSettings(int tabIndex = 0)
         {
-            _settingsManager?.OpenSettings(tabIndex, triggerUpdateCheck);
+            _settingsManager?.OpenSettings(tabIndex);
         }
+
+        /// <summary>Coordinator used by the title-bar dot and the settings "check updates" action.</summary>
+        internal UpdateFlowCoordinator? UpdateCoordinator => _updateCoordinator;
+
+        /// <summary>Called after settings saved a different update channel: clear cached state and re-check.</summary>
+        internal void HandleUpdateChannelChanged() => _updateCoordinator?.OnSavedChannelChanged();
 
         internal void ShowShortcuts()
         {

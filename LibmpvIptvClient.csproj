@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
@@ -11,9 +11,9 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Product>SrcBox</Product>
     <AssemblyTitle>SrcBox</AssemblyTitle>
-    <Version>1.1.33</Version>
-    <AssemblyVersion>1.1.33.0</AssemblyVersion>
-    <FileVersion>1.1.33.0</FileVersion>
+    <Version>1.1.32</Version>
+    <AssemblyVersion>1.1.32.0</AssemblyVersion>
+    <FileVersion>1.1.32.0</FileVersion>
     <!-- SignPath metadata restrictions require a clean product version without source-revision suffixes. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <GenerateProgramFile>false</GenerateProgramFile>
@@ -40,7 +40,6 @@
          ignored, pixel count validated before decoding). See RELEASE.md known issues. -->
     <PackageReference Include="SixLabors.ImageSharp" Version="2.1.13" />
     <PackageReference Include="System.Text.Encoding.CodePages" Version="8.0.0" />
-    <PackageReference Include="Downloader" Version="4.1.1" />
     <!-- Offline speech recognition for the web remote's push-to-talk: ONNX Runtime plus the Paraformer/
          SenseVoice front end. The model itself is downloaded on first use, not shipped. -->
     <PackageReference Include="ManySpeech.AliParaformerAsr" Version="1.1.9" />

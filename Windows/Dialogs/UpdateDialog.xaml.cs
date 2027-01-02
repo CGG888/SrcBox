@@ -1,237 +1,390 @@
-using System;
-using System.IO;
-using System.Net.Http;
+﻿using System;
 using System.Diagnostics;
-using System.Threading;
-using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Media;
 using System.Windows.Threading;
-using LibmpvIptvClient.Services;
-using LibmpvIptvClient.Architecture.Application.Settings;
-using Downloader;
-using System.Net;
+using LibmpvIptvClient.Architecture.Application.Updates;
+using LibmpvIptvClient.Architecture.Presentation.Mvvm.Update;
+using LibmpvIptvClient.Helpers;
+using MediaBrush = System.Windows.Media.Brush;
+using MediaColor = System.Windows.Media.Color;
 
 namespace LibmpvIptvClient
 {
+    /// <summary>
+    /// The only update window. Every update interaction (check result, curated release highlights,
+    /// download route, resumable download progress, install) happens here; no other update dialog or
+    /// confirmation box exists. The view binds itself to <see cref="UpdateWindowViewModel"/> by code.
+    /// </summary>
     public partial class UpdateDialog : Window
     {
-        private readonly ReleaseInfo? _info;
-        private HttpClient _http => LibmpvIptvClient.Services.HttpClientService.Instance.Client;
-        private string _downloadPath = "";
-        private int _cdnCount = 0;
-        private Downloader.DownloadService? _downSvc;
-        private bool _downloaderUsed = false;
-        private bool _paused = false;
-        private class Mirror
-        {
-            public string Name { get; set; } = "";
-            public string Url { get; set; } = "";
-            public override string ToString() => Name;
-        }
-        public UpdateDialog(ReleaseInfo? info)
+        private readonly UpdateWindowViewModel _vm;
+        private bool _syncRoute;
+        private double _progressPercent;
+
+        /// <summary>True when the user followed the "manage CDN routes" link; the coordinator then opens settings.</summary>
+        public bool ManageRoutesRequested { get; private set; }
+
+        public UpdateDialog(UpdateWindowViewModel viewModel)
         {
             InitializeComponent();
-            _info = info;
-            TxtNewVer.Text = info?.Version ?? "-";
-            TxtNotes.Text = info?.Notes ?? LibmpvIptvClient.Helpers.ResxLocalizer.Get("Update_NoNotes", "（无更新说明）");
-            LoadMirrors(info?.DownloadUrl ?? "");
+            _vm = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
+            _vm.StateChanged += OnStateChanged;
+            _vm.InstallRequested += OnInstallRequested;
+            _vm.ManageRoutesRequested += OnManageRoutesRequested;
+            Loaded += OnLoaded;
+            Closing += OnClosing;
+            Closed += OnClosed;
+            SizeChanged += (_, __) => Recenter();
         }
 
-        private void LoadMirrors(string officialUrl)
+        private async void OnLoaded(object sender, RoutedEventArgs e)
         {
             try
             {
-                if (!string.IsNullOrWhiteSpace(officialUrl))
-                {
-                    CbMirrors.Items.Add(new Mirror { Name = LibmpvIptvClient.Helpers.ResxLocalizer.Get("Update_Official", "官方"), Url = officialUrl });
-                }
-                var cdnList = LibmpvIptvClient.AppSettings.Current.UpdateCdnMirrors ?? new System.Collections.Generic.List<string>();
-                if (cdnList.Count == 0)
-                {
-                    // The shipped mirror list lives inside the assembly; the old code looked for a file the
-                    // published build never contained, so the CDN entries never showed up here either.
-                    cdnList = new System.Collections.Generic.List<string>(
-                        LibmpvIptvClient.Architecture.Application.Settings.CdnMirrorList.Load());
-                    if (cdnList.Count > 0)
-                    {
-                        LibmpvIptvClient.AppSettings.Current.UpdateCdnMirrors = cdnList;
-                        LibmpvIptvClient.AppSettings.Current.Save();
-                    }
-                }
-                _cdnCount = 0;
-                foreach (var u in cdnList)
-                {
-                    // 把官方URL映射到 CDN 前缀
-                    var mapped = !string.IsNullOrWhiteSpace(officialUrl) ? (u.TrimEnd('/') + "/" + officialUrl) : u;
-                    _cdnCount++;
-                    CbMirrors.Items.Add(new Mirror { Name = _cdnCount == 1 ? LibmpvIptvClient.Helpers.ResxLocalizer.Get("Update_Cdn", "CDN") : $"{LibmpvIptvClient.Helpers.ResxLocalizer.Get("Update_Cdn", "CDN")}-{_cdnCount}", Url = mapped });
-                }
-                if (CbMirrors.Items.Count > 0) CbMirrors.SelectedIndex = 0;
+                Render();
+                await _vm.InitializeAsync();
+                Render();
             }
             catch { }
         }
 
-        private async void BtnDownload_Click(object sender, RoutedEventArgs e)
+        private void OnClosed(object? sender, EventArgs e)
         {
-            try
-            {
-                if (CbMirrors.SelectedItem == null) return;
-                string url = "";
-                if (CbMirrors.SelectedItem is Mirror m) url = m.Url;
-                else url = CbMirrors.SelectedItem.ToString() ?? "";
-                if (string.IsNullOrWhiteSpace(url)) return;
-                BtnDownload.IsEnabled = false;
-                Pb.Value = 0;
-                TxtProgress.Text = LibmpvIptvClient.Helpers.ResxLocalizer.Get("Progress_Preparing", "准备...");
-
-                var tmp = System.IO.Path.GetTempPath();
-                var fileName = _info?.FileName;
-                if (string.IsNullOrWhiteSpace(fileName)) fileName = "SrcBox_Update.exe";
-                _downloadPath = System.IO.Path.Combine(tmp, fileName);
-                if (File.Exists(_downloadPath)) try { File.Delete(_downloadPath); } catch { }
-
-                var sw = Stopwatch.StartNew();
-                var usedDownloader = false;
-                try
-                {
-                    // 优先尝试使用 Downloader（支持多线程分块）
-                    LibmpvIptvClient.Diagnostics.Logger.Info("[Update] 使用 Downloader 多线程下载");
-                    var cfg = new DownloadConfiguration
-                    {
-                        ChunkCount = 8,
-                        ParallelDownload = true,
-                        MinimumSizeOfChunking = 2 * 1024 * 1024, // 小文件不分块
-                        RequestConfiguration = new RequestConfiguration
-                        {
-                            UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) SrcBox/1.0 Chrome/120.0.0.0 Safari/537.36",
-                            Accept = "*/*",
-                            KeepAlive = true,
-                            Proxy = new RegistryProxyProvider() // 与应用一致的系统代理
-                        }
-                    };
-                    _downSvc = new DownloadService(cfg);
-                    _downSvc.DownloadProgressChanged += (s2, e2) =>
-                    {
-                        try
-                        {
-                            Dispatcher.Invoke(() =>
-                            {
-                                var p = (int)Math.Round(e2.ProgressPercentage, MidpointRounding.AwayFromZero);
-                                Pb.Value = p;
-                                var totalMb = e2.TotalBytesToReceive > 0 ? (e2.TotalBytesToReceive / 1024.0 / 1024.0) : 0;
-                                var recvMb = e2.ReceivedBytesSize / 1024.0 / 1024.0;
-                                if (totalMb > 0)
-                                    TxtProgress.Text = $"{p}% ({recvMb:0.#}MB/{totalMb:0.#}MB) {e2.BytesPerSecondSpeed / 1024.0:0.0} KB/s";
-                                else
-                                    TxtProgress.Text = $"{recvMb:0.#}MB {e2.BytesPerSecondSpeed / 1024.0:0.0} KB/s";
-                            }, DispatcherPriority.Background);
-                        }
-                        catch { }
-                    };
-                    BtnPause.IsEnabled = true; // 新方法支持暂停/继续
-                    _downloaderUsed = true;
-                    await _downSvc.DownloadFileTaskAsync(url, _downloadPath);
-                    usedDownloader = true;
-                    BtnPause.IsEnabled = false; // 下载完成，禁用
-                }
-                catch
-                {
-                    LibmpvIptvClient.Diagnostics.Logger.Warn("[Update] Downloader 失败，回退到 HttpClient 单连接下载");
-                    // 回退：单连接 HttpClient 流式下载
-                    var resp = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
-                    resp.EnsureSuccessStatusCode();
-                    var total = resp.Content.Headers.ContentLength ?? -1;
-                    using (var input = await resp.Content.ReadAsStreamAsync())
-                    using (var output = File.OpenWrite(_downloadPath))
-                    {
-                        var buffer = new byte[81920];
-                        int read;
-                        long readTotal = 0;
-                        while ((read = await input.ReadAsync(buffer, 0, buffer.Length)) > 0)
-                        {
-                            await output.WriteAsync(buffer, 0, read);
-                            readTotal += read;
-                            if (total > 0)
-                            {
-                                Dispatcher.Invoke(() =>
-                                {
-                                    Pb.Maximum = total;
-                                    Pb.Value = readTotal;
-                                    var elapsed = sw.Elapsed.TotalSeconds;
-                                    var speed = elapsed > 0 ? readTotal / elapsed : 0;
-                                    var doneMb = readTotal / 1024.0 / 1024.0;
-                                    var totalMb = total / 1024.0 / 1024.0;
-                                    var speedKb = speed / 1024.0;
-                                    var percent = total > 0 ? (readTotal * 100.0 / total) : 0;
-                                    var eta = speed > 0 ? TimeSpan.FromSeconds(Math.Max(0, (total - readTotal) / speed)) : TimeSpan.Zero;
-                                    var etaLabel = LibmpvIptvClient.Helpers.ResxLocalizer.Get("Progress_ETA", "预计");
-                                    TxtProgress.Text = $"{doneMb:0.0}/{totalMb:0.0} MB  |  {percent:0}%  |  {speedKb:0.0} KB/s  |  {etaLabel} {eta:mm\\:ss}";
-                                }, DispatcherPriority.Background);
-                            }
-                        }
-                    }
-                    BtnPause.IsEnabled = false; // 旧方法不支持暂停/继续
-                }
-                TxtProgress.Text += usedDownloader ? "" : ("  |  100% " + LibmpvIptvClient.Helpers.ResxLocalizer.Get("Progress_Complete", "完成"));
-                BtnInstall.IsEnabled = true;
-            }
-            catch (Exception ex)
-            {
-                LibmpvIptvClient.Services.HttpClientService.Instance.InvalidateClient();
-                System.Windows.MessageBox.Show(this, string.Format(LibmpvIptvClient.Helpers.ResxLocalizer.Get("Err_DownloadFailed", "下载失败：\n{0}"), ex.Message), LibmpvIptvClient.Helpers.ResxLocalizer.Get("Err_UnhandledTitle", "错误"), MessageBoxButton.OK, MessageBoxImage.Error);
-                BtnDownload.IsEnabled = true;
-            }
+            try { _vm.StateChanged -= OnStateChanged; } catch { }
+            try { _vm.InstallRequested -= OnInstallRequested; } catch { }
+            try { _vm.ManageRoutesRequested -= OnManageRoutesRequested; } catch { }
         }
 
-        private void BtnPause_Click(object sender, RoutedEventArgs e)
+        private void OnStateChanged()
         {
             try
             {
-                if (!_downloaderUsed || _downSvc == null) return;
-                if (!_paused)
-                {
-                    _downSvc.Pause();
-                    _paused = true;
-                    LibmpvIptvClient.Diagnostics.Logger.Info("[Update] 下载已暂停");
-                    try { BtnPause.Content = LibmpvIptvClient.Helpers.ResxLocalizer.Get("UI_Resume", "继续"); } catch { }
-                }
-                else
-                {
-                    _downSvc.Resume();
-                    _paused = false;
-                    LibmpvIptvClient.Diagnostics.Logger.Info("[Update] 下载继续");
-                    try { BtnPause.Content = LibmpvIptvClient.Helpers.ResxLocalizer.Get("UI_Pause", "暂停"); } catch { }
-                }
+                if (Dispatcher.CheckAccess()) Render();
+                else Dispatcher.BeginInvoke(new Action(Render));
             }
-            catch (Exception ex)
-            {
-                LibmpvIptvClient.Diagnostics.Logger.Warn("[Update] 暂停/继续 操作失败: " + ex.Message);
-            }
+            catch { }
         }
 
-        private void BtnInstall_Click(object sender, RoutedEventArgs e)
+        private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
         {
-            try
+            // Closing never asks for confirmation. A running transfer is paused and keeps its partial
+            // file so the next open (or the next launch) continues where it stopped.
+            _vm.OnWindowClosing();
+        }
+
+        private void OnInstallRequested()
+        {
+            void CloseAndShutdown()
             {
-            if (!File.Exists(_downloadPath))
-            {
-                System.Windows.MessageBox.Show(this, LibmpvIptvClient.Helpers.ResxLocalizer.Get("Msg_InstallerNotFound", "未找到安装包，请先下载。"), LibmpvIptvClient.Helpers.ResxLocalizer.Get("Common_Tips", "提示"), MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
+                try { Close(); } catch { }
+                try { System.Windows.Application.Current?.Shutdown(); } catch { }
             }
-            var r = ModernMessageBox.Show(this,
-                LibmpvIptvClient.Helpers.ResxLocalizer.Get("Confirm_InstallUpdate", "即将关闭播放器并启动安装包，是否继续？"),
-                LibmpvIptvClient.Helpers.ResxLocalizer.Get("Common_Tips", "提示"),
-                MessageBoxButton.YesNo);
-                if (r != true) return;
-                Process.Start(new ProcessStartInfo(_downloadPath) { UseShellExecute = true });
-                System.Windows.Application.Current.Shutdown();
-            }
-            catch (Exception ex)
-            {
-                System.Windows.MessageBox.Show(this, string.Format(LibmpvIptvClient.Helpers.ResxLocalizer.Get("Err_StartInstallerFailed", "无法启动安装包：\n{0}"), ex.Message), LibmpvIptvClient.Helpers.ResxLocalizer.Get("Err_UnhandledTitle", "错误"), MessageBoxButton.OK, MessageBoxImage.Error);
-            }
+
+            if (Dispatcher.CheckAccess()) CloseAndShutdown();
+            else Dispatcher.BeginInvoke(new Action(CloseAndShutdown));
+        }
+
+        private void OnManageRoutesRequested()
+        {
+            ManageRoutesRequested = true;
+            try { Close(); } catch { }
         }
 
         private void BtnClose_Click(object sender, RoutedEventArgs e) => Close();
+
+        private void BtnViewNotes_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var url = _vm.ReleasePageUrl;
+                if (string.IsNullOrWhiteSpace(url)) return;
+                if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return;
+                if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) return;
+                Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+            }
+            catch { }
+        }
+
+        private void BtnManageRoutes_Click(object sender, RoutedEventArgs e)
+        {
+            try { _vm.RequestManageRoutes(); } catch { }
+        }
+
+        private void CbRoute_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_syncRoute) return;
+            try
+            {
+                if (CbRoute.SelectedItem is UpdateRoute route) _vm.SelectRoute(route);
+            }
+            catch { }
+        }
+
+        private async void BtnPrimary_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                switch (_vm.PrimaryAction)
+                {
+                    case UpdateWindowAction.Download:
+                    case UpdateWindowAction.Resume:
+                        await _vm.StartOrResumeDownloadAsync();
+                        break;
+                    case UpdateWindowAction.Retry:
+                        await _vm.RetryAsync();
+                        break;
+                    case UpdateWindowAction.Install:
+                        await _vm.InstallAsync();
+                        break;
+                    case UpdateWindowAction.Close:
+                        Close();
+                        break;
+                }
+            }
+            catch { }
+        }
+
+        private async void BtnSecondary_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                switch (_vm.SecondaryAction)
+                {
+                    case UpdateWindowAction.Pause:
+                        _vm.PauseDownload();
+                        break;
+                    case UpdateWindowAction.Retry:
+                        await _vm.RetryAsync();
+                        break;
+                    case UpdateWindowAction.Close:
+                        Close();
+                        break;
+                }
+            }
+            catch { }
+        }
+
+        private void ProgressHost_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateProgressWidth();
+
+        private void UpdateProgressWidth()
+        {
+            try
+            {
+                var width = ProgressHost.ActualWidth * Math.Clamp(_progressPercent, 0, 100) / 100.0;
+                ProgressFill.Width = Math.Max(0, Math.Min(ProgressHost.ActualWidth, width));
+            }
+            catch { }
+        }
+
+        private void Recenter()
+        {
+            try
+            {
+                if (!IsLoaded || Owner == null) return;
+                Left = Owner.Left + (Owner.ActualWidth - ActualWidth) / 2;
+                Top = Owner.Top + (Owner.ActualHeight - ActualHeight) / 2;
+            }
+            catch { }
+        }
+
+        private void Render()
+        {
+            var vm = _vm;
+            StatusPanel.Visibility = vm.IsStatusState ? Visibility.Visible : Visibility.Collapsed;
+            ReleasePanel.Visibility = vm.IsReleaseState ? Visibility.Visible : Visibility.Collapsed;
+
+            if (vm.IsStatusState) RenderStatus(vm);
+            if (vm.IsReleaseState) RenderRelease(vm);
+            RenderFooter(vm);
+
+            try { Dispatcher.BeginInvoke(new Action(Recenter), DispatcherPriority.Loaded); } catch { }
+        }
+
+        private void RenderStatus(UpdateWindowViewModel vm)
+        {
+            TxtStatusTitle.Text = vm.StatusTitle;
+            TxtStatusDetail.Text = vm.StatusDetail;
+            PbChecking.Visibility = vm.IsIndeterminate ? Visibility.Visible : Visibility.Collapsed;
+
+            switch (vm.State)
+            {
+                case UpdateWindowState.Checking:
+                    TxtStatusGlyph.Visibility = Visibility.Collapsed;
+                    break;
+                case UpdateWindowState.UpToDate:
+                    TxtStatusGlyph.Text = "\uE73E";
+                    TxtStatusGlyph.Foreground = Brush("UpdateSuccessBrush", MediaColor.FromRgb(0x1E, 0x9E, 0x43));
+                    TxtStatusGlyph.Visibility = Visibility.Visible;
+                    break;
+                case UpdateWindowState.NoPreviewAvailable:
+                    TxtStatusGlyph.Text = "\uE946";
+                    TxtStatusGlyph.Foreground = Brush("AccentBrush", MediaColor.FromRgb(0x35, 0xC7, 0x59));
+                    TxtStatusGlyph.Visibility = Visibility.Visible;
+                    break;
+                case UpdateWindowState.CheckFailed:
+                    TxtStatusGlyph.Text = "\uE7BA";
+                    TxtStatusGlyph.Foreground = Brush("UpdateErrorBrush", MediaColor.FromRgb(0xC6, 0x28, 0x28));
+                    TxtStatusGlyph.Visibility = Visibility.Visible;
+                    break;
+                default:
+                    TxtStatusGlyph.Visibility = Visibility.Collapsed;
+                    break;
+            }
+        }
+
+        private void RenderRelease(UpdateWindowViewModel vm)
+        {
+            TxtFoundTitle.Text = ResxLocalizer.Get("Update_FoundTitle", "发现新版本");
+            TxtNewVersion.Text = vm.NewVersionText;
+            TxtCurrentVersionPill.Text = vm.CurrentVersionText;
+            TxtNewVersionPill.Text = vm.NewVersionText;
+            TxtChannel.Text = vm.ChannelName;
+
+            PillChannel.Background = vm.IsPreview
+                ? Brush("UpdatePreviewSubtleBrush", MediaColor.FromArgb(0x33, 0xF5, 0xA5, 0x24))
+                : Brush("AccentSubtleBrush", MediaColor.FromArgb(0x33, 0x35, 0xC7, 0x59));
+            TxtChannel.Foreground = vm.IsPreview
+                ? Brush("UpdatePreviewBrush", MediaColor.FromRgb(0xB2, 0x6A, 0x00))
+                : Brush("AccentBrush", MediaColor.FromRgb(0x35, 0xC7, 0x59));
+
+            if (string.IsNullOrWhiteSpace(vm.ReleaseDateText))
+            {
+                TxtDate.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                TxtDate.Text = string.Format(ResxLocalizer.Get("Update_PublishedOn", "发布于 {0}"), vm.ReleaseDateText);
+                TxtDate.Visibility = Visibility.Visible;
+            }
+
+            TxtSummary.Text = vm.Summary;
+            TxtSummary.Visibility = vm.HasSummary ? Visibility.Visible : Visibility.Collapsed;
+
+            TxtHighlightsTitle.Text = ResxLocalizer.Get("Update_HighlightsTitle", "本次亮点");
+            TxtHighlightsTitle.Visibility = vm.HasHighlights ? Visibility.Visible : Visibility.Collapsed;
+            BtnViewNotes.Content = ResxLocalizer.Get("Update_ViewFullNotes", "查看完整更新说明 ↗");
+            BtnViewNotes.Visibility = vm.HasReleasePageLink ? Visibility.Visible : Visibility.Collapsed;
+            HighlightsHeader.Visibility = (vm.HasHighlights || vm.HasReleasePageLink) ? Visibility.Visible : Visibility.Collapsed;
+            HighlightsPanel.Visibility = vm.HasHighlights ? Visibility.Visible : Visibility.Collapsed;
+            BuildHighlights(vm);
+
+            DownloadCard.Visibility = vm.ShowDownloadCard ? Visibility.Visible : Visibility.Collapsed;
+            if (!vm.ShowDownloadCard) return;
+
+            if (!ReferenceEquals(CbRoute.ItemsSource, vm.Routes))
+            {
+                _syncRoute = true;
+                CbRoute.ItemsSource = vm.Routes;
+                CbRoute.SelectedItem = vm.SelectedRoute;
+                _syncRoute = false;
+            }
+            else if (!ReferenceEquals(CbRoute.SelectedItem, vm.SelectedRoute))
+            {
+                _syncRoute = true;
+                CbRoute.SelectedItem = vm.SelectedRoute;
+                _syncRoute = false;
+            }
+            CbRoute.IsEnabled = vm.CanChangeRoute;
+            CbRoute.ToolTip = vm.RouteToolTip;
+
+            TxtPercent.Text = vm.PercentText;
+            TxtSize.Text = vm.SizeText;
+            TxtRate.Text = vm.RateText;
+            TxtRate.Visibility = string.IsNullOrWhiteSpace(vm.RateText) ? Visibility.Collapsed : Visibility.Visible;
+
+            TxtRouteStatus.Text = vm.StatusMessage;
+            TxtRouteStatus.Visibility = vm.HasStatusMessage ? Visibility.Visible : Visibility.Collapsed;
+
+            TxtError.Text = vm.ErrorMessage;
+            ErrorBanner.Visibility = vm.HasError ? Visibility.Visible : Visibility.Collapsed;
+
+            _progressPercent = vm.ProgressPercent;
+            UpdateProgressWidth();
+        }
+
+        private void BuildHighlights(UpdateWindowViewModel vm)
+        {
+            HighlightsPanel.Children.Clear();
+            var primary = Brush("TextPrimaryBrush", MediaColor.FromRgb(0xEE, 0xEE, 0xEE));
+            var accent = Brush("AccentBrush", MediaColor.FromRgb(0x35, 0xC7, 0x59));
+
+            foreach (var highlight in vm.Highlights)
+            {
+                var title = (highlight.Title ?? "").Trim();
+                var description = (highlight.Description ?? "").Trim();
+                if (title.Length == 0 && description.Length == 0) continue;
+
+                var row = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+                var dot = new TextBlock
+                {
+                    Text = "\u25CF",
+                    FontSize = 7,
+                    Foreground = accent,
+                    Margin = new Thickness(2, 6, 10, 0),
+                    VerticalAlignment = VerticalAlignment.Top,
+                };
+                Grid.SetColumn(dot, 0);
+                row.Children.Add(dot);
+
+                var text = new TextBlock
+                {
+                    FontSize = 13,
+                    LineHeight = 20,
+                    TextWrapping = TextWrapping.Wrap,
+                    Foreground = primary,
+                };
+                if (title.Length > 0)
+                {
+                    text.Inlines.Add(new Run(title) { FontWeight = FontWeights.SemiBold });
+                    if (description.Length > 0) text.Inlines.Add(new Run("：" + description));
+                }
+                else
+                {
+                    text.Inlines.Add(new Run(description));
+                }
+                Grid.SetColumn(text, 1);
+                row.Children.Add(text);
+                HighlightsPanel.Children.Add(row);
+            }
+        }
+
+        private void RenderFooter(UpdateWindowViewModel vm)
+        {
+            BtnManageRoutes.Visibility = vm.CanManageRoutes ? Visibility.Visible : Visibility.Collapsed;
+
+            var primaryVisible = vm.PrimaryAction != UpdateWindowAction.None && !string.IsNullOrWhiteSpace(vm.PrimaryButtonText);
+            BtnPrimary.Visibility = primaryVisible ? Visibility.Visible : Visibility.Collapsed;
+            if (primaryVisible)
+            {
+                BtnPrimary.Content = vm.PrimaryButtonText;
+                BtnPrimary.IsEnabled = true;
+            }
+
+            var secondaryVisible = vm.SecondaryAction != UpdateWindowAction.None && !string.IsNullOrWhiteSpace(vm.SecondaryButtonText);
+            BtnSecondary.Visibility = secondaryVisible ? Visibility.Visible : Visibility.Collapsed;
+            if (secondaryVisible)
+            {
+                BtnSecondary.Content = vm.SecondaryButtonText;
+                BtnSecondary.IsEnabled = true;
+            }
+
+            Footer.Visibility = (primaryVisible || secondaryVisible || vm.CanManageRoutes) ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private MediaBrush Brush(string key, MediaColor fallback)
+        {
+            try
+            {
+                if (TryFindResource(key) is MediaBrush brush) return brush;
+            }
+            catch { }
+            return new SolidColorBrush(fallback);
+        }
     }
 }

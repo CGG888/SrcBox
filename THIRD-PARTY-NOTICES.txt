@@ -1,4 +1,4 @@
-﻿SRCBOX THIRD-PARTY NOTICES
+SRCBOX THIRD-PARTY NOTICES
 ==========================
 
 SrcBox's own source code is licensed under the MIT License; see LICENSE.txt.
@@ -22,12 +22,6 @@ attributions for those components.
 
 Non-Microsoft libraries
 ~~~~~~~~~~~~~~~~~~~~~~~
-Downloader 4.1.1
-  File: Downloader.dll
-  License: MIT
-  Copyright (c) 2021 Behzad Khosravifar
-  Source: https://github.com/bezzad/Downloader
-
 Fleck 1.2.0
   File: Fleck.dll
   License: MIT

@@ -1,61 +1,288 @@
 <Window x:Class="LibmpvIptvClient.UpdateDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="{DynamicResource Update_Title}" Height="420" Width="560" WindowStartupLocation="CenterOwner"
-        ResizeMode="NoResize" WindowStyle="None" Background="Transparent" ShowInTaskbar="False">
-    <Border Background="{DynamicResource AppBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="8">
-        <Grid Margin="0">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
-                <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
-            <Grid Grid.Row="0" Background="{DynamicResource TitleBarBrush}" Height="40">
-                <TextBlock Text="{DynamicResource Update_Title}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="16,0,0,0" VerticalAlignment="Center"/>
-                <Button Content="✕" Width="30" Height="30" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0"
-                        Background="Transparent" Foreground="#999" BorderThickness="0" Click="BtnClose_Click"/>
-            </Grid>
-            <Grid Grid.Row="1" Margin="16">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
-                <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="{DynamicResource Update_LatestVersion}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,6,0"/>
-                    <TextBlock x:Name="TxtNewVer" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold"/>
-                </StackPanel>
-                <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,8,0,8">
-                    <TextBlock Text="{DynamicResource Update_DownloadLine}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
-                    <ComboBox x:Name="CbMirrors" Width="360" Margin="8,0,0,0"/>
-                </StackPanel>
-                <GroupBox Grid.Row="2" Header="{DynamicResource Update_Notes}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" Background="{DynamicResource CardBackgroundBrush}">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <TextBlock x:Name="TxtNotes" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="8" />
-                    </ScrollViewer>
-                </GroupBox>
-                <Grid Grid.Row="3" Margin="0,8,0,4" VerticalAlignment="Center">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <ProgressBar x:Name="Pb" Grid.Column="0" Height="12" Margin="0,0,8,0"/>
-                    <TextBlock x:Name="TxtProgress" Grid.Column="1" Foreground="{DynamicResource TextSecondaryBrush}" TextAlignment="Right"
-                               FontFamily="Consolas" FontSize="12" VerticalAlignment="Center"
-                               Margin="0,0,0,0" />
-                </Grid>
-                <!-- Pause/Resume row -->
-                <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,0,0,6">
-                    <Button x:Name="BtnPause" Content="{DynamicResource UI_Pause}" Width="88" IsEnabled="False" Click="BtnPause_Click" Style="{StaticResource ChipButton}"/>
-                </StackPanel>
-                <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button x:Name="BtnDownload" Content="{DynamicResource Update_Download}" Width="96" Margin="0,0,8,0" Click="BtnDownload_Click" Style="{StaticResource ChipButton}"/>
-                    <Button x:Name="BtnInstall" Content="{DynamicResource Update_Install}" Width="100" IsEnabled="False" Click="BtnInstall_Click" Style="{StaticResource AccentButtonStyle}"/>
-                </StackPanel>
-            </Grid>
-            <Grid Grid.Row="2" Margin="16,0,16,16"/>
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="{DynamicResource Update_Title}" Width="640" SizeToContent="Height" MinHeight="300" MaxHeight="720"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize" WindowStyle="None"
+        Background="{DynamicResource AppBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="Microsoft YaHei UI, Microsoft YaHei, Segoe UI"
+        TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="Grayscale"
+        UseLayoutRounding="True" ShowInTaskbar="False"
+        Icon="pack://application:,,,/SrcBox;component/srcbox.ico">
+  <WindowChrome.WindowChrome>
+    <shell:WindowChrome CaptionHeight="44" GlassFrameThickness="0" CornerRadius="8" ResizeBorderThickness="0" UseAeroCaptionButtons="False"/>
+  </WindowChrome.WindowChrome>
+  <Window.Resources>
+    <Style x:Key="UpdatePrimaryButton" TargetType="{x:Type Button}">
+      <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+      <Setter Property="Foreground" Value="#0B1F14"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Height" Value="36"/>
+      <Setter Property="MinWidth" Value="96"/>
+      <Setter Property="Padding" Value="18,0"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type Button}">
+            <Border x:Name="bd" CornerRadius="8" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="Opacity" Value="0.88"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="bd" Property="Opacity" Value="0.72"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="bd" Property="Opacity" Value="0.45"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="UpdateSecondaryButton" TargetType="{x:Type Button}">
+      <Setter Property="Background" Value="{DynamicResource ChipButtonBackgroundBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource ChipButtonBorderBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Height" Value="36"/>
+      <Setter Property="MinWidth" Value="88"/>
+      <Setter Property="Padding" Value="16,0"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type Button}">
+            <Border x:Name="bd" CornerRadius="8" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource ChipButtonPressedBrush}"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="bd" Property="Opacity" Value="0.45"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="UpdateLinkButton" TargetType="{x:Type Button}">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="2,2"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type Button}">
+            <Border Background="Transparent" Padding="{TemplateBinding Padding}">
+              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Left"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.45"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="UpdateCloseButton" TargetType="{x:Type Button}">
+      <Setter Property="Width" Value="32"/>
+      <Setter Property="Height" Value="32"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type Button}">
+            <Border x:Name="bd" CornerRadius="6" Background="{TemplateBinding Background}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="#E81123"/>
+                <Setter Property="Foreground" Value="White"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="bd" Property="Opacity" Value="0.8"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <!-- Same themed ComboBox look as the settings dialog (ModernWpf default style + app input brushes) -->
+    <Style x:Key="UpdateComboStyle" TargetType="{x:Type ComboBox}" BasedOn="{StaticResource DefaultComboBoxStyle}">
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="Height" Value="32"/>
+      <Setter Property="Padding" Value="10,0,6,0"/>
+      <Setter Property="HorizontalContentAlignment" Value="Left"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+      <Setter Property="Background" Value="{DynamicResource SettingsInputBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource SettingsInputBorderBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="MaxDropDownHeight" Value="280"/>
+    </Style>
+  </Window.Resources>
+
+  <Border Background="{DynamicResource AppBackgroundBrush}" BorderBrush="{DynamicResource BorderBrushCommon}" BorderThickness="1" CornerRadius="10">
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="44"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+
+      <!-- Custom title bar (draggable through WindowChrome) -->
+      <Border Grid.Row="0" Background="Transparent">
+        <Grid Margin="18,0,10,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+            <Image Source="pack://application:,,,/SrcBox;component/srcbox.png" Width="18" Height="18" Margin="0,0,9,0"/>
+            <TextBlock Text="{DynamicResource Update_Title}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          </StackPanel>
+          <Button Grid.Column="2" Click="BtnClose_Click" Style="{StaticResource UpdateCloseButton}"
+                  shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                  AutomationProperties.Name="{DynamicResource Update_Close}"
+                  ToolTip="{DynamicResource Update_Close}">
+            <TextBlock Text="&#x2715;" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Button>
         </Grid>
-    </Border>
+      </Border>
+
+      <Grid Grid.Row="1" Margin="24,2,24,22">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="*"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Status pages: checking / up to date / no preview / check failed -->
+        <StackPanel x:Name="StatusPanel" Grid.Row="0" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,18,0,10">
+          <TextBlock x:Name="TxtStatusGlyph" FontFamily="Segoe MDL2 Assets" FontSize="30" HorizontalAlignment="Center" Foreground="{DynamicResource AccentBrush}" Visibility="Collapsed"/>
+          <ProgressBar x:Name="PbChecking" IsIndeterminate="True" Width="210" Height="4" Margin="0,6,0,4"
+                       Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource UpdateTrackBrush}"
+                       BorderThickness="0" Visibility="Collapsed"/>
+          <TextBlock x:Name="TxtStatusTitle" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" TextAlignment="Center"
+                     TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,10,0,0"/>
+          <TextBlock x:Name="TxtStatusDetail" FontSize="13" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                     Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0" MaxWidth="460" LineHeight="19"/>
+        </StackPanel>
+
+        <!-- Release page: curated headline + highlights + download card -->
+        <StackPanel x:Name="ReleasePanel" Grid.Row="0" Visibility="Collapsed">
+          <Border CornerRadius="12" Background="{DynamicResource AccentSubtleBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" Padding="20,18,20,18">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+              </Grid.ColumnDefinitions>
+              <Border Grid.Column="0" Width="56" Height="56" CornerRadius="13" Background="{DynamicResource CardBackgroundBrush}" VerticalAlignment="Top">
+                <Image Source="pack://application:,,,/SrcBox;component/srcbox.png" Width="40" Height="40" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
+              <StackPanel Grid.Column="1" Margin="16,0,12,0">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <TextBlock x:Name="TxtFoundTitle" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="TxtNewVersion" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,9,0,0" VerticalAlignment="Center">
+                  <Border Background="{DynamicResource ChipButtonBackgroundBrush}" CornerRadius="7" Padding="9,3" VerticalAlignment="Center">
+                    <TextBlock x:Name="TxtCurrentVersionPill" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" FontFamily="Cascadia Mono, Consolas"/>
+                  </Border>
+                  <TextBlock Text="&#x2192;" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" Margin="8,0,8,0" VerticalAlignment="Center"/>
+                  <Border Background="{DynamicResource AccentBrush}" CornerRadius="7" Padding="9,3" VerticalAlignment="Center">
+                    <TextBlock x:Name="TxtNewVersionPill" FontSize="12" FontWeight="Bold" Foreground="#0B1F14" FontFamily="Cascadia Mono, Consolas"/>
+                  </Border>
+                  <TextBlock x:Name="TxtDate" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+                <TextBlock x:Name="TxtSummary" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
+                           LineHeight="20" Margin="0,10,0,0" MaxHeight="42" TextTrimming="CharacterEllipsis"/>
+              </StackPanel>
+              <Border x:Name="PillChannel" Grid.Column="2" CornerRadius="9" Padding="10,3" VerticalAlignment="Top" Background="{DynamicResource AccentSubtleBrush}">
+                <TextBlock x:Name="TxtChannel" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
+              </Border>
+            </Grid>
+          </Border>
+
+          <Grid x:Name="HighlightsHeader" Margin="2,18,2,8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="TxtHighlightsTitle" Grid.Column="0" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+            <Button x:Name="BtnViewNotes" Grid.Column="1" Style="{StaticResource UpdateLinkButton}" Click="BtnViewNotes_Click" VerticalAlignment="Center"/>
+          </Grid>
+          <StackPanel x:Name="HighlightsPanel" Margin="2,0,2,0"/>
+
+          <Border x:Name="DownloadCard" Margin="0,18,0,0" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="10" Padding="16,14,16,14">
+            <StackPanel>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="1*"/>
+                  <ColumnDefinition Width="2*"/>
+                </Grid.ColumnDefinitions>
+                <ComboBox x:Name="CbRoute" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0"
+                          Style="{StaticResource UpdateComboStyle}" SelectionChanged="CbRoute_SelectionChanged"/>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto"/>
+                      <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="TxtPercent" Grid.Column="0" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" FontFamily="Cascadia Mono, Consolas" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="TxtSize" Grid.Column="1" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontFamily="Cascadia Mono, Consolas"/>
+                  </Grid>
+                  <TextBlock x:Name="TxtRate" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+              </Grid>
+              <Grid x:Name="ProgressHost" Height="6" Margin="0,12,0,0" SizeChanged="ProgressHost_SizeChanged" Background="Transparent">
+                <Border CornerRadius="3" Background="{DynamicResource UpdateTrackBrush}"/>
+                <Border x:Name="ProgressFill" CornerRadius="3" Background="{DynamicResource AccentBrush}" HorizontalAlignment="Left" Width="0"/>
+              </Grid>
+              <TextBlock x:Name="TxtRouteStatus" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
+              <Border x:Name="ErrorBanner" CornerRadius="8" Background="{DynamicResource UpdateErrorSubtleBrush}" Padding="12,9" Margin="0,12,0,0" Visibility="Collapsed">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="&#xE7BA;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{DynamicResource UpdateErrorBrush}" VerticalAlignment="Top" Margin="0,2,8,0"/>
+                  <TextBlock x:Name="TxtError" FontSize="12.5" Foreground="{DynamicResource UpdateErrorBrush}" TextWrapping="Wrap" VerticalAlignment="Center" MaxWidth="500"/>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <!-- Footer: manage CDN routes on the left, actions on the right -->
+        <Grid x:Name="Footer" Grid.Row="1" Margin="0,16,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <Button x:Name="BtnManageRoutes" Grid.Column="0" Content="{DynamicResource Update_ManageRoutes}" Style="{StaticResource UpdateLinkButton}"
+                  HorizontalAlignment="Left" VerticalAlignment="Center" Click="BtnManageRoutes_Click"/>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+            <Button x:Name="BtnSecondary" Style="{StaticResource UpdateSecondaryButton}" Click="BtnSecondary_Click"/>
+            <Button x:Name="BtnPrimary" Style="{StaticResource UpdatePrimaryButton}" Margin="10,0,0,0" Click="BtnPrimary_Click"/>
+          </StackPanel>
+        </Grid>
+      </Grid>
+    </Grid>
+  </Border>
 </Window>

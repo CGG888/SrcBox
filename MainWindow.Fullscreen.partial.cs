@@ -96,7 +96,7 @@ namespace LibmpvIptvClient
                                 }
                                 return false;
                             },
-                            OpenUpdateFlow: () => OpenSettings(0, triggerUpdateCheck: true),
+                            OpenUpdateFlow: () => _updateCoordinator?.OpenFromBadge(),
                             OpenBrowse: OpenBrowse,
                             OpenVod: () => { if (_shell.WindowStateActions.IsFullscreen) ToggleFullscreen(false); OpenVodResourcesFromToolbar(); },
                             OpenMultiScreen: (count) => OpenMultiScreen(count),

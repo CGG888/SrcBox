@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Net.Http;
 using System.Runtime.InteropServices;
@@ -890,7 +890,7 @@ namespace LibmpvIptvClient
             _shell.VodDock.PlaybackProxySettingsRequested += () => OpenSettings(SettingsWindow.VodTabIndex);
             _shell.ShortcutActions.RequestSearchVod += () => { try { VodDock.FocusSearch(); } catch { } };
             InitVodPlayback();
-            _shell.UpdateBadge.RequestOpenUpdateFlow += () => OpenSettings(0, triggerUpdateCheck: true);
+            _shell.UpdateBadge.RequestOpenUpdateFlow += () => _updateCoordinator?.OpenFromBadge();
             _shell.UpdateBadge.Changed += SyncUpdateBadgeToTopOverlay;
             _shell.ShortcutActions.RequestShowShortcuts += () => ShowShortcuts();
             _shell.ShortcutActions.RequestStartRecording += () => { try { _recordingManager?.ToggleRecordNow(); } catch { } };
@@ -1054,7 +1054,7 @@ namespace LibmpvIptvClient
                                     }
                                     return false;
                                 },
-                            OpenUpdateFlow: () => OpenSettings(0, triggerUpdateCheck: true),
+                            OpenUpdateFlow: () => _updateCoordinator?.OpenFromBadge(),
                             OpenBrowse: OpenBrowse,
                             OpenMultiScreen: (count) => OpenMultiScreen(count),
                             RealtimeSubtitleToggled: (val) => SetRealtimeSubtitleEnabled(val),

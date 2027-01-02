@@ -229,7 +229,6 @@ MIT License 仅适用于本项目自身代码，不构成对任何第三方视�
 - [libmpv](https://mpv.io/) - 强大的跨平台媒体播放引擎
 - [ModernWpf](https://github.com/AngelSoyoso/ModernWpf) - WPF 现代化 UI 库
 - [VitePress](https://vitepress.dev/) - 静态文档站点生成器
-- [Downloader](https://github.com/bezzad/Downloader) - 多线程分段下载库（更新器使用）
 - [SixLabors.ImageSharp](https://github.com/SixLabors/ImageSharp) - 纯托管 WebP 海报编解码
 - [QRCoder](https://github.com/codebude/QRCoder) - 二维码生成（Web 远程控制）
 - [Microsoft.Xaml.Behaviors.Wpf](https://github.com/microsoft/XamlBehaviorsWpf) - XAML 行为支持（频道预览浮层）

@@ -1,4 +1,4 @@
-﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
   <sys:String x:Key="UI_TabApplication">应用</sys:String>
@@ -37,7 +37,7 @@
 
   <sys:String x:Key="UI_CdnLines">CDN线路</sys:String>
   <sys:String x:Key="UI_Cdn_Example">例如 https://gh-proxy.org</sys:String>
-  <sys:String x:Key="UI_Cdn_Help">CDN（内容分发网络）用于加速 GitHub 文件的下载。如果检查更新或下载失败，请尝试切换或添加新的镜像线路。</sys:String>
+  <sys:String x:Key="UI_Cdn_Help">CDN（内容分发网络）用于加速 GitHub 文件的下载。升级窗口的下载线路会直接读取此列表；检查更新或下载失败时，可在此增删、排序或测速线路。</sys:String>
   <sys:String x:Key="UI_Add">添加</sys:String>
   
   <!-- Time Override -->
@@ -90,8 +90,10 @@
   <sys:String x:Key="UI_CheckUpdate">检查更新</sys:String>
   <sys:String x:Key="UI_ViewUpdate">查看更新</sys:String>
   <sys:String x:Key="UI_ProjectSupport">项目与支持</sys:String>
-  <sys:String x:Key="UI_GitHubHome">GitHub 项目主页</sys:String>
-  <sys:String x:Key="UI_Feedback">问题反馈</sys:String>
+  <sys:String x:Key="UI_GitHubHome">GitHub</sys:String>
+  <sys:String x:Key="UI_Feedback">Issues</sys:String>
+  <sys:String x:Key="UI_OfficialSite">官网</sys:String>
+  <sys:String x:Key="UI_Sponsor">赞助</sys:String>
   <sys:String x:Key="UI_License">开源许可证</sys:String>
   <sys:String x:Key="UI_ThirdParty">第三方声明</sys:String>
 
@@ -1597,4 +1599,51 @@
   <sys:String x:Key="MediaInfo_UnitChannels">声道</sys:String>
   <sys:String x:Key="MediaInfo_ValueDefaultTrack">默认音轨</sys:String>
   <sys:String x:Key="MediaInfo_ValueStopped">未播放</sys:String>
+  <!-- Update window and update channel -->
+  <sys:String x:Key="UI_UpdateChannel">更新通道</sys:String>
+  <sys:String x:Key="UI_UpdateChannelHint">稳定版仅检查正式版本；预览版仅检查预发行版本。切换后保存生效。</sys:String>
+  <sys:String x:Key="Update_FoundTitle">发现新版本</sys:String>
+  <sys:String x:Key="Update_ChannelStable">稳定版</sys:String>
+  <sys:String x:Key="Update_ChannelPreview">预览版</sys:String>
+  <sys:String x:Key="Update_UpToDate">当前已是最新版本</sys:String>
+  <sys:String x:Key="Update_NoPreviewAvailable">当前没有可用的预览版本</sys:String>
+  <sys:String x:Key="Update_CurrentVersionLine">当前版本 v{0} · {1}</sys:String>
+  <sys:String x:Key="Update_Checking">正在检查更新…</sys:String>
+  <sys:String x:Key="Update_CheckFailed">检查更新失败</sys:String>
+  <sys:String x:Key="Update_CheckFailedDetail">请检查网络连接后重试。</sys:String>
+  <sys:String x:Key="Update_PublishedOn">发布于 {0}</sys:String>
+  <sys:String x:Key="Update_HighlightsTitle">本次亮点</sys:String>
+  <sys:String x:Key="Update_ViewFullNotes">查看完整更新说明 ↗</sys:String>
+  <sys:String x:Key="Update_DownloadUpdate">下载更新</sys:String>
+  <sys:String x:Key="Update_ContinueDownload">继续下载</sys:String>
+  <sys:String x:Key="Update_Retry">重试</sys:String>
+  <sys:String x:Key="Update_Later">稍后</sys:String>
+  <sys:String x:Key="Update_Close">关闭</sys:String>
+  <sys:String x:Key="Update_Paused">已暂停</sys:String>
+  <sys:String x:Key="Update_Interrupted">下载已中断</sys:String>
+  <sys:String x:Key="Update_InstallReady">下载完成，可以安装</sys:String>
+  <sys:String x:Key="Update_InstallFailed">无法启动安装包：{0}</sys:String>
+  <sys:String x:Key="Update_Launching">正在启动安装程序…</sys:String>
+  <sys:String x:Key="Update_VerifiedSize">已校验 · {0} MB</sys:String>
+  <sys:String x:Key="Update_Verified">已校验</sys:String>
+  <sys:String x:Key="Update_BytesOfTotal">{0} / {1} MB</sys:String>
+  <sys:String x:Key="Update_DownloadedMb">已下载 {0} MB</sys:String>
+  <sys:String x:Key="Update_NotDownloaded">尚未下载</sys:String>
+  <sys:String x:Key="Update_SpeedFormat">{0:0.0} MB/s</sys:String>
+  <sys:String x:Key="Update_EtaFormat">剩余约 {0}</sys:String>
+  <sys:String x:Key="Update_ResumeHint">已下载 {0}%，可继续下载</sys:String>
+  <sys:String x:Key="Update_Verifying">正在校验安装包…</sys:String>
+  <sys:String x:Key="Update_Retrying">网络波动，正在重试…</sys:String>
+  <sys:String x:Key="Update_SwitchingSource">已切换到 {0}</sys:String>
+  <sys:String x:Key="Update_RouteTooltip">下载线路</sys:String>
+  <sys:String x:Key="Update_RouteAuto">自动选择（推荐）</sys:String>
+  <sys:String x:Key="Update_RouteAutoTip">官方优先，失败时自动切换自定义 CDN 快速通道</sys:String>
+  <sys:String x:Key="Update_RouteOfficial">官方线路（GitHub）</sys:String>
+  <sys:String x:Key="Update_RouteOfficialDirect">官方线路（直连）</sys:String>
+  <sys:String x:Key="Update_RouteQuick">快速通道 {0} · {1}</sys:String>
+  <sys:String x:Key="Update_ManageRoutes">管理 CDN 线路…</sys:String>
+  <sys:String x:Key="Update_InsufficientSpace">磁盘可用空间不足，无法下载更新。</sys:String>
+  <sys:String x:Key="Update_DownloadFailedShort">下载失败</sys:String>
+  <sys:String x:Key="Update_NoDownloadUrl">未找到可用的安装包下载地址。</sys:String>
+  <sys:String x:Key="Update_PackageMissing">安装包已不存在，请重新下载。</sys:String>
 </ResourceDictionary>

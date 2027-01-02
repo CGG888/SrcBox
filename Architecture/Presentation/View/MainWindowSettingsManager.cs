@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using LibmpvIptvClient.Architecture.Application.Player;
+using LibmpvIptvClient.Architecture.Application.Settings;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
 using LibmpvIptvClient.Diagnostics;
 
@@ -19,7 +20,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             _overlayManager = overlayManager;
         }
 
-        public void OpenSettings(int tabIndex = 0, bool triggerUpdateCheck = false)
+        public void OpenSettings(int tabIndex = 0)
         {
             // Fullscreen is applied to the main window itself, so the settings window is always owned by it.
             var owner = (Window)_window;
@@ -33,10 +34,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                         // saving, so without reloading it would write stale control values back over
                         // anything changed in the meantime (e.g. the decoder picked from the menu).
                         try { existing.ReloadFromSettings(AppSettings.Current); } catch { }
+                        try { existing.SetUpdateCoordinator(_window.UpdateCoordinator); } catch { }
                         try { existing.Owner = owner; } catch { }
                         try { existing.SelectTab(tabIndex); } catch { }
                         try { existing.Activate(); existing.Topmost = existing.Topmost; } catch { }
-                        if (triggerUpdateCheck) { try { existing.TriggerUpdateCheck(); } catch { } }
                         return;
                     }
                 }
@@ -44,6 +45,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             catch { }
             var browseGroups = _shell.ChannelGroups.Select(g => g.Name).ToList();
             var dlg = new SettingsWindow(AppSettings.Current, browseGroups) { Owner = owner };
+            try { dlg.SetUpdateCoordinator(_window.UpdateCoordinator); } catch { }
             dlg.DebugRequested += () => _window.OpenDebugWindowFromManager();
             try { dlg.Topmost = _shell.WindowStateActions.IsFullscreen; } catch { }
 
@@ -53,7 +55,6 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             dlg.ApplySettingsRequested += ApplySettings;
             try { dlg.SelectTab(tabIndex); } catch { }
             dlg.Show();
-            if (triggerUpdateCheck) { try { dlg.TriggerUpdateCheck(); } catch { } }
         }
 
         /// <summary>
@@ -124,6 +125,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             AppSettings.Current.CustomLogoUrl = settings.CustomLogoUrl;
             AppSettings.Current.TimeshiftHours = settings.TimeshiftHours;
             AppSettings.Current.UpdateCdnMirrors = settings.UpdateCdnMirrors;
+            var oldUpdateChannel = UpdateChannelOptions.Normalize(old.UpdateChannel);
+            var newUpdateChannel = UpdateChannelOptions.Normalize(settings.UpdateChannel);
+            AppSettings.Current.UpdateChannel = newUpdateChannel;
             AppSettings.Current.EnableProtocolAdaptive = settings.EnableProtocolAdaptive;
             AppSettings.Current.HlsStartAtLiveEdge = settings.HlsStartAtLiveEdge;
             AppSettings.Current.HlsReadaheadSecs = settings.HlsReadaheadSecs;
@@ -312,6 +316,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             }
             catch { }
             AppSettings.Current.Save();
+            if (!string.Equals(oldUpdateChannel, newUpdateChannel, StringComparison.Ordinal))
+            {
+                // Channel changed: drop the cached release/dot of the old track and check the new one.
+                try { _window.HandleUpdateChannelChanged(); } catch { }
+            }
             // Seek bar style takes effect at once: both bars read the same setting and repaint.
             try { _window.ApplySeekBarStyle(); } catch { }
             // Video-top overlay visibility/delay takes effect immediately as well.

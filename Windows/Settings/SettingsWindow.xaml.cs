@@ -13,8 +13,11 @@ using System.Windows.Media.Animation;
 using System.Text.Json;
 using LibmpvIptvClient.Architecture.Application.Settings;
 using LibmpvIptvClient.Architecture.Application.Shared;
+using LibmpvIptvClient.Architecture.Application.Updates;
 using LibmpvIptvClient.Architecture.Core;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings;
+using LibmpvIptvClient.Architecture.Presentation.Mvvm.Update;
+using LibmpvIptvClient.Architecture.Presentation.View;
 using LibmpvIptvClient.Diagnostics;
 using LibmpvIptvClient.Helpers;
 using LibmpvIptvClient.Services.WebRemote;
@@ -31,7 +34,6 @@ namespace LibmpvIptvClient
         private readonly SettingsPlaybackViewModel _playbackViewModel = new();
         private readonly SettingsTimeOverrideViewModel _timeOverrideViewModel = new();
         private readonly SettingsCdnViewModel _cdnViewModel = new();
-        private readonly SettingsUpdateViewModel _updateViewModel;
         private readonly SettingsEpgDrawerViewModel _epgDrawerViewModel = new();
         private readonly SettingsTimeshiftDrawerViewModel _timeshiftDrawerViewModel = new();
         private readonly SettingsLogoDrawerViewModel _logoDrawerViewModel = new();
@@ -41,7 +43,6 @@ namespace LibmpvIptvClient
         private readonly SettingsWebDavActionsViewModel _webDavActionsViewModel;
         private readonly SettingsShellActionsViewModel _shellActionsViewModel = new();
         private readonly SettingsLegalActionsViewModel _legalActionsViewModel;
-        private readonly SettingsUpdateActionsViewModel _updateActionsViewModel;
         private readonly SettingsCdnActionsViewModel _cdnActionsViewModel;
         private readonly SettingsTimePreviewActionsViewModel _timePreviewActionsViewModel;
         private readonly SettingsWindowUiActionsViewModel _windowUiActionsViewModel;
@@ -58,12 +59,18 @@ namespace LibmpvIptvClient
         private LogoConfig _tempLogo;
         private RecordingConfig _tempRecording;
         private HttpHeaderConfig _tempHttpHeader;
+        private string _currentVersion = "0.0.0";
+        private UpdateFlowCoordinator? _updateCoordinator;
+
+        /// <summary>The settings dialog lives in the main window flow; the coordinator opens the update window.</summary>
+        public void SetUpdateCoordinator(UpdateFlowCoordinator? coordinator) => _updateCoordinator = coordinator;
         
         // private FrameworkElement? _currentDrawer;
 
         public SettingsWindow(PlaybackSettings current, IEnumerable<string>? browseGroups = null)
         {
             InitializeComponent();
+            _currentVersion = ResolveCurrentVersion();
             LoadBrowseScopeOptions(browseGroups, current.BrowseScopeGroup);
             try { VodSettingsControl?.LoadSettings(current?.Vod); } catch { }
             try { RealtimeTranslationControl?.LoadSettings(current?.RealtimeTranslation); } catch { }
@@ -73,14 +80,11 @@ namespace LibmpvIptvClient
                 var legalService = SrcBoxArchitectureHost.Kernel.Resolve<ISettingsLegalDocumentService>();
                 var localizationService = SrcBoxArchitectureHost.Kernel.Resolve<ILocalizationService>();
                 var webDavService = SrcBoxArchitectureHost.Kernel.Resolve<IWebDavSettingsService>();
-                var updateService = SrcBoxArchitectureHost.Kernel.Resolve<IUpdateService>();
                 var themeService = SrcBoxArchitectureHost.Kernel.Resolve<IThemeTitleBarService>();
                 _legalDocumentsViewModel = new SettingsLegalDocumentsViewModel(legalService, localizationService);
                 _webDavViewModel = new SettingsWebDavViewModel(localizationService, webDavService);
                 _webDavActionsViewModel = new SettingsWebDavActionsViewModel(_webDavViewModel, localizationService);
                 _legalActionsViewModel = new SettingsLegalActionsViewModel(_legalDocumentsViewModel, localizationService);
-                _updateViewModel = new SettingsUpdateViewModel(updateService);
-                _updateActionsViewModel = new SettingsUpdateActionsViewModel(_updateViewModel, localizationService);
                 _windowUiActionsViewModel = new SettingsWindowUiActionsViewModel(_appearanceViewModel, _timeOverrideViewModel, themeService, localizationService);
             }
             catch
@@ -94,8 +98,6 @@ namespace LibmpvIptvClient
                 _webDavViewModel = new SettingsWebDavViewModel(localizationService, webDavService);
                 _webDavActionsViewModel = new SettingsWebDavActionsViewModel(_webDavViewModel, localizationService);
                 _legalActionsViewModel = new SettingsLegalActionsViewModel(_legalDocumentsViewModel, localizationService);
-                _updateViewModel = new SettingsUpdateViewModel(new GithubUpdateService(LibmpvIptvClient.Services.HttpClientService.Instance.Client));
-                _updateActionsViewModel = new SettingsUpdateActionsViewModel(_updateViewModel, localizationService);
                 _windowUiActionsViewModel = new SettingsWindowUiActionsViewModel(_appearanceViewModel, _timeOverrideViewModel, themeService, localizationService);
             }
             _cdnActionsViewModel = new SettingsCdnActionsViewModel(_cdnViewModel);
@@ -324,8 +326,8 @@ namespace LibmpvIptvClient
             _cdnViewModel.Load(current.UpdateCdnMirrors);
             ListCdn.ItemsSource = _cdnViewModel.CdnList;
             
-            if (TxtVersionInline != null) TxtVersionInline.Text = $"v{_updateViewModel.CurrentVersion}";
-            _ = CheckUpdateInlineAsync(false);
+            if (TxtVersionInline != null) TxtVersionInline.Text = $"v{_currentVersion}";
+            try { SetComboByTag(CbUpdateChannel, UpdateChannelOptions.Normalize(current.UpdateChannel)); } catch { }
             
             try
             {
@@ -690,6 +692,7 @@ namespace LibmpvIptvClient
                 // CDN 列表
                 _cdnViewModel.Load(s.UpdateCdnMirrors);
                 ListCdn.ItemsSource = _cdnViewModel.CdnList;
+                try { SetComboByTag(CbUpdateChannel, UpdateChannelOptions.Normalize(s.UpdateChannel)); } catch { }
                 // WebDAV
                 SetWebDavFields(s.WebDav);
 
@@ -874,6 +877,9 @@ namespace LibmpvIptvClient
 
             // Save HTTP/RTSP Header settings
             s.HttpHeaders = ReadHttpHeaderFormState();
+
+            // Update channel: saved with the rest of the settings; everything update related reads it back.
+            try { s.UpdateChannel = UpdateChannelOptions.Normalize(GetComboTag(CbUpdateChannel, UpdateChannelOptions.StableTag)); } catch { }
 
             // Deinterlace (反交错) - 三选一 + 算法
             try
@@ -1157,22 +1163,32 @@ namespace LibmpvIptvClient
         {
             try
             {
-                if (BtnCheckUpdateInline != null)
+                var selected = UpdateChannelOptions.Normalize(GetComboTag(CbUpdateChannel, UpdateChannelOptions.StableTag));
+                if (_updateCoordinator != null)
                 {
-                    BtnCheckUpdateInline.IsEnabled = false;
-                    var old = BtnCheckUpdateInline.Content;
-                    BtnCheckUpdateInline.Content = LibmpvIptvClient.Helpers.ResxLocalizer.Get("Msg_Checking", "检查中…");
-                    try { await CheckUpdateInlineAsync(true); }
-                    finally
-                    {
-                        BtnCheckUpdateInline.Content = old;
-                        BtnCheckUpdateInline.IsEnabled = true;
-                    }
+                    _updateCoordinator.OpenFromSettings(this, selected);
+                    return;
                 }
-                else
+
+                // Fallback for a settings dialog created outside the main window flow: the same single
+                // update window, no prompt, no inline result.
+                if (!string.Equals(selected, UpdateChannelOptions.Normalize(AppSettings.Current.UpdateChannel), StringComparison.Ordinal))
                 {
-                    await CheckUpdateInlineAsync(true);
+                    AppSettings.Current.UpdateChannel = selected;
+                    AppSettings.Current.KnownNewerRelease = null;
+                    AppSettings.Current.KnownNewerVersion = "";
+                    AppSettings.Current.Save();
                 }
+                var service = new GithubUpdateService(LibmpvIptvClient.Services.HttpClientService.Instance.Client);
+                var vm = new UpdateWindowViewModel(service, UpdatePackageStore.Default,
+                    new ResumableUpdateDownloader(UpdatePackageStore.Default), UpdateChannelOptions.Parse(selected));
+                var dlg = new UpdateDialog(vm)
+                {
+                    Owner = this,
+                    WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                    Topmost = Topmost,
+                };
+                dlg.ShowDialog();
             }
             catch { }
         }
@@ -1355,41 +1371,26 @@ namespace LibmpvIptvClient
             }
             catch { }
         }
-        /// <summary>
-        /// Runs the update check on demand (used by the title-bar badge click).
-        /// </summary>
-        public void TriggerUpdateCheck() => _ = CheckUpdateInlineAsync(true);
+        /// <summary>Current running version for the app card; does not require a network client.</summary>
+        private static string ResolveCurrentVersion()
+        {
+            try { return SrcBoxArchitectureHost.Kernel.Resolve<IUpdateService>().GetCurrentVersion(); }
+            catch
+            {
+                try { return new GithubUpdateService(LibmpvIptvClient.Services.HttpClientService.Instance.Client).GetCurrentVersion(); }
+                catch { return "0.0.0"; }
+            }
+        }
 
-        async System.Threading.Tasks.Task CheckUpdateInlineAsync(bool interactive)
+        /// <summary>Opens the official website in the browser, localized to the current interface language.</summary>
+        void OfficialSite_RequestNavigate(object sender, System.Windows.Navigation.RequestNavigateEventArgs e)
         {
             try
             {
-                var result = await _updateActionsViewModel.CheckUpdateAsync(interactive);
-                if (result.ShowBadge)
-                {
-                    if (BadgeNewInline != null) BadgeNewInline.Visibility = Visibility.Visible;
-                }
-                if (result.ShouldPromptUpdate)
-                {
-                    var r = ModernMessageBox.Show(this, result.PromptMessage, result.Title, MessageBoxButton.YesNo);
-                    if (r == true && result.ReleaseInfo != null)
-                    {
-                        try
-                        {
-                            var dlg = new UpdateDialog(result.ReleaseInfo);
-                            dlg.Owner = this;
-                            dlg.WindowStartupLocation = WindowStartupLocation.CenterOwner;
-                            dlg.Topmost = this.Topmost;
-                            dlg.ShowDialog();
-                        }
-                        catch { }
-                    }
-                    return;
-                }
-                if (result.ShouldShowInfo)
-                {
-                    ModernMessageBox.Show(this, result.InfoMessage, result.Title, MessageBoxButton.OK);
-                }
+                var language = AppSettings.Current.Language;
+                if (string.IsNullOrWhiteSpace(language)) language = CultureInfo.CurrentUICulture.Name;
+                _shellActionsViewModel.OpenUrl(LibmpvIptvClient.Helpers.OfficialSiteLink.Resolve(language));
+                e.Handled = true;
             }
             catch { }
         }
@@ -2123,6 +2124,7 @@ namespace LibmpvIptvClient
         }
 
         public const int VodTabIndex = 6;
+        public const int NetworkTabIndex = 7;
         public const int RealtimeSubtitleTabIndex = 8;
 
         public void SelectTab(int index)

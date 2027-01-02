@@ -98,4 +98,12 @@
   <SolidColorBrush x:Key="TooltipForegroundBrush" Color="#F5FFFFFF"/>
   <SolidColorBrush x:Key="MuteIconBrush" Color="#FFFF6B6B"/>
   <SolidColorBrush x:Key="MuteButtonBackgroundBrush" Color="#33E5484D"/>
+  <!-- Update window accents: preview channel amber, success and error state colours -->
+  <SolidColorBrush x:Key="UpdatePreviewBrush" Color="#FFF5A524"/>
+  <SolidColorBrush x:Key="UpdatePreviewSubtleBrush" Color="#33F5A524"/>
+  <SolidColorBrush x:Key="UpdateSuccessBrush" Color="#FF35C759"/>
+  <SolidColorBrush x:Key="UpdateSuccessSubtleBrush" Color="#3335C759"/>
+  <SolidColorBrush x:Key="UpdateErrorBrush" Color="#FFFF6B6B"/>
+  <SolidColorBrush x:Key="UpdateErrorSubtleBrush" Color="#33FF6B6B"/>
+  <SolidColorBrush x:Key="UpdateTrackBrush" Color="#1AFFFFFF"/>
 </ResourceDictionary>

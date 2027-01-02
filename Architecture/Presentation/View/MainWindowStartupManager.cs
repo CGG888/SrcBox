@@ -1,8 +1,10 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Windows;
 using LibmpvIptvClient.Architecture.Application.Settings;
+using LibmpvIptvClient.Architecture.Application.Updates;
 using LibmpvIptvClient.Architecture.Core;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
 using LibmpvIptvClient.Diagnostics;
@@ -19,6 +21,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
 
         /// <summary>Guards against a second check inside one process; the check itself runs on every launch.</summary>
         private bool _updateCheckStarted;
+        private readonly object _updateCheckGate = new();
+        private CancellationTokenSource? _updateCheckCts;
+        private int _updateCheckGeneration;
 
         public MainWindowStartupManager(MainWindow window, MainShellViewModel shell)
         {
@@ -177,12 +182,16 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             {
                 var service = ResolveUpdateService();
                 var currentVersion = service.GetCurrentVersion();
+                var channel = UpdateChannelOptions.Parse(AppSettings.Current.UpdateChannel);
+
+                // R1: packages the running build has already caught up with are obsolete.
+                try { UpdatePackageStore.Default.CleanupObsolete(currentVersion); } catch { }
 
                 // An update found earlier stays visible: this launch's lookup may fail (offline, blocked,
                 // rate limited) and must not hide a release the user has not installed yet.
-                RestoreKnownUpdate(currentVersion);
+                RestoreKnownUpdate(currentVersion, channel);
 
-                _ = RunUpdateCheckAsync(service);
+                _ = RunUpdateCheckAsync(service, channel, TimeSpan.FromSeconds(3));
             }
             catch (Exception ex)
             {
@@ -190,64 +199,119 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             }
         }
 
-        /// <summary>Lights the badge from the version a previous session found, without a network call.</summary>
-        private void RestoreKnownUpdate(string currentVersion)
+        /// <summary>
+        /// Re-runs the silent check after the saved channel changed. Any check in flight for the old
+        /// channel is cancelled, and its late result is discarded by the generation guard.
+        /// </summary>
+        public void RecheckForChannelChange()
         {
             try
             {
-                var known = AppSettings.Current.KnownNewerVersion;
-                if (string.IsNullOrEmpty(known) || !GithubUpdateService.IsNewerVersion(known, currentVersion))
-                {
-                    return;
-                }
+                var service = ResolveUpdateService();
+                var channel = UpdateChannelOptions.Parse(AppSettings.Current.UpdateChannel);
+                _ = RunUpdateCheckAsync(service, channel, TimeSpan.FromMilliseconds(200));
+            }
+            catch (Exception ex)
+            {
+                try { Logger.Debug("[Update] 通道切换后重查异常: " + ex.Message); } catch { }
+            }
+        }
+
+        /// <summary>
+        /// Lights the badge from the release a previous session found or from a verified installer kept in
+        /// the local package store, without any network call. Records belonging to the other channel are
+        /// ignored: the dot always describes the currently saved channel.
+        /// </summary>
+        private void RestoreKnownUpdate(string currentVersion, UpdateChannel channel)
+        {
+            try
+            {
+                var channelTag = UpdateChannelOptions.ToTag(channel);
+                var best = FindNewerCandidate(currentVersion, channelTag);
+                if (best == null) return;
 
                 _window.Dispatcher.Invoke(() =>
                 {
-                    try { _shell.UpdateBadge.ApplyKnownVersion(known); } catch { }
+                    try { _shell.UpdateBadge.ApplyKnownRelease(best); } catch { }
                 });
             }
             catch { }
         }
 
-        private async System.Threading.Tasks.Task RunUpdateCheckAsync(IUpdateService service)
+        private static ReleaseInfo? FindNewerCandidate(string currentVersion, string channelTag)
         {
+            ReleaseInfo? best = null;
+            static void Consider(ref ReleaseInfo? current, ReleaseInfo? candidate, string currentVersion, string channelTag)
+            {
+                if (candidate == null || string.IsNullOrWhiteSpace(candidate.Version)) return;
+                if (!string.Equals(UpdateChannelOptions.Normalize(candidate.Channel), channelTag, StringComparison.Ordinal)) return;
+                if (!GithubUpdateService.IsNewerVersion(candidate.Version, currentVersion)) return;
+                if (current == null || SemanticVersion.Compare(candidate.Version, current.Version) > 0)
+                {
+                    current = candidate;
+                }
+            }
+
+            try { Consider(ref best, AppSettings.Current.KnownNewerRelease, currentVersion, channelTag); } catch { }
+            try
+            {
+                var store = UpdatePackageStore.Default;
+                var channel = UpdateChannelOptions.Parse(channelTag);
+                Consider(ref best, store.FindLatestCompleted(channel, currentVersion)?.Release, currentVersion, channelTag);
+            }
+            catch { }
+            return best;
+        }
+
+        private async System.Threading.Tasks.Task RunUpdateCheckAsync(IUpdateService service, UpdateChannel channel, TimeSpan initialDelay)
+        {
+            var generation = StartGeneration(out var cts);
             try
             {
                 // Let the startup I/O settle (channel list, EPG download, logo warmup) before competing
                 // with it: the check is invisible until it finds something, and the first seconds of a
                 // launch are the busiest - a lookup squeezed into them used to time out.
-                await System.Threading.Tasks.Task.Delay(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+                await System.Threading.Tasks.Task.Delay(initialDelay, cts.Token).ConfigureAwait(false);
 
-                var result = await service.CheckForUpdatesAsync(useCdn: true).ConfigureAwait(false);
+                var result = await service.CheckForUpdatesAsync(channel, useMirrors: true, cts.Token).ConfigureAwait(false);
 
-                // Only a real answer rewrites the remembered state: a failed lookup (offline, blocked,
-                // rate limited) must keep the release found earlier instead of clearing the badge. The
-                // two timestamps stay as diagnostics for the settings page and for support.
-                if (result.ReleaseInfo != null)
+                // Drop answers that belong to a channel the user already left.
+                lock (_updateCheckGate)
                 {
-                    try
-                    {
-                        AppSettings.Current.LastUpdateCheckUtc = DateTime.UtcNow;
-                        AppSettings.Current.LastUpdateCheckVersion = service.GetCurrentVersion();
-                        AppSettings.Current.KnownNewerVersion = result.IsNewer ? (result.ReleaseInfo.Version ?? "") : "";
-                        AppSettings.Current.Save();
-                    }
-                    catch { }
+                    if (generation != _updateCheckGeneration) return;
                 }
-
-                if (!result.IsNewer || result.ReleaseInfo == null)
-                {
-                    return;
-                }
+                if (UpdateChannelOptions.Parse(AppSettings.Current.UpdateChannel) != channel) return;
 
                 _window.Dispatcher.Invoke(() =>
                 {
-                    try { _shell.UpdateBadge.Apply(result); } catch { }
+                    lock (_updateCheckGate)
+                    {
+                        if (generation != _updateCheckGeneration) return;
+                    }
+                    if (UpdateChannelOptions.Parse(AppSettings.Current.UpdateChannel) != channel) return;
+                    try { UpdateCheckState.ApplyResult(result, channel, _shell.UpdateBadge); } catch { }
                 });
+            }
+            catch (OperationCanceledException)
+            {
+                // Superseded by a newer check (channel switch): nothing to report.
             }
             catch (Exception ex)
             {
                 try { Logger.Debug("[Update] 静默检查失败: " + ex.Message); } catch { }
+            }
+        }
+
+        private int StartGeneration(out CancellationTokenSource cts)
+        {
+            lock (_updateCheckGate)
+            {
+                _updateCheckGeneration++;
+                try { _updateCheckCts?.Cancel(); } catch { }
+                try { _updateCheckCts?.Dispose(); } catch { }
+                _updateCheckCts = new CancellationTokenSource();
+                cts = _updateCheckCts;
+                return _updateCheckGeneration;
             }
         }
 

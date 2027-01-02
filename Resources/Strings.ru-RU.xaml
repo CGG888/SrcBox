@@ -1,4 +1,4 @@
-﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
   <sys:String x:Key="UI_TabApplication">Приложение</sys:String>
@@ -89,7 +89,9 @@
   <sys:String x:Key="UI_ViewUpdate">Просмотреть обновления</sys:String>
   <sys:String x:Key="UI_ProjectSupport">Проект и поддержка</sys:String>
   <sys:String x:Key="UI_GitHubHome">GitHub</sys:String>
-  <sys:String x:Key="UI_Feedback">Обратная связь</sys:String>
+  <sys:String x:Key="UI_Feedback">Issues</sys:String>
+  <sys:String x:Key="UI_OfficialSite">Сайт</sys:String>
+  <sys:String x:Key="UI_Sponsor">Поддержать</sys:String>
   <sys:String x:Key="UI_License">Лицензия</sys:String>
   <sys:String x:Key="UI_ThirdParty">Сторонние уведомления</sys:String>
 
@@ -104,7 +106,7 @@
   <sys:String x:Key="UI_LangThemeNote">Изменения языка и темы вступают в силу после нажатия «Сохранить».</sys:String>
   <sys:String x:Key="UI_Epg_LogoUrl_Tip">Поддерживается {name}, напр. http://site.com/{name}.png</sys:String>
   <sys:String x:Key="UI_Cdn_Example">напр. https://gh-proxy.org</sys:String>
-  <sys:String x:Key="UI_Cdn_Help">CDN ускоряет загрузку с GitHub. Если обновление не удается, попробуйте переключить зеркало.</sys:String>
+  <sys:String x:Key="UI_Cdn_Help">CDN-зеркала ускоряют загрузку с GitHub. Маршрут загрузки в окне обновления читает этот список напрямую; добавляйте, удаляйте, сортируйте или проверяйте зеркала здесь, если проверка или загрузка не удается.</sys:String>
   <sys:String x:Key="UI_TextViewer">Просмотр текста</sys:String>
   <sys:String x:Key="UI_Prev">Предыдущий</sys:String>
   <sys:String x:Key="UI_Next">Следующий</sys:String>
@@ -1600,4 +1602,51 @@
   <sys:String x:Key="MediaInfo_UnitChannels">кан.</sys:String>
   <sys:String x:Key="MediaInfo_ValueDefaultTrack">Дорожка по умолчанию</sys:String>
   <sys:String x:Key="MediaInfo_ValueStopped">Остановлено</sys:String>
+  <!-- Update window and update channel -->
+  <sys:String x:Key="UI_UpdateChannel">Канал обновлений</sys:String>
+  <sys:String x:Key="UI_UpdateChannelHint">Стабильная — только официальные выпуски; Предпросмотр — только предварительные. Изменения вступают в силу после сохранения.</sys:String>
+  <sys:String x:Key="Update_FoundTitle">Доступна новая версия</sys:String>
+  <sys:String x:Key="Update_ChannelStable">Стабильная</sys:String>
+  <sys:String x:Key="Update_ChannelPreview">Предпросмотр</sys:String>
+  <sys:String x:Key="Update_UpToDate">Установлена последняя версия</sys:String>
+  <sys:String x:Key="Update_NoPreviewAvailable">Нет доступных версий предпросмотра</sys:String>
+  <sys:String x:Key="Update_CurrentVersionLine">Текущая версия v{0} · {1}</sys:String>
+  <sys:String x:Key="Update_Checking">Проверка обновлений…</sys:String>
+  <sys:String x:Key="Update_CheckFailed">Не удалось проверить обновления</sys:String>
+  <sys:String x:Key="Update_CheckFailedDetail">Проверьте подключение к сети и повторите попытку.</sys:String>
+  <sys:String x:Key="Update_PublishedOn">Опубликовано {0}</sys:String>
+  <sys:String x:Key="Update_HighlightsTitle">Главное</sys:String>
+  <sys:String x:Key="Update_ViewFullNotes">Полный список изменений ↗</sys:String>
+  <sys:String x:Key="Update_DownloadUpdate">Скачать обновление</sys:String>
+  <sys:String x:Key="Update_ContinueDownload">Продолжить загрузку</sys:String>
+  <sys:String x:Key="Update_Retry">Повторить</sys:String>
+  <sys:String x:Key="Update_Later">Позже</sys:String>
+  <sys:String x:Key="Update_Close">Закрыть</sys:String>
+  <sys:String x:Key="Update_Paused">Приостановлено</sys:String>
+  <sys:String x:Key="Update_Interrupted">Загрузка прервана</sys:String>
+  <sys:String x:Key="Update_InstallReady">Загрузка завершена, можно установить</sys:String>
+  <sys:String x:Key="Update_InstallFailed">Не удалось запустить установщик: {0}</sys:String>
+  <sys:String x:Key="Update_Launching">Запуск установщика…</sys:String>
+  <sys:String x:Key="Update_VerifiedSize">Проверено · {0} MB</sys:String>
+  <sys:String x:Key="Update_Verified">Проверено</sys:String>
+  <sys:String x:Key="Update_BytesOfTotal">{0} / {1} MB</sys:String>
+  <sys:String x:Key="Update_DownloadedMb">Загружено {0} MB</sys:String>
+  <sys:String x:Key="Update_NotDownloaded">Не загружено</sys:String>
+  <sys:String x:Key="Update_SpeedFormat">{0:0.0} MB/s</sys:String>
+  <sys:String x:Key="Update_EtaFormat">осталось ~{0}</sys:String>
+  <sys:String x:Key="Update_ResumeHint">Загружено {0}%, можно продолжить</sys:String>
+  <sys:String x:Key="Update_Verifying">Проверка установщика…</sys:String>
+  <sys:String x:Key="Update_Retrying">Сеть нестабильна — повтор…</sys:String>
+  <sys:String x:Key="Update_SwitchingSource">Переключено на {0}</sys:String>
+  <sys:String x:Key="Update_RouteTooltip">Маршрут загрузки</sys:String>
+  <sys:String x:Key="Update_RouteAuto">Авто (рекомендуется)</sys:String>
+  <sys:String x:Key="Update_RouteAutoTip">Сначала официальный, затем пользовательские CDN-зеркала</sys:String>
+  <sys:String x:Key="Update_RouteOfficial">Официальный (GitHub)</sys:String>
+  <sys:String x:Key="Update_RouteOfficialDirect">Официальный (напрямую)</sys:String>
+  <sys:String x:Key="Update_RouteQuick">Быстрый канал {0} · {1}</sys:String>
+  <sys:String x:Key="Update_ManageRoutes">Настроить CDN-маршруты…</sys:String>
+  <sys:String x:Key="Update_InsufficientSpace">Недостаточно места на диске для загрузки обновления.</sys:String>
+  <sys:String x:Key="Update_DownloadFailedShort">Ошибка загрузки</sys:String>
+  <sys:String x:Key="Update_NoDownloadUrl">Не найден адрес загрузки установщика.</sys:String>
+  <sys:String x:Key="Update_PackageMissing">Установщик отсутствует. Загрузите его снова.</sys:String>
 </ResourceDictionary>

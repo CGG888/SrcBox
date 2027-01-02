@@ -227,7 +227,6 @@ Thanks to the following open-source projects, tools, and organizations (see [THI
 - [libmpv](https://mpv.io/) - Powerful cross-platform media playback engine
 - [ModernWpf](https://github.com/AngelSoyoso/ModernWpf) - Modern WPF UI library
 - [VitePress](https://vitepress.dev/) - Static documentation site generator
-- [Downloader](https://github.com/bezzad/Downloader) - Multi-threaded segmented downloader (used by the updater)
 - [SixLabors.ImageSharp](https://github.com/SixLabors/ImageSharp) - Pure-managed WebP poster codec
 - [QRCoder](https://github.com/codebude/QRCoder) - QR code generation (Web Remote)
 - [Microsoft.Xaml.Behaviors.Wpf](https://github.com/microsoft/XamlBehaviorsWpf) - XAML behaviors (channel preview popup)

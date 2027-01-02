@@ -1,4 +1,4 @@
-﻿<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:controls="clr-namespace:LibmpvIptvClient.Controls"
@@ -450,14 +450,21 @@
                     <Image Grid.Column="0" Source="pack://application:,,,/SrcBox;component/srcbox.png" Width="44" Height="44" Margin="0,2,18,0" VerticalAlignment="Top"/>
                     <StackPanel Grid.Column="1">
                       <TextBlock Text="{DynamicResource App_Name}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="18" FontWeight="Bold" VerticalAlignment="Center"/>
-                      <StackPanel Orientation="Horizontal" Margin="0,6,0,0" VerticalAlignment="Center">
-                        <TextBlock x:Name="TxtVersionInline" Text="v-" Style="{StaticResource SettingsValue}" VerticalAlignment="Center"/>
-                        <Border x:Name="BadgeNewInline" Background="{DynamicResource AccentBrush}" CornerRadius="9" Margin="8,0,0,0" Padding="8,1" Visibility="Collapsed" VerticalAlignment="Center">
-                          <TextBlock Text="{DynamicResource About_NewBadge}" Foreground="White" FontSize="11" LineHeight="18" FontWeight="Bold"/>
-                        </Border>
-                      </StackPanel>
+                      <TextBlock x:Name="TxtVersionInline" Text="v-" Style="{StaticResource SettingsValue}" Margin="0,6,0,0" VerticalAlignment="Center"/>
                       <TextBlock Style="{StaticResource SettingsHint}" Margin="0,10,0,0" Text="{DynamicResource About_Desc1}"/>
                       <TextBlock Style="{StaticResource SettingsHint}" Margin="0,2,0,0" Text="{DynamicResource About_Desc2}"/>
+                      <Grid Margin="0,14,0,0">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="Auto"/>
+                          <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="{DynamicResource UI_UpdateChannel}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                        <ComboBox x:Name="CbUpdateChannel" Grid.Column="1" Width="220" Height="32" HorizontalAlignment="Left">
+                          <ComboBoxItem Content="{DynamicResource Update_ChannelStable}" Tag="stable"/>
+                          <ComboBoxItem Content="{DynamicResource Update_ChannelPreview}" Tag="preview"/>
+                        </ComboBox>
+                      </Grid>
+                      <TextBlock Style="{StaticResource SettingsHint}" Margin="0,6,0,0" Text="{DynamicResource UI_UpdateChannelHint}" TextWrapping="Wrap"/>
                       <Button x:Name="BtnCheckUpdateInline" Content="{DynamicResource UI_CheckUpdate}" Height="32" MinWidth="104" Margin="0,14,0,0" HorizontalAlignment="Left" Click="BtnCheckUpdateInline_Click" Style="{StaticResource ChipButton}"/>
                     </StackPanel>
                   </Grid>
@@ -468,6 +475,12 @@
                     <TextBlock Style="{StaticResource SettingsSectionTitle}" Text="{DynamicResource UI_ProjectSupport}"/>
                     <WrapPanel Orientation="Horizontal">
                       <TextBlock>
+                        <Hyperlink NavigateUri="https://srcbox.top" RequestNavigate="OfficialSite_RequestNavigate">
+                          <Run Text="{DynamicResource UI_OfficialSite}"/>
+                        </Hyperlink>
+                      </TextBlock>
+                      <TextBlock Text="  |  " Foreground="{DynamicResource SettingsSecondaryTextBrush}" Margin="6,0,6,0"/>
+                      <TextBlock>
                         <Hyperlink NavigateUri="https://github.com/CGG888/SrcBox" RequestNavigate="Inline_RequestNavigate">
                           <Run Text="{DynamicResource UI_GitHubHome}"/>
                         </Hyperlink>
@@ -476,6 +489,12 @@
                       <TextBlock>
                         <Hyperlink NavigateUri="https://github.com/CGG888/SrcBox/issues" RequestNavigate="Inline_RequestNavigate">
                           <Run Text="{DynamicResource UI_Feedback}"/>
+                        </Hyperlink>
+                      </TextBlock>
+                      <TextBlock Text="  |  " Foreground="{DynamicResource SettingsSecondaryTextBrush}" Margin="6,0,6,0"/>
+                      <TextBlock>
+                        <Hyperlink NavigateUri="https://mtoo.vip/sponsor" RequestNavigate="Inline_RequestNavigate" Foreground="{DynamicResource AccentBrush}">
+                          <Run Text="{DynamicResource UI_Sponsor}"/>
                         </Hyperlink>
                       </TextBlock>
                     </WrapPanel>

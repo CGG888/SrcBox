@@ -58,7 +58,7 @@ namespace LibmpvIptvClient.Tests
             var direct = new ReleaseHandler();
             var svc = new GithubUpdateService(Client(new ReleaseHandler()), () => Client(direct));
 
-            var result = svc.CheckForUpdatesAsync(useCdn: false).GetAwaiter().GetResult();
+            var result = svc.CheckForUpdatesAsync(UpdateChannel.Stable, useMirrors: false).GetAwaiter().GetResult();
 
             Assert.IsTrue(result.IsNewer, result.ErrorMessage);
             Assert.AreEqual("9.9.9", result.ReleaseInfo!.Version);
@@ -72,7 +72,7 @@ namespace LibmpvIptvClient.Tests
             var direct = new ReleaseHandler();
             var svc = new GithubUpdateService(Client(primary), () => Client(direct));
 
-            var result = svc.CheckForUpdatesAsync(useCdn: false).GetAwaiter().GetResult();
+            var result = svc.CheckForUpdatesAsync(UpdateChannel.Stable, useMirrors: false).GetAwaiter().GetResult();
 
             Assert.IsTrue(result.IsNewer, "the retry must rescue a check whose every source was blocked: " + result.ErrorMessage);
             Assert.AreEqual("9.9.9", result.ReleaseInfo!.Version);
@@ -86,7 +86,7 @@ namespace LibmpvIptvClient.Tests
         {
             var svc = new GithubUpdateService(Client(new BlockedHandler()), () => Client(new BlockedHandler()));
 
-            var result = svc.CheckForUpdatesAsync(useCdn: false).GetAwaiter().GetResult();
+            var result = svc.CheckForUpdatesAsync(UpdateChannel.Stable, useMirrors: false).GetAwaiter().GetResult();
 
             Assert.IsFalse(result.IsNewer);
             Assert.IsNull(result.ReleaseInfo);

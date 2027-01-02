@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using LibmpvIptvClient.Architecture.Application.Settings;
 using LibmpvIptvClient.Helpers;
 using LibmpvIptvClient.Services.Vod;
 using LibmpvIptvClient.Services.WebRemote.Voice;
@@ -371,6 +372,8 @@ namespace LibmpvIptvClient
         public List<M3uSource> SavedSources { get; set; } = new List<M3uSource>();
         // 更新下载 CDN 持久化列表（仅前缀，例如 https://gh-proxy.org）
         public List<string> UpdateCdnMirrors { get; set; } = new List<string>();
+        // Update channel preference: "stable" checks official releases only, "preview" checks pre-releases only.
+        public string UpdateChannel { get; set; } = UpdateChannelOptions.StableTag;
         // UTC timestamp of the last background update check (null = never checked)
         public DateTime? LastUpdateCheckUtc { get; set; }
         // App version the last background update check ran with: a version change checks again at once
@@ -378,6 +381,9 @@ namespace LibmpvIptvClient
         // Newer version the last successful check found ("" = up to date): keeps the title-bar dot
         // lit across restarts until the update is installed.
         public string KnownNewerVersion { get; set; } = "";
+        // Full metadata of the newer release found by the last successful check, including the channel it
+        // belongs to. Lets the title-bar dot open the update window directly (and offline) after a restart.
+        public ReleaseInfo? KnownNewerRelease { get; set; }
         // 调试模式（F1 调试窗口里的开关）：持久化后重启才会挂上 mpv 自身日志文件与 RTSP 探测
         public bool DebugLoggingEnabled { get; set; } = false;
         // M3U 缓存设置
@@ -468,6 +474,8 @@ namespace LibmpvIptvClient
                         obj.Optimizations ??= new PlaybackOptimizationSettings();
                         obj.RealtimeTranslation ??= new RealtimeTranslationConfig();
                         obj.RealtimeTranslation.Normalize();
+                        obj.UpdateChannel = UpdateChannelOptions.Normalize(obj.UpdateChannel);
+                        obj.NormalizeKnownUpdate();
                         return obj;
                     }
                     throw new InvalidDataException($"{Path.GetFileName(path)} deserialized to null");
@@ -487,6 +495,30 @@ namespace LibmpvIptvClient
                 catch { }
             }
             return new PlaybackSettings();
+        }
+
+        /// <summary>
+        /// Keeps the rich "known newer release" record and the legacy version-only field in sync. Files
+        /// written before the rich record existed only carry the version; they migrate to a stable-track
+        /// record without download metadata, which still lights the badge and makes the window check again.
+        /// </summary>
+        void NormalizeKnownUpdate()
+        {
+            if (KnownNewerRelease != null)
+            {
+                KnownNewerRelease.Channel = UpdateChannelOptions.Normalize(KnownNewerRelease.Channel);
+                return;
+            }
+
+            var legacy = (KnownNewerVersion ?? "").Trim();
+            if (legacy.Length > 0)
+            {
+                KnownNewerRelease = new ReleaseInfo
+                {
+                    Version = legacy,
+                    Channel = UpdateChannelOptions.StableTag,
+                };
+            }
         }
 
         /// <summary>
