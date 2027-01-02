@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
@@ -852,7 +852,7 @@ namespace LibmpvIptvClient.Tests
 
             vm.RefreshCommand.Execute(null);
 
-            Assert.IsTrue(vm.IsRefreshing);
+            // The refresh may complete synchronously on a fast runner; wait for the rerun.
             await WaitUntilAsync(() => !vm.IsRefreshing && provider.CategoryCalls.Count > callsBefore);
             Assert.IsTrue(vm.IsCategoryView);
             Assert.AreEqual(0, provider.SearchCalls, "category refresh must not fall through to a text search");

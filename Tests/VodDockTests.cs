@@ -565,8 +565,9 @@ namespace LibmpvIptvClient.Tests
 
             vm.RefreshCommand.Execute(null);
 
-            Assert.IsTrue(vm.IsRefreshing);
-            await WaitUntilAsync(() => !vm.IsRefreshing);
+            // A fast runner can finish the whole refresh before Execute returns, so probe the
+            // rerun instead of the transient busy flag (already covered by the delayed-view tests).
+            await WaitUntilAsync(() => !vm.IsRefreshing && provider.Calls.Count > before);
             Assert.IsTrue(provider.Calls.Count > before, "search refresh must query the enabled sites again");
             Assert.AreEqual(1, vm.Cards.Count);
             Assert.IsTrue(scrollResets > 0, "search refresh must return to the first page at the top");
