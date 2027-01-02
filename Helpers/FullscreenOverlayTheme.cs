@@ -5,11 +5,12 @@ using System.Windows;
 namespace LibmpvIptvClient.Helpers
 {
     /// <summary>
-    /// Every surface that floats over the video in fullscreen - the detached EPG / channel list panels and
-    /// the top / bottom bars - is painted with the dark palette even while the light theme is active, so
-    /// fullscreen looks the same in both themes. The dark dictionary is merged into the surface's own
-    /// resources, which take precedence over <c>Application.Resources</c>; the surface's controls resolve
-    /// their brushes through <c>DynamicResource</c>, so swapping the dictionary repaints them.
+    /// Every surface that floats over the video - the detached EPG / channel list panels, the top / bottom
+    /// bars, the windowed minimal top bar and the shortcuts panel - is painted with the dark overlay palette
+    /// even while the light theme is active, so the overlay background and text look the same in both themes
+    /// (and stay readable over any video). The dark dictionary is merged into the surface's own resources,
+    /// which take precedence over <c>Application.Resources</c>; the surface's controls resolve their brushes
+    /// through <c>DynamicResource</c>, so swapping the dictionary repaints them.
     /// </summary>
     public static class FullscreenOverlayTheme
     {

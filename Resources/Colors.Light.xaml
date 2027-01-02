@@ -38,9 +38,10 @@
   <SolidColorBrush x:Key="ButtonHoverBackgroundBrush" Color="#19000000"/>
   <SolidColorBrush x:Key="ButtonPressedBackgroundBrush" Color="#33000000"/>
   
-  <!-- Overlay -->
-  <SolidColorBrush x:Key="OverlayBackgroundBrush" Color="#CCFFFFFF"/>
-  <SolidColorBrush x:Key="StatusIndicatorBackgroundBrush" Color="#80FFFFFF"/>
+  <!-- Video overlays: every surface that floats over the video keeps the dark overlay palette in the
+       light theme too, so its background and text match dark mode (and stay readable over any video). -->
+  <SolidColorBrush x:Key="OverlayBackgroundBrush" Color="#CC000000"/>
+  <SolidColorBrush x:Key="StatusIndicatorBackgroundBrush" Color="#80000000"/>
   
   <!-- Playback status colors. These are the single palette for every desktop state surface;
        the values match the title-bar reference colors. -->
@@ -58,7 +59,7 @@
   <SolidColorBrush x:Key="StatusTimeshiftFillBrush" Color="#FFD99A2B"/>
   
   <!-- Translucent scrim for the surfaces that float over the video: the fullscreen EPG / channel list windows
-       and the top / bottom bars. Mirrors the dark theme gradient, so light mode is not painted solid. -->
+       and the top / bottom bars. Same dark gradient as dark mode so the floating bars look identical. -->
   <!-- Settings window surfaces -->
   <SolidColorBrush x:Key="SettingsSidebarBrush" Color="#F3F4F6"/>
   <SolidColorBrush x:Key="SettingsSidebarBorderBrush" Color="#E1E4E8"/>
@@ -75,25 +76,26 @@
   <SolidColorBrush x:Key="SettingsFocusBorderBrush" Color="#FF2E9E55"/>
   <SolidColorBrush x:Key="SettingsLinkBrush" Color="#1E7F44"/>
   <LinearGradientBrush x:Key="TopOverlayScrimBrush" StartPoint="0,0" EndPoint="0,1">
-    <GradientStop Color="#CCFAFAFA" Offset="0"/>
-    <GradientStop Color="#00FAFAFA" Offset="1"/>
+    <GradientStop Color="#CC000000" Offset="0"/>
+    <GradientStop Color="#00000000" Offset="1"/>
   </LinearGradientBrush>
-  <!-- Shortcuts help window (translucent, theme-aware text) -->
-  <SolidColorBrush x:Key="ShortcutsPanelBackgroundBrush" Color="#E6FFFFFF"/>
-  <SolidColorBrush x:Key="ShortcutsDescTextBrush" Color="#D1111111"/>
-  <SolidColorBrush x:Key="ShortcutsKeyTextBrush" Color="#A6000000"/>
+  <!-- Shortcuts help window: floats over the video, dark overlay palette in both themes -->
+  <SolidColorBrush x:Key="ShortcutsPanelBackgroundBrush" Color="#E61A1A1E"/>
+  <SolidColorBrush x:Key="ShortcutsDescTextBrush" Color="#D9FFFFFF"/>
+  <SolidColorBrush x:Key="ShortcutsKeyTextBrush" Color="#A6FFFFFF"/>
 
-  <!-- Video info surfaces: top info overlay and Tab media info panel -->
-  <SolidColorBrush x:Key="VideoInfoOverlayBackgroundBrush" Color="#D9FFFFFF"/>
-  <SolidColorBrush x:Key="VideoInfoPrimaryTextBrush" Color="#DB111111"/>
-  <SolidColorBrush x:Key="VideoInfoSecondaryTextBrush" Color="#99111111"/>
-  <SolidColorBrush x:Key="MediaInfoPanelBackgroundBrush" Color="#EBFFFFFF"/>
-  <SolidColorBrush x:Key="MediaInfoPanelBorderBrush" Color="#33000000"/>
-  <SolidColorBrush x:Key="MediaInfoPrimaryTextBrush" Color="#DB111111"/>
-  <SolidColorBrush x:Key="MediaInfoSecondaryTextBrush" Color="#99111111"/>
-  <SolidColorBrush x:Key="MediaInfoMutedTextBrush" Color="#73111111"/>
-  <SolidColorBrush x:Key="MediaInfoDividerBrush" Color="#1F000000"/>
-  <SolidColorBrush x:Key="MediaInfoHintBackgroundBrush" Color="#14000000"/>
+  <!-- Video info surfaces: top info overlay and Tab media info panel. These float over the video, so
+       their backgrounds and text keep the dark overlay palette in the light theme as well. -->
+  <SolidColorBrush x:Key="VideoInfoOverlayBackgroundBrush" Color="#99000000"/>
+  <SolidColorBrush x:Key="VideoInfoPrimaryTextBrush" Color="#DBFFFFFF"/>
+  <SolidColorBrush x:Key="VideoInfoSecondaryTextBrush" Color="#A6FFFFFF"/>
+  <SolidColorBrush x:Key="MediaInfoPanelBackgroundBrush" Color="#EB141418"/>
+  <SolidColorBrush x:Key="MediaInfoPanelBorderBrush" Color="#40FFFFFF"/>
+  <SolidColorBrush x:Key="MediaInfoPrimaryTextBrush" Color="#DBFFFFFF"/>
+  <SolidColorBrush x:Key="MediaInfoSecondaryTextBrush" Color="#A6FFFFFF"/>
+  <SolidColorBrush x:Key="MediaInfoMutedTextBrush" Color="#80FFFFFF"/>
+  <SolidColorBrush x:Key="MediaInfoDividerBrush" Color="#2AFFFFFF"/>
+  <SolidColorBrush x:Key="MediaInfoHintBackgroundBrush" Color="#26FFFFFF"/>
   <!-- Volume tooltip + mute affordance -->
   <SolidColorBrush x:Key="TooltipBackgroundBrush" Color="#F5FFFFFF"/>
   <SolidColorBrush x:Key="TooltipBorderBrush" Color="#33000000"/>
@@ -108,4 +110,14 @@
   <SolidColorBrush x:Key="UpdateErrorBrush" Color="#FFC62828"/>
   <SolidColorBrush x:Key="UpdateErrorSubtleBrush" Color="#22C62828"/>
   <SolidColorBrush x:Key="UpdateTrackBrush" Color="#16000000"/>
+  <!-- Debug log window: level colors, badge tint and row states for the light theme -->
+  <SolidColorBrush x:Key="LogTraceBrush" Color="#6B7280"/>
+  <SolidColorBrush x:Key="LogDebugBrush" Color="#1F6FEB"/>
+  <SolidColorBrush x:Key="LogInfoBrush" Color="#111827"/>
+  <SolidColorBrush x:Key="LogWarnBrush" Color="#B45309"/>
+  <SolidColorBrush x:Key="LogErrorBrush" Color="#C62828"/>
+  <SolidColorBrush x:Key="LogFatalBrush" Color="#8E24AA"/>
+  <SolidColorBrush x:Key="LogBadgeBackgroundBrush" Color="#0D000000"/>
+  <SolidColorBrush x:Key="LogRowHoverBrush" Color="#0A000000"/>
+  <SolidColorBrush x:Key="LogRowSelectedBrush" Color="#2235C759"/>
 </ResourceDictionary>

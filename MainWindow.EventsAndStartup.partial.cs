@@ -1015,6 +1015,9 @@ namespace LibmpvIptvClient
                             var topOverlay = new TopOverlay();
                             topOverlay.Owner = this;
                             topOverlay.Topmost = Topmost;
+                            // The windowed minimal top bar floats over the video: keep the dark overlay palette
+                            // like fullscreen so its background matches dark mode in both themes.
+                            try { Helpers.FullscreenOverlayTheme.UseDarkPalette(topOverlay, true); } catch { }
                             _shell.WindowStateActions.TopOverlay = topOverlay;
                             _shell.OverlayBindingActions.BindTopOverlay(topOverlay, new TopOverlayBindingContext(
                                 Minimize: () => BtnMin_Click(this, new RoutedEventArgs()),

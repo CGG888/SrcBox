@@ -146,7 +146,7 @@ namespace LibmpvIptvClient
             // player host) is no longer hidden or rebuilt, so there is nothing to pause while fullscreen (I4).
             _shell.WindowStateActions.ToggleFullscreen(on, ctx);
             DispatchWindowFormChanged();
-            ApplyFullscreenBarsPalette(on);
+            ApplyOverlayBarsPalette();
 
             if (on)
             {
@@ -190,14 +190,14 @@ namespace LibmpvIptvClient
         }
 
         /// <summary>
-        /// The floating top / bottom bars are painted with the fullscreen palette: dark while fullscreen, so
-        /// they match dark fullscreen even in the light theme, and back to the selected theme once the
-        /// windowed layout (with its own embedded bars) is restored.
+        /// The floating top / bottom bars always use the dark video-overlay palette, in both themes and in
+        /// both layouts (fullscreen and the windowed minimal top bar), so the overlay background looks the
+        /// same as dark mode. The windowed normal layout keeps its embedded bars on the active theme.
         /// </summary>
-        void ApplyFullscreenBarsPalette(bool fullscreen)
+        void ApplyOverlayBarsPalette()
         {
-            try { Helpers.FullscreenOverlayTheme.UseDarkPalette(_overlayManager.OverlayWpf, fullscreen); } catch { }
-            try { Helpers.FullscreenOverlayTheme.UseDarkPalette(_shell.WindowStateActions.TopOverlay, fullscreen); } catch { }
+            try { Helpers.FullscreenOverlayTheme.UseDarkPalette(_overlayManager.OverlayWpf, true); } catch { }
+            try { Helpers.FullscreenOverlayTheme.UseDarkPalette(_shell.WindowStateActions.TopOverlay, true); } catch { }
         }
 
         void RestoreDrawerEpgLayoutForWindow()

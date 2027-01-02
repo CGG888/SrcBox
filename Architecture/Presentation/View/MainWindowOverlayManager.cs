@@ -161,9 +161,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             _overlayWpf.Owner = _window;
             try { _overlayWpf.SpeedMenuFactory = () => _window.MenuManagerForManager?.BuildSpeedMenu(); } catch { }
 
-            // The bar is built lazily, so it has to pick the fullscreen palette up here when it happens to
-            // be created while fullscreen is already active.
-            FullscreenOverlayTheme.UseDarkPalette(_overlayWpf, _shell.WindowStateActions.IsFullscreen);
+            // The floating bottom bar always uses the dark video-overlay palette so its background and text
+            // match dark mode in both themes.
+            FullscreenOverlayTheme.UseDarkPalette(_overlayWpf, true);
             
             BindOverlay(playPause, stop, rew, fwd, openSourceMenu);
 
