@@ -591,8 +591,12 @@ namespace LibmpvIptvClient
             // Wheel over the EPG programme strip scrolls it horizontally; anywhere else it keeps controlling volume.
             if (_showTimeline && Timeline.HandleWheel(e)) return;
 
-            int step = 5;
-            int dir = e.Delta > 0 ? 1 : -1;
+            var step = Helpers.VolumeWheelMath.StepForDelta(e.Delta);
+            if (Math.Abs(step) < 0.0001)
+            {
+                e.Handled = true;
+                return;
+            }
             // 静音时滚动，取消静音
             if (_muted)
             {
@@ -600,7 +604,8 @@ namespace LibmpvIptvClient
                 ActiveMeter.SetMuted(false);
                 MuteChanged?.Invoke(_muted);
             }
-            var v = Math.Max(0, Math.Min(100, VolumeSlider.Volume + dir * step));
+            // Smooth wheel response: proportional to the wheel delta, updated immediately by the slider.
+            var v = Helpers.VolumeWheelMath.Next(VolumeSlider.Volume, e.Delta);
             VolumeSlider.Volume = v;
             // 显示百分比提示
             ShowVolumeTooltip(v);

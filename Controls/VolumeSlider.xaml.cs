@@ -68,7 +68,10 @@ namespace LibmpvIptvClient.Controls
             if (!control._suppressVolumeEvent)
                 control.RaiseEvent(new RoutedPropertyChangedEventArgs<double>((double)e.OldValue, (double)e.NewValue, VolumeChangedEvent));
             if (!control._settingVolumeFromSlider)
-                control.UpdateSliderForState(animate: true);
+                // External volume changes (wheel, keyboard, remote, shell sync) must track the input
+                // immediately. Easing toward the target made rapid wheel notches restart a 150 ms
+                // animation each time, so the thumb kept lagging behind the actual volume.
+                control.UpdateSliderForState(animate: false);
         }
 
         private static void OnIsMutedChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -109,7 +112,9 @@ namespace LibmpvIptvClient.Controls
                 _settingVolumeFromSlider = false;
                 _suppressVolumeEvent = false;
             }
-            UpdateSliderForState(animate: true);
+            // Immediate feedback: this method mirrors volume changes driven from outside the slider
+            // (video-host wheel, keyboard shortcuts, remote). Only mute/unmute uses the short slide.
+            UpdateSliderForState(animate: false);
         }
 
         static double Clamp(double value)
@@ -172,13 +177,20 @@ namespace LibmpvIptvClient.Controls
 
         void Grid_MouseWheel(object sender, MouseWheelEventArgs e)
         {
+            var step = Helpers.VolumeWheelMath.StepForDelta(e.Delta);
+            if (Math.Abs(step) < 0.0001)
+            {
+                e.Handled = true;
+                return;
+            }
             if (IsMuted)
             {
                 IsMuted = false;
                 RaiseEvent(new RoutedPropertyChangedEventArgs<bool>(true, false, MuteChangedEvent));
             }
-            double delta = e.Delta > 0 ? 5 : -5;
-            double newValue = Math.Max(0, Math.Min(100, Volume + delta));
+            // Follow every notch immediately (no easing animation) and scale with the wheel delta so
+            // precision wheels/touchpads move smoothly; a standard notch still moves 5 points.
+            double newValue = Helpers.VolumeWheelMath.Next(Volume, e.Delta);
             Volume = newValue;
             
             ShowTooltip(newValue);

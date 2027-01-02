@@ -378,16 +378,16 @@ namespace LibmpvIptvClient
         }
         void AdjustVolumeByWheel(int delta)
         {
-            int step = 5;
-            int dir = delta > 0 ? 1 : -1;
+            if (Math.Abs(Helpers.VolumeWheelMath.StepForDelta(delta)) < 0.0001) return;
             // 静音时滚动，取消静音
             if (_shell.IsMuted)
             {
                 _shell.IsMuted = false;
                 _overlayManager.OverlayWpf?.SetMuted(false);
             }
-            var newVol = _shell.Volume + dir * step;
-            _shell.Volume = Math.Max(0, Math.Min(100, newVol));
+            // Proportional to the wheel delta (one standard notch = 5 points), so high-resolution wheels
+            // and precision touchpads move the volume smoothly instead of snapping by a full notch.
+            _shell.Volume = Helpers.VolumeWheelMath.Next(_shell.Volume, delta);
             // 显示百分比提示
             _overlayManager.OverlayWpf?.ShowVolumeTooltip(_shell.Volume);
         }
