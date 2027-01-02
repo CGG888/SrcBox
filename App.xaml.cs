@@ -146,14 +146,14 @@ namespace LibmpvIptvClient
 
             this.DispatcherUnhandledException += (s, e) =>
             {
-                try { Logger.Fatal("未处理异常 " + e.Exception?.ToString()); } catch { }
+                try { Logger.Fatal("[App] 未处理异常 " + e.Exception?.ToString()); } catch { }
                 System.Windows.MessageBox.Show(e.Exception?.Message ?? LibmpvIptvClient.Helpers.ResxLocalizer.Get("Err_Unknown", "未知错误"),
                     LibmpvIptvClient.Helpers.ResxLocalizer.Get("Err_UnhandledTitle", "错误"), MessageBoxButton.OK, MessageBoxImage.Error);
                 e.Handled = true;
             };
             AppDomain.CurrentDomain.UnhandledException += (s, e) =>
             {
-                try { Logger.Fatal("未处理异常 " + e.ExceptionObject?.ToString()); } catch { }
+                try { Logger.Fatal("[App] 未处理异常 " + e.ExceptionObject?.ToString()); } catch { }
                 System.Windows.MessageBox.Show(e.ExceptionObject?.ToString() ?? LibmpvIptvClient.Helpers.ResxLocalizer.Get("Err_Unknown", "未知错误"),
                     LibmpvIptvClient.Helpers.ResxLocalizer.Get("Err_UnhandledTitle", "错误"), MessageBoxButton.OK, MessageBoxImage.Error);
             };
@@ -212,11 +212,18 @@ namespace LibmpvIptvClient
                 try { SrcBoxArchitectureHost.InitializeAsync().GetAwaiter().GetResult(); } catch { }
                 ApplyTheme(AppSettings.Current.ThemeMode);
                 ApplyLanguage(AppSettings.Current.Language);
+                try
+                {
+                    var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "";
+                    Logger.Info($"[App] 启动完成 version={version} theme={AppSettings.Current.ThemeMode} language={AppSettings.Current.Language} logLevel={Logger.MinimumLevel}");
+                }
+                catch { }
             }
             catch { }
         }
         protected override void OnExit(ExitEventArgs e)
         {
+            try { Logger.Info("[App] 应用退出"); } catch { }
             try
             {
                 LibmpvIptvClient.Services.WebRemote.WebRemoteManager.Shutdown();
@@ -266,6 +273,7 @@ namespace LibmpvIptvClient
                     }
                     catch { }
                 }
+                try { Logger.Info($"[App] 主题已应用 requested={mode} actual={actual}"); } catch { }
                 ThemeChanged?.Invoke();
             }
             catch { }
@@ -305,6 +313,7 @@ namespace LibmpvIptvClient
                 {
                     try { w.Language = xmlLang; } catch { }
                 }
+                try { Logger.Info($"[App] 语言已应用 requested={lang} culture={ci.Name} resources={code}"); } catch { }
                 LanguageChanged?.Invoke();
             }
             catch { }

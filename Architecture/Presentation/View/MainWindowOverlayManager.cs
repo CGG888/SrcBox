@@ -61,6 +61,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         public void SetInteractiveOverlaysSuppressed(bool suppressed)
         {
             SuppressInteractiveOverlays = suppressed;
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Overlay] 交互浮层抑制状态变更 suppressed={suppressed}");
             if (!suppressed) return;
             try { _overlayWpf?.Hide(); } catch { }
             try { _shell.WindowStateActions.TopOverlay?.Hide(); } catch { }
@@ -88,9 +89,15 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
 
             _overlayHideTimer.Interval = TimeSpan.FromSeconds(2);
             _overlayHideTimer.Tick += (s, e) => 
-            { 
+            {
+                var hidBottom = _overlayWpf?.IsVisible == true;
+                var hidTop = _shell.WindowStateActions.TopOverlay?.IsVisible == true;
                 _overlayWpf?.Hide(); 
                 _shell.WindowStateActions.TopOverlay?.Hide();
+                if (hidBottom || hidTop)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Overlay] 浮层自动隐藏 bottom={hidBottom} top={hidTop}");
+                }
                 _overlayHideTimer.Stop(); 
             };
 
@@ -109,6 +116,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         {
             try
             {
+                LibmpvIptvClient.Diagnostics.Logger.Info("[Overlay] 关闭播放浮层");
                 _overlayWpf?.Close();
                 _overlayWpf = null;
                 _channelNumberHideTimer?.Stop();
@@ -146,6 +154,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         {
             try
             {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Overlay] 同步浮层画面比例 ratio={ratio}");
                 if (_overlayWpf != null)
                 {
                     _overlayWpf.CurrentAspect = ratio;
@@ -157,6 +166,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
 
         public void BuildOverlayWindow(Action playPause, Action stop, Action rew, Action fwd, Action openSourceMenu)
         {
+            LibmpvIptvClient.Diagnostics.Logger.Info("[Overlay] 创建播放控制浮层");
             _overlayWpf = new OverlayControls();
             _overlayWpf.Owner = _window;
             try { _overlayWpf.SpeedMenuFactory = () => _window.MenuManagerForManager?.BuildSpeedMenu(); } catch { }
@@ -196,6 +206,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         /// instead of being closed and recreated (that rebuild used to flash the top-most layer).</summary>
         public void ResetOverlayForOwner(Window owner, bool fullscreen, Action playPause, Action stop, Action rew, Action fwd, Action openSourceMenu)
         {
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Overlay] 重同步播放浮层 fullscreen={fullscreen}");
             // Issue #49: the pointer auto-hide watcher belongs to fullscreen only.
             try
             {
@@ -322,7 +333,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                             _shell.TimeshiftMax,
                             _shell.TimeshiftCursorSec,
                             _shell.CurrentPlayingProgram);
-                        if (result == null) return;
+                        if (result == null)
+                        {
+                            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Overlay] 预览拼接跳过 reason=no_channel mode={_shell.PlaybackMode}");
+                            return;
+                        }
+                        LibmpvIptvClient.Diagnostics.Logger.Info($"[Overlay] 预览拼接结果 title={result.Title} channel={_shell.CurrentChannel?.Name ?? ""} timeshift={_shell.IsTimeshiftActive} url={result.Message}");
                         LibmpvIptvClient.ModernMessageBox.Show(_window, result.Message, result.Title, MessageBoxButton.OK);
                     }
                     catch { }
@@ -340,11 +356,19 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 SeekEnd: (val) =>
                 {
                     _shell.IsSeeking = false;
-                    if (_shell.PlayerEngine == null) return;
+                    if (_shell.PlayerEngine == null)
+                    {
+                        LibmpvIptvClient.Diagnostics.Logger.Warn($"[Playback] 全屏浮层进度条定位被忽略 reason=no_player value={val:0.###}s");
+                        return;
+                    }
                     _shell.SeekValue = Math.Max(0, val);
                     // The meter carries seconds inside the timeshift buffer or inside the loaded archive
                     // stream, never raw mpv seconds: the conversion is shared with the windowed bar so a
                     // replay seek from the overlay lands on the same instant as one from the bottom bar.
+                    if (!_shell.IsTimeshiftActive && _shell.PlaybackMode != PlaybackMode.Replay && _shell.PlaybackMode != PlaybackMode.Timeshift)
+                    {
+                        LibmpvIptvClient.Diagnostics.Logger.Info($"[Playback] 全屏浮层进度条定位 value={Math.Max(0, val):0.###}s mode={_shell.PlaybackMode} channel={_shell.CurrentChannel?.Name ?? ""}");
+                    }
                     _shell.ChannelPlaybackActions.SeekToMeterValue(val);
                 },
                 VolumeChanged: (val) => _shell.Volume = val,
@@ -512,6 +536,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             if (number <= 0) return;
             try
             {
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Overlay] 显示频道号码徽标 number={number}");
                 if (_channelNumberWpf == null)
                 {
                     _channelNumberWpf = new ChannelNumberOverlay();
@@ -599,7 +624,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                             var edge = 8.0;
                             if (rel.X <= edge || rel.X >= Math.Max(edge, _window.ActualWidth - edge) || rel.Y <= edge || rel.Y >= Math.Max(edge, _window.ActualHeight - edge))
                             {
+                                var topWasVisible = _shell.WindowStateActions.TopOverlay?.IsVisible == true;
                                 _shell.WindowStateActions.TopOverlay?.Hide();
+                                if (topWasVisible)
+                                {
+                                    LibmpvIptvClient.Diagnostics.Logger.Debug("[Overlay] 精简模式顶部栏隐藏 source=edge");
+                                }
                                 return;
                             }
                             var topZone = 48.0;
@@ -610,6 +640,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                                     _shell.WindowStateActions.TopOverlay.Show();
                                     _shell.WindowStateActions.TopOverlay.Topmost = _window.Topmost;
                                     _shell.WindowStateActions.TopOverlay.Activate();
+                                    LibmpvIptvClient.Diagnostics.Logger.Debug("[Overlay] 精简模式顶部栏显示 source=top-zone");
                                 }
                                 _overlayHideTimer.Stop();
                                 _overlayHideTimer.Start();
@@ -619,6 +650,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                                 if (_shell.WindowStateActions.TopOverlay != null && _shell.WindowStateActions.TopOverlay.IsVisible)
                                 {
                                     _shell.WindowStateActions.TopOverlay.Hide();
+                                    LibmpvIptvClient.Diagnostics.Logger.Debug("[Overlay] 精简模式顶部栏隐藏 source=pointer-moved");
                                 }
                             }
                         }
@@ -696,6 +728,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                         BringOverlayToTop();
                         _overlayHideTimer.Stop();
                         _overlayHideTimer.Start();
+                        LibmpvIptvClient.Diagnostics.Logger.Debug("[Overlay] 全屏底部控制栏显示 source=bottom-zone");
                     }
                     else if (_overlayWpf != null && _overlayWpf.IsVisible)
                     {
@@ -714,6 +747,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                         if ((now - _lastOverlayEval).TotalMilliseconds > 60 || _lastBottomVisible)
                         {
                             _overlayWpf.Hide();
+                            LibmpvIptvClient.Diagnostics.Logger.Debug("[Overlay] 全屏底部控制栏隐藏 source=pointer-left");
                             
                             // 修复：当底部控制栏隐藏时，强制刷新主窗口的置顶状态
                             try
@@ -756,6 +790,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                         _shell.WindowStateActions.TopOverlay.Show();
                         _shell.WindowStateActions.TopOverlay.Topmost = _window.Topmost;
                         _shell.WindowStateActions.TopOverlay.Activate();
+                        LibmpvIptvClient.Diagnostics.Logger.Debug("[Overlay] 全屏顶部栏显示 source=top-zone");
                     }
                     if (_shell.WindowStateActions.TopOverlay != null && _shell.WindowStateActions.TopOverlay.IsVisible)
                     {
@@ -772,6 +807,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                         if ((now - _lastOverlayEval).TotalMilliseconds > 60 || _lastTopVisible)
                         {
                             _shell.WindowStateActions.TopOverlay.Hide();
+                            LibmpvIptvClient.Diagnostics.Logger.Debug("[Overlay] 全屏顶部栏隐藏 source=pointer-left");
                             _lastTopVisible = false;
                             _lastOverlayEval = now;
                         }
@@ -848,6 +884,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         /// <summary>Stops the watcher and restores the pointer (fullscreen exit / window close).</summary>
         public void StopCursorAutoHide()
         {
+            if (_cursorIdleTimer?.IsEnabled == true)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug("[Overlay] 全屏光标自动隐藏已停止");
+            }
             try { _cursorIdleTimer?.Stop(); } catch { }
             UpdateFullscreenCursor(false);
         }
@@ -986,6 +1026,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                             {
                                 _shell.WindowStateActions.FullscreenEpg.Show();
                                 _shell.WindowStateActions.FullscreenEpg.Visibility = Visibility.Visible;
+                                LibmpvIptvClient.Diagnostics.Logger.Debug("[Overlay] 全屏节目指南浮层自动显示 source=left-zone");
                                 _window.Topmost = true;
                                 _shell.WindowStateActions.FullscreenEpg.Topmost = !preferTopOverlay;
                                 if (!preferTopOverlay) _shell.WindowStateActions.FullscreenEpg.Activate();
@@ -1004,6 +1045,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                             {
                                 _shell.WindowStateActions.FullscreenEpg.Hide();
                                 _shell.WindowStateActions.FullscreenEpg.Visibility = Visibility.Collapsed;
+                                LibmpvIptvClient.Diagnostics.Logger.Debug("[Overlay] 全屏节目指南浮层自动隐藏 source=pointer-left");
                             }
                         }
                     }
@@ -1031,6 +1073,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                             {
                                 _shell.WindowStateActions.FullscreenDrawer.Show();
                                 _shell.WindowStateActions.FullscreenDrawer.Visibility = Visibility.Visible;
+                                LibmpvIptvClient.Diagnostics.Logger.Debug("[Overlay] 全屏频道列表浮层自动显示 source=right-zone");
                                 _window.Topmost = true;
                                 _shell.WindowStateActions.FullscreenDrawer.Topmost = !preferTopOverlay;
                                 if (!preferTopOverlay) _shell.WindowStateActions.FullscreenDrawer.Activate();
@@ -1045,6 +1088,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                             {
                                 _shell.WindowStateActions.FullscreenDrawer.Hide();
                                 _shell.WindowStateActions.FullscreenDrawer.Visibility = Visibility.Collapsed;
+                                LibmpvIptvClient.Diagnostics.Logger.Debug("[Overlay] 全屏频道列表浮层自动隐藏 source=pointer-left");
                             }
                         }
                     }
@@ -1076,6 +1120,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             if (!_shell.WindowStateActions.IsFullscreen || _overlayWpf == null) return;
             try
             {
+                LibmpvIptvClient.Diagnostics.Logger.Debug("[Overlay] 全屏立即显示底部控制栏");
                 PositionOverlay();
                 _overlayWpf.Show();
                 BringOverlayToTop();

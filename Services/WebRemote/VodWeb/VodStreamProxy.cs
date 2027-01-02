@@ -56,13 +56,18 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
         /// <summary>Registers an episode URL and returns the local playlist URL, or "" for invalid input.</summary>
         public string Issue(string? mediaUrl)
         {
-            if (!IsHttpUrl(mediaUrl)) return "";
+            if (!IsHttpUrl(mediaUrl))
+            {
+                Diagnostics.Logger.Debug($"[WebRemote] HLS 票据创建失败 reason=invalid_url url={mediaUrl ?? ""}");
+                return "";
+            }
             Prune();
             var id = NewId();
             var uri = new Uri(mediaUrl!);
             var ticket = new Ticket { MediaUrl = mediaUrl!, ExpiresUtc = DateTime.UtcNow + TicketLifetime };
             ticket.Hosts.Add(uri.Host);
             _tickets[id] = ticket;
+            Diagnostics.Logger.Debug($"[WebRemote] HLS 票据已创建 ticket={id} url={mediaUrl}");
             return "/vod/hls/" + id;
         }
 
@@ -78,6 +83,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             if (string.IsNullOrWhiteSpace(ticketId) || ticketId.Length > 64 || !_tickets.TryGetValue(ticketId, out var ticket)
                 || ticket.ExpiresUtc <= DateTime.UtcNow)
             {
+                Diagnostics.Logger.Debug($"[WebRemote] HLS 代理拒绝请求 reason=ticket_invalid ticket={ticketId} head={headOnly}");
                 await WriteTextAsync(output, 404, "Not Found", "Not found", ct, headOnly).ConfigureAwait(false);
                 return;
             }
@@ -85,10 +91,12 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             var url = string.IsNullOrWhiteSpace(targetUrl) ? ticket.MediaUrl : targetUrl!;
             if (!IsHttpUrl(url) || !IsAllowedHost(ticket, url))
             {
+                Diagnostics.Logger.Warn($"[WebRemote] HLS 代理拒绝请求 reason=host_not_allowed ticket={ticketId} url={url}");
                 await WriteTextAsync(output, 403, "Forbidden", "Forbidden", ct, headOnly).ConfigureAwait(false);
                 return;
             }
 
+            Diagnostics.Logger.Debug($"[WebRemote] HLS 代理请求 ticket={ticketId} url={url} range={rangeHeader ?? ""} head={headOnly}");
             try
             {
                 var uri = new Uri(url);
@@ -99,12 +107,14 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 if (status == 401 || status == 403)
                 {
                     // Some CDNs reject a mismatched origin Referer; retry once without it.
+                    Diagnostics.Logger.Debug($"[WebRemote] HLS 上游鉴权失败重试 ticket={ticketId} status={status} url={url} retry=without_referer");
                     upstream.Dispose();
                     upstream = await SendUpstreamAsync(url, uri, rangeHeader, withReferer: false, ticket, ct).ConfigureAwait(false);
                     status = (int)upstream.StatusCode;
                 }
                 if (status != 200 && status != 206)
                 {
+                    Diagnostics.Logger.Warn($"[WebRemote] HLS 上游返回异常状态 ticket={ticketId} status={status} url={url}");
                     await WriteTextAsync(output, 502, "Bad Gateway", "Upstream " + status, ct, headOnly).ConfigureAwait(false);
                     return;
                 }
@@ -131,6 +141,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                     var bytes = await ReadCappedWithPrefixAsync(body, prefix, MaxPlaylistBytes, ct).ConfigureAwait(false);
                     var text = Encoding.UTF8.GetString(bytes);
                     var rewritten = RewritePlaylist(text, baseUri, ticketId, ticket);
+                    Diagnostics.Logger.Debug($"[WebRemote] HLS 播放列表已重写 ticket={ticketId} bytes={bytes.Length} baseUri={baseUri} url={url}");
                     await WriteTextAsync(output, 200, "OK", rewritten, ct, headOnly, "application/vnd.apple.mpegurl").ConfigureAwait(false);
                     return;
                 }
@@ -157,13 +168,14 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 body ??= await upstream.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
                 await body.CopyToAsync(output, 64 * 1024, ct).ConfigureAwait(false);
                 await output.FlushAsync(ct).ConfigureAwait(false);
+                Diagnostics.Logger.Debug($"[WebRemote] HLS 媒体分段转发完成 ticket={ticketId} status={status} contentType={contentType} url={url}");
                 }
                 finally { upstream.Dispose(); }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Debug($"[VodWeb] Stream proxy failed: {ex.GetType().Name}: {ex.Message}");
+                Diagnostics.Logger.Debug($"[WebRemote] HLS 代理请求失败 ticket={ticketId} url={url} error={ex.GetType().Name}: {ex.Message}");
                 try { await WriteTextAsync(output, 502, "Bad Gateway", "Stream unavailable", ct, headOnly).ConfigureAwait(false); } catch { }
             }
         }
@@ -369,6 +381,10 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             await output.FlushAsync(ct).ConfigureAwait(false);
         }
 
-        public void Dispose() => _http.Dispose();
+        public void Dispose()
+        {
+            Diagnostics.Logger.Debug("[WebRemote] HLS 流代理已释放");
+            _http.Dispose();
+        }
     }
 }

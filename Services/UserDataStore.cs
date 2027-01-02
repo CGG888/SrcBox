@@ -48,37 +48,61 @@ namespace LibmpvIptvClient.Services
         public void Load()
         {
             UserData? loaded = null;
+            var origin = "empty";
             if (File.Exists(_path))
             {
                 try
                 {
                     loaded = ReadDataFile(_path);
+                    origin = "file";
                 }
                 catch (Exception ex)
                 {
-                    Logger.Error("[UserDataStore.Load] " + ex);
+                    Logger.Error($"[App] 用户数据文件读取失败，尝试备份恢复 path={_path}: {ex}");
                     // Keep the damaged file for diagnosis, then recover from the previous atomic save.
-                    try { File.Copy(_path, _path + ".broken", overwrite: true); } catch { }
+                    var brokenPath = _path + ".broken";
+                    try
+                    {
+                        File.Copy(_path, brokenPath, overwrite: true);
+                        Logger.Debug($"[App] 已保留损坏的用户数据文件 path={brokenPath}");
+                    }
+                    catch (Exception copyEx)
+                    {
+                        Logger.Debug($"[App] 保留损坏的用户数据文件失败 path={brokenPath}: {copyEx.GetType().Name}: {copyEx.Message}");
+                    }
                     var backup = _path + ".bak";
                     if (File.Exists(backup))
                     {
                         try
                         {
                             loaded = ReadDataFile(backup);
-                            Logger.Warn("[UserDataStore.Load] 已从 user_data.json.bak 恢复");
-                            try { File.Copy(backup, _path, overwrite: true); } catch { }
+                            origin = "backup";
+                            Logger.Warn($"[App] 已从备份恢复用户数据 path={backup}");
+                            try { File.Copy(backup, _path, overwrite: true); }
+                            catch (Exception restoreEx)
+                            {
+                                Logger.Warn($"[App] 备份数据写回主文件失败 path={_path}: {restoreEx.GetType().Name}: {restoreEx.Message}");
+                            }
                         }
                         catch (Exception backupEx)
                         {
-                            Logger.Error("[UserDataStore.Load] 备份同样无法读取: " + backupEx.Message);
+                            Logger.Error($"[App] 备份同样无法读取 path={backup}: {backupEx}");
                         }
                     }
+                    else
+                    {
+                        Logger.Warn($"[App] 备份文件不存在，无法恢复用户数据 path={backup}");
+                    }
                 }
+            }
+            else
+            {
+                Logger.Debug($"[App] 用户数据文件不存在，使用空数据 path={_path}");
             }
 
             _data = loaded ?? new UserData();
             Normalize(_data);
-            Logger.Debug($"[UserDataStore.Load] favorites={_data.Favorites.Count} history={_data.History.Count} preferredSources={_data.PreferredSources.Count}");
+            Logger.Debug($"[App] 用户数据加载完成 path={_path} source={origin} version={_data.Version} favorites={_data.Favorites.Count} history={_data.History.Count} preferredSources={_data.PreferredSources.Count} aspectRatios={_data.AspectRatios.Count}");
         }
 
         public void Save()
@@ -86,6 +110,8 @@ namespace LibmpvIptvClient.Services
             lock (_saveLock)
             {
                 var tmp = _path + ".tmp";
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var outcome = "none";
                 try
                 {
                     _data.Version = CurrentVersion;
@@ -97,20 +123,30 @@ namespace LibmpvIptvClient.Services
                     File.WriteAllText(tmp, json, new System.Text.UTF8Encoding(false));
                     if (File.Exists(_path))
                     {
-                        try { File.Replace(tmp, _path, _path + ".bak", ignoreMetadataErrors: true); }
-                        catch { File.Copy(tmp, _path, overwrite: true); }
+                        try
+                        {
+                            File.Replace(tmp, _path, _path + ".bak", ignoreMetadataErrors: true);
+                            outcome = "replace";
+                        }
+                        catch (Exception replaceEx)
+                        {
+                            File.Copy(tmp, _path, overwrite: true);
+                            outcome = "copy";
+                            Logger.Warn($"[App] 用户数据原子替换失败，回退覆盖写 path={_path} reason={replaceEx.GetType().Name}: {replaceEx.Message}");
+                        }
                     }
                     else
                     {
                         File.Move(tmp, _path);
+                        outcome = "move";
                     }
                     try { File.Delete(tmp); } catch { }
-                    Logger.Trace($"[UserDataStore.Save] favorites={_data.Favorites.Count} history={_data.History.Count}");
+                    Logger.Debug($"[App] 用户数据保存完成 path={_path} outcome={outcome} bytes={System.Text.Encoding.UTF8.GetByteCount(json)} favorites={_data.Favorites.Count} history={_data.History.Count} preferredSources={_data.PreferredSources.Count} aspectRatios={_data.AspectRatios.Count} elapsed={sw.ElapsedMilliseconds}ms");
                 }
                 catch (Exception ex)
                 {
                     try { File.Delete(tmp); } catch { }
-                    Logger.Error("[UserDataStore.Save] " + ex.ToString());
+                    Logger.Error($"[App] 用户数据保存失败 path={_path} elapsed={sw.ElapsedMilliseconds}ms: {ex}");
                 }
             }
         }
@@ -140,18 +176,25 @@ namespace LibmpvIptvClient.Services
         {
             if (string.IsNullOrWhiteSpace(key)) return;
             var exists = _data.Favorites.FindIndex(x => string.Equals(x, key, StringComparison.OrdinalIgnoreCase));
+            var changed = false;
             if (on)
             {
                 if (exists < 0)
                 {
                     _data.Favorites.Add(key);
+                    changed = true;
                 }
             }
             else
             {
-                if (exists >= 0) _data.Favorites.RemoveAt(exists);
+                if (exists >= 0)
+                {
+                    _data.Favorites.RemoveAt(exists);
+                    changed = true;
+                }
             }
             Save();
+            Logger.Debug($"[Source] 收藏状态更新 key={key} on={on} changed={changed} count={_data.Favorites.Count}");
         }
 
         public IReadOnlyList<string> GetFavorites() => _data.Favorites;
@@ -174,6 +217,7 @@ namespace LibmpvIptvClient.Services
             }
             _data.PreferredSources[channelKey] = sourceUrl;
             Save();
+            Logger.Debug($"[Source] 源记忆更新 key={channelKey} url={sourceUrl}");
         }
 
         /// <summary>Aspect ratio the user last picked for a channel; null when the channel has none.</summary>
@@ -195,7 +239,11 @@ namespace LibmpvIptvClient.Services
             var value = string.IsNullOrWhiteSpace(ratio) ? "default" : ratio.Trim();
             if (value.Equals("default", StringComparison.OrdinalIgnoreCase))
             {
-                if (_data.AspectRatios.Remove(channelKey)) Save();
+                if (_data.AspectRatios.Remove(channelKey))
+                {
+                    Save();
+                    Logger.Debug($"[Playback] 画面比例记忆清除 key={channelKey}");
+                }
                 return;
             }
             if (_data.AspectRatios.TryGetValue(channelKey, out var existing) &&
@@ -205,6 +253,7 @@ namespace LibmpvIptvClient.Services
             }
             _data.AspectRatios[channelKey] = value;
             Save();
+            Logger.Debug($"[Playback] 画面比例记忆更新 key={channelKey} ratio={value}");
         }
 
         /// <summary>
@@ -225,6 +274,7 @@ namespace LibmpvIptvClient.Services
             if (string.Equals(_data.GlobalAspectRatio, value, StringComparison.OrdinalIgnoreCase)) return;
             _data.GlobalAspectRatio = value;
             Save();
+            Logger.Debug($"[Playback] 全局画面比例记忆更新 ratio={(value.Length == 0 ? "default" : value)}");
         }
 
         /// <summary>Returns the opt-in playback evidence node, creating it on first use.</summary>
@@ -271,18 +321,22 @@ namespace LibmpvIptvClient.Services
             // Trim
             if (_data.History.Count > HistoryLimit) _data.History.RemoveRange(HistoryLimit, _data.History.Count - HistoryLimit);
             Save();
+            Logger.Debug($"[Source] 历史记录更新 key={item.Key} name={item.Name} playType={item.PlayType} count={_data.History.Count} url={item.SourceUrl}");
         }
 
         public void RemoveHistory(string key)
         {
-            _data.History.RemoveAll(h => string.Equals(h.Key, key, StringComparison.OrdinalIgnoreCase));
+            var removed = _data.History.RemoveAll(h => string.Equals(h.Key, key, StringComparison.OrdinalIgnoreCase));
             Save();
+            Logger.Debug($"[Source] 历史记录删除 key={key} removed={removed} remaining={_data.History.Count}");
         }
 
         public void ClearHistory()
         {
+            var removed = _data.History.Count;
             _data.History.Clear();
             Save();
+            Logger.Debug($"[Source] 历史记录清空 removed={removed}");
         }
     }
 

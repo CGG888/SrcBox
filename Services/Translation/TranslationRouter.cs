@@ -56,6 +56,7 @@ namespace LibmpvIptvClient.Services.Translation
                 var providerFactory = new TranslationProviderFactory(http);
                 _factory = kind => providerFactory.Create(kind);
             }
+            Diagnostics.Logger.Debug("[Translation] 翻译路由器已初始化");
         }
 
         public Task<TranslationResult> TranslateAsync(
@@ -83,7 +84,10 @@ namespace LibmpvIptvClient.Services.Translation
             CancellationToken cancellationToken)
         {
             if (request == null || string.IsNullOrWhiteSpace(request.Text))
+            {
+                Diagnostics.Logger.Debug("[Translation] 翻译请求跳过 reason=empty_text");
                 return TranslationResult.Ok("", "", "", 0);
+            }
 
             // Normalize a private copy: concurrent sentence requests share one caller config.
             config = (config ?? new RealtimeTranslationConfig()).Clone();
@@ -92,7 +96,11 @@ namespace LibmpvIptvClient.Services.Translation
                 .Where(p => p != null && p.Enabled)
                 .ToList();
             if (enabled.Count == 0)
+            {
+                Diagnostics.Logger.Warn($"[Translation] 翻译失败 reason=no_enabled_provider source={request.SourceLanguage} target={request.TargetLanguage} chars={request.Text.Length}");
                 return TranslationResult.Fail(TranslationErrorKind.Configuration, "No enabled translation provider.");
+            }
+            Diagnostics.Logger.Debug($"[Translation] 翻译请求开始 providerCount={enabled.Count} providers={string.Join(",", enabled.Select(p => p.Id))} source={request.SourceLanguage} target={request.TargetLanguage} chars={request.Text.Length} streaming={onChunk != null}");
 
             TranslationResult? lastFailure = null;
             var now = DateTime.UtcNow;
@@ -100,6 +108,7 @@ namespace LibmpvIptvClient.Services.Translation
             {
                 if (!TranslationProviderPresets.IsKindSupported(provider.Kind))
                 {
+                    Diagnostics.Logger.Warn($"[Translation] 翻译提供方不支持 provider={DisplayName(provider)} providerId={provider.Id} kind={provider.Kind}");
                     lastFailure = TranslationResult.Fail(
                         TranslationErrorKind.Unsupported,
                         "Provider protocol not supported yet: " + provider.Kind,
@@ -111,6 +120,7 @@ namespace LibmpvIptvClient.Services.Translation
                 var cacheKey = BuildCacheKey(provider.Id, request);
                 if (TryGetCache(cacheKey, out var cached))
                 {
+                    Diagnostics.Logger.Debug($"[Translation] 翻译命中缓存 provider={DisplayName(provider)} providerId={provider.Id} chars={cached.Text?.Length ?? 0} source={request.SourceLanguage} target={request.TargetLanguage}");
                     if (onChunk != null && !string.IsNullOrWhiteSpace(cached.Text))
                         await SafeChunkAsync(onChunk, cached.Text).ConfigureAwait(false);
                     return cached;
@@ -118,6 +128,7 @@ namespace LibmpvIptvClient.Services.Translation
 
                 if (IsCoolingDown(provider.Id, now, out var remaining))
                 {
+                    Diagnostics.Logger.Warn($"[Translation] 翻译提供方冷却中 provider={DisplayName(provider)} providerId={provider.Id} remaining={(int)Math.Max(1, remaining.TotalSeconds)}s");
                     lastFailure = TranslationResult.Fail(
                         TranslationErrorKind.RateLimited,
                         $"{DisplayName(provider)} is cooling down ({Math.Max(1, (int)remaining.TotalSeconds)}s).",
@@ -127,6 +138,7 @@ namespace LibmpvIptvClient.Services.Translation
 
                 if (!_limiter.TryAcquire(provider))
                 {
+                    Diagnostics.Logger.Warn($"[Translation] 翻译提供方触发本地限流 provider={DisplayName(provider)} providerId={provider.Id} rpm={provider.Rpm} rpd={provider.Rpd}");
                     lastFailure = TranslationResult.Fail(
                         TranslationErrorKind.RateLimited,
                         $"{DisplayName(provider)} reached the local RPM/RPD limit.",
@@ -141,6 +153,7 @@ namespace LibmpvIptvClient.Services.Translation
                 }
                 catch (OperationCanceledException)
                 {
+                    Diagnostics.Logger.Debug($"[Translation] 翻译请求已取消 provider={DisplayName(provider)} providerId={provider.Id}");
                     return TranslationResult.Fail(TranslationErrorKind.Cancelled, "Cancelled", provider.Id, provider.Name);
                 }
 
@@ -158,16 +171,24 @@ namespace LibmpvIptvClient.Services.Translation
                 {
                     ClearCooldown(provider.Id);
                     StoreCache(cacheKey, attempt);
+                    Diagnostics.Logger.Debug($"[Translation] 翻译成功 provider={DisplayName(provider)} providerId={provider.Id} elapsed={attempt.LatencyMs}ms chars={attempt.Text?.Length ?? 0} detected={attempt.DetectedLanguage}");
                     return attempt;
                 }
 
                 if (attempt.ErrorKind == TranslationErrorKind.Cancelled)
+                {
+                    Diagnostics.Logger.Debug($"[Translation] 翻译请求已取消 provider={DisplayName(provider)} providerId={provider.Id}");
                     return attempt;
+                }
 
                 ApplyCooldown(provider, attempt);
                 lastFailure = attempt;
+                Diagnostics.Logger.Warn($"[Translation] 翻译提供方失败 provider={DisplayName(provider)} providerId={provider.Id} kind={attempt.ErrorKind} elapsed={attempt.LatencyMs}ms retryAfter={attempt.RetryAfterSeconds}s error={attempt.ErrorMessage}");
+                Diagnostics.Logger.Debug($"[Translation] 翻译回退下一个提供方 failedProvider={DisplayName(provider)} remainingProviders={enabled.Count}");
             }
 
+            if (lastFailure != null)
+                Diagnostics.Logger.Warn($"[Translation] 翻译失败 reason=all_providers_failed providers={enabled.Count} lastKind={lastFailure.ErrorKind} lastProvider={lastFailure.ProviderName} error={lastFailure.ErrorMessage}");
             return lastFailure ?? TranslationResult.Fail(TranslationErrorKind.Configuration, "No usable translation provider.");
         }
 
@@ -189,10 +210,17 @@ namespace LibmpvIptvClient.Services.Translation
             int timeoutMs = 8000,
             CancellationToken cancellationToken = default)
         {
-            if (provider == null) return TranslationResult.Fail(TranslationErrorKind.Configuration, "Provider is missing.");
+            if (provider == null)
+            {
+                Diagnostics.Logger.Warn("[Translation] 翻译测试失败 reason=provider_missing");
+                return TranslationResult.Fail(TranslationErrorKind.Configuration, "Provider is missing.");
+            }
             var validation = TranslationProviderFactory.Validate(provider);
             if (validation != null)
+            {
+                Diagnostics.Logger.Warn($"[Translation] 翻译测试配置无效 provider={provider.Name} providerId={provider.Id} kind={provider.Kind} reason={validation}");
                 return TranslationResult.Fail(TranslationErrorKind.Configuration, validation, provider.Id, provider.Name);
+            }
 
             var request = new TranslationRequest
             {
@@ -201,23 +229,37 @@ namespace LibmpvIptvClient.Services.Translation
                 TargetLanguage = string.IsNullOrWhiteSpace(targetLanguage) ? "zh-Hans" : targetLanguage,
                 SystemPrompt = customSystemPrompt ?? ""
             };
-            return await ExecuteAsync(provider, request, timeoutMs, cancellationToken, recordUsage: false).ConfigureAwait(false);
+            Diagnostics.Logger.Debug($"[Translation] 翻译测试开始 provider={provider.Name} providerId={provider.Id} kind={provider.Kind} source={request.SourceLanguage} target={request.TargetLanguage} timeout={timeoutMs}ms");
+            var result = await ExecuteAsync(provider, request, timeoutMs, cancellationToken, recordUsage: false).ConfigureAwait(false);
+            Diagnostics.Logger.Debug($"[Translation] 翻译测试结果 provider={provider.Name} providerId={provider.Id} ok={result.Success} kind={result.ErrorKind} elapsed={result.LatencyMs}ms");
+            return result;
         }
 
         public async Task<IReadOnlyList<string>> ListModelsAsync(TranslationProviderConfig provider, CancellationToken cancellationToken = default)
         {
             if (provider == null || !TranslationProviderPresets.IsKindSupported(provider.Kind))
+            {
+                Diagnostics.Logger.Debug($"[Translation] 模型列表请求跳过 provider={provider?.Name ?? ""} providerId={provider?.Id ?? ""} reason=unsupported_provider");
                 return Array.Empty<string>();
+            }
             var service = _factory(provider.Kind);
-            if (service == null) return Array.Empty<string>();
+            if (service == null)
+            {
+                Diagnostics.Logger.Debug($"[Translation] 模型列表请求跳过 provider={provider.Name} providerId={provider.Id} reason=no_adapter kind={provider.Kind}");
+                return Array.Empty<string>();
+            }
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutCts.CancelAfter(12000);
             try
             {
-                return await service.ListModelsAsync(provider, timeoutCts.Token).ConfigureAwait(false);
+                Diagnostics.Logger.Debug($"[Translation] 模型列表请求开始 provider={provider.Name} providerId={provider.Id} kind={provider.Kind} timeout=12000ms");
+                var models = await service.ListModelsAsync(provider, timeoutCts.Token).ConfigureAwait(false);
+                Diagnostics.Logger.Debug($"[Translation] 模型列表请求成功 provider={provider.Name} providerId={provider.Id} count={models.Count}");
+                return models;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
+                Diagnostics.Logger.Warn($"[Translation] 模型列表请求超时 provider={provider.Name} providerId={provider.Id} timeout=12000ms");
                 throw new InvalidOperationException("Timed out while fetching the model list.");
             }
             catch (OperationCanceledException)
@@ -226,6 +268,7 @@ namespace LibmpvIptvClient.Services.Translation
             }
             catch (Exception ex) when (ex is not InvalidOperationException)
             {
+                Diagnostics.Logger.Warn($"[Translation] 模型列表请求异常 provider={provider.Name} providerId={provider.Id} error={ex.GetType().Name}: {ex.Message}");
                 throw new InvalidOperationException(ex.Message);
             }
         }
@@ -246,6 +289,7 @@ namespace LibmpvIptvClient.Services.Translation
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutCts.CancelAfter(Math.Clamp(timeout, 1000, 30000));
             var sw = Stopwatch.StartNew();
+            Diagnostics.Logger.Debug($"[Translation] 翻译提供方请求 provider={DisplayName(provider)} providerId={provider.Id} kind={provider.Kind} model={provider.Model} streaming={onChunk != null} timeout={Math.Clamp(timeout, 1000, 30000)}ms chars={request.Text?.Length ?? 0}");
             try
             {
                 if (recordUsage) _limiter.Record(provider.Id);
@@ -275,11 +319,13 @@ namespace LibmpvIptvClient.Services.Translation
                     && !cancellationToken.IsCancellationRequested
                     && timeoutCts.IsCancellationRequested)
                 {
+                    Diagnostics.Logger.Debug($"[Translation] 翻译提供方超时 provider={DisplayName(provider)} providerId={provider.Id} timeout={Math.Clamp(timeout, 1000, 30000)}ms elapsed={sw.ElapsedMilliseconds}ms");
                     result = TranslationResult.Fail(TranslationErrorKind.Timeout, "Request timed out.", provider.Id, provider.Name);
                 }
                 if (result.LatencyMs <= 0) result.LatencyMs = (int)sw.ElapsedMilliseconds;
                 if (result.Success && TranslationOutputValidator.IsUntranslated(request, result.Text))
                 {
+                    Diagnostics.Logger.Warn($"[Translation] 翻译结果未翻译 provider={DisplayName(provider)} providerId={provider.Id} source={request.SourceLanguage} target={request.TargetLanguage} chars={request.Text?.Length ?? 0}");
                     result = TranslationResult.Fail(
                         TranslationErrorKind.Untranslated,
                         "Provider returned the source text unchanged.",
@@ -288,7 +334,11 @@ namespace LibmpvIptvClient.Services.Translation
                     result.LatencyMs = (int)sw.ElapsedMilliseconds;
                 }
                 if (recordUsage)
+                {
                     _usage.RecordRequest(provider.Id, request.Text?.Length ?? 0, result.Success);
+                    Diagnostics.Logger.Debug($"[Translation] 翻译用量已记录 provider={DisplayName(provider)} providerId={provider.Id} chars={request.Text?.Length ?? 0} success={result.Success}");
+                }
+                Diagnostics.Logger.Debug($"[Translation] 翻译提供方完成 provider={DisplayName(provider)} providerId={provider.Id} ok={result.Success} kind={result.ErrorKind} elapsed={result.LatencyMs}ms");
                 return result;
             }
             catch (Exception ex)
@@ -298,6 +348,7 @@ namespace LibmpvIptvClient.Services.Translation
                 failed.LatencyMs = (int)sw.ElapsedMilliseconds;
                 if (recordUsage)
                     _usage.RecordRequest(provider.Id, request.Text?.Length ?? 0, false);
+                Diagnostics.Logger.Error($"[Translation] 翻译提供方异常 provider={DisplayName(provider)} providerId={provider.Id} kind={failed.ErrorKind} elapsed={failed.LatencyMs}ms error={ex.GetType().Name}: {ex.Message}");
                 return failed;
             }
         }
@@ -336,6 +387,7 @@ namespace LibmpvIptvClient.Services.Translation
                     if (oldest != null) _cache.Remove(oldest);
                 }
                 _cache[key] = new CacheEntry { Key = key, Result = result };
+                Diagnostics.Logger.Debug($"[Translation] 翻译结果已写入缓存 cacheEntries={_cache.Count} providerId={result.ProviderId} chars={result.Text?.Length ?? 0}");
             }
         }
 
@@ -375,6 +427,7 @@ namespace LibmpvIptvClient.Services.Translation
             lock (_cacheGate)
             {
                 _cooldowns[provider.Id] = DateTime.UtcNow.AddSeconds(seconds);
+                Diagnostics.Logger.Debug($"[Translation] 翻译提供方进入冷却 provider={DisplayName(provider)} providerId={provider.Id} cooldown={seconds}s kind={failure.ErrorKind}");
             }
         }
 
@@ -382,7 +435,8 @@ namespace LibmpvIptvClient.Services.Translation
         {
             lock (_cacheGate)
             {
-                _cooldowns.Remove(providerId);
+                if (_cooldowns.Remove(providerId))
+                    Diagnostics.Logger.Debug($"[Translation] 翻译提供方冷却已解除 providerId={providerId}");
             }
         }
 
@@ -392,6 +446,7 @@ namespace LibmpvIptvClient.Services.Translation
             {
                 _cooldowns.Clear();
                 _cache.Clear();
+                Diagnostics.Logger.Debug("[Translation] 翻译路由冷却与缓存已清空");
             }
         }
 
@@ -400,11 +455,13 @@ namespace LibmpvIptvClient.Services.Translation
             if (string.IsNullOrWhiteSpace(providerId)) return;
             lock (_cacheGate) { _cooldowns.Remove(providerId); }
             _limiter.Reset(providerId);
+            Diagnostics.Logger.Debug($"[Translation] 翻译提供方状态已重置 providerId={providerId}");
         }
 
         public void ResetLimits()
         {
             _limiter.Reset();
+            Diagnostics.Logger.Debug("[Translation] 翻译限流计数已重置");
         }
 
         private static string DisplayName(TranslationProviderConfig provider)

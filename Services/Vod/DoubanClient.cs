@@ -1,6 +1,7 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Net.Http;
@@ -97,9 +98,13 @@ namespace LibmpvIptvClient.Services.Vod
             if (normalized.Length == 0) return null;
             var key = BuildCacheKey(settings, normalized, year);
             if (Cache.TryGetValue(key, out var cached) && cached.ExpiresUtc > DateTime.UtcNow)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 豆瓣查询命中缓存 title={title} year={year} subjectId={cached.Subject?.Id} hasResult={cached.Subject != null}");
                 return cached.Subject;
+            }
 
             var timeout = Math.Clamp(timeoutSeconds <= 0 ? 8 : timeoutSeconds, 3, 15);
+            var watch = Stopwatch.StartNew();
             try
             {
                 var query = Uri.EscapeDataString(title.Trim());
@@ -117,7 +122,11 @@ namespace LibmpvIptvClient.Services.Vod
 
                 // A network failure must not be cached as "no such title": the site may simply be
                 // temporarily unreachable or rate-limited.
-                if (results[0] == null && results[1] == null) return null;
+                if (results[0] == null && results[1] == null)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 豆瓣搜索无响应 title={title} year={year} timeout={timeout}s elapsed={watch.ElapsedMilliseconds}ms");
+                    return null;
+                }
 
                 var candidates = new List<DoubanSubject>();
                 foreach (var json in results)
@@ -130,7 +139,11 @@ namespace LibmpvIptvClient.Services.Vod
                     .Select(group => group.First())
                     .ToList();
                 var best = PickBestSubject(deduped, title, year);
-                if (best == null) return CacheStore(key, null);
+                if (best == null)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 豆瓣未匹配到条目 title={title} year={year} candidates={deduped.Count} elapsed={watch.ElapsedMilliseconds}ms");
+                    return CacheStore(key, null);
+                }
 
                 var subject = best;
                 try
@@ -139,24 +152,30 @@ namespace LibmpvIptvClient.Services.Vod
                     var detailJson = await GetJsonAsync(settings, detailUrl, timeout, cancellationToken).ConfigureAwait(false);
                     if (!string.IsNullOrWhiteSpace(detailJson))
                         subject = MergeDetailJson(subject, detailJson!);
+                    else
+                        LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 豆瓣详情无响应，保留搜索数据 title={title} subjectId={subject.Id} detailUrl={detailUrl}");
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
                     throw;
                 }
-                catch
+                catch (Exception ex)
                 {
                     // Suggest data alone is still useful (poster/year/type).
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 豆瓣详情加载失败，保留搜索数据 title={title} subjectId={subject.Id} error={ex.Message}");
                 }
 
-                return CacheStore(key, subject);
+                var stored = CacheStore(key, subject);
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 豆瓣查询完成 title={title} year={year} subjectId={stored?.Id} matchedTitle={stored?.Title} rating={stored?.Rating} elapsed={watch.ElapsedMilliseconds}ms");
+                return stored;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 throw;
             }
-            catch
+            catch (Exception ex)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 豆瓣查询异常 title={title} year={year} elapsed={watch.ElapsedMilliseconds}ms error={ex.Message}");
                 return null;
             }
         }
@@ -179,14 +198,22 @@ namespace LibmpvIptvClient.Services.Vod
         {
             var list = new List<DoubanSubject>();
             var ranking = DoubanRankingCatalog.Find(rankingId);
-            if (ranking == null) return list;
+            if (ranking == null)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 豆瓣榜单加载跳过 id={rankingId} reason=unknown-ranking");
+                return list;
+            }
             var timeout = Math.Clamp(timeoutSeconds <= 0 ? 8 : timeoutSeconds, 3, 15);
             var total = Math.Clamp(count, 1, 200);
             var startIndex = Math.Max(0, start);
             var cacheKey = "rank|" + ranking.Key + "|" + startIndex + "|" + total + "|" + ProxySignature(settings);
             if (RankingCache.TryGetValue(cacheKey, out var cached) && cached.ExpiresUtc > DateTime.UtcNow)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 豆瓣榜单命中缓存 id={ranking.Key} start={startIndex} count={total} items={cached.Items.Count}");
                 return new List<DoubanSubject>(cached.Items);
+            }
 
+            var watch = Stopwatch.StartNew();
             try
             {
                 // The Douban collection endpoint caps one request at 50 items, so larger configured
@@ -226,14 +253,19 @@ namespace LibmpvIptvClient.Services.Vod
                         ExpiresUtc = DateTime.UtcNow + RankingCacheTtl
                     };
                 }
+                if (list.Count > 0)
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 豆瓣榜单加载完成 id={ranking.Key} name={ranking.FallbackName} start={startIndex} requested={total} items={list.Count} elapsed={watch.ElapsedMilliseconds}ms");
+                else
+                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 豆瓣榜单加载无结果 id={ranking.Key} start={startIndex} requested={total} elapsed={watch.ElapsedMilliseconds}ms");
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 throw;
             }
-            catch
+            catch (Exception ex)
             {
                 // Best effort: the caller shows an empty/error state.
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 豆瓣榜单加载失败 id={ranking.Key} start={startIndex} requested={total} elapsed={watch.ElapsedMilliseconds}ms error={ex.Message}");
             }
             return list;
         }
@@ -253,8 +285,14 @@ namespace LibmpvIptvClient.Services.Vod
                 Math.Max(0, start),
                 count);
             var json = await GetJsonAsync(settings, url, timeoutSeconds, cancellationToken).ConfigureAwait(false);
-            if (string.IsNullOrWhiteSpace(json)) return new List<DoubanSubject>();
-            return ParseRankingJson(json!).ToList();
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 豆瓣榜单分片无响应 id={ranking.Key} url={url} start={start} count={count}");
+                return new List<DoubanSubject>();
+            }
+            var parsed = ParseRankingJson(json!).ToList();
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 豆瓣榜单分片完成 id={ranking.Key} url={url} start={start} count={count} items={parsed.Count}");
+            return parsed;
         }
 
         /// <summary>Drops cached lookups, e.g. after the Douban proxy settings changed or a manual refresh.</summary>
@@ -262,6 +300,7 @@ namespace LibmpvIptvClient.Services.Vod
         {
             Cache.Clear();
             RankingCache.Clear();
+            LibmpvIptvClient.Diagnostics.Logger.Info("[Vod] 豆瓣缓存已清空 action=clear-cache");
         }
 
         static string ProxySignature(VodSettings settings)
@@ -297,6 +336,7 @@ namespace LibmpvIptvClient.Services.Vod
             {
                 using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 timeoutCts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 豆瓣接口请求 url={candidate} timeout={timeoutSeconds}s referer={referer}");
                 try
                 {
                     using var request = new HttpRequestMessage(HttpMethod.Get, candidate);
@@ -306,18 +346,26 @@ namespace LibmpvIptvClient.Services.Vod
                     using var response = await VodHttpClient.Instance
                         .SendAsync(request, HttpCompletionOption.ResponseContentRead, timeoutCts.Token)
                         .ConfigureAwait(false);
-                    if (!response.IsSuccessStatusCode) continue;
-                    return await response.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false);
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 豆瓣接口请求失败 url={candidate} status={(int)response.StatusCode}");
+                        continue;
+                    }
+                    var json = await response.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false);
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 豆瓣接口请求成功 url={candidate} bytes={json.Length}");
+                    return json;
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
                     throw;
                 }
-                catch
+                catch (Exception ex)
                 {
                     // Try the direct URL or next candidate.
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 豆瓣接口请求异常 url={candidate} error={ex.Message}");
                 }
             }
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 豆瓣接口请求全部失败 url={url} candidates={candidates.Length}");
             return null;
         }
 

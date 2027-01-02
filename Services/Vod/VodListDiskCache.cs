@@ -64,18 +64,36 @@ namespace LibmpvIptvClient.Services.Vod
             try
             {
                 var path = PathFor(key);
-                if (!File.Exists(path)) return false;
+                if (!File.Exists(path))
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 列表磁盘缓存未命中 key={key} reason=file-missing");
+                    return false;
+                }
                 var info = new FileInfo(path);
-                if (info.Length <= 0 || info.Length > MaxTotalBytes) return false;
+                if (info.Length <= 0 || info.Length > MaxTotalBytes)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 列表磁盘缓存无效 key={key} size={info.Length} reason=invalid-size");
+                    return false;
+                }
                 var json = File.ReadAllText(path, Encoding.UTF8);
                 var data = JsonSerializer.Deserialize<VodListSnapshot>(json, JsonOptions);
-                if (data == null || data.Version != CurrentVersion || data.Items == null) return false;
-                if (DateTime.UtcNow - data.WrittenUtc > MaxAge) return false;
+                if (data == null || data.Version != CurrentVersion || data.Items == null)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 列表磁盘缓存损坏 key={key} version={data?.Version} reason=invalid-format");
+                    return false;
+                }
+                if (DateTime.UtcNow - data.WrittenUtc > MaxAge)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 列表磁盘缓存已过期 key={key} ageSeconds={(DateTime.UtcNow - data.WrittenUtc).TotalSeconds:0}");
+                    return false;
+                }
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 列表磁盘缓存命中 key={key} items={data.Items.Count} statuses={data.Statuses.Count} hasMore={data.HasMore} path={path}");
                 snapshot = data;
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 列表磁盘缓存读取失败 key={key} error={ex.Message}");
                 return false;
             }
         }
@@ -94,12 +112,14 @@ namespace LibmpvIptvClient.Services.Vod
                 var json = JsonSerializer.Serialize(snapshot, JsonOptions);
                 File.WriteAllText(temp, json, new UTF8Encoding(false));
                 File.Move(temp, path, overwrite: true);
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 列表磁盘缓存写入 key={key} items={snapshot.Items.Count} statuses={snapshot.Statuses.Count} hasMore={snapshot.HasMore} path={path}");
                 if (Interlocked.Increment(ref _writesSincePrune) % PruneEveryWrites == 0)
                     Prune();
             }
-            catch
+            catch (Exception ex)
             {
                 // Best effort: a full or read-only disk must never break list loading.
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 列表磁盘缓存写入失败 key={key} error={ex.Message}");
             }
         }
 
@@ -118,8 +138,12 @@ namespace LibmpvIptvClient.Services.Vod
                 {
                     try { File.Delete(file); } catch { }
                 }
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 列表磁盘缓存已清空 path={dir}");
             }
-            catch { }
+            catch (Exception ex)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 列表磁盘缓存清理失败 error={ex.Message}");
+            }
         }
 
         static void Prune()
@@ -133,6 +157,9 @@ namespace LibmpvIptvClient.Services.Vod
                 long total = 0;
                 foreach (var file in files) total += file.Length;
                 if (total <= MaxTotalBytes) return;
+                var totalBefore = total;
+                var removed = 0;
+                var removedBytes = 0L;
                 Array.Sort(files, (a, b) => a.LastWriteTimeUtc.CompareTo(b.LastWriteTimeUtc));
                 foreach (var file in files)
                 {
@@ -140,12 +167,18 @@ namespace LibmpvIptvClient.Services.Vod
                     try
                     {
                         total -= file.Length;
+                        removed++;
+                        removedBytes += file.Length;
                         file.Delete();
                     }
                     catch { }
                 }
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 列表磁盘缓存清理 path={dir} removed={removed} removedBytes={removedBytes} bytesBefore={totalBefore} bytesAfter={total}");
             }
-            catch { }
+            catch (Exception ex)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 列表磁盘缓存清理失败 error={ex.Message}");
+            }
             finally { Interlocked.Exchange(ref _pruneGate, 0); }
         }
 

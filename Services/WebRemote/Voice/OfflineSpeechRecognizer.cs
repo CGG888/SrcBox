@@ -80,6 +80,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                     _shared?.Dispose();
                     _shared = new OfflineSpeechRecognizer(resolved);
                     _sharedDirectory = resolved;
+                    Logger.Debug($"[Voice] 离线语音识别器已创建 directory={resolved}");
                 }
 
                 return _shared;
@@ -94,6 +95,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
         {
             lock (SharedGate)
             {
+                Logger.Info("[Voice] 离线语音识别引擎已释放");
                 _warmGeneration++;
                 _shared?.Dispose();
                 _shared = null;
@@ -107,9 +109,11 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
         /// </summary>
         public static void VerifyRunnable(string? directory = null)
         {
+            Logger.Debug($"[Voice] 离线语音引擎自检开始 directory={VoiceModelStore.Resolve(directory)}");
             var recognizer = For(directory);
             recognizer.EnsureLoaded();
             recognizer.Transcribe(new VoiceAudioClip { Samples = new short[4000] });
+            Logger.Debug("[Voice] 离线语音引擎自检通过");
         }
 
         /// <summary>True when the engine can run: the model files are on disk.</summary>
@@ -132,8 +136,14 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
         {
             if (clip == null) throw new ArgumentNullException(nameof(clip));
 
+            var started = System.Diagnostics.Stopwatch.StartNew();
             var samples = ToFloats(clip.Samples);
-            if (samples.Length == 0) return new SpeechRecognitionDetail();
+            if (samples.Length == 0)
+            {
+                Logger.Debug("[Voice] 离线语音识别跳过 reason=empty_samples");
+                return new SpeechRecognitionDetail();
+            }
+            Logger.Debug($"[Voice] 离线语音识别开始 samples={clip.Samples.Length} rate={clip.SampleRateHz}Hz lang={clip.Lang}");
 
             lock (_gate)
             {
@@ -146,7 +156,11 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                 }
 
                 var frames = features.Length / FeatureWidth;
-                if (frames == 0) return new SpeechRecognitionDetail();
+                if (frames == 0)
+                {
+                    Logger.Debug($"[Voice] 离线语音识别跳过 reason=empty_features samples={clip.Samples.Length} rate={clip.SampleRateHz}Hz");
+                    return new SpeechRecognitionDetail();
+                }
 
                 var inputs = new List<NamedOnnxValue>(4)
                 {
@@ -159,13 +173,15 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                 using var results = _session!.Run(inputs, new[] { "ctc_logits" });
                 var logits = results.First().AsTensor<float>();
                 var raw = DecodeCtc(logits, _tokens!);
-                return new SpeechRecognitionDetail
+                var detail = new SpeechRecognitionDetail
                 {
                     Text = CleanTranscript(raw),
                     Language = ExtractLanguage(raw),
                     Event = ExtractEvent(raw),
                     RawText = raw
                 };
+                Logger.Debug($"[Voice] 离线语音识别完成 chars={detail.Text.Length} language={detail.Language} event={detail.Event} frames={frames} elapsed={started.ElapsedMilliseconds}ms");
+                return detail;
             }
         }
 
@@ -209,10 +225,15 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
         /// </summary>
         public static void Warm(string? directory = null)
         {
-            if (!IsReady(directory)) return;
+            if (!IsReady(directory))
+            {
+                Logger.Debug($"[Voice] 离线语音预热跳过 reason=model_missing directory={VoiceModelStore.Resolve(directory)}");
+                return;
+            }
 
             int generation;
             lock (SharedGate) { generation = _warmGeneration; }
+            Logger.Debug($"[Voice] 离线语音预热开始 directory={VoiceModelStore.Resolve(directory)}");
 
             Task.Run(() =>
             {
@@ -231,8 +252,9 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                         if (generation != _warmGeneration || !ReferenceEquals(_shared, recognizer))
                             recognizer.Dispose();
                     }
+                    Logger.Info("[Voice] 离线语音预热完成");
                 }
-                catch (Exception ex) { Logger.Error("[Voice] offline speech warm up failed: " + ex.Message); }
+                catch (Exception ex) { Logger.Error($"[Voice] 离线语音预热失败 error={ex.GetType().Name}: {ex.Message}"); }
             });
         }
 
@@ -241,6 +263,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
             lock (_gate)
             {
                 if (_session != null) return;
+                var started = System.Diagnostics.Stopwatch.StartNew();
 
                 var model = Path.Combine(_directory, VoiceModelStore.ModelFileName);
                 var config = Path.Combine(_directory, VoiceModelStore.ConfigFileName);
@@ -249,7 +272,11 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
 
                 foreach (var path in new[] { model, config, mvn, tokens })
                 {
-                    if (!File.Exists(path)) throw new FileNotFoundException("speech model file is missing", path);
+                    if (!File.Exists(path))
+                    {
+                        Logger.Error($"[Voice] 离线语音模型文件缺失 path={path}");
+                        throw new FileNotFoundException("speech model file is missing", path);
+                    }
                 }
 
                 _tokens = File.ReadAllLines(tokens, Encoding.UTF8)
@@ -265,6 +292,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                 options.InterOpNumThreads = 1;
                 options.LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_FATAL;
                 _session = new InferenceSession(model, options);
+                Logger.Info($"[Voice] 离线语音引擎加载完成 directory={_directory} model={model} threads={threads} elapsed={started.ElapsedMilliseconds}ms");
             }
         }
 
@@ -348,6 +376,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
         {
             lock (_gate)
             {
+                Logger.Debug($"[Voice] 离线语音引擎实例已释放 directory={_directory} hadSession={_session != null}");
                 _session?.Dispose();
                 _session = null;
                 _tokens = null;

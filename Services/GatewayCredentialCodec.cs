@@ -32,26 +32,39 @@ namespace LibmpvIptvClient.Services
         {
             if (string.IsNullOrEmpty(token)) throw new ArgumentException("A gateway token cannot be empty.", nameof(token));
             var encrypted = ProtectedData.Protect(Encoding.UTF8.GetBytes(token), Entropy, DataProtectionScope.CurrentUser);
+            Diagnostics.Logger.Debug("[Gateway] 凭据加密完成 codec=dpapi-v1 scope=current-user");
             return Prefix + Convert.ToBase64String(encrypted);
         }
 
         public static GatewaySecretRead Unprotect(string? stored)
         {
-            if (string.IsNullOrEmpty(stored)) return new GatewaySecretRead { State = GatewaySecretState.Missing };
+            if (string.IsNullOrEmpty(stored))
+            {
+                Diagnostics.Logger.Debug("[Gateway] 凭据读取结果 state=Missing codec=dpapi-v1");
+                return new GatewaySecretRead { State = GatewaySecretState.Missing };
+            }
             if (!stored.StartsWith(Prefix, StringComparison.Ordinal))
+            {
+                Diagnostics.Logger.Warn("[Gateway] 凭据读取失败 reason=unknown-envelope codec=dpapi-v1");
                 return new GatewaySecretRead { State = GatewaySecretState.Invalid };
+            }
             try
             {
                 var payload = Convert.FromBase64String(stored.Substring(Prefix.Length));
                 var plain = ProtectedData.Unprotect(payload, Entropy, DataProtectionScope.CurrentUser);
                 var token = Encoding.UTF8.GetString(plain);
                 // An empty token was never a valid credential; treat a tampered empty plaintext as invalid.
-                return token.Length == 0
-                    ? new GatewaySecretRead { State = GatewaySecretState.Invalid }
-                    : new GatewaySecretRead { State = GatewaySecretState.Valid, Token = token };
+                if (token.Length == 0)
+                {
+                    Diagnostics.Logger.Warn("[Gateway] 凭据读取失败 reason=empty-plaintext codec=dpapi-v1");
+                    return new GatewaySecretRead { State = GatewaySecretState.Invalid };
+                }
+                Diagnostics.Logger.Debug("[Gateway] 凭据读取结果 state=Valid codec=dpapi-v1");
+                return new GatewaySecretRead { State = GatewaySecretState.Valid, Token = token };
             }
-            catch
+            catch (Exception ex)
             {
+                Diagnostics.Logger.Warn($"[Gateway] 凭据读取失败 reason=decrypt-error codec=dpapi-v1 error={ex.GetType().Name}");
                 return new GatewaySecretRead { State = GatewaySecretState.Invalid };
             }
         }

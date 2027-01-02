@@ -4,6 +4,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient.Services
 {
@@ -23,7 +24,11 @@ namespace LibmpvIptvClient.Services
         /// </summary>
         public static string? ResolveFolderToOpen(string? path, string? scanRoot)
         {
-            if (string.IsNullOrWhiteSpace(path)) return null;
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                try { Logger.Debug($"[Recording] 打开文件夹解析：路径为空 scanRoot={scanRoot}"); } catch { }
+                return null;
+            }
             try
             {
                 if (File.Exists(path))
@@ -35,6 +40,7 @@ namespace LibmpvIptvClient.Services
                     return Path.GetFullPath(path);
             }
             catch { }
+            try { Logger.Debug($"[Recording] 打开文件夹解析：目标不是本地文件或目录，回退扫描根 path={path} scanRoot={scanRoot}"); } catch { }
             return string.IsNullOrWhiteSpace(scanRoot) ? null : scanRoot;
         }
 
@@ -51,6 +57,7 @@ namespace LibmpvIptvClient.Services
             if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
             {
                 error = "Recording folder was not found";
+                try { Logger.Warn($"[Recording] 打开录制文件夹失败：目录不存在 path={path} scanRoot={scanRoot} folder={folder}"); } catch { }
                 return false;
             }
 
@@ -75,11 +82,12 @@ namespace LibmpvIptvClient.Services
                 if (TrySelectInShell(fullPath, out var selectResult))
                 {
                     openedFolder = folder;
+                    try { Logger.Info($"[Recording] 已在资源管理器中选中录制文件 folder={folder} file={fullPath}"); } catch { }
                     return true;
                 }
                 var selectFailure = $"Shell selection failed (0x{unchecked((uint)selectResult):X8})";
                 failures.Add(selectFailure);
-                try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Recording] {selectFailure}; trying ShellExecute folder fallback"); } catch { }
+                try { Logger.Warn($"[Recording] 资源管理器选中录制文件失败，回退为打开文件夹 folder={folder} file={fullPath} hresult=0x{unchecked((uint)selectResult):X8}"); } catch { }
             }
 
             // Never spawn a second explorer.exe process directly: it can fail DLL
@@ -93,12 +101,14 @@ namespace LibmpvIptvClient.Services
                     UseShellExecute = true
                 });
                 openedFolder = folder;
+                try { Logger.Info($"[Recording] 已打开录制文件夹 folder={folder} file={(localFile ? fullPath : path ?? "")} mode=shell_execute"); } catch { }
                 return true;
             }
             catch (Exception ex)
             {
                 failures.Add(ex.Message);
                 error = string.Join("; ", failures);
+                try { Logger.Error($"[Recording] 打开录制文件夹失败 folder={folder} file={path ?? ""} error={ex.GetType().Name} message={ex.Message}"); } catch { }
                 return false;
             }
         }
@@ -128,7 +138,7 @@ namespace LibmpvIptvClient.Services
             catch (Exception ex)
             {
                 hresult = unchecked((int)0x80004005);
-                try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Recording] Shell folder select failed: {ex.Message}"); } catch { }
+                try { Logger.Warn($"[Recording] 资源管理器选中录制文件异常 file={fullPath} error={ex.GetType().Name} message={ex.Message}"); } catch { }
                 return false;
             }
             finally
@@ -153,7 +163,11 @@ namespace LibmpvIptvClient.Services
         {
             try
             {
-                if (string.IsNullOrWhiteSpace(mediaPath)) return false;
+                if (string.IsNullOrWhiteSpace(mediaPath))
+                {
+                    try { Logger.Debug($"[Recording] 录制元数据 sidecar 未写入：媒体路径为空"); } catch { }
+                    return false;
+                }
                 var sidecar = Path.ChangeExtension(mediaPath, ".json");
                 var meta = new
                 {
@@ -167,11 +181,14 @@ namespace LibmpvIptvClient.Services
                 {
                     Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
                 }));
-                return File.Exists(sidecar);
+                var written = File.Exists(sidecar);
+                if (written)
+                    try { Logger.Debug($"[Recording] 录制元数据 sidecar 已写入 sidecar={sidecar} media={mediaPath} channel={channel ?? ""} title={title ?? ""} startUtc={startUtc:o} endUtc={endUtc:o}"); } catch { }
+                return written;
             }
             catch (Exception ex)
             {
-                try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Recording] Failed to write metadata sidecar: {ex.Message}"); } catch { }
+                try { Logger.Warn($"[Recording] 写入录制元数据 sidecar 失败 media={mediaPath ?? ""} channel={channel ?? ""} title={title ?? ""} error={ex.GetType().Name} message={ex.Message}"); } catch { }
                 return false;
             }
         }
@@ -182,6 +199,7 @@ namespace LibmpvIptvClient.Services
             if (string.IsNullOrWhiteSpace(path))
             {
                 error = "Recording path is empty";
+                try { Logger.Warn($"[Recording] 删除本地录制失败：路径为空"); } catch { }
                 return LocalRecordingDeleteOutcome.NotFound;
             }
 
@@ -190,6 +208,7 @@ namespace LibmpvIptvClient.Services
                 if (!File.Exists(path))
                 {
                     error = "Recording file was not found";
+                    try { Logger.Warn($"[Recording] 删除本地录制失败：文件不存在 path={path}"); } catch { }
                     return LocalRecordingDeleteOutcome.NotFound;
                 }
 
@@ -197,15 +216,18 @@ namespace LibmpvIptvClient.Services
                 if (File.Exists(path))
                 {
                     error = "Recording file still exists after deletion";
+                    try { Logger.Error($"[Recording] 删除本地录制失败：删除后文件仍存在 path={path}"); } catch { }
                     return LocalRecordingDeleteOutcome.Failed;
                 }
 
                 DeleteSidecar(path);
+                try { Logger.Info($"[Recording] 已删除本地录制 path={path}"); } catch { }
                 return LocalRecordingDeleteOutcome.Deleted;
             }
             catch (Exception ex)
             {
                 error = ex.Message;
+                try { Logger.Error($"[Recording] 删除本地录制异常 path={path} error={ex.GetType().Name} message={ex.Message}"); } catch { }
                 return LocalRecordingDeleteOutcome.Failed;
             }
         }
@@ -215,11 +237,15 @@ namespace LibmpvIptvClient.Services
             try
             {
                 var sidecar = Path.ChangeExtension(mediaPath, ".json");
-                if (File.Exists(sidecar)) File.Delete(sidecar);
+                if (File.Exists(sidecar))
+                {
+                    File.Delete(sidecar);
+                    try { Logger.Debug($"[Recording] 已删除录制元数据 sidecar sidecar={sidecar} media={mediaPath}"); } catch { }
+                }
             }
             catch (Exception ex)
             {
-                try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Recording] Failed to delete metadata sidecar: {ex.Message}"); } catch { }
+                try { Logger.Warn($"[Recording] 删除录制元数据 sidecar 失败 media={mediaPath} error={ex.GetType().Name} message={ex.Message}"); } catch { }
             }
         }
     }

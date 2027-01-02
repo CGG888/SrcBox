@@ -119,7 +119,7 @@ namespace LibmpvIptvClient
             {
                 // Hover audio decodes sound only; it never produces a frame to convert or render.
                 SetString("ad-lavc-threads", "1");
-                Diagnostics.Logger.Info("[Browse] preview pipeline: audio-only, audioDecodeThreads=1, video=off");
+                Diagnostics.Logger.Debug("[Browse] 预览管线配置 mode=audio-only audioDecodeThreads=1 video=off");
                 return;
             }
 
@@ -135,7 +135,7 @@ namespace LibmpvIptvClient
             {
                 SetString("ad-lavc-threads", "1");
             }
-            Diagnostics.Logger.Info($"[Browse] preview pipeline: captureWidth={BrowsePreviewCaptureWidth}px, videoDecodeThreads={decodeThreads}, deinterlace=off, scale=fast_bilinear, audioDecodeThreads={(_browsePreviewAudioEnabled ? 1 : 0)}");
+            Diagnostics.Logger.Debug($"[Browse] 预览管线配置 mode=thumbnail captureWidth={BrowsePreviewCaptureWidth} videoDecodeThreads={decodeThreads} deinterlace=off scale=fast_bilinear audioDecodeThreads={(_browsePreviewAudioEnabled ? 1 : 0)}");
         }
 
         private void ApplyBrowseVideoTileOverrides()
@@ -152,7 +152,7 @@ namespace LibmpvIptvClient
                     SetFlag("mute", true);
                     SetString("ao", "null");
                 }
-                Diagnostics.Logger.Info($"[Browse] rotation video pipeline: playback quality, hwdec={(_settings?.Decoder ?? "auto")}, deinterlace={(_settings?.Deinterlace ?? "auto")}, audio={(_browsePreviewAudioEnabled ? "on" : "off")}");
+                Diagnostics.Logger.Debug($"[Browse] 视频格管线配置 mode=rotation playbackQuality=true hwdec={(_settings?.Decoder ?? "auto")} deinterlace={(_settings?.Deinterlace ?? "auto")} audio={(_browsePreviewAudioEnabled ? "on" : "off")}");
                 return;
             }
             // Video tiles keep the normal vo=gpu/d3d11 pipeline so frames are presented directly to
@@ -175,7 +175,7 @@ namespace LibmpvIptvClient
                 SetFlag("mute", false);
                 SetString("ad-lavc-threads", "1");
             }
-            Diagnostics.Logger.Info($"[Browse] video tile pipeline: vo=gpu, gpu-api=d3d11, hwdec={(_settings?.Decoder ?? "auto")}, videoDecodeThreads={decodeThreads}, deinterlace=off, audio={(_browsePreviewAudioEnabled ? "on" : "off")}");
+            Diagnostics.Logger.Debug($"[Browse] 视频格管线配置 mode=live-wall vo=gpu gpu-api=d3d11 hwdec={(_settings?.Decoder ?? "auto")} videoDecodeThreads={decodeThreads} deinterlace=off audio={(_browsePreviewAudioEnabled ? "on" : "off")}");
         }
 
         /// <summary>Reads live playback state for a video tile without blocking on frame capture.</summary>
@@ -230,7 +230,7 @@ namespace LibmpvIptvClient
                 var rc = mpv_command_ret(_handle, ptrs, out result);
                 if (rc < 0)
                 {
-                    Diagnostics.Logger.Debug($"[Browse] screenshot-raw rc={rc}");
+                    Diagnostics.Logger.Debug($"[Browse] 抓取原始帧失败 rc={rc}");
                     return false;
                 }
                 hasResult = true;
@@ -238,7 +238,7 @@ namespace LibmpvIptvClient
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Debug($"[Browse] raw frame capture failed: {ex.Message}");
+                Diagnostics.Logger.Debug($"[Browse] 抓取原始帧异常 error={ex.GetType().Name} message={ex.Message}");
                 return false;
             }
             finally
@@ -286,7 +286,7 @@ namespace LibmpvIptvClient
             var pixels = PackFrameToBgr32(data.data, width, height, stride, pixelFormat);
             if (pixels == null)
             {
-                Diagnostics.Logger.Debug($"[Browse] unsupported raw frame format {pixelFormat}");
+                Diagnostics.Logger.Debug($"[Browse] 不支持的原始帧格式 format={pixelFormat}");
                 return false;
             }
             frame = new MpvRawFrame { Pixels = pixels, Width = width, Height = height, Stride = width * 4 };

@@ -42,6 +42,8 @@ public sealed class MainWindowEpgReminderActionsViewModel : ViewModelBase
         list.Add(reminder);
         AppSettings.Current.ScheduledReminders = list;
         AppSettings.Current.Save();
+        LibmpvIptvClient.Diagnostics.Logger.Info(
+            $"[EPG] 保存预约 channel={reminder.ChannelName} program={reminder.Note} action={reminder.Action} start={reminder.StartAtUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss} preAlert={reminder.PreAlertSeconds}s total={list.Count}");
         try { ReminderService.Instance.Start(); } catch { }
         try { ReminderListWindow.NotifyRemindersChanged(); } catch { }
     }
@@ -50,6 +52,7 @@ public sealed class MainWindowEpgReminderActionsViewModel : ViewModelBase
     {
         try
         {
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[EPG] 显示预约提醒 channel={reminder.ChannelName} program={reminder.Note} start={reminder.StartAtUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss}");
             ToastService.ShowReminder(reminder.ChannelId, reminder.ChannelName, reminder.Note, reminder.StartAtUtc.ToLocalTime(), reminder.ChannelLogo, false);
         }
         catch

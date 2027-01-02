@@ -1,4 +1,4 @@
-﻿using System.Security.Cryptography;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace LibmpvIptvClient.Services.Vod;
@@ -50,6 +50,7 @@ public static class VodAdultProtection
         settings.AdultPasswordHash = Convert.ToBase64String(Derive(password, salt, iterations));
         settings.AdultPasswordIterations = iterations;
         settings.AdultFilterEnabled = true;
+        LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 成人保护密码已设置 iterations={iterations}");
     }
 
     public static bool VerifyPassword(VodSettings? settings, string? password)
@@ -74,6 +75,7 @@ public static class VodAdultProtection
         settings.AdultPasswordSalt = string.Empty;
         settings.AdultPasswordHash = string.Empty;
         settings.AdultPasswordIterations = 0;
+        LibmpvIptvClient.Diagnostics.Logger.Info("[Vod] 成人保护已关闭 action=disable");
     }
 }
 

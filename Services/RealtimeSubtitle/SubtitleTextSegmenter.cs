@@ -129,6 +129,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             var bounded = new List<string>();
             foreach (var sentence in result)
                 bounded.AddRange(SplitLongSentence(sentence));
+            Diagnostics.Logger.Debug($"[RealtimeSubtitle] 字幕文本分段完成 chars={text.Length} sentences={bounded.Count}");
             return bounded;
         }
 

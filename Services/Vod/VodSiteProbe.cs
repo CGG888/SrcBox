@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http;
 using System.Text.Json;
 
@@ -28,9 +29,11 @@ public static class VodSiteProbe
         }
         catch (Exception ex)
         {
+            LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 站点探测跳过 site={site?.Name} siteId={site?.Id} api={site?.Api} reason=invalid-api error={ex.Message}");
             return new VodProbeResult(false, 0, ex.Message);
         }
 
+        var watch = Stopwatch.StartNew();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, VodSettings.MinTimeoutSeconds, VodSettings.MaxTimeoutSeconds)));
         try
@@ -41,6 +44,7 @@ public static class VodSiteProbe
                 .ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 站点探测失败 site={site.Name} siteId={site.Id} url={url} status={(int)response.StatusCode} reason=http-error elapsed={watch.ElapsedMilliseconds}ms");
                 return new VodProbeResult(false, 0, $"HTTP {(int)response.StatusCode}");
             }
 
@@ -61,6 +65,7 @@ public static class VodSiteProbe
                 }
                 catch (JsonException)
                 {
+                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 站点探测失败 site={site.Name} siteId={site.Id} url={url} reason=json-parse elapsed={watch.ElapsedMilliseconds}ms");
                     return new VodProbeResult(false, 0, "JSON parse failed");
                 }
             }
@@ -70,18 +75,21 @@ public static class VodSiteProbe
             }
             else if (string.IsNullOrWhiteSpace(text))
             {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 站点探测失败 site={site.Name} siteId={site.Id} url={url} reason=empty-response elapsed={watch.ElapsedMilliseconds}ms");
                 return new VodProbeResult(false, 0, "empty response");
             }
 
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 站点探测成功 site={site.Name} siteId={site.Id} url={url} count={count} elapsed={watch.ElapsedMilliseconds}ms");
             return new VodProbeResult(true, count, "ok");
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
+            LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 站点探测失败 site={site.Name} siteId={site.Id} url={url} reason=timeout elapsed={watch.ElapsedMilliseconds}ms");
             return new VodProbeResult(false, 0, "timeout");
         }
         catch (Exception ex)
         {
-            LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] probe failed {site?.Name}: {ex.Message}");
+            LibmpvIptvClient.Diagnostics.Logger.Error($"[Vod] 站点探测异常 site={site?.Name} siteId={site?.Id} url={url} elapsed={watch.ElapsedMilliseconds}ms error={ex.Message}");
             return new VodProbeResult(false, 0, ex.Message);
         }
     }

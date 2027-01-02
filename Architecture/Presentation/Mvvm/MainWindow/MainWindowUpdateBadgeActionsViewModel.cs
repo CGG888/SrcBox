@@ -32,7 +32,11 @@ public sealed class MainWindowUpdateBadgeActionsViewModel : ViewModelBase
     /// <summary>Raised after the badge state changed, so the overlays can resync.</summary>
     public event Action? Changed;
 
-    public void OpenUpdateFlow() => RequestOpenUpdateFlow?.Invoke();
+    public void OpenUpdateFlow()
+    {
+        LibmpvIptvClient.Diagnostics.Logger.Info($"[Update] 点击更新徽标 action=open hasNewVersion={HasNewVersion} version={LatestVersion} channel={Channel}");
+        RequestOpenUpdateFlow?.Invoke();
+    }
 
     /// <summary>
     /// Applies one check result. Only a newer release with metadata lights the badge.
@@ -42,6 +46,7 @@ public sealed class MainWindowUpdateBadgeActionsViewModel : ViewModelBase
     {
         if (result == null || !result.IsNewer || result.ReleaseInfo == null)
         {
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Update] 更新检查无可显示版本 result={(result == null ? "null" : (result.IsNewer ? "missing_release" : "not_newer"))}");
             return false;
         }
 
@@ -51,6 +56,7 @@ public sealed class MainWindowUpdateBadgeActionsViewModel : ViewModelBase
         LatestRelease = release;
         Channel = UpdateChannelOptions.Normalize(release.Channel);
         HasNewVersion = true;
+        LibmpvIptvClient.Diagnostics.Logger.Info($"[Update] 发现新版本并点亮更新徽标 version={LatestVersion} channel={Channel} url={DownloadUrl}");
         Changed?.Invoke();
         return true;
     }
@@ -72,6 +78,7 @@ public sealed class MainWindowUpdateBadgeActionsViewModel : ViewModelBase
         LatestRelease = null;
         Channel = UpdateChannelOptions.StableTag;
         HasNewVersion = true;
+        LibmpvIptvClient.Diagnostics.Logger.Info($"[Update] 恢复已知版本更新徽标 version={LatestVersion}");
         Changed?.Invoke();
         return true;
     }
@@ -89,6 +96,7 @@ public sealed class MainWindowUpdateBadgeActionsViewModel : ViewModelBase
         LatestRelease = release;
         Channel = UpdateChannelOptions.Normalize(release.Channel);
         HasNewVersion = true;
+        LibmpvIptvClient.Diagnostics.Logger.Info($"[Update] 恢复已知发布记录更新徽标 version={LatestVersion} channel={Channel} url={DownloadUrl}");
         Changed?.Invoke();
         return true;
     }
@@ -101,6 +109,7 @@ public sealed class MainWindowUpdateBadgeActionsViewModel : ViewModelBase
             return;
         }
 
+        LibmpvIptvClient.Diagnostics.Logger.Info($"[Update] 清除更新徽标 previousVersion={LatestVersion}");
         HasNewVersion = false;
         LatestVersion = "";
         DownloadUrl = "";

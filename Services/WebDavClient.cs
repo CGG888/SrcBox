@@ -60,6 +60,7 @@ namespace LibmpvIptvClient.Services
                 _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", b64);
             }
             _authHint = $"auth={(hasAuth ? "yes" : "no")} user={(string.IsNullOrWhiteSpace(cfg.Username) ? "empty" : "set")} tok={(string.IsNullOrWhiteSpace(token) ? "empty" : "set")}";
+            try { Logger.Debug($"[WebDAV] 客户端初始化 baseUrl={_baseUrl} username={cfg.Username ?? ""} selfSigned={_allowSelfSigned} {_authHint}"); } catch { }
         }
         public string Combine(string path)
         {
@@ -99,9 +100,9 @@ namespace LibmpvIptvClient.Services
                 catch { }
                 return resp.IsSuccessStatusCode;
             }
-            catch
+            catch (Exception ex)
             {
-                try { Logger.Debug($"[WebDAV] TEST {SanUrl(baseUrl)} class=exception {_authHint}"); } catch { }
+                try { Logger.Debug($"[WebDAV] TEST {SanUrl(baseUrl)} class=exception {_authHint} error={ex.GetType().Name} message={ex.Message}"); } catch { }
                 return false;
             }
         }
@@ -122,9 +123,9 @@ namespace LibmpvIptvClient.Services
                 catch { }
                 return resp.IsSuccessStatusCode || (int)resp.StatusCode == 405 || (int)resp.StatusCode == 409;
             }
-            catch
+            catch (Exception ex)
             {
-                try { Logger.Debug($"[WebDAV] MKCOL {SanUrl(url)} class=exception {_authHint}"); } catch { }
+                try { Logger.Debug($"[WebDAV] MKCOL {SanUrl(url)} class=exception {_authHint} error={ex.GetType().Name} message={ex.Message}"); } catch { }
                 return false;
             }
         }
@@ -147,10 +148,12 @@ namespace LibmpvIptvClient.Services
                         return false;
                     }
                 }
+                try { Logger.Debug($"[WebDAV] 远程目录已就绪 path={path} baseUrl={_baseUrl}"); } catch { }
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
+                try { Logger.Warn($"[WebDAV] 确保远程目录失败 path={path} baseUrl={_baseUrl} error={ex.GetType().Name} message={ex.Message}"); } catch { }
                 return false;
             }
         }
@@ -173,9 +176,9 @@ namespace LibmpvIptvClient.Services
                 catch { }
                 return resp.IsSuccessStatusCode;
             }
-            catch
+            catch (Exception ex)
             {
-                try { Logger.Debug($"[WebDAV] PUT {SanUrl(url)} class=exception {_authHint}"); } catch { }
+                try { Logger.Debug($"[WebDAV] PUT {SanUrl(url)} class=exception {_authHint} error={ex.GetType().Name} message={ex.Message}"); } catch { }
                 return false;
             }
         }
@@ -184,7 +187,11 @@ namespace LibmpvIptvClient.Services
             try
             {
                 var fi = new FileInfo(filePath);
-                if (!fi.Exists) return false;
+                if (!fi.Exists)
+                {
+                    try { Logger.Warn($"[WebDAV] 上传失败：本地文件不存在 file={filePath} url={url}"); } catch { }
+                    return false;
+                }
                 var t0 = Stopwatch.StartNew();
                 using (var req = new HttpRequestMessage(HttpMethod.Put, url))
                 {
@@ -216,9 +223,9 @@ namespace LibmpvIptvClient.Services
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                try { Logger.Debug($"[WebDAV] PUT {SanUrl(url)} class=exception {_authHint}"); } catch { }
+                try { Logger.Debug($"[WebDAV] PUT {SanUrl(url)} class=exception {_authHint} error={ex.GetType().Name} message={ex.Message}"); } catch { }
                 return false;
             }
         }
@@ -238,6 +245,7 @@ namespace LibmpvIptvClient.Services
                 var buf = new byte[chunk];
                 long sent = 0;
                 var sw = Stopwatch.StartNew();
+                try { Logger.Debug($"[WebDAV] 限速上传开始 file={_path} maxKBps={_maxKBps}"); } catch { }
                 while (true)
                 {
                     int read = await fs.ReadAsync(buf, 0, buf.Length);
@@ -251,6 +259,7 @@ namespace LibmpvIptvClient.Services
                         if (delta > 1) await Task.Delay((int)delta);
                     }
                 }
+                try { Logger.Debug($"[WebDAV] 限速上传结束 file={_path} sent={sent} maxKBps={_maxKBps} elapsed={sw.ElapsedMilliseconds}ms"); } catch { }
             }
             protected override bool TryComputeLength(out long length)
             {
@@ -274,9 +283,9 @@ namespace LibmpvIptvClient.Services
                 catch { }
                 return resp.IsSuccessStatusCode || (int)resp.StatusCode == 404;
             }
-            catch
+            catch (Exception ex)
             {
-                try { Logger.Debug($"[WebDAV] DELETE {SanUrl(url)} class=exception {_authHint}"); } catch { }
+                try { Logger.Debug($"[WebDAV] DELETE {SanUrl(url)} class=exception {_authHint} error={ex.GetType().Name} message={ex.Message}"); } catch { }
                 return false;
             }
         }
@@ -303,9 +312,9 @@ namespace LibmpvIptvClient.Services
                 catch { }
                 return resp.IsSuccessStatusCode;
             }
-            catch
+            catch (Exception ex)
             {
-                try { Logger.Debug($"[WebDAV] MOVE {SanUrl(srcUrl)} -> {SanUrl(dstUrl)} class=exception {_authHint}"); } catch { }
+                try { Logger.Debug($"[WebDAV] MOVE {SanUrl(srcUrl)} -> {SanUrl(dstUrl)} class=exception {_authHint} error={ex.GetType().Name} message={ex.Message}"); } catch { }
                 return false;
             }
         }
@@ -331,9 +340,9 @@ namespace LibmpvIptvClient.Services
                 catch { }
                 return resp.IsSuccessStatusCode;
             }
-            catch
+            catch (Exception ex)
             {
-                try { Logger.Debug($"[WebDAV] COPY {SanUrl(srcUrl)} -> {SanUrl(dstUrl)} class=exception {_authHint}"); } catch { }
+                try { Logger.Debug($"[WebDAV] COPY {SanUrl(srcUrl)} -> {SanUrl(dstUrl)} class=exception {_authHint} error={ex.GetType().Name} message={ex.Message}"); } catch { }
                 return false;
             }
         }
@@ -354,7 +363,11 @@ namespace LibmpvIptvClient.Services
                     }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                try { Logger.Warn($"[WebDAV] OPTIONS 能力探测失败 baseUrl={SanUrl(baseUrl)} error={ex.GetType().Name} message={ex.Message}"); } catch { }
+            }
+            try { Logger.Debug($"[WebDAV] OPTIONS 能力探测 baseUrl={SanUrl(baseUrl)} move={move} copy={copy} {_authHint}"); } catch { }
             return (move, copy);
         }
         public async Task<(bool ok, byte[] bytes)> GetBytesAsync(string url, System.Threading.CancellationToken ct = default)
@@ -376,9 +389,9 @@ namespace LibmpvIptvClient.Services
                 catch { }
                 return (ok, buf);
             }
-            catch
+            catch (Exception ex)
             {
-                try { Logger.Debug($"[WebDAV] GET {SanUrl(url)} class=exception {_authHint}"); } catch { }
+                try { Logger.Debug($"[WebDAV] GET {SanUrl(url)} class=exception {_authHint} error={ex.GetType().Name} message={ex.Message}"); } catch { }
                 return (false, Array.Empty<byte>());
             }
         }
@@ -404,9 +417,9 @@ namespace LibmpvIptvClient.Services
                 catch { }
                 return (resp.IsSuccessStatusCode, size, lastmod);
             }
-            catch
+            catch (Exception ex)
             {
-                try { Logger.Debug($"[WebDAV] HEAD {SanUrl(url)} class=exception {_authHint}"); } catch { }
+                try { Logger.Debug($"[WebDAV] HEAD {SanUrl(url)} class=exception {_authHint} error={ex.GetType().Name} message={ex.Message}"); } catch { }
                 return (false, 0, null);
             }
         }
@@ -475,7 +488,11 @@ namespace LibmpvIptvClient.Services
             try
             {
                 EnsureCacheLoaded();
-                if (_headCache.TryGetValue(url, out var c)) return (true, c.size, c.lastmod);
+                if (_headCache.TryGetValue(url, out var c))
+                {
+                    try { Logger.Debug($"[WebDAV] HEAD 缓存命中 {SanUrl(url)} size={c.size} lastmod={c.lastmod}"); } catch { }
+                    return (true, c.size, c.lastmod);
+                }
                 var t0 = Stopwatch.StartNew();
                 var req = new HttpRequestMessage(HttpMethod.Head, url);
                 var resp = await _http.SendAsync(req);
@@ -499,9 +516,9 @@ namespace LibmpvIptvClient.Services
                 }
                 return (ok, size, lm);
             }
-            catch
+            catch (Exception ex)
             {
-                try { Logger.Debug($"[WebDAV] HEAD {SanUrl(url)} class=exception {_authHint}"); } catch { }
+                try { Logger.Debug($"[WebDAV] HEAD {SanUrl(url)} class=exception {_authHint} error={ex.GetType().Name} message={ex.Message}"); } catch { }
                 return (false, 0, null);
             }
         }
@@ -537,9 +554,9 @@ namespace LibmpvIptvClient.Services
                     res.Add(href);
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                try { Logger.Debug($"[WebDAV] LIST {SanUrl(url)} class=exception {_authHint}"); } catch { }
+                try { Logger.Debug($"[WebDAV] LIST {SanUrl(url)} class=exception {_authHint} error={ex.GetType().Name} message={ex.Message}"); } catch { }
             }
             return res;
         }
@@ -603,9 +620,9 @@ namespace LibmpvIptvClient.Services
                     catch { }
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                try { Logger.Debug($"[WebDAV] LIST+ {SanUrl(url)} class=exception {_authHint}"); } catch { }
+                try { Logger.Debug($"[WebDAV] LIST+ {SanUrl(url)} class=exception {_authHint} error={ex.GetType().Name} message={ex.Message}"); } catch { }
             }
             return res;
         }

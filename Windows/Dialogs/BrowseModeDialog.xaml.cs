@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Input;
 using LibmpvIptvClient.Architecture.Application.Player;
+using LibmpvIptvClient.Diagnostics;
 using LibmpvIptvClient.Helpers;
 
 namespace LibmpvIptvClient
@@ -69,6 +70,7 @@ namespace LibmpvIptvClient
                 }
             }
             CbScope.SelectedIndex = selected;
+            Logger.Debug($"[Browse] 模式对话框加载 mode={mode} dwell={Math.Clamp(current.BrowseDwellSeconds, 1, 30)}s rotationAudio={audio.RotationAudible} hoverAudio={audio.HoverAudible} groups={CbScope.Items.Count - 1} scope='{saved}'");
             Loaded += (_, _) =>
             {
                 try { ThemeHelper.ApplyTitleBarByTheme(this); } catch { }
@@ -78,11 +80,16 @@ namespace LibmpvIptvClient
 
         private void BtnSix_Click(object sender, RoutedEventArgs e) => Choose(6);
         private void BtnNine_Click(object sender, RoutedEventArgs e) => Choose(9);
-        private void BtnCancel_Click(object sender, RoutedEventArgs e) { DialogResult = false; }
+        private void BtnCancel_Click(object sender, RoutedEventArgs e)
+        {
+            Logger.Debug("[Browse] 模式对话框取消 action=cancel");
+            DialogResult = false;
+        }
         private void Choose(int size)
         {
             SelectedGridSize = size;
             SelectedScopeGroup = (CbScope.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Tag as string ?? "";
+            Logger.Debug($"[Browse] 模式对话框确认 grid={size} scope='{SelectedScopeGroup}' action=confirm");
             DialogResult = true;
         }
 
@@ -91,6 +98,7 @@ namespace LibmpvIptvClient
             if (e.Key == Key.Escape)
             {
                 e.Handled = true;
+                Logger.Debug("[Browse] 模式对话框取消 action=escape");
                 DialogResult = false;
             }
         }

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using LibmpvIptvClient.Architecture.Application.Player;
+using LibmpvIptvClient.Diagnostics;
 using LibmpvIptvClient.Models;
 
 namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
@@ -123,7 +124,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
         public Task RunAsync(CancellationToken cancellationToken)
         {
-            if (ChannelCount == 0) return Task.CompletedTask;
+            if (ChannelCount == 0)
+            {
+                Logger.Debug($"[Browse] 视频会话跳过 action=run reason=no-channels mode={_mode}");
+                return Task.CompletedTask;
+            }
+            Logger.Debug($"[Browse] 视频会话启动 mode={_mode} grid={SlotCount} channels={ChannelCount} dwell={_dwellMs}ms stride={_stride} startTimeout={_startTimeoutMs}ms poll={_pollIntervalMs}ms cooldown={_failureCooldownMs}ms");
             return _mode == BrowsePlaybackMode.LiveWall
                 ? RunLiveWallAsync(cancellationToken)
                 : RunRotationAsync(cancellationToken);
@@ -138,6 +144,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 int slot = i;
                 workers[i] = Task.Run(() => RunLiveWallSlotAsync(slot, cancellationToken), cancellationToken);
             }
+            Logger.Debug($"[Browse] 视频实时墙工作线程已启动 workers={workersCount} channels={ChannelCount}");
             try
             {
                 await Task.WhenAll(workers).ConfigureAwait(false);
@@ -164,10 +171,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
                     string? url = null;
                     try { url = _resolveUrl(channel); }
-                    catch (Exception ex) { Diagnostics.Logger.Debug($"[Browse] video tile {slot + 1} resolve {channel.Name}: {ex.Message}"); }
+                    catch (Exception ex) { Logger.Debug($"[Browse] 解析视频格地址异常 slot={slot + 1} channel='{channel.Name}' error={ex.GetType().Name} message={ex.Message}"); }
                     if (string.IsNullOrWhiteSpace(url))
                     {
-                        Diagnostics.Logger.Warn($"[Browse] video tile {slot + 1} has no playable url for channel='{channel.Name}'");
+                        Logger.Warn($"[Browse] 视频格没有可用地址 slot={slot + 1} channel='{channel.Name}' action=skip");
                         MarkUnavailable(slot, playlistIndex, null);
                         playlistIndex = (playlistIndex + _stride) % ChannelCount;
                         continue;
@@ -191,7 +198,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             }
             finally
             {
-                if (engine != null) ReleaseEngine(engine);
+                if (engine != null) ReleaseEngine(engine, slot);
             }
         }
 
@@ -199,6 +206,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         {
             int cursor = 0;
             int slotCursor = 0;
+            Logger.Debug($"[Browse] 视频轮转会话启动 grid={SlotCount} channels={ChannelCount} dwell={_dwellMs}ms");
             try
             {
                 while (!cancellationToken.IsCancellationRequested)
@@ -238,10 +246,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
                     string? url = null;
                     try { url = _resolveUrl(channel); }
-                    catch (Exception ex) { Diagnostics.Logger.Debug($"[Browse] video tile {index + 1} resolve {channel.Name}: {ex.Message}"); }
+                    catch (Exception ex) { Logger.Debug($"[Browse] 解析视频格地址异常 slot={index + 1} channel='{channel.Name}' error={ex.GetType().Name} message={ex.Message}"); }
                     if (string.IsNullOrWhiteSpace(url))
                     {
-                        Diagnostics.Logger.Warn($"[Browse] video tile {index + 1} has no playable url for channel='{channel.Name}'");
+                        Logger.Warn($"[Browse] 视频格没有可用地址 slot={index + 1} channel='{channel.Name}' action=skip");
                         MarkUnavailable(index, playlistIndex, null);
                         continue;
                     }
@@ -266,7 +274,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     }
                     finally
                     {
-                        if (engine != null) ReleaseEngine(engine);
+                        if (engine != null) ReleaseEngine(engine, index);
                     }
                 }
             }
@@ -277,6 +285,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             finally
             {
                 SetActive(-1);
+                Logger.Debug("[Browse] 视频轮转会话结束");
             }
         }
 
@@ -286,14 +295,16 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             var engine = _createEngine(slot)
                 ?? throw new InvalidOperationException("The video preview engine factory returned null.");
             lock (_enginesSync) _createdEngines.Add(engine);
+            Logger.Debug($"[Browse] 创建视频预览解码器 slot={slot + 1} mode={_mode}");
             return engine;
         }
 
-        private void ReleaseEngine(IBrowseVideoPreviewEngine engine)
+        private void ReleaseEngine(IBrowseVideoPreviewEngine engine, int slot)
         {
             lock (_enginesSync) _createdEngines.Remove(engine);
             try { engine.Stop(); } catch { }
             try { engine.Dispose(); } catch { }
+            Logger.Debug($"[Browse] 释放视频预览解码器 slot={slot + 1} mode={_mode}");
         }
 
         /// <summary>
@@ -311,17 +322,17 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Debug($"[Browse] video tile {slot + 1} snapshot failed: {ex.Message}");
+                Logger.Debug($"[Browse] 抓取视频格快照异常 slot={slot + 1} error={ex.GetType().Name} message={ex.Message}");
                 frame = null;
             }
             if (frame != null)
             {
-                Diagnostics.Logger.Info($"[Browse] video tile {slot + 1} frozen with snapshot {frame.Width}x{frame.Height}");
+                Logger.Debug($"[Browse] 视频格已冻结并保留快照 slot={slot + 1} width={frame.Width} height={frame.Height}");
                 Publish(slot, BrowseSlotState.Frozen, null, frame);
             }
             else
             {
-                Diagnostics.Logger.Warn($"[Browse] video tile {slot + 1} did not provide a snapshot; frozen tile has no picture after release");
+                Logger.Warn($"[Browse] 视频格未提供快照，释放后将无画面 slot={slot + 1} channel='{_slotChannels[slot]?.Name}' action=frozen-empty");
                 Publish(slot, BrowseSlotState.Frozen, null);
             }
         }
@@ -341,7 +352,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 engine.Stop();
                 engine.Resume();
                 if (cancellationToken.IsCancellationRequested) return false;
-                Diagnostics.Logger.Info($"[Browse] video tile {slot + 1} load channel='{channel.Name}' playlistIndex={playlistIndex + 1}/{ChannelCount}");
+                Logger.Debug($"[Browse] 视频格加载 slot={slot + 1} channel='{channel.Name}' position={playlistIndex + 1}/{ChannelCount} url={url}");
                 engine.Load(url);
                 while (!cancellationToken.IsCancellationRequested && clock.ElapsedMilliseconds < _startTimeoutMs)
                 {
@@ -363,13 +374,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Debug($"[Browse] video tile {slot + 1} load {channel.Name}: {ex.Message}");
+                Logger.Debug($"[Browse] 加载视频格异常 slot={slot + 1} channel='{channel.Name}' error={ex.GetType().Name} message={ex.Message}");
             }
 
             if (!started)
             {
                 if (!cancellationToken.IsCancellationRequested)
-                    Diagnostics.Logger.Warn($"[Browse] video tile {slot + 1} did not start within {clock.ElapsedMilliseconds}ms channel='{channel.Name}'");
+                    Logger.Warn($"[Browse] 视频格启动超时 slot={slot + 1} channel='{channel.Name}' elapsed={clock.ElapsedMilliseconds}ms action=unavailable");
                 return false;
             }
 
@@ -377,7 +388,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             Interlocked.Increment(ref _everLive);
             lock (_sync) _failedSlots[slot] = false;
             Publish(slot, BrowseSlotState.Live, null);
-            Diagnostics.Logger.Info($"[Browse] video tile {slot + 1} live channel='{channel.Name}' after {clock.ElapsedMilliseconds}ms");
+            Logger.Debug($"[Browse] 视频格预览就绪 slot={slot + 1} channel='{channel.Name}' elapsed={clock.ElapsedMilliseconds}ms");
             return true;
         }
 
@@ -470,7 +481,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         private void TryRaiseFallback()
         {
             if (Interlocked.Exchange(ref _fallbackRaised, 1) != 0) return;
-            Diagnostics.Logger.Warn($"[Browse] all video tiles failed before any frame ({_mode}); suggesting screenshot fallback");
+            Logger.Warn($"[Browse] 所有视频预览格在首帧前均失败，建议回退缩略图 mode={_mode}");
             try { FallbackSuggested?.Invoke(); } catch { }
         }
 
@@ -526,6 +537,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 try { engine.Stop(); } catch { }
                 try { engine.Dispose(); } catch { }
             }
+            Logger.Debug($"[Browse] 视频会话已释放 mode={_mode} engines={engines.Count}");
         }
     }
 }

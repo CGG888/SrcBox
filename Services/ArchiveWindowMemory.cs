@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using LibmpvIptvClient.Diagnostics;
@@ -60,6 +60,7 @@ namespace LibmpvIptvClient.Services
             // Success at a depth beyond the learned bound disproves the bound.
             if (stats.LearnedUpperHours > 0 && depth > stats.LearnedUpperHours)
             {
+                Logger.Debug($"[Playback] 归档窗口学习：更深处成功，上界清除 oldUpperHours={stats.LearnedUpperHours:0.#} depthHours={depth:0.##}");
                 stats.LearnedUpperHours = 0;
                 stats.RangeFailureWeight = 0;
             }
@@ -75,12 +76,14 @@ namespace LibmpvIptvClient.Services
             DecayInPlace(stats, utcNow);
             stats.RangeFailureWeight += 1.0;
             var bound = Math.Clamp(depthHours, 1, ArchiveWindow.MaxHours);
+            var previousUpper = stats.LearnedUpperHours;
             if (stats.LearnedUpperHours <= 0 || bound < stats.LearnedUpperHours)
                 stats.LearnedUpperHours = bound;
             if (stats.LearnedLowerHours >= stats.LearnedUpperHours)
                 stats.LearnedLowerHours = 0;
             stats.LastOutcomeUtc = utcNow;
             stats.LastUpdatedUtc = utcNow;
+            Logger.Debug($"[Playback] 归档窗口学习：范围失败 oldUpperHours={previousUpper:0.#} newUpperHours={stats.LearnedUpperHours:0.#} depthHours={bound:0.##} rangeFailureWeight={stats.RangeFailureWeight:0.##} learnedLowerHours={stats.LearnedLowerHours:0.#}");
         }
 
         public static void RecordUnsupported(ArchiveWindowStats stats, DateTime utcNow)
@@ -90,6 +93,7 @@ namespace LibmpvIptvClient.Services
             stats.UnsupportedWeight += 1.0;
             stats.LastOutcomeUtc = utcNow;
             stats.LastUpdatedUtc = utcNow;
+            Logger.Debug($"[Playback] 归档窗口学习：源不支持回看 unsupportedWeight={stats.UnsupportedWeight:0.##}");
         }
 
         public static double ResolveEffectiveHours(ArchiveWindowStats? stats, int configuredHours, DateTime utcNow)
@@ -128,9 +132,21 @@ namespace LibmpvIptvClient.Services
         public static double GetEffectiveHours(UserDataStore? store, Channel? channel, int configuredHours, DateTime utcNow)
         {
             var configured = Math.Clamp(configuredHours, 1, ArchiveWindow.MaxHours);
-            if (channel == null) return configured;
-            if (channel.CatchupSupported == false || channel.Tag?.CatchupSupported == false) return 0;
-            if (!Enabled || store == null) return configured;
+            if (channel == null)
+            {
+                Logger.Debug($"[Playback] 归档窗口时长解析跳过 reason=no_channel configured={configured}h");
+                return configured;
+            }
+            if (channel.CatchupSupported == false || channel.Tag?.CatchupSupported == false)
+            {
+                Logger.Debug($"[Playback] 归档窗口时长解析跳过 channel={channel.Name} reason=source_unsupported configured={configured}h");
+                return 0;
+            }
+            if (!Enabled || store == null)
+            {
+                Logger.Debug($"[Playback] 归档窗口时长解析跳过 channel={channel.Name} reason={(Enabled ? "no_store" : "disabled")} configured={configured}h");
+                return configured;
+            }
             try
             {
                 var key = PlaybackHealthRules.ComposeKey(UserDataStore.ComputeChannelKey(channel), ResolveSourceUrl(channel));
@@ -138,42 +154,82 @@ namespace LibmpvIptvClient.Services
                 {
                     var data = store.PeekArchiveWindowMemory();
                     if (data?.Channels == null || !data.Channels.TryGetValue(key, out var stats) || stats == null)
+                    {
+                        Logger.Debug($"[Playback] 归档窗口记忆未命中 key={key} configured={configured}h effective={configured}h reason=no_entry");
                         return configured;
-                    return ArchiveWindowRules.ResolveEffectiveHours(stats, configured, utcNow);
+                    }
+                    var effective = ArchiveWindowRules.ResolveEffectiveHours(stats, configured, utcNow);
+                    if (Logger.IsLevelEnabled(LogLevel.Debug))
+                    {
+                        var reason = effective <= 0 ? "source_unsupported" : effective < configured ? "learned_bound" : "configured";
+                        Logger.Debug($"[Playback] 归档窗口记忆生效 key={key} configured={configured}h effective={effective:0.#}h reason={reason} learnedUpperHours={stats.LearnedUpperHours:0.#} learnedLowerHours={stats.LearnedLowerHours:0.#} rangeFailureWeight={stats.RangeFailureWeight:0.##} unsupportedWeight={stats.UnsupportedWeight:0.##}");
+                    }
+                    return effective;
                 }
             }
             catch (Exception ex)
             {
-                Logger.Warn($"[ArchiveWindow] 读取窗口记忆失败: {ex.GetType().Name}");
+                Logger.Warn($"[Playback] 读取归档窗口记忆失败，回退配置值 channel={channel.Name} configured={configured}h: {ex.GetType().Name}: {ex.Message}");
                 return configured;
             }
         }
 
         public static void RecordSuccess(UserDataStore? store, Channel? channel, double depthHours, DateTime utcNow)
         {
-            if (!Enabled || store == null || channel == null) return;
-            TryUpdate(store, channel, stats => ArchiveWindowRules.RecordSuccess(stats, depthHours, utcNow));
+            if (!Enabled)
+            {
+                Logger.Debug("[Playback] 归档窗口记忆记录跳过 outcome=success reason=disabled");
+                return;
+            }
+            if (store == null || channel == null)
+            {
+                Logger.Debug($"[Playback] 归档窗口记忆记录跳过 outcome=success reason=missing_context hasStore={store != null} channel={channel?.Name ?? ""} depthHours={depthHours:0.##}");
+                return;
+            }
+            TryUpdate(store, channel, $"outcome=success depthHours={depthHours:0.##}", stats => ArchiveWindowRules.RecordSuccess(stats, depthHours, utcNow));
         }
 
         public static void RecordRangeFailure(UserDataStore? store, Channel? channel, double depthHours, DateTime utcNow)
         {
-            if (!Enabled || store == null || channel == null) return;
-            TryUpdate(store, channel, stats => ArchiveWindowRules.RecordRangeFailure(stats, depthHours, utcNow));
+            if (!Enabled)
+            {
+                Logger.Debug("[Playback] 归档窗口记忆记录跳过 outcome=range_failure reason=disabled");
+                return;
+            }
+            if (store == null || channel == null)
+            {
+                Logger.Debug($"[Playback] 归档窗口记忆记录跳过 outcome=range_failure reason=missing_context hasStore={store != null} channel={channel?.Name ?? ""} depthHours={depthHours:0.##}");
+                return;
+            }
+            TryUpdate(store, channel, $"outcome=range_failure depthHours={depthHours:0.##}", stats => ArchiveWindowRules.RecordRangeFailure(stats, depthHours, utcNow));
         }
 
         public static void RecordUnsupported(UserDataStore? store, Channel? channel, DateTime utcNow)
         {
-            if (!Enabled || store == null || channel == null) return;
-            TryUpdate(store, channel, stats => ArchiveWindowRules.RecordUnsupported(stats, utcNow));
+            if (!Enabled)
+            {
+                Logger.Debug("[Playback] 归档窗口记忆记录跳过 outcome=unsupported reason=disabled");
+                return;
+            }
+            if (store == null || channel == null)
+            {
+                Logger.Debug($"[Playback] 归档窗口记忆记录跳过 outcome=unsupported reason=missing_context hasStore={store != null} channel={channel?.Name ?? ""}");
+                return;
+            }
+            TryUpdate(store, channel, "outcome=unsupported", stats => ArchiveWindowRules.RecordUnsupported(stats, utcNow));
         }
 
-        static void TryUpdate(UserDataStore store, Channel channel, Action<ArchiveWindowStats> mutate)
+        static void TryUpdate(UserDataStore store, Channel channel, string detail, Action<ArchiveWindowStats> mutate)
         {
             try
             {
                 var channelKey = UserDataStore.ComputeChannelKey(channel);
                 var key = PlaybackHealthRules.ComposeKey(channelKey, ResolveSourceUrl(channel));
-                if (string.IsNullOrWhiteSpace(key.Replace("|", ""))) return;
+                if (string.IsNullOrWhiteSpace(key.Replace("|", "")))
+                {
+                    Logger.Debug($"[Playback] 归档窗口记忆记录跳过 key={key} channel={channel.Name} reason=empty_key");
+                    return;
+                }
                 lock (store.SyncRoot)
                 {
                     var data = store.GetOrCreateArchiveWindowMemory();
@@ -181,17 +237,23 @@ namespace LibmpvIptvClient.Services
                     if (!data.Channels.TryGetValue(key, out var stats))
                     {
                         if (data.Channels.Count >= MaxEntries) Prune(data);
-                        if (data.Channels.Count >= MaxEntries) return;
+                        if (data.Channels.Count >= MaxEntries)
+                        {
+                            Logger.Debug($"[Playback] 归档窗口记忆记录跳过 key={key} reason=capacity limit={MaxEntries} count={data.Channels.Count}");
+                            return;
+                        }
                         stats = new ArchiveWindowStats();
                         data.Channels[key] = stats;
+                        Logger.Debug($"[Playback] 归档窗口记忆新增条目 key={key} count={data.Channels.Count}");
                     }
                     mutate(stats);
+                    Logger.Debug($"[Playback] 归档窗口记忆已记录 key={key} {detail} learnedUpperHours={stats.LearnedUpperHours:0.#} learnedLowerHours={stats.LearnedLowerHours:0.#} rangeFailureWeight={stats.RangeFailureWeight:0.##} unsupportedWeight={stats.UnsupportedWeight:0.##}");
                 }
                 store.SaveArchiveWindowMemory();
             }
             catch (Exception ex)
             {
-                Logger.Warn($"[ArchiveWindow] 记录窗口记忆失败: {ex.GetType().Name}");
+                Logger.Warn($"[Playback] 记录归档窗口记忆失败 channel={channel.Name}: {ex.GetType().Name}: {ex.Message}");
             }
         }
 
@@ -203,6 +265,7 @@ namespace LibmpvIptvClient.Services
                 .Select(kv => kv.Key)
                 .ToList();
             foreach (var key in stale) data.Channels.Remove(key);
+            Logger.Debug($"[Playback] 归档窗口记忆裁剪 removed={stale.Count} remaining={data.Channels.Count} limit={MaxEntries}");
         }
     }
 }

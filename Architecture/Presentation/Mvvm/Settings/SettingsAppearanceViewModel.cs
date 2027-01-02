@@ -1,3 +1,5 @@
+using LibmpvIptvClient.Diagnostics;
+
 namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings;
 
 public sealed record SettingsAppearanceSelection(string LanguageTag, string ThemeMode);
@@ -28,6 +30,9 @@ public sealed class SettingsAppearanceViewModel : ViewModelBase
             return 4;
         }
 
+        // An empty value is the normal "follow the system/default" case, anything else is unexpected input.
+        if (lang.Length > 0)
+            Logger.Warn($"[Settings] 未知界面语言，回退到默认选项: language={lang} fallback_index=0");
         return 0;
     }
 
@@ -44,6 +49,9 @@ public sealed class SettingsAppearanceViewModel : ViewModelBase
             return 2;
         }
 
+        if (theme.Length > 0
+            && !string.Equals(theme, "System", StringComparison.OrdinalIgnoreCase))
+            Logger.Warn($"[Settings] 未知主题模式，回退为跟随系统: theme={theme} fallback=System");
         return 0;
     }
 
@@ -91,6 +99,7 @@ public sealed class SettingsAppearanceViewModel : ViewModelBase
             currentPreviewTheme ?? "System",
             selection.ThemeMode,
             StringComparison.OrdinalIgnoreCase);
+        Logger.Debug($"[Settings] 外观预览计划: language={selection.LanguageTag} theme={selection.ThemeMode} apply_language={applyLanguage} apply_theme={applyTheme}");
         return new SettingsAppearancePreviewPlan(selection, applyLanguage, applyTheme);
     }
 }

@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Text.Json;
 using System.Runtime.InteropServices;
+using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient.Services
 {
@@ -131,10 +132,18 @@ namespace LibmpvIptvClient.Services
         {
             var groups = new Dictionary<string, RecordingGroup>(StringComparer.OrdinalIgnoreCase);
             var recRoot = LocalScanRoot();
-            if (!Directory.Exists(recRoot)) return new List<RecordingGroup>();
+            if (!Directory.Exists(recRoot))
+            {
+                try { Logger.Debug($"[Recording] 本地录制扫描根不存在 root={recRoot}"); } catch { }
+                return new List<RecordingGroup>();
+            }
             IEnumerable<string> files;
             try { files = Directory.EnumerateFiles(recRoot, "*.*", SearchOption.AllDirectories); }
-            catch { return new List<RecordingGroup>(); }
+            catch (Exception ex)
+            {
+                try { Logger.Warn($"[Recording] 枚举本地录制目录失败 root={recRoot} error={ex.GetType().Name} message={ex.Message}"); } catch { }
+                return new List<RecordingGroup>();
+            }
             foreach (var f in files)
             {
                 var ext = Path.GetExtension(f).Trim('.');
@@ -168,6 +177,7 @@ namespace LibmpvIptvClient.Services
             }
             foreach (var g in groups.Values)
                 g.Items = g.Items.OrderByDescending(x => x.StartTime ?? DateTime.MinValue).ToList();
+            try { Logger.Debug($"[Recording] 本地录制扫描完成 root={recRoot} groups={groups.Count} entries={groups.Values.Sum(g => g.Items.Count)}"); } catch { }
             return groups.Values.OrderBy(x => x.Channel, StringComparer.OrdinalIgnoreCase).ToList();
         }
 
@@ -198,8 +208,12 @@ namespace LibmpvIptvClient.Services
                         list.Add(item);
                     }
                 }
+                try { Logger.Debug($"[Recording] 本地录制列表 channel={channelIdOrName} count={localGroup?.Items.Count ?? 0}"); } catch { }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                try { Logger.Warn($"[Recording] 读取本地录制列表失败 channel={channelIdOrName} error={ex.GetType().Name} message={ex.Message}"); } catch { }
+            }
             try
             {
                 // Remote: WebDAV /recordings/{channel}/ depth=1 PROPFIND; fallback to /recordings/ depth=2
@@ -211,6 +225,7 @@ namespace LibmpvIptvClient.Services
                     var chanSan = San(channelIdOrName);
                     // 1st try: /recordings/{channel}/ depth=1
                     var url1 = cli.Combine(recBase + "/" + chanSan + "/");
+                    try { Logger.Debug($"[Recording] 开始查询远程录制 channel={channelIdOrName} url={url1} depth=1"); } catch { }
                     var props1 = await cli.ListWithPropsAsync(url1, 1);
                     var hrefs = new List<string>();
                     int remoteCount = 0, videoCount = 0, withMetaCount = 0;
@@ -268,12 +283,17 @@ namespace LibmpvIptvClient.Services
                     }
                     try
                     {
-                        LibmpvIptvClient.Diagnostics.Logger.Debug($"[Recordings.Remote] channel={channelIdOrName} total={hrefs.Count} video={videoCount} withMeta={withMetaCount}");
+                        Logger.Debug($"[Recording] 远程录制列表 channel={channelIdOrName} url={url1} total={hrefs.Count} video={videoCount} withMeta={withMetaCount} merged={list.Count}");
                     }
                     catch { }
+                    if (props1 == null || props1.Count == 0)
+                        try { Logger.Debug($"[Recording] 远程录制列表为空 channel={channelIdOrName} url={url1}"); } catch { }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                try { Logger.Warn($"[Recording] 读取远程录制列表失败 channel={channelIdOrName} error={ex.GetType().Name} message={ex.Message}"); } catch { }
+            }
             try
             {
                 var merged = new List<RecordingEntry>();
@@ -302,7 +322,10 @@ namespace LibmpvIptvClient.Services
                 }
                 list = merged;
             }
-            catch { }
+            catch (Exception ex)
+            {
+                try { Logger.Warn($"[Recording] 合并本地与远程录制失败 channel={channelIdOrName} count={list.Count} error={ex.GetType().Name} message={ex.Message}"); } catch { }
+            }
             return list.OrderByDescending(e => e.StartTime ?? DateTime.MinValue).ThenByDescending(e => e.SizeBytes).ToList();
         }
         public Task<List<RecordingGroup>> GetAllLocalGroupedAsync(Func<string, DateTime?, string?>? titleResolver = null, Func<string, DateTime?, TimeSpan?>? durationResolver = null)
@@ -328,8 +351,11 @@ namespace LibmpvIptvClient.Services
                 }
                 return Task.FromResult(groups);
             }
-            catch { }
-            return Task.FromResult(new List<RecordingGroup>());
+            catch (Exception ex)
+            {
+                try { Logger.Warn($"[Recording] 读取本地录制分组失败 error={ex.GetType().Name} message={ex.Message}"); } catch { }
+                return Task.FromResult(new List<RecordingGroup>());
+            }
         }
         DateTime? ParseStart(string name)
         {
@@ -388,7 +414,10 @@ namespace LibmpvIptvClient.Services
                 }
                 return hasMetaTitle;
             }
-            catch { }
+            catch (Exception ex)
+            {
+                try { Logger.Debug($"[Recording] 读取录制元数据失败，回退文件名标题 file={filePath} error={ex.GetType().Name} message={ex.Message}"); } catch { }
+            }
             return false;
         }
 

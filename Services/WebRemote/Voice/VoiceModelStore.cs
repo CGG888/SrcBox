@@ -230,6 +230,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
             CancellationToken ct)
         {
             var totalBytes = files.Sum(f => f.SizeBytes);
+            Diagnostics.Logger.Info($"[Voice] 语音模型校验开始 directory={directory} files={files.Count} totalBytes={totalBytes}");
             var report = new ProgressReporter(progress, totalBytes, files.Count);
             var verified = true;
 
@@ -252,11 +253,16 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                               && await Task.Run(() => FileMatchesChecksum(file, path, Advance, ct), ct).ConfigureAwait(false);
 
                 if (!matched) verified = false;
+                if (!matched)
+                    Diagnostics.Logger.Warn($"[Voice] 语音模型文件校验失败 file={file.Name} path={path} index={number}/{files.Count} sizeBytes={file.SizeBytes}");
+                else
+                    Diagnostics.Logger.Debug($"[Voice] 语音模型文件校验通过 file={file.Name} index={number}/{files.Count}");
 
                 report.Complete(file);
             }
 
             report.Done(files.Count);
+            Diagnostics.Logger.Info($"[Voice] 语音模型校验结束 directory={directory} files={files.Count} ok={verified}");
             return verified;
         }
 
@@ -265,6 +271,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
         {
             var dir = Resolve(directory);
             if (!Directory.Exists(dir)) return;
+            Diagnostics.Logger.Info($"[Voice] 删除语音模型 directory={dir} files={Files.Count}");
 
             foreach (var file in Files)
             {
@@ -272,6 +279,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                 TryDelete(path);
                 TryDelete(path + ".part");
             }
+            Diagnostics.Logger.Debug($"[Voice] 删除语音模型完成 directory={dir}");
         }
 
         /// <summary>
@@ -288,6 +296,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
             Directory.CreateDirectory(directory);
 
             var totalBytes = files.Sum(f => f.SizeBytes);
+            Diagnostics.Logger.Info($"[Voice] 语音模型下载开始 directory={directory} files={files.Count} totalBytes={totalBytes}");
             var report = new ProgressReporter(progress, totalBytes, files.Count);
 
             for (var index = 0; index < files.Count; index++)
@@ -307,8 +316,10 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                     if (FileMatchesChecksum(file, finalPath, AdvanceExisting, ct))
                     {
                         report.Complete(file);
+                        Diagnostics.Logger.Info($"[Voice] 语音模型文件已存在且校验通过 file={file.Name} index={number}/{files.Count}");
                         continue;
                     }
+                    Diagnostics.Logger.Warn($"[Voice] 语音模型文件已存在但校验失败，重新下载 file={file.Name} index={number}/{files.Count}");
                 }
 
                 var partPath = finalPath + ".part";
@@ -323,6 +334,8 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                 }
 
                 report.Phase(VoiceModelPhase.Connecting, file, number, alreadyThere, force: true);
+                if (alreadyThere > 0)
+                    Diagnostics.Logger.Info($"[Voice] 语音模型文件续传 file={file.Name} index={number}/{files.Count} alreadyBytes={alreadyThere} totalBytes={file.SizeBytes}");
 
                 HttpResponseMessage response;
                 {
@@ -339,6 +352,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                     // The server will not resume from what we have, so that part file is not usable: drop it and
                     // ask for the whole file again instead of leaving the download broken with a 416.
                     response.Dispose();
+                    Diagnostics.Logger.Warn($"[Voice] 语音模型续传被拒绝，重新下载 file={file.Name} status=416 index={number}/{files.Count}");
                     TryDelete(partPath);
                     alreadyThere = 0;
                     report.Phase(VoiceModelPhase.Connecting, file, number, 0, force: true);
@@ -354,10 +368,13 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                     // A server that ignores the range starts over; the file then has to start over too.
                     if (alreadyThere > 0 && response.StatusCode != HttpStatusCode.PartialContent)
                     {
+                        Diagnostics.Logger.Debug($"[Voice] 语音模型服务端未按续传返回，重新下载 file={file.Name} status={(int)response.StatusCode}");
                         alreadyThere = 0;
                         TryDelete(partPath);
                     }
 
+                    if (!response.IsSuccessStatusCode)
+                        Diagnostics.Logger.Warn($"[Voice] 语音模型文件下载失败 file={file.Name} index={number}/{files.Count} status={(int)response.StatusCode} url={file.Url}");
                     response.EnsureSuccessStatusCode();
 
                     var mode = alreadyThere > 0 ? FileMode.Append : FileMode.Create;
@@ -379,6 +396,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                     target.Flush();
                     if (inFile != file.SizeBytes)
                     {
+                        Diagnostics.Logger.Error($"[Voice] 语音模型文件大小不符 file={file.Name} expectedBytes={file.SizeBytes} actualBytes={inFile}");
                         throw new IOException(string.Format(
                             CultureInfo.InvariantCulture,
                             "model file {0} is {1} bytes, expected {2}",
@@ -397,6 +415,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                     if (!string.Equals(actual, file.Sha256, StringComparison.OrdinalIgnoreCase))
                     {
                         // Wrong content cannot be resumed into something right, so the partial file goes.
+                        Diagnostics.Logger.Error($"[Voice] 语音模型文件校验和不符 file={file.Name} expectedSha256={file.Sha256} actualSha256={actual}");
                         TryDelete(partPath);
                         throw new IOException(string.Format(
                             CultureInfo.InvariantCulture,
@@ -408,9 +427,11 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                 TryDelete(finalPath);
                 File.Move(partPath, finalPath);
                 report.Complete(file);
+                Diagnostics.Logger.Info($"[Voice] 语音模型文件下载完成 file={file.Name} index={number}/{files.Count} bytes={file.SizeBytes}");
             }
 
             report.Done(files.Count);
+            Diagnostics.Logger.Info($"[Voice] 语音模型下载完成 directory={directory} files={files.Count} totalBytes={totalBytes}");
         }
 
         /// <summary>
@@ -489,10 +510,12 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
             }
             catch (IOException)
             {
+                Diagnostics.Logger.Debug($"[Voice] 校验语音模型文件失败 reason=io_error path={path}");
                 return false;
             }
             catch (UnauthorizedAccessException)
             {
+                Diagnostics.Logger.Debug($"[Voice] 校验语音模型文件失败 reason=access_denied path={path}");
                 return false;
             }
         }
@@ -532,9 +555,11 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
             catch (IOException)
             {
                 // A locked leftover is not worth failing the download for; the next run reports it.
+                Diagnostics.Logger.Debug($"[Voice] 删除语音模型临时文件失败 path={path} reason=io_error");
             }
             catch (UnauthorizedAccessException)
             {
+                Diagnostics.Logger.Debug($"[Voice] 删除语音模型临时文件失败 path={path} reason=access_denied");
             }
         }
 

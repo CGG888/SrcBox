@@ -24,6 +24,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         /// <summary>The user grabbed the meter: lock the tick-driven position updates until the release.</summary>
         public void Timeline_SeekStart()
         {
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playback] 开始拖动窗口进度条 mode={_shell.PlaybackMode} timeshift={_shell.IsTimeshiftActive} position={_shell.CurrentTimePos:0.#}s");
             _shell.IsSeeking = true;
         }
 
@@ -35,10 +36,19 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         /// </summary>
         public void Timeline_SeekEnd(double seconds)
         {
-            if (_window.PlayerInterop == null) return;
+            if (_window.PlayerInterop == null)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Playback] 窗口进度条定位被忽略 reason=no_player value={seconds:0.###}s");
+                return;
+            }
             _shell.IsSeeking = false;
             var v = Math.Max(0, seconds);
             _shell.SeekValue = v;
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playback] 结束拖动窗口进度条 value={v:0.###}s mode={_shell.PlaybackMode} timeshift={_shell.IsTimeshiftActive}");
+            if (!_shell.IsTimeshiftActive && _shell.PlaybackMode != PlaybackMode.Replay && _shell.PlaybackMode != PlaybackMode.Timeshift)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Playback] 窗口进度条定位 value={v:0.###}s mode={_shell.PlaybackMode} channel={_shell.CurrentChannel?.Name ?? ""}");
+            }
             _shell.ChannelPlaybackActions.SeekToMeterValue(v);
         }
     }

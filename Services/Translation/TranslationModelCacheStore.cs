@@ -37,9 +37,13 @@ namespace LibmpvIptvClient.Services.Translation
             lock (_gate)
             {
                 var map = LoadUnsafe();
-                return map.TryGetValue(key, out var list)
-                    ? list.Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
-                    : (IReadOnlyList<string>)Array.Empty<string>();
+                if (map.TryGetValue(key, out var list))
+                {
+                    var models = list.Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                    Diagnostics.Logger.Debug($"[Translation] 模型缓存命中 count={models.Count}");
+                    return models;
+                }
+                return (IReadOnlyList<string>)Array.Empty<string>();
             }
         }
 
@@ -57,6 +61,7 @@ namespace LibmpvIptvClient.Services.Translation
                 var map = LoadUnsafe();
                 map[key] = clean;
                 SaveUnsafe(map);
+                Diagnostics.Logger.Debug($"[Translation] 模型缓存已写入 count={clean.Count}");
             }
         }
 
@@ -69,9 +74,10 @@ namespace LibmpvIptvClient.Services.Translation
                 var map = JsonSerializer.Deserialize<Dictionary<string, List<string>>>(json);
                 return map ?? new Dictionary<string, List<string>>(StringComparer.Ordinal);
             }
-            catch
+            catch (Exception ex)
             {
                 // A damaged cache must never block the settings page; it is rebuilt on next fetch.
+                Diagnostics.Logger.Warn($"[Translation] 模型缓存加载失败，将在下次拉取后重建 path={_path} error={ex.GetType().Name}: {ex.Message}");
                 return new Dictionary<string, List<string>>(StringComparer.Ordinal);
             }
         }
@@ -86,9 +92,10 @@ namespace LibmpvIptvClient.Services.Translation
                 File.WriteAllText(tmp, JsonSerializer.Serialize(map, new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
                 File.Move(tmp, _path, overwrite: true);
             }
-            catch
+            catch (Exception ex)
             {
                 // Cache persistence is best-effort; a read-only directory must not break fetching.
+                Diagnostics.Logger.Warn($"[Translation] 模型缓存保存失败 path={_path} error={ex.GetType().Name}: {ex.Message}");
             }
         }
     }

@@ -216,14 +216,54 @@ namespace LibmpvIptvClient.Services
 
         public static void RecordSuccess(UserDataStore? store, string? channelKey, string? url, double? firstFrameMs, DateTime utcNow)
         {
-            if (!Enabled || store == null || string.IsNullOrWhiteSpace(channelKey) || string.IsNullOrWhiteSpace(url)) return;
-            TryUpdate(store, channelKey!, url!, stats => PlaybackHealthRules.RecordSuccess(stats, firstFrameMs, utcNow));
+            if (!Enabled)
+            {
+                Logger.Debug("[Health] 播放证据记录跳过 outcome=success reason=disabled");
+                return;
+            }
+            if (store == null)
+            {
+                Logger.Debug($"[Health] 播放证据记录跳过 outcome=success reason=no_store channelKey={channelKey ?? ""} url={url ?? ""}");
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(channelKey))
+            {
+                Logger.Debug($"[Health] 播放证据记录跳过 outcome=success reason=empty_channelKey url={url ?? ""}");
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                Logger.Debug($"[Health] 播放证据记录跳过 outcome=success reason=empty_url channelKey={channelKey}");
+                return;
+            }
+            var detail = $"outcome=success firstFrameMs={(firstFrameMs.HasValue ? firstFrameMs.Value.ToString("0.#") : "n/a")}";
+            TryUpdate(store, channelKey!, url!, detail, stats => PlaybackHealthRules.RecordSuccess(stats, firstFrameMs, utcNow));
         }
 
         public static void RecordFailure(UserDataStore? store, string? channelKey, string? url, string reason, bool steady, DateTime utcNow)
         {
-            if (!Enabled || store == null || string.IsNullOrWhiteSpace(channelKey) || string.IsNullOrWhiteSpace(url)) return;
-            TryUpdate(store, channelKey!, url!, stats => PlaybackHealthRules.RecordFailure(stats, reason, steady, utcNow));
+            if (!Enabled)
+            {
+                Logger.Debug("[Health] 播放证据记录跳过 outcome=failure reason=disabled");
+                return;
+            }
+            if (store == null)
+            {
+                Logger.Debug($"[Health] 播放证据记录跳过 outcome=failure reason=no_store channelKey={channelKey ?? ""} url={url ?? ""}");
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(channelKey))
+            {
+                Logger.Debug($"[Health] 播放证据记录跳过 outcome=failure reason=empty_channelKey url={url ?? ""}");
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                Logger.Debug($"[Health] 播放证据记录跳过 outcome=failure reason=empty_url channelKey={channelKey}");
+                return;
+            }
+            var detail = $"outcome=failure steady={steady} reason={reason}";
+            TryUpdate(store, channelKey!, url!, detail, stats => PlaybackHealthRules.RecordFailure(stats, reason, steady, utcNow));
         }
 
         public static PlaybackHealthVerdict Evaluate(UserDataStore? store, string? channelKey, string? url, DateTime utcNow)
@@ -237,13 +277,23 @@ namespace LibmpvIptvClient.Services
                 {
                     var data = store.PeekPlaybackHealthMemory();
                     if (data?.Sources == null || !data.Sources.TryGetValue(key, out var stats) || stats == null)
+                    {
+                        Logger.Debug($"[Health] 播放健康判定 key={key} verdict=Unknown reason=no_evidence");
                         return PlaybackHealthVerdict.Unknown;
-                    return PlaybackHealthRules.Evaluate(stats, utcNow);
+                    }
+                    var verdict = PlaybackHealthRules.Evaluate(stats, utcNow);
+                    if (Logger.IsLevelEnabled(LogLevel.Debug))
+                    {
+                        var cooldown = PlaybackHealthRules.ActiveCooldown(stats, utcNow);
+                        var cooldownSec = cooldown.HasValue ? ((int)Math.Ceiling(cooldown.Value.TotalSeconds)).ToString() : "none";
+                        Logger.Debug($"[Health] 播放健康判定 key={key} verdict={verdict} score={PlaybackHealthRules.ComputeScore(stats, utcNow):0.#} cooldownSec={cooldownSec} consecutiveFailures={stats.ConsecutiveFailures} sessions={stats.Sessions}");
+                    }
+                    return verdict;
                 }
             }
             catch (Exception ex)
             {
-                Logger.Warn($"[HealthMemory] 读取播放证据失败: {ex.GetType().Name}");
+                Logger.Warn($"[Health] 读取播放证据失败，回退 Unknown channelKey={channelKey} url={url}: {ex.GetType().Name}: {ex.Message}");
                 return PlaybackHealthVerdict.Unknown;
             }
         }
@@ -263,16 +313,30 @@ namespace LibmpvIptvClient.Services
                 {
                     var data = store.PeekPlaybackHealthMemory();
                     if (data?.Sources == null || !data.Sources.TryGetValue(key, out var stats) || stats == null)
+                    {
+                        Logger.Debug($"[Health] 近期成功证据 key={key} hit=False reason=no_entry");
                         return false;
-                    if (stats.LastSuccessUtc == default) return false;
+                    }
+                    if (stats.LastSuccessUtc == default)
+                    {
+                        Logger.Debug($"[Health] 近期成功证据 key={key} hit=False reason=no_success");
+                        return false;
+                    }
                     var age = utcNow - stats.LastSuccessUtc;
-                    if (age > window || age < TimeSpan.FromMinutes(-5)) return false;
-                    return PlaybackHealthRules.Evaluate(stats, utcNow) == PlaybackHealthVerdict.ConfirmedGood;
+                    if (age > window || age < TimeSpan.FromMinutes(-5))
+                    {
+                        Logger.Debug($"[Health] 近期成功证据 key={key} hit=False reason=outside_window ageSec={age.TotalSeconds:0} windowSec={window.TotalSeconds:0}");
+                        return false;
+                    }
+                    var verdict = PlaybackHealthRules.Evaluate(stats, utcNow);
+                    var hit = verdict == PlaybackHealthVerdict.ConfirmedGood;
+                    Logger.Debug($"[Health] 近期成功证据 key={key} hit={hit} verdict={verdict} ageSec={age.TotalSeconds:0} windowSec={window.TotalSeconds:0}");
+                    return hit;
                 }
             }
             catch (Exception ex)
             {
-                Logger.Warn($"[HealthMemory] 读取近期成功证据失败: {ex.GetType().Name}");
+                Logger.Warn($"[Health] 读取近期成功证据失败 channelKey={channelKey} url={url}: {ex.GetType().Name}: {ex.Message}");
                 return false;
             }
         }
@@ -288,14 +352,23 @@ namespace LibmpvIptvClient.Services
                 {
                     var data = store.PeekPlaybackHealthMemory();
                     if (data?.Sources == null || !data.Sources.TryGetValue(key, out var stats) || stats == null)
+                    {
+                        Logger.Debug($"[Health] 播放健康分 key={key} score=100 reason=no_evidence");
                         return 100.0;
-                    return PlaybackHealthRules.ComputeScore(stats, utcNow);
+                    }
+                    var score = PlaybackHealthRules.ComputeScore(stats, utcNow);
+                    Logger.Debug($"[Health] 播放健康分 key={key} score={score:0.#}");
+                    return score;
                 }
             }
-            catch { return 100.0; }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Health] 计算播放健康分失败，回退 100 分 channelKey={channelKey} url={url}: {ex.GetType().Name}: {ex.Message}");
+                return 100.0;
+            }
         }
 
-        static void TryUpdate(UserDataStore store, string channelKey, string url, Action<SourcePlaybackStats> mutate)
+        static void TryUpdate(UserDataStore store, string channelKey, string url, string detail, Action<SourcePlaybackStats> mutate)
         {
             try
             {
@@ -307,17 +380,23 @@ namespace LibmpvIptvClient.Services
                     if (!data.Sources.TryGetValue(key, out var stats))
                     {
                         if (data.Sources.Count >= PlaybackHealthRules.MaxEntries) Prune(data);
-                        if (data.Sources.Count >= PlaybackHealthRules.MaxEntries) return;
+                        if (data.Sources.Count >= PlaybackHealthRules.MaxEntries)
+                        {
+                            Logger.Debug($"[Health] 播放证据记录跳过 key={key} reason=capacity limit={PlaybackHealthRules.MaxEntries} count={data.Sources.Count}");
+                            return;
+                        }
                         stats = new SourcePlaybackStats();
                         data.Sources[key] = stats;
+                        Logger.Debug($"[Health] 播放证据新增条目 key={key} count={data.Sources.Count}");
                     }
                     mutate(stats);
+                    Logger.Debug($"[Health] 播放证据已记录 key={key} {detail} consecutiveFailures={stats.ConsecutiveFailures} sessions={stats.Sessions} successWeight={stats.SuccessWeight:0.##} failureWeight={stats.FailureWeight:0.##} steadyFailureWeight={stats.SteadyFailureWeight:0.##} firstFrameAvgMs={stats.FirstFrameAvgMs:0.#}");
                 }
                 store.SavePlaybackHealthMemory();
             }
             catch (Exception ex)
             {
-                Logger.Warn($"[HealthMemory] 记录播放证据失败: {ex.GetType().Name}");
+                Logger.Warn($"[Health] 记录播放证据失败 channelKey={channelKey} url={url}: {ex.GetType().Name}: {ex.Message}");
             }
         }
 
@@ -329,6 +408,7 @@ namespace LibmpvIptvClient.Services
                 .Select(kv => kv.Key)
                 .ToList();
             foreach (var key in stale) data.Sources.Remove(key);
+            Logger.Debug($"[Health] 播放证据裁剪 removed={stale.Count} remaining={data.Sources.Count} limit={PlaybackHealthRules.MaxEntries}");
         }
     }
 }

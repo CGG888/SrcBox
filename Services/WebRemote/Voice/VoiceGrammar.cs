@@ -158,6 +158,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
         /// <summary>Forgets the cached pack, so the next read picks up an install or a removal.</summary>
         public static void Reload()
         {
+            Diagnostics.Logger.Debug("[Voice] 语音语法缓存已清除");
             lock (Gate)
             {
                 _current = null;
@@ -196,6 +197,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                 {
                     _lang = "zh-CN";
                     _current = Default;
+                    Diagnostics.Logger.Debug("[Voice] 语音语法使用内置规则，未发现已安装语法包");
                     return;
                 }
 
@@ -204,6 +206,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                 {
                     _error = error;
                     _current = Default;
+                    Diagnostics.Logger.Warn($"[Voice] 语音语法包加载失败，回退到内置规则 path={path} error={error}");
                     return;
                 }
 
@@ -212,6 +215,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                 _version = loaded.Version;
                 _lang = string.IsNullOrWhiteSpace(loaded.Lang) ? "zh-CN" : loaded.Lang;
                 _current = Merge(Default, loaded, path);
+                Diagnostics.Logger.Info($"[Voice] 语音语法包已加载 path={path} version={_version} lang={_lang} patterns={_current.Patterns.Count}");
             }
         }
 
@@ -303,10 +307,11 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
         private static IReadOnlyList<VoicePattern> Compile(IEnumerable<VoiceGrammarPhrase> phrases)
         {
             var patterns = new List<VoicePattern>();
+            var skipped = 0;
             foreach (var phrase in phrases)
             {
-                if (!Enum.TryParse<VoiceVerb>(phrase.Verb, true, out var verb) || verb == VoiceVerb.Unknown) continue;
-                if (string.IsNullOrWhiteSpace(phrase.Pattern)) continue;
+                if (!Enum.TryParse<VoiceVerb>(phrase.Verb, true, out var verb) || verb == VoiceVerb.Unknown) { skipped++; continue; }
+                if (string.IsNullOrWhiteSpace(phrase.Pattern)) { skipped++; continue; }
                 Regex matcher;
                 try
                 {
@@ -315,6 +320,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                 }
                 catch (ArgumentException)
                 {
+                    skipped++;
                     continue;
                 }
 
@@ -328,6 +334,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                     Arg = phrase.Arg
                 });
             }
+            Diagnostics.Logger.Debug($"[Voice] 语音语法短语编译完成 patterns={patterns.Count} skipped={skipped}");
             return patterns;
         }
 

@@ -31,10 +31,12 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
         public static VoiceAudioClip? TryDecode(string? base64, int sampleRateHz, string? lang, out string error)
         {
             error = "";
+            Diagnostics.Logger.Debug($"[Voice] 语音音频解码开始 base64Chars={base64?.Length ?? 0} sampleRate={sampleRateHz} lang={lang ?? ""}");
 
             if (string.IsNullOrWhiteSpace(base64))
             {
                 error = "empty audio";
+                Diagnostics.Logger.Debug("[Voice] 语音音频解码失败 reason=empty_audio");
                 return null;
             }
 
@@ -46,6 +48,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
             catch (FormatException)
             {
                 error = "invalid base64 audio";
+                Diagnostics.Logger.Warn($"[Voice] 语音音频解码失败 reason=invalid_base64 base64Chars={base64.Length}");
                 return null;
             }
 
@@ -53,17 +56,23 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
             if (bytes.Length < 2)
             {
                 error = "empty audio";
+                Diagnostics.Logger.Debug($"[Voice] 语音音频解码失败 reason=truncated bytes={bytes.Length}");
                 return null;
             }
 
             if (sampleRateHz < MinSampleRateHz || sampleRateHz > MaxSampleRateHz)
+            {
+                Diagnostics.Logger.Warn($"[Voice] 语音音频采样率无效，使用默认采样率 inputRate={sampleRateHz} defaultRate={DefaultSampleRateHz}");
                 sampleRateHz = DefaultSampleRateHz;
+            }
 
+            var truncated = bytes.Length / 2 > sampleRateHz * MaxSeconds;
             var sampleCount = Math.Min(bytes.Length / 2, sampleRateHz * MaxSeconds);
             var samples = new short[sampleCount];
             // 16 bit little endian is what both a browser and this process produce, so the bytes need no swap.
             Buffer.BlockCopy(bytes, 0, samples, 0, sampleCount * 2);
 
+            Diagnostics.Logger.Debug($"[Voice] 语音音频解码成功 bytes={bytes.Length} samples={sampleCount} seconds={(double)sampleCount / sampleRateHz:0.0} rate={sampleRateHz}Hz lang={(string.IsNullOrWhiteSpace(lang) ? DefaultLang : lang!.Trim())} truncated={truncated}");
             return new VoiceAudioClip
             {
                 Samples = samples,

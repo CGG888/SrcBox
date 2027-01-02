@@ -272,6 +272,7 @@ namespace LibmpvIptvClient
         /// </summary>
         void SetBarMode(bool showTimeline)
         {
+            var changed = _showTimeline != showTimeline;
             _showTimeline = showTimeline;
             try
             {
@@ -280,6 +281,10 @@ namespace LibmpvIptvClient
             }
             catch { }
             ApplyBarHeight();
+            if (changed)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Overlay] 全屏浮层进度条模式切换 bar={(showTimeline ? "timeline" : "standard")}");
+            }
         }
 
         /// <summary>
@@ -300,6 +305,7 @@ namespace LibmpvIptvClient
         {
             if (_forceStandardBar == force) return;
             _forceStandardBar = force;
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Overlay] 全屏浮层强制标准进度条 force={force}");
             if (WantsTimeline != _showTimeline) SetBarMode(WantsTimeline);
         }
 
@@ -361,7 +367,7 @@ namespace LibmpvIptvClient
         void BtnFwd_Click(object sender, RoutedEventArgs e) => Fwd?.Invoke();
 
         public void SetFcc(bool v) { /* Removed */ }
-        public void SetUdp(bool v) { LibmpvIptvClient.Diagnostics.Logger.Debug($"[Overlay] UDP optimization toggled: {v}"); }
+        public void SetUdp(bool v) { LibmpvIptvClient.Diagnostics.Logger.Debug($"[Overlay] UDP 组播优化状态同步 enabled={v}"); }
         
         // 重构：统一使用 Visible 逻辑
         // visible = true -> IsChecked = true (高亮)
@@ -447,6 +453,7 @@ namespace LibmpvIptvClient
         }
         void BtnRatio_Click(object sender, RoutedEventArgs e)
         {
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Playback] 打开全屏浮层画面比例菜单 current={CurrentAspect}");
             RefreshRatioMenu();
             BtnRatio.ContextMenu.IsOpen = true;
         }
@@ -478,7 +485,11 @@ namespace LibmpvIptvClient
                 new[] { new System.Windows.Controls.Primitives.CustomPopupPlacement(new System.Windows.Point((targetSize.Width - popupSize.Width) / 2, -popupSize.Height - 30), System.Windows.Controls.Primitives.PopupPrimaryAxis.Horizontal) };
             BtnSources.ContextMenu.IsOpen = true;
         }
-        void BtnPreview_Click(object sender, RoutedEventArgs e) => PreviewRequested?.Invoke();
+        void BtnPreview_Click(object sender, RoutedEventArgs e)
+        {
+            LibmpvIptvClient.Diagnostics.Logger.Info("[Overlay] 点击全屏浮层预览拼接按钮 action=preview");
+            PreviewRequested?.Invoke();
+        }
         public void SetSpeed(double v)
         {
             try { LblSpeed.Text = $"{v:0.##}x"; } catch { }
@@ -490,6 +501,7 @@ namespace LibmpvIptvClient
         private List<System.Windows.Controls.MenuItem>? _bottomBarSpeedItems;
         void BtnSpeed_Click(object sender, RoutedEventArgs e)
         {
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Playback] 打开全屏浮层播放速度菜单 current={LblSpeed.Text}");
             ContextMenu? customMenu = null;
             try { customMenu = SpeedMenuFactory?.Invoke(); } catch { }
             if (customMenu != null)
@@ -607,6 +619,7 @@ namespace LibmpvIptvClient
             // Smooth wheel response: proportional to the wheel delta, updated immediately by the slider.
             var v = Helpers.VolumeWheelMath.Next(VolumeSlider.Volume, e.Delta);
             VolumeSlider.Volume = v;
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playback] 全屏浮层滚轮调节音量 delta={e.Delta} volume={v:0.#}");
             // 显示百分比提示
             ShowVolumeTooltip(v);
             e.Handled = true;

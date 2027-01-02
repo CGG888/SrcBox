@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Media;
+using LibmpvIptvClient.Diagnostics;
 using LibmpvIptvClient.Models;
 using LibmpvIptvClient.Services;
 
@@ -28,6 +29,7 @@ namespace LibmpvIptvClient
             try { Helpers.ThemeHelper.ApplyTitleBarByTheme(this); } catch { }
             try { ScheduledRecordingManager.Instance.RecordingUpdated += OnRecordingUpdated; } catch { }
             try { ScheduledRecordingManager.Instance.RecordingStarted += OnRecordingStarted; } catch { }
+            try { Logger.Debug("[Recording] 录制任务列表窗口已打开"); } catch { }
             LoadData();
         }
 
@@ -36,6 +38,7 @@ namespace LibmpvIptvClient
             _isClosed = true;
             try { ScheduledRecordingManager.Instance.RecordingUpdated -= OnRecordingUpdated; } catch { }
             try { ScheduledRecordingManager.Instance.RecordingStarted -= OnRecordingStarted; } catch { }
+            try { Logger.Debug("[Recording] 录制任务列表窗口已关闭"); } catch { }
         }
 
         private void OnRecordingUpdated(object? sender, ScheduledRecordingInfo e)
@@ -96,10 +99,12 @@ namespace LibmpvIptvClient
                     ? Loc("RecordingList_EmptyHint", "发起实时录制或预约录制后，任务会显示在这里。")
                     : Loc("RecordingList_EmptyFilterHint", "当前状态下没有任务，试试其他筛选条件。");
                 UpdateActionState();
+                try { Logger.Debug($"[Recording] 录制任务列表已刷新 total={allRecordings.Count} shown={recordings.Count} filter='{_currentStatusFilter}' front={frontCount}/1 back={backCount}/{maxBack}"); } catch { }
             }
             catch (Exception ex)
             {
                 Debug.WriteLine($"[RecordingList] load failed: {ex.Message}");
+                try { Logger.Warn($"[Recording] 刷新录制任务列表失败 filter='{_currentStatusFilter}' error={ex.GetType().Name} message={ex.Message}"); } catch { }
                 SetFeedback("RecordingList_ActionFailed", "操作未完成，请刷新后重试。", true);
             }
         }
@@ -124,6 +129,7 @@ namespace LibmpvIptvClient
             catch (Exception ex)
             {
                 Debug.WriteLine($"[RecordingList] action state failed: {ex.Message}");
+                try { Logger.Debug($"[Recording] 更新录制任务操作状态失败 error={ex.GetType().Name} message={ex.Message}"); } catch { }
             }
         }
 
@@ -143,12 +149,14 @@ namespace LibmpvIptvClient
             if (CmbStatusFilter.SelectedItem is System.Windows.Controls.ComboBoxItem item)
             {
                 _currentStatusFilter = item.Tag?.ToString() ?? "";
+                try { Logger.Debug($"[Recording] 录制任务筛选变更 filter='{_currentStatusFilter}'"); } catch { }
                 LoadData();
             }
         }
 
         private void BtnRefresh_Click(object sender, RoutedEventArgs e)
         {
+            try { Logger.Debug("[Recording] 用户点击刷新录制任务列表"); } catch { }
             LoadData();
             SetFeedback("RecordingList_Refreshed", "列表已刷新。");
         }
@@ -159,12 +167,17 @@ namespace LibmpvIptvClient
             {
                 if (Grid.SelectedItem is ScheduledRecordingInfo info && RecordingListPolicy.CanStop(info))
                 {
+                    try { Logger.Info($"[Recording] 用户从任务列表停止录制 id={info.Id} ch={info.ChannelName} program={info.ProgramTitle} type={info.Type}"); } catch { }
                     ScheduledRecordingManager.Instance.StopRecording(info.Id);
                     LoadData();
                     SetFeedback("RecordingList_Stopped", "已请求停止录制。");
                 }
+                else
+                {
+                    try { Logger.Debug("[Recording] 停止录制被忽略：未选择可停止的任务"); } catch { }
+                }
             }
-            catch (Exception ex) { Debug.WriteLine($"[RecordingList] stop failed: {ex.Message}"); SetFeedback("RecordingList_ActionFailed", "操作未完成，请刷新后重试。", true); }
+            catch (Exception ex) { Debug.WriteLine($"[RecordingList] stop failed: {ex.Message}"); try { Logger.Error($"[Recording] 从任务列表停止录制异常 error={ex.GetType().Name} message={ex.Message}"); } catch { } SetFeedback("RecordingList_ActionFailed", "操作未完成，请刷新后重试。", true); }
         }
 
         private void BtnCancel_Click(object sender, RoutedEventArgs e)
@@ -173,12 +186,17 @@ namespace LibmpvIptvClient
             {
                 if (Grid.SelectedItem is ScheduledRecordingInfo info && RecordingListPolicy.CanCancel(info))
                 {
+                    try { Logger.Info($"[Recording] 用户从任务列表取消预约 id={info.Id} ch={info.ChannelName} program={info.ProgramTitle} start={info.ScheduledStart:yyyy-MM-dd HH:mm:ss}"); } catch { }
                     ScheduledRecordingManager.Instance.CancelScheduled(info.Id);
                     LoadData();
                     SetFeedback("RecordingList_Cancelled", "已取消预约录制。");
                 }
+                else
+                {
+                    try { Logger.Debug("[Recording] 取消预约被忽略：未选择可取消的任务"); } catch { }
+                }
             }
-            catch (Exception ex) { Debug.WriteLine($"[RecordingList] cancel failed: {ex.Message}"); SetFeedback("RecordingList_ActionFailed", "操作未完成，请刷新后重试。", true); }
+            catch (Exception ex) { Debug.WriteLine($"[RecordingList] cancel failed: {ex.Message}"); try { Logger.Error($"[Recording] 从任务列表取消预约异常 error={ex.GetType().Name} message={ex.Message}"); } catch { } SetFeedback("RecordingList_ActionFailed", "操作未完成，请刷新后重试。", true); }
         }
 
         private void BtnDelete_Click(object sender, RoutedEventArgs e)
@@ -189,12 +207,17 @@ namespace LibmpvIptvClient
                     && RecordingListPolicy.CanDelete(info)
                     && ScheduledRecordingManager.Instance.CanRemove(info.Id))
                 {
+                    try { Logger.Info($"[Recording] 用户从任务列表删除录制任务 id={info.Id} ch={info.ChannelName} program={info.ProgramTitle} status={info.Status} file={info.FilePath}"); } catch { }
                     ScheduledRecordingManager.Instance.RemoveCompleted(info.Id);
                     LoadData();
                     SetFeedback("RecordingList_Deleted", "已从列表中删除该录制任务。");
                 }
+                else
+                {
+                    try { Logger.Debug("[Recording] 删除录制任务被忽略：未选择可删除的任务"); } catch { }
+                }
             }
-            catch (Exception ex) { Debug.WriteLine($"[RecordingList] delete failed: {ex.Message}"); SetFeedback("RecordingList_ActionFailed", "操作未完成，请刷新后重试。", true); }
+            catch (Exception ex) { Debug.WriteLine($"[RecordingList] delete failed: {ex.Message}"); try { Logger.Error($"[Recording] 从任务列表删除录制任务异常 error={ex.GetType().Name} message={ex.Message}"); } catch { } SetFeedback("RecordingList_ActionFailed", "操作未完成，请刷新后重试。", true); }
         }
 
         private void BtnOpenFile_Click(object sender, RoutedEventArgs e)
@@ -205,15 +228,17 @@ namespace LibmpvIptvClient
                 {
                     if (!string.IsNullOrWhiteSpace(info.FilePath) && File.Exists(info.FilePath))
                     {
+                        try { Logger.Info($"[Recording] 用户打开录制文件 id={info.Id} file={info.FilePath}"); } catch { }
                         Process.Start(new ProcessStartInfo(info.FilePath) { UseShellExecute = true });
                     }
                     else
                     {
+                        try { Logger.Warn($"[Recording] 打开录制文件失败：文件不存在或尚未写入完成 id={info.Id} file={info.FilePath ?? ""}"); } catch { }
                         SetFeedback("RecordingList_FileMissing", "录制文件不存在或尚未写入完成。", true);
                     }
                 }
             }
-            catch (Exception ex) { Debug.WriteLine($"[RecordingList] open file failed: {ex.Message}"); SetFeedback("RecordingList_ActionFailed", "操作未完成，请刷新后重试。", true); }
+            catch (Exception ex) { Debug.WriteLine($"[RecordingList] open file failed: {ex.Message}"); try { Logger.Error($"[Recording] 打开录制文件异常 error={ex.GetType().Name} message={ex.Message}"); } catch { } SetFeedback("RecordingList_ActionFailed", "操作未完成，请刷新后重试。", true); }
         }
 
         private void BtnOpenFolder_Click(object sender, RoutedEventArgs e)
@@ -226,10 +251,11 @@ namespace LibmpvIptvClient
                         info.FilePath, scanRoot, out _, out var openError))
                 {
                     Debug.WriteLine($"[RecordingList] open folder failed: {openError}");
+                    try { Logger.Warn($"[Recording] 打开录制文件夹失败 id={info.Id} file={info.FilePath ?? ""} scanRoot={scanRoot} error={openError ?? ""}"); } catch { }
                     SetFeedback("RecordingList_FolderMissing", "未找到录制文件夹。", true);
                 }
             }
-            catch (Exception ex) { Debug.WriteLine($"[RecordingList] open folder failed: {ex.Message}"); SetFeedback("RecordingList_ActionFailed", "操作未完成，请刷新后重试。", true); }
+            catch (Exception ex) { Debug.WriteLine($"[RecordingList] open folder failed: {ex.Message}"); try { Logger.Error($"[Recording] 打开录制文件夹异常 error={ex.GetType().Name} message={ex.Message}"); } catch { } SetFeedback("RecordingList_ActionFailed", "操作未完成，请刷新后重试。", true); }
         }
     }
 }

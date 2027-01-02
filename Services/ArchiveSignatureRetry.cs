@@ -1,4 +1,5 @@
 using System;
+using LibmpvIptvClient.Diagnostics;
 using LibmpvIptvClient.Models;
 
 namespace LibmpvIptvClient.Services
@@ -15,30 +16,52 @@ namespace LibmpvIptvClient.Services
         public static readonly TimeSpan RecentPlayableWindow = TimeSpan.FromMinutes(30);
 
         public static bool ShouldRefreshAndRetry(ArchiveFailureKind kind, bool hasRecentPlayableEvidence, bool alreadyRetried)
-            => kind == ArchiveFailureKind.OutOfRangeOrNoArchive
+        {
+            var refresh = kind == ArchiveFailureKind.OutOfRangeOrNoArchive
                && hasRecentPlayableEvidence
                && !alreadyRetried;
+            var reason = refresh ? "eligible"
+                : kind != ArchiveFailureKind.OutOfRangeOrNoArchive ? "kind_not_out_of_range"
+                : alreadyRetried ? "already_retried"
+                : "no_recent_playable_evidence";
+            Logger.Debug($"[Playback] 签名刷新重试判定 kind={kind} hasRecentPlayableEvidence={hasRecentPlayableEvidence} alreadyRetried={alreadyRetried} refresh={refresh} reason={reason}");
+            return refresh;
+        }
 
         public static bool HasRecentPlayableEvidence(UserDataStore? store, Channel? channel, DateTime utcNow)
         {
-            if (channel == null || store == null) return false;
-            if (AppSettings.Current?.Optimizations?.EnableSourceHealthMemory != true) return false;
+            if (channel == null || store == null)
+            {
+                Logger.Debug($"[Playback] 近期可播证据判定 channel={channel?.Name ?? ""} result=False reason={(channel == null ? "no_channel" : "no_store")}");
+                return false;
+            }
+            if (AppSettings.Current?.Optimizations?.EnableSourceHealthMemory != true)
+            {
+                Logger.Debug($"[Playback] 近期可播证据判定 channel={channel.Name} result=False reason=health_memory_disabled");
+                return false;
+            }
             var sourceUrl = channel.Tag?.Url;
             if (string.IsNullOrWhiteSpace(sourceUrl))
                 sourceUrl = channel.Sources != null && channel.Sources.Count > 0 ? channel.Sources[0]?.Url : null;
-            if (string.IsNullOrWhiteSpace(sourceUrl)) return false;
+            if (string.IsNullOrWhiteSpace(sourceUrl))
+            {
+                Logger.Debug($"[Playback] 近期可播证据判定 channel={channel.Name} result=False reason=no_source_url");
+                return false;
+            }
             try
             {
-                return PlaybackHealthMemory.HasRecentSuccess(
+                var evidence = PlaybackHealthMemory.HasRecentSuccess(
                     store,
                     UserDataStore.ComputeChannelKey(channel),
                     sourceUrl,
                     utcNow,
                     RecentPlayableWindow);
+                Logger.Debug($"[Playback] 近期可播证据判定 channel={channel.Name} source={sourceUrl} result={evidence} windowSec={(int)RecentPlayableWindow.TotalSeconds}");
+                return evidence;
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Warn($"[SignatureRetry] 读取可播证据失败: {ex.GetType().Name}");
+                Logger.Warn($"[Playback] 读取近期可播证据失败 channel={channel.Name} source={sourceUrl}: {ex.GetType().Name}: {ex.Message}");
                 return false;
             }
         }
@@ -46,8 +69,14 @@ namespace LibmpvIptvClient.Services
         /// <summary>True only when a refreshed playlist produced a usable, different archive URL.</summary>
         public static bool IsUrlChanged(string? oldUrl, string? newUrl)
         {
-            if (string.IsNullOrWhiteSpace(newUrl)) return false;
-            return !string.Equals((oldUrl ?? "").Trim(), newUrl!.Trim(), StringComparison.Ordinal);
+            if (string.IsNullOrWhiteSpace(newUrl))
+            {
+                Logger.Debug($"[Playback] 签名重试地址比较 oldUrl={oldUrl ?? ""} newUrl={newUrl ?? ""} changed=False reason=empty_new_url");
+                return false;
+            }
+            var changed = !string.Equals((oldUrl ?? "").Trim(), newUrl!.Trim(), StringComparison.Ordinal);
+            Logger.Debug($"[Playback] 签名重试地址比较 oldUrl={oldUrl ?? ""} newUrl={newUrl} changed={changed}");
+            return changed;
         }
     }
 }

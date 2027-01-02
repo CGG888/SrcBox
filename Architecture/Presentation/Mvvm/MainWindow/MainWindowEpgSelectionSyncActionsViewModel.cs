@@ -19,6 +19,7 @@ public sealed class MainWindowEpgSelectionSyncActionsViewModel : ViewModelBase
 
         currentPlayingProgram.IsPlaying = false;
         var shouldRefresh = items != null;
+        LibmpvIptvClient.Diagnostics.Logger.Debug($"[EPG] 清除当前节目播放标记 program={currentPlayingProgram.Title} refresh={shouldRefresh}");
         return new EpgSelectionSyncResult(null, shouldRefresh);
     }
 
@@ -31,6 +32,7 @@ public sealed class MainWindowEpgSelectionSyncActionsViewModel : ViewModelBase
 
         target.IsPlaying = true;
         var shouldRefresh = items != null;
+        LibmpvIptvClient.Diagnostics.Logger.Debug($"[EPG] 设置当前节目播放标记 program={target.Title} previous={currentPlayingProgram?.Title ?? ""} refresh={shouldRefresh}");
         return new EpgSelectionSyncResult(target, shouldRefresh);
     }
 

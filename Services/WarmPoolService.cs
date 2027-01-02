@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient.Services
 {
@@ -47,7 +48,11 @@ namespace LibmpvIptvClient.Services
 
         public static bool TryBegin(string key, string kind, string url, string source, TimeSpan cooldown, DateTime utcNow)
         {
-            if (string.IsNullOrWhiteSpace(key)) return false;
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                Logger.Debug($"[Playback] 热池登记跳过 key=<empty> kind={kind ?? ""} url={url ?? ""} reason=empty_key");
+                return false;
+            }
             lock (Gate)
             {
                 if (Entries.TryGetValue(key, out var existing))
@@ -56,16 +61,22 @@ namespace LibmpvIptvClient.Services
                     {
                         existing.Skipped++;
                         existing.LastUsedUtc = utcNow;
+                        Logger.Debug($"[Playback] 热池冷却命中 key={key} kind={existing.Kind} url={existing.Url} source={existing.Source} remainingMs={(int)Math.Max(0, (existing.CooldownUntilUtc - utcNow).TotalMilliseconds)} skipped={existing.Skipped} attempt={existing.Attempts}");
                         return false;
                     }
                     existing.LastUsedUtc = utcNow;
                     existing.CooldownUntilUtc = utcNow + cooldown;
                     existing.Attempts++;
+                    Logger.Debug($"[Playback] 热池复用条目 key={key} kind={existing.Kind} url={existing.Url} cooldownSec={cooldown.TotalSeconds:0.#} attempt={existing.Attempts}");
                     return true;
                 }
 
                 if (Entries.Count >= MaxEntries) PruneOldestLocked();
-                if (Entries.Count >= MaxEntries) return false;
+                if (Entries.Count >= MaxEntries)
+                {
+                    Logger.Debug($"[Playback] 热池登记跳过 key={key} kind={kind ?? ""} url={url ?? ""} reason=capacity limit={MaxEntries} count={Entries.Count}");
+                    return false;
+                }
                 Entries[key] = new WarmPoolEntry
                 {
                     Key = key,
@@ -76,6 +87,7 @@ namespace LibmpvIptvClient.Services
                     CooldownUntilUtc = utcNow + cooldown,
                     Attempts = 1
                 };
+                Logger.Debug($"[Playback] 热池新增条目 key={key} kind={kind ?? ""} url={url ?? ""} source={source ?? ""} cooldownSec={cooldown.TotalSeconds:0.#} count={Entries.Count}");
                 return true;
             }
         }
@@ -83,7 +95,11 @@ namespace LibmpvIptvClient.Services
         /// <summary>Records a candidate that is used for routing but is not gated by a cooldown (DNS / FCC).</summary>
         public static void RecordUsed(string key, string kind, string url, string source, DateTime utcNow)
         {
-            if (string.IsNullOrWhiteSpace(key)) return;
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                Logger.Debug($"[Playback] 热池使用记录跳过 key=<empty> kind={kind ?? ""} url={url ?? ""} reason=empty_key");
+                return;
+            }
             lock (Gate)
             {
                 if (Entries.TryGetValue(key, out var existing))
@@ -92,7 +108,11 @@ namespace LibmpvIptvClient.Services
                     return;
                 }
                 if (Entries.Count >= MaxEntries) PruneOldestLocked();
-                if (Entries.Count >= MaxEntries) return;
+                if (Entries.Count >= MaxEntries)
+                {
+                    Logger.Debug($"[Playback] 热池使用记录跳过 key={key} kind={kind ?? ""} url={url ?? ""} reason=capacity limit={MaxEntries} count={Entries.Count}");
+                    return;
+                }
                 Entries[key] = new WarmPoolEntry
                 {
                     Key = key,
@@ -101,29 +121,44 @@ namespace LibmpvIptvClient.Services
                     Source = source ?? "",
                     LastUsedUtc = utcNow
                 };
+                Logger.Debug($"[Playback] 热池使用记录新增 key={key} kind={kind ?? ""} url={url ?? ""} source={source ?? ""} count={Entries.Count}");
             }
         }
 
         public static void RecordFirstFrame(string url, double elapsedMs, DateTime utcNow)
         {
-            if (string.IsNullOrWhiteSpace(url)) return;
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                Logger.Debug("[Playback] 热池首帧记录跳过 reason=empty_url");
+                return;
+            }
             lock (Gate)
             {
+                var matched = 0;
                 foreach (var entry in Entries.Values)
                 {
                     if (!string.Equals(entry.Url, url, StringComparison.OrdinalIgnoreCase)) continue;
                     entry.LastFirstFrameMs = Math.Max(0, elapsedMs);
                     entry.LastUsedUtc = utcNow;
                     if (entry.Health < 100) entry.Health = Math.Min(100, entry.Health + 10);
+                    matched++;
                 }
+                Logger.Debug($"[Playback] 热池首帧记录 url={url} elapsedMs={elapsedMs:0.#} matched={matched} reason={(matched > 0 ? "updated" : "no_entry")}");
             }
         }
 
         public static void RecordResult(string keyOrUrl, bool ok, DateTime utcNow)
         {
-            if (string.IsNullOrWhiteSpace(keyOrUrl)) return;
+            if (string.IsNullOrWhiteSpace(keyOrUrl))
+            {
+                Logger.Debug("[Playback] 热池结果记录跳过 ok=False reason=empty_key");
+                return;
+            }
             lock (Gate)
             {
+                var matched = 0;
+                var lastHealth = -1;
+                var cooldownSec = ok ? 0d : FailureCooldown.TotalSeconds;
                 foreach (var entry in Entries.Values)
                 {
                     if (!string.Equals(entry.Key, keyOrUrl, StringComparison.OrdinalIgnoreCase)
@@ -138,7 +173,10 @@ namespace LibmpvIptvClient.Services
                         entry.LastUsedUtc = utcNow;
                         entry.CooldownUntilUtc = utcNow + FailureCooldown;
                     }
+                    matched++;
+                    lastHealth = entry.Health;
                 }
+                Logger.Debug($"[Playback] 热池结果记录 keyOrUrl={keyOrUrl} ok={ok} matched={matched} health={lastHealth} cooldownSec={cooldownSec:0.#} reason={(matched > 0 ? "updated" : "no_entry")}");
             }
         }
 
@@ -181,7 +219,12 @@ namespace LibmpvIptvClient.Services
 
         public static void Clear()
         {
-            lock (Gate) Entries.Clear();
+            lock (Gate)
+            {
+                var removed = Entries.Count;
+                Entries.Clear();
+                Logger.Debug($"[Playback] 热池已清空 removed={removed}");
+            }
         }
 
         static void PruneOldestLocked()
@@ -192,6 +235,7 @@ namespace LibmpvIptvClient.Services
                 .Select(e => e.Key)
                 .ToList();
             foreach (var key in oldest) Entries.Remove(key);
+            Logger.Debug($"[Playback] 热池清理 removed={oldest.Count} remaining={Entries.Count} limit={MaxEntries}");
         }
     }
 }

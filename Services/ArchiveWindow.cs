@@ -1,4 +1,5 @@
 using System;
+using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient.Services
 {
@@ -29,6 +30,15 @@ namespace LibmpvIptvClient.Services
         /// <summary>True while a programme is (at least partly) inside the replayable span.</summary>
         public static bool IsReplayable(DateTime end) => end > ReplayFloor;
 
-        private static int Clamp(int? hours) => Math.Max(1, Math.Min(MaxHours, hours ?? MaxHours));
+        private static int Clamp(int? hours)
+        {
+            var configured = hours ?? MaxHours;
+            var clamped = Math.Max(1, Math.Min(MaxHours, configured));
+            if (clamped != configured)
+            {
+                Logger.Debug($"[Playback] 归档窗口配置越界已钳制 configured={configured} clamped={clamped} range=[1,{MaxHours}]");
+            }
+            return clamped;
+        }
     }
 }

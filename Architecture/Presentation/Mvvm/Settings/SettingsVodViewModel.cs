@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using LibmpvIptvClient.Helpers;
 using LibmpvIptvClient.Services.Vod;
+using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings;
 
@@ -159,6 +160,7 @@ public sealed class SettingsVodViewModel : ViewModelBase
         OnPropertyChanged(nameof(AdultFilterConfigured));
         LegalConsentAccepted = source.HasLegalConsent;
         StatusText = "";
+        Logger.Debug($"[Settings] 点播表单已加载: section=vod enabled={Enabled} sites={Sites.Count} enabled_sites={Sites.Count(s => s.Enabled)} primary={source.PrimarySiteId} page_size={source.PageSize} timeout_sec={source.TimeoutSeconds} adult_filter={_adultFilterEnabled} legal_consent={LegalConsentAccepted} playback_proxy={PlaybackProxyEnabled}");
     }
 
     public VodSettings BuildSaveConfig()
@@ -194,6 +196,7 @@ public sealed class SettingsVodViewModel : ViewModelBase
         for (int i = 0; i < Sites.Count; i++) settings.Sites.Add(Sites[i].ToSite(i));
         settings.PrimarySiteId = settings.Sites.FirstOrDefault(s => s.Primary)?.Id ?? "";
         settings.Normalize();
+        Logger.Info($"[Settings] 点播设置已写入: section=vod enabled={settings.Enabled} sites={settings.Sites.Count} enabled_sites={settings.Sites.Count(s => s.Enabled)} primary={settings.PrimarySiteId} page_size={settings.PageSize} timeout_sec={settings.TimeoutSeconds} legal_consent={settings.HasLegalConsent} adult_filter={settings.AdultFilterEnabled} douban_data_proxy={settings.DoubanDataProxy} douban_image_proxy={settings.DoubanImageProxy} playback_proxy={settings.PlaybackProxyEnabled} outcome=ok");
         return settings;
     }
 
@@ -219,56 +222,76 @@ public sealed class SettingsVodViewModel : ViewModelBase
     public bool TryEnableAdultFilter(string password, string confirmation, out string? error)
     {
         error = null;
-        if (_adultFilterEnabled) return true;
+        if (_adultFilterEnabled)
+        {
+            Logger.Debug("[Settings] 启用成人内容过滤被跳过: adult_filter=already_enabled outcome=noop");
+            return true;
+        }
         if (VodAdultProtection.ValidateNewPassword(password) is { } rule)
         {
             error = Localizer.S("Vod_Settings_ErrAdultPasswordRule", "密码需为 8–128 个字符，且两次输入必须一致");
+            Logger.Warn($"[Settings] 成人内容过滤密码不符合规则: reason=password_rule outcome=failed");
             return false;
         }
         if (!string.Equals(password, confirmation, StringComparison.Ordinal))
         {
             error = Localizer.S("Vod_Settings_ErrAdultPasswordMismatch", "两次输入的密码不一致");
+            Logger.Warn("[Settings] 成人内容过滤密码两次输入不一致: reason=password_mismatch outcome=failed");
             return false;
         }
         var next = new VodSettings();
         VodAdultProtection.SetPassword(next, password);
         SetAdultCredential(next);
+        Logger.Info("[Settings] 成人内容过滤已启用: adult_filter=enabled outcome=ok");
         return true;
     }
 
     public bool TryDisableAdultFilter(string currentPassword, out string? error)
     {
         error = null;
-        if (!_adultFilterEnabled) return true;
+        if (!_adultFilterEnabled)
+        {
+            Logger.Debug("[Settings] 关闭成人内容过滤被跳过: adult_filter=already_disabled outcome=noop");
+            return true;
+        }
         var credential = BuildAdultCredential();
         if (!VodAdultProtection.VerifyPassword(credential, currentPassword))
         {
             error = Localizer.S("Vod_Settings_ErrAdultPasswordWrong", "当前密码不正确");
+            Logger.Warn("[Settings] 关闭成人内容过滤失败: reason=wrong_current_password outcome=failed");
             return false;
         }
         VodAdultProtection.Disable(credential);
         SetAdultCredential(credential);
+        Logger.Info("[Settings] 成人内容过滤已关闭: adult_filter=disabled outcome=ok");
         return true;
     }
 
     public bool TryChangeAdultPassword(string currentPassword, string newPassword, string confirmation, out string? error)
     {
         error = null;
-        if (!_adultFilterEnabled) return false;
+        if (!_adultFilterEnabled)
+        {
+            Logger.Warn("[Settings] 修改成人内容过滤密码失败: reason=filter_not_enabled outcome=failed");
+            return false;
+        }
         var credential = BuildAdultCredential();
         if (!VodAdultProtection.VerifyPassword(credential, currentPassword))
         {
             error = Localizer.S("Vod_Settings_ErrAdultPasswordWrong", "当前密码不正确");
+            Logger.Warn("[Settings] 修改成人内容过滤密码失败: reason=wrong_current_password outcome=failed");
             return false;
         }
         if (VodAdultProtection.ValidateNewPassword(newPassword) is not null
             || !string.Equals(newPassword, confirmation, StringComparison.Ordinal))
         {
             error = Localizer.S("Vod_Settings_ErrAdultNewPasswordRule", "新密码需为 8–128 个字符，且两次输入必须一致");
+            Logger.Warn("[Settings] 修改成人内容过滤密码失败: reason=new_password_rule outcome=failed");
             return false;
         }
         VodAdultProtection.SetPassword(credential, newPassword);
         SetAdultCredential(credential);
+        Logger.Info("[Settings] 成人内容过滤密码已修改: adult_filter=enabled outcome=ok");
         return true;
     }
 
@@ -284,24 +307,39 @@ public sealed class SettingsVodViewModel : ViewModelBase
         };
         Sites.Add(row);
         StatusText = "";
+        Logger.Info($"[Settings] 已添加点播采集站: section=vod site_id={row.Id} name={row.Name} primary={row.Primary} sites={Sites.Count} outcome=ok");
     }
 
     public void RemoveSite(VodSiteRow? row)
     {
-        if (row == null) return;
+        if (row == null)
+        {
+            Logger.Debug("[Settings] 移除点播采集站被跳过: section=vod reason=no_row outcome=noop");
+            return;
+        }
         var wasPrimary = row.Primary;
         Sites.Remove(row);
         if (wasPrimary) SetPrimary(Sites.FirstOrDefault());
         StatusText = "";
+        Logger.Info($"[Settings] 已移除点播采集站: section=vod site_id={row.Id} name={row.Name} was_primary={wasPrimary} sites={Sites.Count} outcome=ok");
     }
 
     public void MoveSite(VodSiteRow? row, int delta)
     {
-        if (row == null) return;
+        if (row == null)
+        {
+            Logger.Debug($"[Settings] 点播采集站排序被跳过: section=vod delta={delta} reason=no_row outcome=noop");
+            return;
+        }
         int index = Sites.IndexOf(row);
         int target = index + delta;
-        if (index < 0 || target < 0 || target >= Sites.Count) return;
+        if (index < 0 || target < 0 || target >= Sites.Count)
+        {
+            Logger.Debug($"[Settings] 点播采集站排序越界: section=vod site_id={row.Id} from={index} delta={delta} target={target} outcome=noop");
+            return;
+        }
         Sites.Move(index, target);
+        Logger.Debug($"[Settings] 点播采集站已移动: section=vod site_id={row.Id} name={row.Name} from={index} to={target}");
     }
 
     public void SetPrimary(VodSiteRow? row)
@@ -313,38 +351,78 @@ public sealed class SettingsVodViewModel : ViewModelBase
     public string? Validate()
     {
         if (_adultFilterEnabled && !VodAdultProtection.IsCredentialValid(BuildAdultCredential()))
-            return Localizer.S("Vod_Settings_ErrAdultCredential", "成人内容过滤已启用但密码配置无效，请重新启用并设置密码");
+        {
+            var error = Localizer.S("Vod_Settings_ErrAdultCredential", "成人内容过滤已启用但密码配置无效，请重新启用并设置密码");
+            Logger.Warn($"[Settings] 点播设置校验失败: section=vod field=adult_credential reason={error} outcome=invalid");
+            return error;
+        }
         if (Enabled && !LegalConsentAccepted)
-            return Localizer.S("Vod_Settings_ErrConsent", "启用点播前请先阅读并同意风险须知");
+        {
+            var error = Localizer.S("Vod_Settings_ErrConsent", "启用点播前请先阅读并同意风险须知");
+            Logger.Warn($"[Settings] 点播设置校验失败: section=vod field=legal_consent reason={error} outcome=invalid");
+            return error;
+        }
         foreach (var row in Sites.Where(r => r.Enabled))
         {
-            if (string.IsNullOrWhiteSpace(row.Name)) return Localizer.S("Vod_Settings_ErrName", "请填写采集站名称");
+            if (string.IsNullOrWhiteSpace(row.Name))
+            {
+                var error = Localizer.S("Vod_Settings_ErrName", "请填写采集站名称");
+                Logger.Warn($"[Settings] 点播设置校验失败: section=vod field=site_name site_id={row.Id} reason={error} outcome=invalid");
+                return error;
+            }
             if (!Uri.TryCreate((row.Api ?? "").Trim(), UriKind.Absolute, out var uri) ||
                 (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
-                return Localizer.S("Vod_Settings_ErrApi", "接口地址必须是 http/https 链接");
+            {
+                var error = Localizer.S("Vod_Settings_ErrApi", "接口地址必须是 http/https 链接");
+                Logger.Warn($"[Settings] 点播设置校验失败: section=vod field=site_api site_id={row.Id} name={row.Name} api={row.Api} reason={error} outcome=invalid");
+                return error;
+            }
         }
         if (Math.Clamp(DoubanDataProxyIndex, 0, 1) == 1
             && !DoubanProxyResolver.IsValidCustomProxyUrl(DoubanDataProxyUrl))
-            return Localizer.S("Vod_Settings_ErrDoubanDataProxy", "自定义豆瓣资料代理地址必须是 http/https 链接");
+        {
+            var error = Localizer.S("Vod_Settings_ErrDoubanDataProxy", "自定义豆瓣资料代理地址必须是 http/https 链接");
+            Logger.Warn($"[Settings] 点播设置校验失败: section=vod field=douban_data_proxy url={DoubanDataProxyUrl} reason={error} outcome=invalid");
+            return error;
+        }
         if (Math.Clamp(DoubanImageProxyIndex, 0, 1) == 1
             && !DoubanProxyResolver.IsValidCustomProxyUrl(DoubanImageProxyUrl))
-            return Localizer.S("Vod_Settings_ErrDoubanImageProxy", "自定义豆瓣图片代理地址必须是 http/https 链接");
+        {
+            var error = Localizer.S("Vod_Settings_ErrDoubanImageProxy", "自定义豆瓣图片代理地址必须是 http/https 链接");
+            Logger.Warn($"[Settings] 点播设置校验失败: section=vod field=douban_image_proxy url={DoubanImageProxyUrl} reason={error} outcome=invalid");
+            return error;
+        }
         if (PlaybackProxyEnabled && !VodPlaybackProxy.TryNormalize(PlaybackProxyUrl, out _))
-            return Localizer.S("Vod_Settings_ErrPlaybackProxy", "请填写有效的 HTTP 代理地址，例如 http://127.0.0.1:7890");
+        {
+            var error = Localizer.S("Vod_Settings_ErrPlaybackProxy", "请填写有效的 HTTP 代理地址，例如 http://127.0.0.1:7890");
+            Logger.Warn($"[Settings] 点播设置校验失败: section=vod field=playback_proxy url={PlaybackProxyUrl} reason={error} outcome=invalid");
+            return error;
+        }
+        Logger.Debug($"[Settings] 点播设置校验通过: section=vod enabled={Enabled} sites={Sites.Count} outcome=valid");
         return null;
     }
 
     public async Task TestSiteAsync(VodSiteRow? row)
     {
-        if (row == null || IsTesting) return;
+        if (row == null || IsTesting)
+        {
+            Logger.Debug($"[Settings] 点播采集站测试被跳过: section=vod reason={(row == null ? "no_row" : "already_testing")} outcome=noop");
+            return;
+        }
         IsTesting = true;
         StatusText = Localizer.S("Vod_Settings_Testing", "正在测试…");
+        var timeoutSec = TimeoutOptions[Math.Clamp(TimeoutIndex, 0, TimeoutOptions.Length - 1)];
+        Logger.Info($"[Settings] 点播采集站测试开始: section=vod site_id={row.Id} name={row.Name} api={row.Api} timeout_sec={timeoutSec}");
         try
         {
-            var result = await VodSiteProbe.TestAsync(row.ToSite(0), TimeoutOptions[Math.Clamp(TimeoutIndex, 0, TimeoutOptions.Length - 1)]);
+            var result = await VodSiteProbe.TestAsync(row.ToSite(0), timeoutSec);
             StatusText = result.Ok
                 ? string.Format(Localizer.S("Vod_Settings_TestOk", "已连接，返回 {0} 条数据"), result.ItemCount)
                 : string.Format(Localizer.S("Vod_Settings_TestFail", "连接失败：{0}"), result.Message);
+            if (result.Ok)
+                Logger.Info($"[Settings] 点播采集站测试成功: section=vod site_id={row.Id} name={row.Name} api={row.Api} items={result.ItemCount} outcome=ok");
+            else
+                Logger.Warn($"[Settings] 点播采集站测试失败: section=vod site_id={row.Id} name={row.Name} api={row.Api} reason={result.Message} outcome=failed");
         }
         finally
         {

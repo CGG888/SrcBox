@@ -88,6 +88,7 @@ namespace LibmpvIptvClient.Controls
             SetupGrid();
             Loaded += OnLoaded;
             MouseMove += OnMouseMove;
+            Logger.Debug($"[MultiScreen] 初始化多屏窗口 screens={screenCount} groups={_channelGroups.Count} decodeMode={_multiScreenDecodeMode} volume={_volume:0}");
         }
 
         private void OnMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
@@ -194,7 +195,7 @@ namespace LibmpvIptvClient.Controls
                 }
 
                 var reason = condition == MultiScreenPlaybackCondition.Ended ? "stream ended" : "playback stalled";
-                Logger.Info($"[MultiScreen] screen={i + 1} needs reload ({reason}), attempts={_reconnectAttempts[i]}");
+                Logger.Warn($"[MultiScreen] 屏幕播放异常需重连 screen={i + 1} reason={reason} attempts={_reconnectAttempts[i]} channel={_channels[i]?.Name ?? ""}");
                 ScheduleReconnect(i);
             }
         }
@@ -212,7 +213,7 @@ namespace LibmpvIptvClient.Controls
             _decodeFallbackCount++;
             if (_decodeFallbackCount >= 2) _sessionSoftwareFallback = true;
 
-            Logger.Info($"[MultiScreen] screen={screenIndex + 1} hardware decode fallback ({reason}), sessionFallbacks={_decodeFallbackCount}");
+            Logger.Warn($"[MultiScreen] 屏幕硬件解码回退到软件 screen={screenIndex + 1} reason={reason} sessionFallbacks={_decodeFallbackCount} sessionSoftwareFallback={_sessionSoftwareFallback} channel={_channels[screenIndex]?.Name ?? ""}");
             try { _players[screenIndex]?.ApplyMultiScreenSoftwareDecode(); } catch { }
 
             if (_playRequested[screenIndex] && _channels[screenIndex] != null)
@@ -267,6 +268,7 @@ namespace LibmpvIptvClient.Controls
                 }
             };
             timer.Start();
+            Logger.Debug($"[MultiScreen] 安排重连 screen={screenIndex + 1} delay={delay}ms attempt={_reconnectAttempts[screenIndex]} channel={_channels[screenIndex]?.Name ?? ""}");
         }
 
         private void CancelPendingReconnect(int screenIndex)
@@ -287,12 +289,17 @@ namespace LibmpvIptvClient.Controls
             var url = ResolveProtectedPlaybackUrl(channel, channel.Sources[sourceIndex].Url);
             if (url != null)
             {
+                Logger.Info($"[MultiScreen] 屏幕重连播放 screen={screenIndex + 1} channel={channel.Name} source={sourceIndex + 1}/{channel.Sources.Count} url={url}");
                 _playRequested[screenIndex] = true;
                 EnsureDecodePolicyForLoad(screenIndex);
                 var loadStartedUtc = DateTime.UtcNow;
                 _healthMonitors[screenIndex].OnLoadStarted(loadStartedUtc);
                 _decodeGuards[screenIndex].OnLoadStarted(loadStartedUtc);
                 _players[screenIndex]?.LoadFile(url);
+            }
+            else
+            {
+                Logger.Warn($"[MultiScreen] 屏幕重连播放被拦截 reason=protected_gateway_credential screen={screenIndex + 1} channel={channel.Name} source={sourceIndex + 1}/{channel.Sources.Count} url={channel.Sources[sourceIndex].Url}");
             }
 
             if (_numberLabels[screenIndex] != null)
@@ -404,6 +411,7 @@ namespace LibmpvIptvClient.Controls
                 _numberLabels[i] = screenNumberLabel;
                 panel.Controls.Add(screenNumberLabel);
             }
+            Logger.Debug($"[MultiScreen] 多屏网格已构建 screens={_screenCount} cols={_cols} rows={_rows}");
         }
 
         private void Panel_MouseDown(object? sender, WF.MouseEventArgs e)
@@ -471,6 +479,7 @@ namespace LibmpvIptvClient.Controls
             var menu = new ContextMenuStrip();
 
             var channelList = GetChannelList();
+            Logger.Debug($"[MultiScreen] 打开屏幕右键菜单 screen={screenIndex + 1} channel={_channels[screenIndex]?.Name ?? ""} channels={channelList.Count} groups={_channelGroups.Count}");
 
             var playControl = new ToolStripMenuItem(System.Windows.Application.Current.FindResource("MultiScreen_PlayControl")?.ToString() ?? "播放控制");
             playControl.DropDownItems.Add(new ToolStripMenuItem(System.Windows.Application.Current.FindResource("MultiScreen_PlayPause")?.ToString() ?? "播放/暂停", null, (s, e) => TogglePlayPause(screenIndex)));
@@ -613,6 +622,7 @@ namespace LibmpvIptvClient.Controls
 
         private void CreatePlayers()
         {
+            Logger.Info($"[MultiScreen] 创建多屏播放器 screens={_screenCount} decodeMode={_multiScreenDecodeMode} sessionSoftwareFallback={_sessionSoftwareFallback} volume={_volume:0}");
             // Loaded can fire again when the element is re-attached to the visual tree; releasing the old
             // instances first keeps their decoder/network threads and wid windows from leaking.
             for (int i = 0; i < _screenCount; i++)
@@ -660,6 +670,7 @@ namespace LibmpvIptvClient.Controls
             var url = channel.Sources.Count > 0 ? ResolveProtectedPlaybackUrl(channel, channel.Sources[0].Url) : null;
             if (url != null)
             {
+                Logger.Info($"[MultiScreen] 屏幕切换频道 screen={screenIndex + 1} channel={channel.Name} source=1/{channel.Sources.Count} url={url}");
                 _playRequested[screenIndex] = true;
                 EnsureDecodePolicyForLoad(screenIndex);
                 var loadStartedUtc = DateTime.UtcNow;
@@ -669,6 +680,7 @@ namespace LibmpvIptvClient.Controls
             }
             else
             {
+                Logger.Warn($"[MultiScreen] 屏幕切换频道被拦截 reason={(channel.Sources.Count > 0 ? "protected_gateway_credential" : "no_source")} screen={screenIndex + 1} channel={channel.Name} url={(channel.Sources.Count > 0 ? channel.Sources[0].Url : "")}");
                 _playRequested[screenIndex] = false;
                 _healthMonitors[screenIndex].Reset();
             }
@@ -691,6 +703,7 @@ namespace LibmpvIptvClient.Controls
             if (player == null) return;
             var paused = player.GetMultiScreenPlaybackSnapshot().Paused;
             player.Pause(!paused);
+            Logger.Info($"[MultiScreen] 屏幕播放暂停 screen={screenIndex + 1} paused={!paused} channel={_channels[screenIndex]?.Name ?? ""}");
         }
 
         private void Stop(int screenIndex)
@@ -701,6 +714,7 @@ namespace LibmpvIptvClient.Controls
             _playRequested[screenIndex] = false;
             _healthMonitors[screenIndex].Reset();
             _players[screenIndex]?.Stop();
+            Logger.Info($"[MultiScreen] 屏幕停止播放 screen={screenIndex + 1} channel={_channels[screenIndex]?.Name ?? ""}");
         }
 
         private void ToggleMute(int screenIndex)
@@ -709,6 +723,7 @@ namespace LibmpvIptvClient.Controls
             var current = _players[screenIndex]?.GetString("mute");
             var isMuted = string.Equals(current, "yes", StringComparison.OrdinalIgnoreCase);
             _players[screenIndex]?.Mute(!isMuted);
+            Logger.Info($"[MultiScreen] 屏幕静音切换 screen={screenIndex + 1} muted={!isMuted} channel={_channels[screenIndex]?.Name ?? ""}");
         }
 
         private void AdjustVolume(int screenIndex, int delta)
@@ -716,6 +731,7 @@ namespace LibmpvIptvClient.Controls
             if (screenIndex < 0 || screenIndex >= _screenCount) return;
             _volume = Math.Max(0, Math.Min(100, _volume + delta));
             ApplyVolumeToAllPlayers();
+            Logger.Info($"[MultiScreen] 多屏音量调整 screen={screenIndex + 1} delta={delta} volume={_volume:0} channel={_channels[screenIndex]?.Name ?? ""}");
         }
 
         /// <summary>Keeps every tile on the same shared volume so the menu value always matches what is heard.</summary>
@@ -731,6 +747,7 @@ namespace LibmpvIptvClient.Controls
         {
             if (screenIndex < 0 || screenIndex >= _screenCount) return;
             _players[screenIndex]?.SetAspectRatio(ratio);
+            Logger.Info($"[MultiScreen] 屏幕切换画面比例 screen={screenIndex + 1} ratio={ratio} channel={_channels[screenIndex]?.Name ?? ""}");
         }
 
         private void PrevChannel(int screenIndex)
@@ -742,6 +759,7 @@ namespace LibmpvIptvClient.Controls
             
             int idx = current != null ? all.IndexOf(current) : -1;
             int prevIdx = idx <= 0 ? all.Count - 1 : idx - 1;
+            Logger.Debug($"[MultiScreen] 屏幕切换上一频道 screen={screenIndex + 1} current={current?.Name ?? ""} target={all[prevIdx].Name}");
             PlayChannel(screenIndex, all[prevIdx]);
         }
 
@@ -754,6 +772,7 @@ namespace LibmpvIptvClient.Controls
 
             int idx = current != null ? all.IndexOf(current) : -1;
             int nextIdx = idx >= all.Count - 1 ? 0 : idx + 1;
+            Logger.Debug($"[MultiScreen] 屏幕切换下一频道 screen={screenIndex + 1} current={current?.Name ?? ""} target={all[nextIdx].Name}");
             PlayChannel(screenIndex, all[nextIdx]);
         }
 
@@ -790,6 +809,7 @@ namespace LibmpvIptvClient.Controls
             var url = ResolveProtectedPlaybackUrl(channel, channel.Sources[sourceIndex].Url);
             if (url != null)
             {
+                Logger.Info($"[MultiScreen] 屏幕切换播放源 screen={screenIndex + 1} channel={channel.Name} source={sourceIndex + 1}/{channel.Sources.Count} url={url}");
                 _playRequested[screenIndex] = true;
                 EnsureDecodePolicyForLoad(screenIndex);
                 var loadStartedUtc = DateTime.UtcNow;
@@ -799,6 +819,7 @@ namespace LibmpvIptvClient.Controls
             }
             else
             {
+                Logger.Warn($"[MultiScreen] 屏幕切换播放源被拦截 reason=protected_gateway_credential screen={screenIndex + 1} channel={channel.Name} source={sourceIndex + 1}/{channel.Sources.Count} url={channel.Sources[sourceIndex].Url}");
                 _playRequested[screenIndex] = false;
                 _healthMonitors[screenIndex].Reset();
             }
@@ -820,6 +841,7 @@ namespace LibmpvIptvClient.Controls
             _healthMonitors[screenIndex].Reset();
             _players[screenIndex]?.Stop();
             _players[screenIndex]?.Mute(true);
+            Logger.Info($"[MultiScreen] 关闭单个屏幕 screen={screenIndex + 1} channel={_channels[screenIndex]?.Name ?? ""}");
             _channels[screenIndex] = null;
             if (_numberLabels[screenIndex] != null)
             {
@@ -846,12 +868,17 @@ namespace LibmpvIptvClient.Controls
             {
                 SetFocus(currentIndex);
             }
+            Logger.Info($"[MultiScreen] 重置全部屏幕 screens={_screenCount} current={currentIndex + 1}");
         }
 
         private void SetFocus(int screenIndex)
         {
             if (screenIndex < 0 || screenIndex >= _screenCount) return;
 
+            if (_focusedIndex != screenIndex)
+            {
+                Logger.Debug($"[MultiScreen] 切换焦点屏幕 screen={screenIndex + 1} previous={_focusedIndex + 1}");
+            }
             if (_focusedIndex >= 0 && _focusedIndex < _screenCount && _borders[_focusedIndex] != null)
             {
                 _borders[_focusedIndex].BorderThickness = new Thickness(1);
@@ -925,6 +952,7 @@ namespace LibmpvIptvClient.Controls
         private void BtnMin_Click(object sender, RoutedEventArgs e)
         {
             WindowState = System.Windows.WindowState.Minimized;
+            Logger.Info("[MultiScreen] 最小化多屏窗口");
         }
 
         private void BtnMax_Click(object sender, RoutedEventArgs e)
@@ -945,6 +973,7 @@ namespace LibmpvIptvClient.Controls
                 WindowState = System.Windows.WindowState.Normal;
             else
                 WindowState = System.Windows.WindowState.Maximized;
+            Logger.Info($"[MultiScreen] 切换多屏窗口最大化 state={WindowState}");
         }
 
         private void BtnFullscreen_Click(object sender, RoutedEventArgs e)
@@ -978,6 +1007,7 @@ namespace LibmpvIptvClient.Controls
             TopBarBorder.Visibility = Visibility.Collapsed;
 
             StartMousePoll();
+            Logger.Info($"[MultiScreen] 进入多屏全屏 screen={screen.Bounds.Left},{screen.Bounds.Top},{screen.Bounds.Width}x{screen.Bounds.Height} screens={_screenCount}");
         }
 
         private void StartMousePoll()
@@ -1030,6 +1060,7 @@ namespace LibmpvIptvClient.Controls
             Height = _previousRestoreBounds.Height;
             ShowInTaskbar = true;
             TopBarBorder.Visibility = Visibility.Visible;
+            Logger.Info($"[MultiScreen] 退出多屏全屏 windowState={_previousWindowState} bounds={_previousRestoreBounds.Left},{_previousRestoreBounds.Top},{_previousRestoreBounds.Width:0}x{_previousRestoreBounds.Height:0}");
         }
 
         private System.Windows.WindowState _previousWindowState = System.Windows.WindowState.Normal;
@@ -1050,6 +1081,7 @@ namespace LibmpvIptvClient.Controls
 
         private void BtnClose_Click(object sender, RoutedEventArgs e)
         {
+            Logger.Info("[MultiScreen] 点击关闭多屏窗口");
             Close();
         }
 
@@ -1072,6 +1104,7 @@ namespace LibmpvIptvClient.Controls
         protected override void OnClosed(EventArgs e)
         {
             Cleanup();
+            Logger.Info($"[MultiScreen] 多屏窗口已关闭 screens={_screenCount}");
             base.OnClosed(e);
         }
     }

@@ -97,7 +97,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             try { action(); }
             catch (Exception ex)
             {
-                try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Fullscreen] {what} 失败: {ex.Message}"); } catch { }
+                try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Overlay] 全屏切换步骤失败 step={what} error={ex.GetType().Name} message={ex.Message}"); } catch { }
             }
         }
 
@@ -163,7 +163,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
         public void ToggleFullscreen(bool on, FullscreenContext ctx)
         {
-            if (on == IsFullscreen) return;
+            if (on == IsFullscreen)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Overlay] 全屏切换忽略 reason=already_target fullscreen={IsFullscreen}");
+                return;
+            }
 
             if (on)
             {
@@ -172,10 +176,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 // The main window becomes the fullscreen window: no second HWND is created and the mpv
                 // 'wid' (VideoPanel.Handle) never changes, so the player is not reinitialised (I1/I3).
                 _fullscreenState = LibmpvIptvClient.Helpers.WindowFullscreenPresenter.Enter(
-                    ctx.MainWindow, message => LibmpvIptvClient.Diagnostics.Logger.Info(message));
+                    ctx.MainWindow, message => LibmpvIptvClient.Diagnostics.Logger.Warn($"[Overlay] 全屏窗口形态进入异常 detail={message}"));
                 if (_fullscreenState == null)
                 {
-                    LibmpvIptvClient.Diagnostics.Logger.Error("[Fullscreen] 进入全屏失败，正在回滚");
+                    LibmpvIptvClient.Diagnostics.Logger.Error("[Overlay] 进入全屏失败，回滚窗口形态");
                     RollBackFullscreenEntry(ctx);
                     return;
                 }
@@ -191,6 +195,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 TryRun(() => ctx.ResetOverlayForOwner(), "ResetOverlayForOwner");
                 TryRun(() => ctx.ShowFsOverlayNow(), "ShowFsOverlayNow");
                 TryRun(() => ctx.SyncTimeshiftUi(), "SyncTimeshiftUi");
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Overlay] 进入全屏 width={ctx.MainWindow?.ActualWidth:0} height={ctx.MainWindow?.ActualHeight:0} topmost={ctx.MainWindow?.Topmost}");
             }
             else
             {
@@ -214,7 +219,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 }
                 catch (Exception ex)
                 {
-                    LibmpvIptvClient.Diagnostics.Logger.Error($"[Fullscreen] 退出全屏清理失败: {ex}");
+                    LibmpvIptvClient.Diagnostics.Logger.Error($"[Overlay] 退出全屏清理失败 error={ex.GetType().Name} message={ex.Message}");
                 }
                 finally
                 {
@@ -224,11 +229,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     try
                     {
                         LibmpvIptvClient.Helpers.WindowFullscreenPresenter.Exit(
-                            ctx.MainWindow, _fullscreenState, message => LibmpvIptvClient.Diagnostics.Logger.Info(message));
+                            ctx.MainWindow, _fullscreenState, message => LibmpvIptvClient.Diagnostics.Logger.Warn($"[Overlay] 全屏窗口形态还原异常 detail={message}"));
                     }
                     catch (Exception ex)
                     {
-                        LibmpvIptvClient.Diagnostics.Logger.Error($"[Fullscreen] 还原窗口形态失败: {ex}");
+                        LibmpvIptvClient.Diagnostics.Logger.Error($"[Overlay] 退出全屏还原窗口形态失败 error={ex.GetType().Name} message={ex.Message}");
                     }
                     _fullscreenState = null;
                 }
@@ -247,6 +252,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
                 // Ensure focus returns to main window
                 try { ctx.MainWindow?.Focus(); } catch { }
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Overlay] 退出全屏 windowState={ctx.MainWindow?.WindowState} width={ctx.MainWindow?.ActualWidth:0} height={ctx.MainWindow?.ActualHeight:0}");
             }
         }
 
@@ -340,11 +346,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             catch { }
             
             FullscreenDrawer.Show();
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Overlay] 打开全屏频道列表浮层 width={FullscreenDrawer.Width:0} top={FullscreenDrawer.Top:0} height={FullscreenDrawer.Height:0}");
         }
 
         public void CloseFullscreenDrawer(Window mainWindow, FrameworkElement drawerPanel)
         {
             if (FullscreenDrawer == null) return;
+            LibmpvIptvClient.Diagnostics.Logger.Info("[Overlay] 关闭全屏频道列表浮层");
             
             // Fix: Detach content before closing to avoid "Element is already child of another"
             FullscreenDrawer.Content = null;
@@ -419,11 +427,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             catch { }
             
             FullscreenEpg.Show();
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Overlay] 打开全屏节目指南浮层 width={FullscreenEpg.Width:0} top={FullscreenEpg.Top:0} height={FullscreenEpg.Height:0}");
         }
 
         public void CloseFullscreenEpg(Window mainWindow, FrameworkElement epgPanel)
         {
             if (FullscreenEpg == null) return;
+            LibmpvIptvClient.Diagnostics.Logger.Info("[Overlay] 关闭全屏节目指南浮层");
             
             // Fix: Detach content before closing
             FullscreenEpg.Content = null;

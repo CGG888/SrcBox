@@ -1,4 +1,5 @@
 using System;
+using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient.Architecture.Application.Player
 {
@@ -55,8 +56,17 @@ namespace LibmpvIptvClient.Architecture.Application.Player
         /// <summary>Clamps the configured wait into the supported 5-120 second range.</summary>
         public static int ClampWaitSeconds(int seconds)
         {
-            if (seconds <= 0) return DefaultWaitSeconds;
-            return Math.Clamp(seconds, MinWaitSeconds, MaxWaitSeconds);
+            if (seconds <= 0)
+            {
+                Logger.Debug($"[Playback] 直播重连等待时间无效，使用默认值 configured={seconds} effective={DefaultWaitSeconds}");
+                return DefaultWaitSeconds;
+            }
+            var clamped = Math.Clamp(seconds, MinWaitSeconds, MaxWaitSeconds);
+            if (clamped != seconds)
+            {
+                Logger.Debug($"[Playback] 直播重连等待时间越界已钳制 configured={seconds} effective={clamped} range=[{MinWaitSeconds},{MaxWaitSeconds}]");
+            }
+            return clamped;
         }
 
         public void Start(DateTime nowUtc, int waitSeconds)
@@ -173,7 +183,9 @@ namespace LibmpvIptvClient.Architecture.Application.Player
                 ? nowUtc
                 : LastAttemptUtc.AddSeconds(MinRetryGapSeconds);
             var when = nowUtc > earliest ? nowUtc : earliest;
-            if (when < NextRetryUtc) NextRetryUtc = when;
+            var advanced = when < NextRetryUtc;
+            if (advanced) NextRetryUtc = when;
+            Logger.Debug($"[Playback] 直播重连探测可达，提前重试 attempt={Attempts} advanced={advanced} nextRetryInSec={Math.Max(0, (NextRetryUtc - nowUtc).TotalSeconds):0.#} remainingSec={RemainingSeconds(nowUtc)}");
         }
 
         private void FailAttempt(DateTime nowUtc)
@@ -188,6 +200,7 @@ namespace LibmpvIptvClient.Architecture.Application.Player
             NextRetryUtc = Min(nowUtc.AddSeconds(RetryBackoffSeconds[index]), DeadlineUtc);
             // Allow a fresh probe soon after the failed attempt.
             LastProbeUtc = nowUtc;
+            Logger.Debug($"[Playback] 直播重连退避 attempt={Attempts} backoffSec={RetryBackoffSeconds[index]:0.#} nextRetryInSec={Math.Max(0, (NextRetryUtc - nowUtc).TotalSeconds):0.#} remainingSec={RemainingSeconds(nowUtc)}");
         }
 
         private static DateTime Min(DateTime a, DateTime b) => a < b ? a : b;

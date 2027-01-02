@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using LibmpvIptvClient.Diagnostics;
 using Microsoft.Win32;
 
 namespace LibmpvIptvClient.Services
@@ -21,7 +22,7 @@ namespace LibmpvIptvClient.Services
             // but the heavy lifting is now done by RegistryProxyProvider polling
             SystemEvents.UserPreferenceChanged += (s, e) =>
             {
-                LibmpvIptvClient.Diagnostics.Logger.Debug($"[HttpClientService] UserPreferenceChanged: {e.Category}");
+                Logger.Debug($"[App] 系统用户偏好变更 category={e.Category}");
             };
         }
 
@@ -33,7 +34,7 @@ namespace LibmpvIptvClient.Services
                 {
                     if (_client == null)
                     {
-                        LibmpvIptvClient.Diagnostics.Logger.Debug("[HttpClientService] Creating new HttpClient instance...");
+                        Logger.Debug("[App] HTTP 客户端首次创建开始 reason=client_null");
                         _client = CreateClient();
                     }
                     return _client;
@@ -49,7 +50,7 @@ namespace LibmpvIptvClient.Services
                 try { _client?.Dispose(); } catch { }
                 _client = null;
             }
-            LibmpvIptvClient.Diagnostics.Logger.Trace("[HttpClientService] 客户端已失效，将在下次请求时按当前设置重建");
+            Logger.Debug("[App] HTTP 客户端已失效，将在下次请求时按当前设置重建");
         }
 
         /// <summary>
@@ -76,7 +77,8 @@ namespace LibmpvIptvClient.Services
                 ConnectTimeout = TimeSpan.FromSeconds(10)
             };
             
-            if (ShouldDisableCertificateValidation(AppSettings.Current?.HttpHeaders))
+            var allowInvalidCertificates = ShouldDisableCertificateValidation(AppSettings.Current?.HttpHeaders);
+            if (allowInvalidCertificates)
             {
                 handler.SslOptions.RemoteCertificateValidationCallback = (sender, cert, chain, errors) => true;
             }
@@ -86,7 +88,8 @@ namespace LibmpvIptvClient.Services
             
             client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) SrcBox/1.0 Chrome/120.0.0.0 Safari/537.36");
             client.DefaultRequestHeaders.Add("Accept", "*/*");
-            
+
+            Logger.Debug($"[App] HTTP 客户端创建完成 timeoutSec=30 connectTimeoutSec=10 allowInvalidCertificates={allowInvalidCertificates} automaticDecompression=gzip,deflate,brotli allowAutoRedirect=true");
             return client;
         }
 

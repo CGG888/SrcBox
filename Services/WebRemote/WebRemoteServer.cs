@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -204,11 +204,11 @@ namespace LibmpvIptvClient.Services.WebRemote
                 // the QR code come from this flag, and a phone cannot open an address the process refuses.
                 if (certificate != null) IsTlsAvailable = VerifyTlsServing();
 
-                Logger.Debug($"[WebRemote] Server started on port {port}{(IsTlsAvailable ? " (http + https)" : " (http only)")}");
+                Logger.Info($"[WebRemote] WebRemote 服务已启动 port={port} tls={IsTlsAvailable}");
             }
             catch (Exception ex)
             {
-                Logger.Error($"[WebRemote] Failed to start server: {ex.Message}");
+                Logger.Error($"[WebRemote] WebRemote 服务启动失败 port={port} error={ex.GetType().Name}: {ex.Message}");
                 Stop();
             }
         }
@@ -231,7 +231,7 @@ namespace LibmpvIptvClient.Services.WebRemote
             _sendGates.Clear();
             IsRunning = false;
             IsTlsAvailable = false;
-            Logger.Debug("[WebRemote] Server stopped");
+            Logger.Info("[WebRemote] WebRemote 服务已停止");
         }
 
         /// <summary>
@@ -411,7 +411,7 @@ namespace LibmpvIptvClient.Services.WebRemote
                         return;
                     }
 
-                    Logger.Debug($"[WebRemote] Client connected from {tcpClient.Client.RemoteEndPoint}{(useTls ? " (https)" : "")}");
+                    Logger.Debug($"[WebRemote] 客户端已连接 remote={tcpClient.Client.RemoteEndPoint} tls={useTls}");
 
                     Stream stream = networkStream;
                     if (useTls)
@@ -812,7 +812,7 @@ namespace LibmpvIptvClient.Services.WebRemote
                 var remote = tcpClient.Client.RemoteEndPoint as IPEndPoint;
                 if (!IsPrivateAddress(remote?.Address.ToString()))
                 {
-                    Logger.Warn("[WebRemote] /api/voice refused: non private address");
+                    Logger.Warn($"[WebRemote] 拒绝语音 API 请求 reason=non_private_address remote={remote?.Address}");
                     await WriteVoiceJsonAsync(stream, 403, "Forbidden", new { success = false, error = "forbidden" }, ct);
                     return;
                 }
@@ -822,13 +822,14 @@ namespace LibmpvIptvClient.Services.WebRemote
                 var requireToken = !string.IsNullOrEmpty(_voiceToken);
                 if (requireToken && !string.Equals(token, _voiceToken, StringComparison.Ordinal))
                 {
-                    Logger.Warn("[WebRemote] /api/voice rejected: token mismatch");
+                    Logger.Warn("[WebRemote] 拒绝语音 API 请求 reason=token_mismatch");
                     await WriteVoiceJsonAsync(stream, 401, "Unauthorized", new { success = false, error = "unauthorized" }, ct);
                     return;
                 }
 
                 if (VoiceCommandCallback == null)
                 {
+                    Logger.Warn("[WebRemote] 语音 API 请求失败 reason=not_ready");
                     await WriteVoiceJsonAsync(stream, 503, "Service Unavailable", new { success = false, error = "not_ready" }, ct);
                     return;
                 }
@@ -838,6 +839,7 @@ namespace LibmpvIptvClient.Services.WebRemote
                 var target = query.TryGetValue("target", out var targetValue) ? targetValue : "";
                 if (string.IsNullOrWhiteSpace(text) && string.IsNullOrWhiteSpace(action))
                 {
+                    Logger.Debug("[WebRemote] 语音 API 请求失败 reason=missing_text");
                     await WriteVoiceJsonAsync(stream, 400, "Bad Request", new { success = false, error = "missing_text" }, ct);
                     return;
                 }
@@ -853,7 +855,9 @@ namespace LibmpvIptvClient.Services.WebRemote
                     DryRun = dry
                 };
 
+                Logger.Debug($"[WebRemote] 语音 API 请求 action={action} textChars={text.Length} targetChars={target.Length} lang={context.Lang} dryRun={dry}");
                 var reply = VoiceCommandCallback(context, action, target);
+                Logger.Debug($"[WebRemote] 语音 API 返回 action={action} verb={reply.Verb} success={reply.Success} executed={reply.Executed} options={reply.Options?.Count ?? 0}");
                 await WriteVoiceJsonAsync(stream, 200, "OK", reply, ct);
             }
             catch (Exception ex)
@@ -1484,7 +1488,7 @@ self.addEventListener('fetch', function(event) {
                 ws = WebSocket.CreateFromStream(stream, true, null, TimeSpan.FromMinutes(30));
 
                 lock (_clientsLock) { _clients.Add(ws); }
-                Logger.Debug($"[WebRemote] WebSocket client connected, state: {ws.State}");
+                Logger.Info($"[WebRemote] WebSocket 客户端已连接 state={ws.State}");
 
                 // Receive messages. One ReceiveAsync call is not one message: an 8 KB buffer only holds a
                 // fragment, and the page uploads about 640 KB of base64 for a 15 s voice recording, so a
@@ -1575,13 +1579,13 @@ self.addEventListener('fetch', function(event) {
                         if (ok)
                         {
                             _authenticatedClients.TryAdd(ws, true); // NEW-13: lock-free, per connection
-                            Logger.Debug("[WebRemote] Client authenticated successfully");
+                            Logger.Info("[WebRemote] 客户端认证成功");
                         }
                         else
                         {
                             // Never log the value itself: the redactor only masks url style secrets and this
                             // line used to write the password in clear text into the log file.
-                            Logger.Warn("[WebRemote] 认证失败（口令不匹配）");
+                            Logger.Warn("[WebRemote] 客户端认证失败 reason=password_mismatch");
                         }
                         result = new { success = ok, requireAuth = _requirePassword };
                         break;
@@ -1789,10 +1793,11 @@ self.addEventListener('fetch', function(event) {
                                 ? voiceTargetElem.GetString() ?? ""
                                 : "";
                             if (string.IsNullOrWhiteSpace(voiceLang)) voiceLang = ParseAcceptLanguage("");
-                            Logger.Debug($"[WebRemote] voiceCommand: \"{voiceText}\" ({voiceLang})");
+                            Logger.Debug($"[WebRemote] 语音指令请求 text=\"{voiceText}\" lang={voiceLang} action={voiceAction} targetChars={voiceTarget.Length}");
 
                             if (VoiceCommandCallback == null)
                             {
+                                Logger.Warn($"[WebRemote] 语音指令失败 reason=not_ready lang={voiceLang} textChars={voiceText.Length}");
                                 result = new VoiceCommandReply
                                 {
                                     Success = false,
@@ -1832,7 +1837,7 @@ self.addEventListener('fetch', function(event) {
                             var clip = VoiceAudioProtocol.TryDecode(audioBase64, audioRate, audioLang, out var audioError);
                             if (clip == null)
                             {
-                                Logger.Warn($"[WebRemote] voiceAudio rejected: {audioError}");
+                                Logger.Warn($"[WebRemote] 语音音频请求被拒绝 reason={audioError} lang={audioLang}");
                                 result = VoiceAudioFailure(audioLang, VoicePageString(audioLang, "voice_error",
                                     "The recording could not be read, please try again"));
                                 break;
@@ -1840,13 +1845,13 @@ self.addEventListener('fetch', function(event) {
 
                             if (VoiceAudioCallback == null)
                             {
-                                Logger.Warn("[WebRemote] voiceAudio received but no offline recogniser is wired up");
+                                Logger.Warn($"[WebRemote] 语音音频请求失败 reason=recognizer_missing lang={audioLang}");
                                 result = VoiceAudioFailure(audioLang, VoicePageString(audioLang, "voice_offline_hint",
                                     "Offline speech is not enabled"));
                                 break;
                             }
 
-                            Logger.Debug($"[WebRemote] voiceAudio: {clip.Seconds:0.0}s at {clip.SampleRateHz}Hz ({clip.Lang})");
+                            Logger.Debug($"[WebRemote] 语音音频请求 seconds={clip.Seconds:0.0} sampleRate={clip.SampleRateHz}Hz lang={clip.Lang}");
                             string? recognised = null;
                             try
                             {
@@ -1854,11 +1859,12 @@ self.addEventListener('fetch', function(event) {
                             }
                             catch (Exception ex)
                             {
-                                Logger.Error($"[WebRemote] voiceAudio recognition failed: {ex.Message}");
+                                Logger.Error($"[WebRemote] 语音音频识别异常 error={ex.GetType().Name}: {ex.Message}");
                             }
 
                             if (string.IsNullOrWhiteSpace(recognised))
                             {
+                                Logger.Warn($"[WebRemote] 语音音频识别无结果 lang={clip.Lang}");
                                 result = VoiceAudioFailure(audioLang, VoicePageString(audioLang, "voice_not_understood",
                                     "I did not catch that."));
                                 break;
@@ -1866,9 +1872,10 @@ self.addEventListener('fetch', function(event) {
 
                             // From here the sentence takes exactly the path a typed one takes, so the grammar,
                             // the user rules and the candidate menu keep a single implementation.
-                            Logger.Debug($"[WebRemote] voiceAudio recognised: \"{recognised}\"");
+                            Logger.Debug($"[WebRemote] 语音音频识别结果 text=\"{recognised}\"");
                             if (VoiceCommandCallback == null)
                             {
+                                Logger.Warn($"[WebRemote] 语音音频指令执行失败 reason=not_ready textChars={recognised.Length}");
                                 result = VoiceAudioFailure(audioLang, VoicePageString(audioLang, "voice_unsupported",
                                     "Voice control is not available"), recognised);
                                 break;

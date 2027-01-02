@@ -1,5 +1,6 @@
 using System;
 using LibmpvIptvClient.Architecture.Application.Player;
+using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient.Architecture.Platform.Player
 {
@@ -45,13 +46,14 @@ namespace LibmpvIptvClient.Architecture.Platform.Player
                 mpv.Initialize();
                 if (_audioEnabled) mpv.SetVolume(_volume);
                 _mpv = mpv;
-                Diagnostics.Logger.Info($"[Browse] video tile decoder created ({_logTag}, playbackQuality={_playbackQuality}, audio={_audioEnabled}, volume={(_audioEnabled ? _volume : 0)})");
+                Logger.Debug($"[Browse] 视频格解码器已创建 tag={_logTag} playbackQuality={_playbackQuality} audio={_audioEnabled} volume={(_audioEnabled ? _volume : 0)}");
                 return mpv;
             }
         }
 
         public void Load(string url)
         {
+            Logger.Debug($"[Browse] 视频格解码器加载 tag={_logTag} url={url}");
             EnsureCreated().LoadFile(url);
         }
 
@@ -66,7 +68,12 @@ namespace LibmpvIptvClient.Architecture.Platform.Player
             var mpv = _mpv;
             if (mpv == null) return false;
             try { return mpv.TryCaptureRawFrame(out frame); }
-            catch { frame = null; return false; }
+            catch (Exception ex)
+            {
+                Logger.Debug($"[Browse] 视频格抓取快照异常 tag={_logTag} error={ex.GetType().Name} message={ex.Message}");
+                frame = null;
+                return false;
+            }
         }
 
         public void Pause()
@@ -99,6 +106,7 @@ namespace LibmpvIptvClient.Architecture.Platform.Player
             var mpv = _mpv;
             if (mpv == null) return;
             try { mpv.Command("stop"); } catch { }
+            Logger.Debug($"[Browse] 视频格解码器已停止 tag={_logTag}");
         }
 
         public void Dispose()
@@ -113,6 +121,7 @@ namespace LibmpvIptvClient.Architecture.Platform.Player
             }
             try { mpv?.Command("stop"); } catch { }
             try { mpv?.Dispose(); } catch { }
+            Logger.Debug($"[Browse] 视频格解码器已释放 tag={_logTag} playbackQuality={_playbackQuality} audio={_audioEnabled}");
         }
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
@@ -21,22 +22,47 @@ namespace LibmpvIptvClient.Services
             {
                 foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
                 {
-                    if (nic.OperationalStatus != OperationalStatus.Up) continue;
+                    if (nic.OperationalStatus != OperationalStatus.Up)
+                    {
+                        Diagnostics.Logger.Debug($"[Gateway] 跳过网卡 name={nic.Name} reason=not-up status={nic.OperationalStatus}");
+                        continue;
+                    }
                     if (nic.NetworkInterfaceType != NetworkInterfaceType.Ethernet &&
-                        nic.NetworkInterfaceType != NetworkInterfaceType.Wireless80211) continue;
+                        nic.NetworkInterfaceType != NetworkInterfaceType.Wireless80211)
+                    {
+                        Diagnostics.Logger.Debug($"[Gateway] 跳过网卡 name={nic.Name} reason=unsupported-type type={nic.NetworkInterfaceType}");
+                        continue;
+                    }
                     if (nic.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
                     IPInterfaceProperties properties;
-                    try { properties = nic.GetIPProperties(); } catch { continue; }
+                    try { properties = nic.GetIPProperties(); }
+                    catch (Exception ex)
+                    {
+                        Diagnostics.Logger.Debug($"[Gateway] 跳过网卡 name={nic.Name} reason=ip-properties-failed error={ex.GetType().Name} message={ex.Message}");
+                        continue;
+                    }
                     foreach (var info in properties.UnicastAddresses)
                     {
                         if (info.Address.AddressFamily != AddressFamily.InterNetwork) continue;
                         var maskBytes = info.IPv4Mask?.GetAddressBytes();
-                        if (maskBytes == null || maskBytes.Length != 4) continue;
+                        if (maskBytes == null || maskBytes.Length != 4)
+                        {
+                            Diagnostics.Logger.Debug($"[Gateway] 跳过地址 name={nic.Name} address={info.Address} reason=invalid-mask");
+                            continue;
+                        }
                         uint address = ToUInt(info.Address.GetAddressBytes());
                         uint mask = ToUInt(maskBytes);
-                        if (!IsPrivate(address) || mask == 0) continue;
+                        if (!IsPrivate(address) || mask == 0)
+                        {
+                            Diagnostics.Logger.Debug($"[Gateway] 跳过地址 name={nic.Name} address={info.Address} reason=not-private-or-mask-zero");
+                            continue;
+                        }
                         var prefix = CountPrefixBits(mask);
-                        if (prefix < 8 || prefix > 30) continue;
+                        if (prefix < 8 || prefix > 30)
+                        {
+                            Diagnostics.Logger.Debug($"[Gateway] 跳过地址 name={nic.Name} address={info.Address} reason=prefix-out-of-range prefix={prefix}");
+                            continue;
+                        }
                         uint network;
                         int start, end, hostBits;
                         if (prefix <= 24)
@@ -53,7 +79,11 @@ namespace LibmpvIptvClient.Services
                             start = 1;
                             end = (1 << hostBits) - 2;
                         }
-                        if (end < start) continue;
+                        if (end < start)
+                        {
+                            Diagnostics.Logger.Debug($"[Gateway] 跳过地址 name={nic.Name} address={info.Address} reason=empty-host-range prefix={prefix}");
+                            continue;
+                        }
                         var cidr = FromUInt(network).ToString() + "/" + (32 - hostBits);
                         if (!seen.Add(cidr)) continue;
                         var gateways = new List<string>();
@@ -86,10 +116,12 @@ namespace LibmpvIptvClient.Services
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
                 // A missing/blocked network stack means no auto ranges; manual input remains available.
+                Diagnostics.Logger.Warn($"[Gateway] 获取自动扫描网段失败 error={ex.GetType().Name} message={ex.Message}");
             }
+            Diagnostics.Logger.Debug($"[Gateway] 自动扫描网段生成 count={result.Count} networks={string.Join(",", result.Select(r => r.Network))}");
             return result;
         }
 

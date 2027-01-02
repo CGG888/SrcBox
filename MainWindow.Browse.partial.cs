@@ -58,14 +58,20 @@ namespace LibmpvIptvClient
         {
             if (_isBrowsing)
             {
+                Logger.Info("[Browse] 已在浏览模式，按钮将退出浏览 action=exit source=open");
                 _ = ExitBrowseAsync();
                 return;
             }
 
             var groups = _shell.ChannelGroups.Select(g => g.Name).ToList();
             var dialog = new BrowseModeDialog(AppSettings.Current, groups) { Owner = this };
-            if (dialog.ShowDialog() != true) return;
+            if (dialog.ShowDialog() != true)
+            {
+                Logger.Debug("[Browse] 模式选择已取消 action=open");
+                return;
+            }
             int gridSize = dialog.SelectedGridSize == 6 ? 6 : 9;
+            Logger.Info($"[Browse] 模式选择 grid={gridSize} scope='{dialog.SelectedScopeGroup}' groups={groups.Count} action=open");
             _ = StartBrowseAsync(gridSize, dialog.SelectedScopeGroup);
         }
 
@@ -76,13 +82,20 @@ namespace LibmpvIptvClient
             // channel name are one channel with multiple sources, never several browse stops.
             var listed = _shell.ChannelListActions.BuildChannelFilterResult(
                 _shell.Channels, "", group.Length > 0 ? group : null).Channels;
-            if (listed.Count > 0) return listed.Where(c => c != null).ToList();
+            if (listed.Count > 0)
+            {
+                var grouped = listed.Where(c => c != null).ToList();
+                Logger.Debug($"[Browse] 解析浏览频道 group='{group}' count={grouped.Count} scope=group");
+                return grouped;
+            }
             if (group.Length > 0)
             {
-                Logger.Warn($"[Browse] group '{group}' is empty or missing; falling back to all channels");
+                Logger.Warn($"[Browse] 浏览分组为空或不存在，回退到全部频道 group='{group}' action=fallback");
             }
-            return _shell.ChannelListActions.BuildChannelFilterResult(_shell.Channels, "", null)
+            var all = _shell.ChannelListActions.BuildChannelFilterResult(_shell.Channels, "", null)
                 .Channels.Where(c => c != null).ToList();
+            Logger.Debug($"[Browse] 解析浏览频道 group='{group}' count={all.Count} scope=all");
+            return all;
         }
 
         private async Task StartBrowseAsync(
@@ -95,11 +108,17 @@ namespace LibmpvIptvClient
             {
                 EnsureBrowseHooks();
                 try { await _browseCleanupTask.ConfigureAwait(true); } catch { }
-                if (_isBrowsing) return;
+                if (_isBrowsing)
+                {
+                    Logger.Debug("[Browse] 启动请求忽略 reason=already-browsing");
+                    return;
+                }
 
                 var snapshot = presetChannels?.Where(c => c != null).ToList() ?? ResolveBrowseChannels(scopeGroup);
+                Logger.Debug($"[Browse] 准备浏览快照 channels={snapshot.Count} preset={presetChannels != null} group='{scopeGroup ?? ""}'");
                 if (snapshot.Count == 0)
                 {
+                    Logger.Warn($"[Browse] 没有可浏览的频道 action=start outcome=aborted group='{scopeGroup ?? ""}'");
                     ModernMessageBox.Show(this,
                         Localizer.S("Browse_NoChannel", "暂无频道"),
                         Localizer.S("Browse_DialogTitle", "浏览频道"),
@@ -120,6 +139,7 @@ namespace LibmpvIptvClient
                     Math.Clamp(config.BrowseDwellSeconds, 1, 30),
                     BrowseAudioPlan.For(config, mode));
                 var audio = options.Audio;
+                Logger.Debug($"[Browse] 启动参数 mode={options.Mode} grid={gridSize} dwell={options.DwellSeconds}s channels={snapshot.Count} rotationAudio={audio.RotationAudible} rotationVolume={(audio.RotationAudible ? audio.RotationVolume : 0)} hoverAudio={options.Mode == BrowsePlaybackMode.LiveWall && audio.HoverAudible} hoverVolume={(options.Mode == BrowsePlaybackMode.LiveWall && audio.HoverAudible ? audio.HoverVolume : 0)} fallback={options.FallbackNotice} legacyPreview={options.LegacyPreview}");
                 var cts = new CancellationTokenSource();
                 IBrowseRunSession session;
                 bool useVideoOutput = !options.LegacyPreview;
@@ -158,10 +178,14 @@ namespace LibmpvIptvClient
                         {
                             Dispatcher.BeginInvoke(new Action(async () =>
                             {
-                                if (!ReferenceEquals(_browseSession, videoSession) || !_isBrowsing) return;
+                                if (!ReferenceEquals(_browseSession, videoSession) || !_isBrowsing)
+                                {
+                                    Logger.Debug("[Browse] 忽略过期的视频预览回退请求 reason=session-changed");
+                                    return;
+                                }
                                 int fallbackGrid = _browseGridSize;
                                 int fallbackDwell = _browseDwellSeconds;
-                                Logger.Warn("[Browse] video preview unavailable on every tile; falling back to screenshot previews");
+                                Logger.Warn($"[Browse] 所有视频预览格均失败，回退缩略图预览 grid={fallbackGrid} channels={snapshot.Count} action=fallback");
                                 await ExitBrowseAsync(restorePlayback: true).ConfigureAwait(true);
                                 var fallbackConfig = AppSettings.Current ?? new PlaybackSettings();
                                 await StartBrowseAsync(fallbackGrid, null, snapshot,
@@ -188,8 +212,12 @@ namespace LibmpvIptvClient
                             {
                                 Dispatcher.BeginInvoke(new Action(async () =>
                                 {
-                                    if (!ReferenceEquals(_browseSession, session) || !_isBrowsing) return;
-                                    Logger.Warn("[Browse] live wall unavailable; falling back to thumbnail rotation");
+                                    if (!ReferenceEquals(_browseSession, session) || !_isBrowsing)
+                                    {
+                                        Logger.Debug("[Browse] 忽略过期的实时墙回退请求 reason=session-changed");
+                                        return;
+                                    }
+                                    Logger.Warn($"[Browse] 实时墙预览不可用，回退缩略图轮转 grid={_browseGridSize} channels={snapshot.Count} action=fallback");
                                     int fallbackGrid = _browseGridSize;
                                     int fallbackDwell = _browseDwellSeconds;
                                     await ExitBrowseAsync(restorePlayback: true).ConfigureAwait(true);
@@ -273,7 +301,7 @@ namespace LibmpvIptvClient
                     string audioLog = options.Mode == BrowsePlaybackMode.LiveWall
                         ? $"hoverAudio={audio.HoverAudible} hoverVolume={(audio.HoverAudible ? audio.HoverVolume : 0)}"
                         : $"rotationAudio={audio.RotationAudible} rotationVolume={(audio.RotationAudible ? audio.RotationVolume : 0)}";
-                    Logger.Info($"[Browse] started grid={gridSize} channels={session.ChannelCount} dwell={options.DwellSeconds}s mode={options.Mode} preview={(useVideoOutput ? "video-output" : "screenshot")} {audioLog}");
+                    Logger.Info($"[Browse] 已进入浏览模式 grid={gridSize} channels={session.ChannelCount} dwell={options.DwellSeconds}s mode={options.Mode} preview={(useVideoOutput ? "video-output" : "screenshot")} {audioLog}");
                 }
                 catch
                 {
@@ -283,7 +311,7 @@ namespace LibmpvIptvClient
             }
             catch (Exception ex)
             {
-                Logger.Warn($"[Browse] start failed: {ex.Message}");
+                Logger.Error($"[Browse] 启动浏览失败 error={ex.GetType().Name} message={ex.Message}");
             }
         }
 
@@ -293,13 +321,23 @@ namespace LibmpvIptvClient
             try
             {
                 var raw = channel?.Sources?.FirstOrDefault()?.Url;
-                if (string.IsNullOrWhiteSpace(raw)) return null;
+                if (string.IsNullOrWhiteSpace(raw))
+                {
+                    Logger.Debug($"[Browse] 频道没有可用播放地址 channel='{channel?.Name}' action=resolve outcome=empty");
+                    return null;
+                }
                 var withExtra = UrlQueryHelper.AppendQuery(raw, AppSettings.Current?.HttpHeaders?.ExtraPlaybackQuery);
                 var resolved = GatewayPlaybackPolicy.ResolveForChannel(channel, withExtra);
-                return resolved.IsBlocked || string.IsNullOrWhiteSpace(resolved.Url) ? null : resolved.Url;
+                if (resolved.IsBlocked || string.IsNullOrWhiteSpace(resolved.Url))
+                {
+                    Logger.Debug($"[Browse] 播放地址不可用 channel='{channel?.Name}' url={raw} action=resolve outcome=blocked");
+                    return null;
+                }
+                return resolved.Url;
             }
-            catch
+            catch (Exception ex)
             {
+                Logger.Debug($"[Browse] 解析播放地址异常 channel='{channel?.Name}' error={ex.GetType().Name} message={ex.Message}");
                 return null;
             }
         }
@@ -322,23 +360,28 @@ namespace LibmpvIptvClient
             // The tile's mapping changes as the rotation recycles cells. Read the UI's current
             // binding so a click always opens the channel whose picture is actually on screen.
             var channel = BrowseGrid.GetChannel(index);
-            if (channel == null) return;
+            if (channel == null)
+            {
+                Logger.Debug($"[Browse] 点击的格子没有频道 slot={index + 1} action=ignored");
+                return;
+            }
             try
             {
                 await ExitBrowseAsync(restorePlayback: true).ConfigureAwait(true);
                 if (_isBrowsing) return;
-                Logger.Info($"[Browse] tile {index + 1} selected -> {channel.Name}");
+                Logger.Info($"[Browse] 选择频道播放 slot={index + 1} channel='{channel.Name}'");
                 _shell.ChannelPlaybackActions.PlayChannel(channel);
             }
             catch (Exception ex)
             {
-                Logger.Warn($"[Browse] tile select failed: {ex.Message}");
+                Logger.Error($"[Browse] 选择频道播放失败 slot={index + 1} channel='{channel.Name}' error={ex.GetType().Name} message={ex.Message}");
             }
         }
 
         private void OnBrowseExternalPlaybackStarting(Channel channel)
         {
             if (!_isBrowsing) return;
+            Logger.Info($"[Browse] 外部播放开始，退出浏览 channel='{channel?.Name}' action=exit");
             _ = ExitForExternalPlaybackAsync();
         }
 
@@ -349,12 +392,13 @@ namespace LibmpvIptvClient
             try { VideoHost.Visibility = Visibility.Visible; } catch { }
             try { _shell.PlayerEngine?.SetMute(_browseSavedMuted); } catch { }
             if (_shell.IsPaused) _shell.IsPaused = false;
+            Logger.Debug($"[Browse] 外部播放已接管，恢复视频区域与主播放器状态 paused={_shell.IsPaused} muted={_browseSavedMuted}");
         }
 
         private void OnBrowseChannelListChanged()
         {
             if (!_isBrowsing) return;
-            Logger.Info("[Browse] channel list changed; leaving browse mode");
+            Logger.Info("[Browse] 频道列表已变化，退出浏览 mode=channel-list-changed");
             _ = ExitBrowseAsync();
         }
 
@@ -366,6 +410,7 @@ namespace LibmpvIptvClient
         {
             if (!_isBrowsing)
             {
+                Logger.Debug("[Browse] 退出请求忽略 reason=not-browsing");
                 try { await _browseCleanupTask.ConfigureAwait(true); } catch { }
                 return;
             }
@@ -390,7 +435,7 @@ namespace LibmpvIptvClient
                 try { VideoHost.Visibility = _browseSavedVideoHostVisibility; } catch { }
             }
 
-            Logger.Info(restorePlayback ? "[Browse] stopped; playback state restored" : "[Browse] stopped for external playback");
+            Logger.Info(restorePlayback ? "[Browse] 已退出浏览 mode=restore-playback" : "[Browse] 已退出浏览 mode=external-playback");
             _browseCleanupTask = CleanupBrowseSessionAsync(session, cts, task, hoverAudio);
             try { await _browseCleanupTask.ConfigureAwait(true); } catch { }
             if (restorePlayback)
@@ -400,6 +445,7 @@ namespace LibmpvIptvClient
                 try { _shell.PlayerEngine?.SetMute(_browseSavedMuted); } catch { }
                 _shell.IsPaused = _browseSavedPaused;
                 try { UpdateVideoInfoOverlayVisibility(); } catch { }
+                Logger.Debug($"[Browse] 播放状态已恢复 paused={_browseSavedPaused} muted={_browseSavedMuted}");
             }
         }
 
@@ -411,11 +457,12 @@ namespace LibmpvIptvClient
         {
             if (task != null)
             {
-                try { await task.ConfigureAwait(false); } catch (Exception ex) { Logger.Debug($"[Browse] worker ended: {ex.Message}"); }
+                try { await task.ConfigureAwait(false); } catch (Exception ex) { Logger.Debug($"[Browse] 浏览工作线程结束 error={ex.GetType().Name} message={ex.Message}"); }
             }
             try { cts?.Dispose(); } catch { }
-            try { session?.Dispose(); } catch (Exception ex) { Logger.Debug($"[Browse] dispose: {ex.Message}"); }
-            try { hoverAudio?.Dispose(); } catch (Exception ex) { Logger.Debug($"[Browse] hover audio dispose: {ex.Message}"); }
+            try { session?.Dispose(); } catch (Exception ex) { Logger.Debug($"[Browse] 释放浏览会话异常 error={ex.GetType().Name} message={ex.Message}"); }
+            try { hoverAudio?.Dispose(); } catch (Exception ex) { Logger.Debug($"[Browse] 释放悬停音频异常 error={ex.GetType().Name} message={ex.Message}"); }
+            Logger.Debug("[Browse] 浏览会话清理完成");
         }
 
         /// <summary>Closing/tray path: no UI continuation may be awaited while the window is going away.</summary>
@@ -440,10 +487,12 @@ namespace LibmpvIptvClient
                 try { _overlayManager.SetInteractiveOverlaysSuppressed(false); } catch { }
                 try { VideoHost.Visibility = _browseSavedVideoHostVisibility; } catch { }
                 _browseCleanupTask = CleanupBrowseSessionAsync(session, cts, task, hoverAudio);
+                Logger.Info("[Browse] 浏览已强制停止 action=stop-blocking reason=window-closing");
             }
             try { _browseCleanupTask.Wait(TimeSpan.FromSeconds(3)); } catch { }
             try { _shell.PlayerEngine?.SetMute(_browseSavedMuted); } catch { }
             _shell.IsPaused = _browseSavedPaused;
+            Logger.Debug($"[Browse] 关闭流程已恢复主播放器状态 paused={_browseSavedPaused} muted={_browseSavedMuted}");
         }
     }
 }

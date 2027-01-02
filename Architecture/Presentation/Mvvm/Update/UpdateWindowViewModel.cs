@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using LibmpvIptvClient.Architecture.Application.Settings;
 using LibmpvIptvClient.Architecture.Application.Updates;
+using LibmpvIptvClient.Diagnostics;
 using LibmpvIptvClient.Helpers;
 
 namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Update;
@@ -84,6 +85,7 @@ public sealed class UpdateWindowViewModel : ViewModelBase
         _launchInstaller = launchInstaller ?? DefaultLaunchInstaller;
         _progressFactory = progressFactory ?? (handler => new Progress<UpdateDownloadProgress>(handler));
         State = UpdateWindowState.Checking;
+        Logger.Debug($"[Update] 更新窗口视图模型已创建: channel={UpdateChannelOptions.ToTag(Channel)} current={_currentVersion} initial_release={_initialRelease?.Version ?? "none"} outcome=ok");
     }
 
     public UpdateChannel Channel { get; }
@@ -286,6 +288,7 @@ public sealed class UpdateWindowViewModel : ViewModelBase
             && _initialRelease.HasDownload
             && SemanticVersion.IsNewer(_initialRelease.Version, _currentVersion))
         {
+            Logger.Info($"[Update] 使用缓存的发布信息直接展示更新: channel={UpdateChannelOptions.ToTag(Channel)} version={_initialRelease.Version} current={_currentVersion} outcome=ok");
             EnterRelease(_initialRelease);
             return;
         }
@@ -295,8 +298,13 @@ public sealed class UpdateWindowViewModel : ViewModelBase
     /// <summary>Runs one check on the saved channel and applies the result to the window state.</summary>
     public async Task CheckAsync()
     {
-        if (_checking) return;
+        if (_checking)
+        {
+            Logger.Debug("[Update] 更新检查被忽略: reason=already_checking outcome=noop");
+            return;
+        }
         _checking = true;
+        Logger.Info($"[Update] 更新窗口开始检查: channel={UpdateChannelOptions.ToTag(Channel)} current={_currentVersion} outcome=start");
         try
         {
             Release = null;
@@ -322,10 +330,11 @@ public sealed class UpdateWindowViewModel : ViewModelBase
             }
             catch (Exception ex)
             {
+                Logger.Warn($"[Update] 更新服务调用异常: channel={UpdateChannelOptions.ToTag(Channel)} reason={ex.Message} outcome=failed");
                 result = new UpdateCheckResult(false, _currentVersion, null, ex.Message);
             }
 
-            try { _onCheckResult?.Invoke(result, Channel); } catch { }
+            try { _onCheckResult?.Invoke(result, Channel); } catch (Exception ex) { Logger.Warn($"[Update] 保存更新检查结果失败: channel={UpdateChannelOptions.ToTag(Channel)} reason={ex.Message} outcome=ignored"); }
 
             if (result.ReleaseInfo != null && result.IsNewer)
             {
@@ -334,6 +343,7 @@ public sealed class UpdateWindowViewModel : ViewModelBase
             }
             if (result.ReleaseInfo != null)
             {
+                Logger.Info($"[Update] 更新检查结果: channel={UpdateChannelOptions.ToTag(Channel)} current={_currentVersion} latest={result.ReleaseInfo.Version} is_newer=false outcome=up_to_date");
                 State = UpdateWindowState.UpToDate;
                 RaiseStateChanged();
                 return;
@@ -347,16 +357,22 @@ public sealed class UpdateWindowViewModel : ViewModelBase
                     var local = _store.FindLatestCompleted(Channel, _currentVersion);
                     if (local != null)
                     {
+                        Logger.Info($"[Update] 在线检查失败，使用本地已校验安装包: channel={UpdateChannelOptions.ToTag(Channel)} version={local.Metadata.Version} path={local.FilePath} size_bytes={local.SizeBytes} outcome=local_fallback");
                         EnterRelease(local.Release);
                         return;
                     }
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    Logger.Debug($"[Update] 查找本地安装包失败: channel={UpdateChannelOptions.ToTag(Channel)} reason={ex.Message} outcome=ignored");
+                }
+                Logger.Warn($"[Update] 更新检查失败: channel={UpdateChannelOptions.ToTag(Channel)} current={_currentVersion} reason={result.ErrorMessage} outcome=failed");
                 ErrorMessage = result.ErrorMessage;
                 State = UpdateWindowState.CheckFailed;
                 RaiseStateChanged();
                 return;
             }
+            Logger.Info($"[Update] 更新检查结果: channel={UpdateChannelOptions.ToTag(Channel)} current={_currentVersion} outcome={(Channel == UpdateChannel.Preview ? "no_preview" : "up_to_date")}");
             State = Channel == UpdateChannel.Preview ? UpdateWindowState.NoPreviewAvailable : UpdateWindowState.UpToDate;
             RaiseStateChanged();
         }
@@ -386,13 +402,20 @@ public sealed class UpdateWindowViewModel : ViewModelBase
             : "";
 
         IReadOnlyList<string> mirrors;
-        try { mirrors = _readMirrors() ?? Array.Empty<string>(); } catch { mirrors = Array.Empty<string>(); }
+        try { mirrors = _readMirrors() ?? Array.Empty<string>(); }
+        catch (Exception ex)
+        {
+            Logger.Warn($"[Update] 读取 CDN 快速通道失败，仅使用官方线路: channel={UpdateChannelOptions.ToTag(Channel)} reason={ex.Message} outcome=fallback");
+            mirrors = Array.Empty<string>();
+        }
         Routes = UpdateRouteBuilder.Build(copy.DownloadUrl, mirrors);
         SelectedRoute = Routes.Count > 0 ? Routes[0] : null;
+        Logger.Info($"[Update] 进入更新可用状态: channel={UpdateChannelOptions.ToTag(Channel)} version={copy.Version} current={_currentVersion} download_url={copy.DownloadUrl} file={copy.FileName} routes={Routes.Count} selected_route={SelectedRoute?.DisplayName ?? "none"} outcome=release_loaded");
 
         var completed = _store.TryGetCompleted(Channel, copy);
         if (completed != null)
         {
+            Logger.Info($"[Update] 本地安装包已校验就绪: channel={UpdateChannelOptions.ToTag(Channel)} version={copy.Version} path={completed.FilePath} size_bytes={completed.SizeBytes} outcome=downloaded");
             State = UpdateWindowState.Downloaded;
             ReceivedBytes = TotalBytes = completed.SizeBytes;
             RaiseStateChanged();
@@ -405,22 +428,35 @@ public sealed class UpdateWindowViewModel : ViewModelBase
             ReceivedBytes = partial.BytesDownloaded;
             TotalBytes = partial.TotalBytes;
             _hasPartial = partial.BytesDownloaded > 0;
+            Logger.Info($"[Update] 发现可续传的下载断点: channel={UpdateChannelOptions.ToTag(Channel)} version={copy.Version} downloaded_bytes={partial.BytesDownloaded} total_bytes={partial.TotalBytes} outcome=resume_available");
         }
 
         State = UpdateWindowState.UpdateAvailable;
         if (!copy.HasDownload)
+        {
+            Logger.Warn($"[Update] 发布信息缺少安装包下载地址: channel={UpdateChannelOptions.ToTag(Channel)} version={copy.Version} outcome=no_download_url");
             ErrorMessage = ResxLocalizer.Get("Update_NoDownloadUrl", "未找到可用的安装包下载地址。");
+        }
         RaiseStateChanged();
     }
 
     /// <summary>Starts a download, or continues a partial one, from the selected route.</summary>
     public async Task StartOrResumeDownloadAsync()
     {
-        if (_downloading || Release == null) return;
-        if (State is not (UpdateWindowState.UpdateAvailable or UpdateWindowState.Paused or UpdateWindowState.DownloadFailed)) return;
+        if (_downloading || Release == null)
+        {
+            Logger.Debug($"[Update] 下载请求被忽略: reason={(_downloading ? "already_downloading" : "no_release")} outcome=noop");
+            return;
+        }
+        if (State is not (UpdateWindowState.UpdateAvailable or UpdateWindowState.Paused or UpdateWindowState.DownloadFailed))
+        {
+            Logger.Debug($"[Update] 下载请求被忽略: state={State} reason=invalid_state outcome=noop");
+            return;
+        }
 
         if (!Release.HasDownload)
         {
+            Logger.Warn($"[Update] 无法开始下载: channel={UpdateChannelOptions.ToTag(Channel)} version={Release.Version} reason=no_download_url outcome=failed");
             ErrorMessage = ResxLocalizer.Get("Update_NoDownloadUrl", "未找到可用的安装包下载地址。");
             RaiseStateChanged();
             return;
@@ -429,6 +465,7 @@ public sealed class UpdateWindowViewModel : ViewModelBase
         var completed = _store.TryGetCompleted(Channel, Release);
         if (completed != null)
         {
+            Logger.Info($"[Update] 本地已存在校验通过的安装包，直接进入可安装状态: channel={UpdateChannelOptions.ToTag(Channel)} version={Release.Version} path={completed.FilePath} size_bytes={completed.SizeBytes} outcome=ok");
             State = UpdateWindowState.Downloaded;
             ReceivedBytes = TotalBytes = completed.SizeBytes;
             ErrorMessage = "";
@@ -440,6 +477,7 @@ public sealed class UpdateWindowViewModel : ViewModelBase
         var sources = UpdateRouteBuilder.BuildSources(SelectedRoute, Release.DownloadUrl, Routes);
         if (sources.Count == 0)
         {
+            Logger.Warn($"[Update] 无法开始下载: channel={UpdateChannelOptions.ToTag(Channel)} version={Release.Version} route={SelectedRoute?.DisplayName ?? "none"} reason=no_sources outcome=failed");
             ErrorMessage = ResxLocalizer.Get("Update_NoDownloadUrl", "未找到可用的安装包下载地址。");
             State = UpdateWindowState.DownloadFailed;
             RaiseStateChanged();
@@ -455,6 +493,7 @@ public sealed class UpdateWindowViewModel : ViewModelBase
         BytesPerSecond = 0;
         State = UpdateWindowState.Downloading;
         RaiseStateChanged();
+        Logger.Info($"[Update] 下载开始: channel={UpdateChannelOptions.ToTag(Channel)} version={Release.Version} resume={_hasPartial} received_bytes={ReceivedBytes} total_bytes={TotalBytes} route={SelectedRoute?.DisplayName ?? "auto"} sources={sources.Count} outcome=downloading");
 
         UpdateDownloadResult result;
         try
@@ -469,10 +508,12 @@ public sealed class UpdateWindowViewModel : ViewModelBase
         }
         catch (OperationCanceledException)
         {
+            Logger.Debug($"[Update] 下载器抛出取消: channel={UpdateChannelOptions.ToTag(Channel)} version={Release.Version} outcome=cancelled");
             result = new UpdateDownloadResult { Canceled = true };
         }
         catch (Exception ex)
         {
+            Logger.Error($"[Update] 下载器异常: channel={UpdateChannelOptions.ToTag(Channel)} version={Release.Version} reason={ex.Message} outcome=failed");
             result = new UpdateDownloadResult { Success = false, ErrorMessage = ex.Message };
         }
         finally
@@ -484,6 +525,7 @@ public sealed class UpdateWindowViewModel : ViewModelBase
 
         if (result.Success && result.Package != null)
         {
+            Logger.Info($"[Update] 下载完成，进入可安装状态: channel={UpdateChannelOptions.ToTag(Channel)} version={Release.Version} path={result.Package.FilePath} size_bytes={result.Package.SizeBytes} outcome=downloaded");
             State = UpdateWindowState.Downloaded;
             ReceivedBytes = TotalBytes = result.Package.SizeBytes;
             BytesPerSecond = 0;
@@ -504,6 +546,7 @@ public sealed class UpdateWindowViewModel : ViewModelBase
 
         if (result.Canceled || _pauseRequested)
         {
+            Logger.Info($"[Update] 下载已暂停，保留断点: channel={UpdateChannelOptions.ToTag(Channel)} version={Release.Version} received_bytes={ReceivedBytes} total_bytes={TotalBytes} outcome=paused");
             State = UpdateWindowState.Paused;
             BytesPerSecond = 0;
             StatusMessage = "";
@@ -517,22 +560,29 @@ public sealed class UpdateWindowViewModel : ViewModelBase
         ErrorMessage = string.IsNullOrWhiteSpace(result.ErrorMessage)
             ? ResxLocalizer.Get("Update_DownloadFailedShort", "下载失败")
             : result.ErrorMessage;
+        Logger.Error($"[Update] 下载失败: channel={UpdateChannelOptions.ToTag(Channel)} version={Release.Version} reason={ErrorMessage} received_bytes={ReceivedBytes} total_bytes={TotalBytes} outcome=failed");
         RaiseStateChanged();
     }
 
     /// <summary>Stops the current transfer but keeps the partial file so it can be resumed.</summary>
     public void PauseDownload()
     {
-        if (State != UpdateWindowState.Downloading) return;
+        if (State != UpdateWindowState.Downloading)
+        {
+            Logger.Debug($"[Update] 暂停请求被忽略: state={State} reason=not_downloading outcome=noop");
+            return;
+        }
         _pauseRequested = true;
-        try { _downloadCts?.Cancel(); } catch { }
+        Logger.Info($"[Update] 用户暂停下载: channel={UpdateChannelOptions.ToTag(Channel)} version={Release?.Version} received_bytes={ReceivedBytes} total_bytes={TotalBytes} outcome=pausing");
+        try { _downloadCts?.Cancel(); } catch (Exception ex) { Logger.Warn($"[Update] 取消下载令牌失败: reason={ex.Message} outcome=ignored"); }
     }
 
     /// <summary>Called by the window while closing; a running transfer is paused and its partial kept.</summary>
     public void OnWindowClosing()
     {
         _windowClosing = true;
-        try { _downloadCts?.Cancel(); } catch { }
+        Logger.Info($"[Update] 更新窗口关闭: channel={UpdateChannelOptions.ToTag(Channel)} state={State} cancel_download={(_downloadCts != null)} outcome=closing");
+        try { _downloadCts?.Cancel(); } catch (Exception ex) { Logger.Warn($"[Update] 关闭窗口时取消下载令牌失败: reason={ex.Message} outcome=ignored"); }
     }
 
     /// <summary>Retries a failed check or a failed download (resuming from the partial file).</summary>
@@ -540,37 +590,66 @@ public sealed class UpdateWindowViewModel : ViewModelBase
     {
         if (State == UpdateWindowState.CheckFailed)
         {
+            Logger.Info($"[Update] 重试更新检查: channel={UpdateChannelOptions.ToTag(Channel)} current={_currentVersion} outcome=retry");
             await CheckAsync();
             return;
         }
         if (State == UpdateWindowState.DownloadFailed && Release != null)
         {
+            Logger.Info($"[Update] 重试下载: channel={UpdateChannelOptions.ToTag(Channel)} version={Release.Version} resume={_hasPartial} received_bytes={ReceivedBytes} total_bytes={TotalBytes} outcome=retry");
             await StartOrResumeDownloadAsync();
         }
     }
 
     public void SelectRoute(UpdateRoute? route)
     {
-        if (!CanChangeRoute || route == null) return;
-        if (ReferenceEquals(route, SelectedRoute)) return;
-        if (!Routes.Contains(route)) return;
+        if (!CanChangeRoute || route == null)
+        {
+            Logger.Debug($"[Update] 下载线路选择被忽略: state={State} reason={(route == null ? "no_route" : "routes_not_changeable")} outcome=noop");
+            return;
+        }
+        if (ReferenceEquals(route, SelectedRoute))
+        {
+            Logger.Debug($"[Update] 下载线路未变化: route={route.DisplayName} outcome=noop");
+            return;
+        }
+        if (!Routes.Contains(route))
+        {
+            Logger.Debug($"[Update] 下载线路选择被忽略: route={route.DisplayName} reason=not_in_route_list outcome=noop");
+            return;
+        }
+        var oldRoute = SelectedRoute;
         SelectedRoute = route;
+        Logger.Info($"[Update] 下载线路已选择: channel={UpdateChannelOptions.ToTag(Channel)} version={Release?.Version} old={oldRoute?.DisplayName ?? "none"} new={route.DisplayName} kind={route.Kind} prefix={route.Prefix} outcome=ok");
         RaiseStateChanged();
     }
 
     public void RequestManageRoutes()
     {
-        if (CanManageRoutes) ManageRoutesRequested?.Invoke();
+        if (CanManageRoutes)
+        {
+            Logger.Info($"[Update] 用户请求管理下载线路: channel={UpdateChannelOptions.ToTag(Channel)} state={State} outcome=ok");
+            ManageRoutesRequested?.Invoke();
+        }
+        else
+        {
+            Logger.Debug($"[Update] 管理下载线路请求被忽略: state={State} reason=not_allowed outcome=noop");
+        }
     }
 
     /// <summary>Launches the verified installer and asks the host to shut down. No confirmation dialog.</summary>
     public Task InstallAsync()
     {
-        if (State != UpdateWindowState.Downloaded || Release == null) return Task.CompletedTask;
+        if (State != UpdateWindowState.Downloaded || Release == null)
+        {
+            Logger.Debug($"[Update] 安装请求被忽略: state={State} reason=not_downloaded outcome=noop");
+            return Task.CompletedTask;
+        }
 
         var completed = _store.TryGetCompleted(Channel, Release);
         if (completed == null)
         {
+            Logger.Error($"[Update] 安装失败，安装包已不存在: channel={UpdateChannelOptions.ToTag(Channel)} version={Release.Version} outcome=failed");
             State = UpdateWindowState.UpdateAvailable;
             ReceivedBytes = 0;
             TotalBytes = 0;
@@ -584,6 +663,7 @@ public sealed class UpdateWindowViewModel : ViewModelBase
         var error = _launchInstaller(completed.FilePath);
         if (!string.IsNullOrWhiteSpace(error))
         {
+            Logger.Error($"[Update] 启动安装程序失败: channel={UpdateChannelOptions.ToTag(Channel)} version={Release.Version} path={completed.FilePath} reason={error} outcome=failed");
             ErrorMessage = string.Format(ResxLocalizer.Get("Update_InstallFailed", "无法启动安装包：{0}"), error);
             RaiseStateChanged();
             return Task.CompletedTask;
@@ -592,7 +672,8 @@ public sealed class UpdateWindowViewModel : ViewModelBase
         ErrorMessage = "";
         State = UpdateWindowState.Launching;
         RaiseStateChanged();
-        try { InstallRequested?.Invoke(); } catch { }
+        Logger.Info($"[Update] 安装程序已启动: channel={UpdateChannelOptions.ToTag(Channel)} version={Release.Version} path={completed.FilePath} size_bytes={completed.SizeBytes} outcome=ok");
+        try { InstallRequested?.Invoke(); } catch (Exception ex) { Logger.Warn($"[Update] 通知宿主关闭并安装失败: version={Release.Version} reason={ex.Message} outcome=ignored"); }
         return Task.CompletedTask;
     }
 
@@ -612,9 +693,11 @@ public sealed class UpdateWindowViewModel : ViewModelBase
                 ReceivedBytes = p.ReceivedBytes;
                 if (p.TotalBytes > 0) TotalBytes = p.TotalBytes;
                 StatusMessage = ResxLocalizer.Get("Update_Verifying", "正在校验安装包…");
+                Logger.Info($"[Update] 安装包校验中: channel={UpdateChannelOptions.ToTag(Channel)} version={Release?.Version} received_bytes={p.ReceivedBytes} total_bytes={p.TotalBytes} outcome=verifying");
                 break;
             case UpdateDownloadStage.Retrying:
                 StatusMessage = ResxLocalizer.Get("Update_Retrying", "网络波动，正在重试…");
+                Logger.Debug($"[Update] 下载重试中: channel={UpdateChannelOptions.ToTag(Channel)} version={Release?.Version} source={p.SourceLabel} received_bytes={p.ReceivedBytes} total_bytes={p.TotalBytes} reason={p.Message} outcome=retrying");
                 break;
             case UpdateDownloadStage.SwitchingSource:
                 ReceivedBytes = p.ReceivedBytes;
@@ -624,8 +707,10 @@ public sealed class UpdateWindowViewModel : ViewModelBase
                     ? ResxLocalizer.Get("Update_RouteAuto", "自动选择（推荐）")
                     : p.SourceLabel;
                 StatusMessage = string.Format(ResxLocalizer.Get("Update_SwitchingSource", "已切换到 {0}"), label);
+                Logger.Info($"[Update] 下载线路已切换（界面）: channel={UpdateChannelOptions.ToTag(Channel)} version={Release?.Version} label={label} source_index={p.SourceIndex} received_bytes={p.ReceivedBytes} total_bytes={p.TotalBytes} outcome=switched");
                 break;
             case UpdateDownloadStage.Completed:
+                Logger.Debug($"[Update] 下载完成阶段已到达: channel={UpdateChannelOptions.ToTag(Channel)} version={Release?.Version} received_bytes={p.ReceivedBytes} outcome=completed");
                 break;
         }
 
@@ -652,10 +737,12 @@ public sealed class UpdateWindowViewModel : ViewModelBase
         try
         {
             Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            Logger.Info($"[Update] 已通过 Shell 启动安装程序: path={path} outcome=ok");
             return null;
         }
         catch (Exception ex)
         {
+            Logger.Error($"[Update] 通过 Shell 启动安装程序失败: path={path} reason={ex.Message} outcome=failed");
             return ex.Message;
         }
     }

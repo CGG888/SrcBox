@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -83,9 +83,17 @@ namespace LibmpvIptvClient.Services.Vod
         /// </summary>
         public bool Add(VodItem item)
         {
-            if (item == null) return false;
+            if (item == null)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug("[Vod] 收藏跳过 reason=null-item");
+                return false;
+            }
             var key = KeyFor(item.Title);
-            if (key.Length == 0) return false;
+            if (key.Length == 0)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug("[Vod] 收藏跳过 reason=empty-title");
+                return false;
+            }
 
             lock (_gate)
             {
@@ -99,8 +107,9 @@ namespace LibmpvIptvClient.Services.Vod
                     next.Add(existing);
                 }
                 if (next.Count > MaxEntries) next.RemoveRange(MaxEntries, next.Count - MaxEntries);
-                if (!Persist(next)) return false;
+                if (!Persist(next, "add", item.Title)) return false;
                 _entries = next;
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 收藏成功 title={item.Title} site={item.SiteName} siteId={item.SiteId} vodId={item.VodId} total={next.Count}");
                 return true;
             }
         }
@@ -109,14 +118,23 @@ namespace LibmpvIptvClient.Services.Vod
         public bool Remove(string? title)
         {
             var key = KeyFor(title);
-            if (key.Length == 0) return false;
+            if (key.Length == 0)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug("[Vod] 取消收藏跳过 reason=empty-title");
+                return false;
+            }
             lock (_gate)
             {
                 var current = Entries();
-                if (!current.Any(e => string.Equals(e.Key, key, StringComparison.Ordinal))) return false;
+                if (!current.Any(e => string.Equals(e.Key, key, StringComparison.Ordinal)))
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 取消收藏跳过 title={title} reason=not-favorite");
+                    return false;
+                }
                 var next = current.Where(e => !string.Equals(e.Key, key, StringComparison.Ordinal)).ToList();
-                if (!Persist(next)) return false;
+                if (!Persist(next, "remove", title)) return false;
                 _entries = next;
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 取消收藏成功 title={title} total={next.Count}");
                 return true;
             }
         }
@@ -229,11 +247,12 @@ namespace LibmpvIptvClient.Services.Vod
                     var json = File.ReadAllText(_path);
                     _entries = JsonSerializer.Deserialize<List<VodFavoriteEntry>>(json) ?? new List<VodFavoriteEntry>();
                     Normalize(_entries);
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 收藏文件已加载 path={_path} count={_entries.Count}");
                 }
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] favorite store unreadable: {ex.Message}");
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 收藏文件读取失败 path={_path} error={ex.Message}");
             }
             _entries ??= new List<VodFavoriteEntry>();
             return _entries;
@@ -261,7 +280,7 @@ namespace LibmpvIptvClient.Services.Vod
             }
         }
 
-        bool Persist(List<VodFavoriteEntry> entries)
+        bool Persist(List<VodFavoriteEntry> entries, string action = "save", string? title = null)
         {
             try
             {
@@ -272,7 +291,7 @@ namespace LibmpvIptvClient.Services.Vod
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] favorite store not writable: {ex.Message}");
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 收藏保存失败 action={action} title={title} path={_path} error={ex.Message}");
                 return false;
             }
         }

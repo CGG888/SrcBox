@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using LibmpvIptvClient.Diagnostics;
 using LibmpvIptvClient.Models;
 using LibmpvIptvClient.Services;
 
@@ -86,11 +87,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     return null;
                 }
                 var svc = new RecordingIndexService();
+                try { Logger.Debug($"[Recording] 开始加载本地录制分组 channels={channels?.Count ?? 0}"); } catch { }
                 var groups = await svc.GetAllLocalGroupedAsync((ch, st) => Resolver(ch, st), (ch, st) => DurationResolver(ch, st));
+                try { Logger.Debug($"[Recording] 本地录制分组加载完成 groups={groups?.Count ?? 0} entries={groups?.Sum(g => g.Items?.Count ?? 0) ?? 0}"); } catch { }
                 return groups ?? new List<RecordingGroup>();
             }
-            catch
+            catch (Exception ex)
             {
+                try { Logger.Warn($"[Recording] 加载本地录制分组失败 error={ex.GetType().Name} message={ex.Message}"); } catch { }
                 return new List<RecordingGroup>();
             }
         }
@@ -137,6 +141,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 var channelNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var g in groups) { if (!string.IsNullOrWhiteSpace(g.Channel)) channelNames.Add(g.Channel); }
                 if (channels != null) foreach (var c in channels) { if (!string.IsNullOrWhiteSpace(c.Name)) channelNames.Add(c.Name!); }
+                try { Logger.Debug($"[Recording] 开始合并远程录制 groups={groups.Count} channelCandidates={channelNames.Count}"); } catch { }
 
                 foreach (var ch in channelNames)
                 {
@@ -163,12 +168,20 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                             existing.Items = flat.OrderByDescending(x => x.StartTime ?? DateTime.MinValue).ToList();
                         }
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        try { Logger.Warn($"[Recording] 合并频道远程录制失败 channel={ch} error={ex.GetType().Name} message={ex.Message}"); } catch { }
+                    }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                try { Logger.Warn($"[Recording] 合并远程录制失败 error={ex.GetType().Name} message={ex.Message}"); } catch { }
+            }
             
-            return groups.SelectMany(g => g.Items ?? new List<RecordingEntry>()).ToList();
+            var mergedEntries = groups.SelectMany(g => g.Items ?? new List<RecordingEntry>()).ToList();
+            try { Logger.Debug($"[Recording] 远程录制合并完成 groups={groups.Count} entries={mergedEntries.Count}"); } catch { }
+            return mergedEntries;
         }
 
         public async Task UpdateChannelRecordingsAsync(
@@ -205,8 +218,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     allGroups.Add(grp);
                 }
                 grp.Items = list.OrderByDescending(x => x.StartTime ?? DateTime.MinValue).ThenByDescending(x => x.SizeBytes).ToList();
+                try { Logger.Debug($"[Recording] 频道录制列表已更新 channel={channelKey} count={list.Count} totalGroups={allGroups.Count}"); } catch { }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                try { Logger.Warn($"[Recording] 更新频道录制列表失败 channel={channelKey} error={ex.GetType().Name} message={ex.Message}"); } catch { }
+            }
         }
 
         public RecordingFilterResult ApplyFilter(
@@ -234,10 +251,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 }
                 
                 var countText = countLocalizer("Drawer_Records_Count", "共") + $" {total} " + countLocalizer("Drawer_Records_Unit", "个录播");
+                try { Logger.Debug($"[Recording] 录制列表筛选 search='{q}' groups={filteredGroups.Count} total={total}"); } catch { }
                 return new RecordingFilterResult(filteredGroups, countText);
             }
-            catch
+            catch (Exception ex)
             {
+                try { Logger.Warn($"[Recording] 录制列表筛选失败 search='{searchText ?? ""}' error={ex.GetType().Name} message={ex.Message}"); } catch { }
                 return new RecordingFilterResult(new List<RecordingGroup>(), "");
             }
         }

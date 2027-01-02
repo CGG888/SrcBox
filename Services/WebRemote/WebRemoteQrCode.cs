@@ -15,7 +15,11 @@ namespace LibmpvIptvClient.Services.WebRemote
         /// </summary>
         public static BitmapSource? Create(string? text, int pixelsPerModule = 6)
         {
-            if (string.IsNullOrWhiteSpace(text)) return null;
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                Logger.Debug("[WebRemote] 二维码生成跳过 reason=empty_text");
+                return null;
+            }
 
             try
             {
@@ -29,11 +33,12 @@ namespace LibmpvIptvClient.Services.WebRemote
                 image.StreamSource = new MemoryStream(png);
                 image.EndInit();
                 image.Freeze();
+                Logger.Debug($"[WebRemote] 二维码已生成 text={text} pixelsPerModule={pixelsPerModule} bytes={png.Length}");
                 return image;
             }
             catch (Exception ex)
             {
-                Logger.Debug($"[WebRemote] QR code generation failed: {ex.Message}");
+                Logger.Warn($"[WebRemote] 二维码生成失败 text={text} error={ex.GetType().Name}: {ex.Message}");
                 return null;
             }
         }

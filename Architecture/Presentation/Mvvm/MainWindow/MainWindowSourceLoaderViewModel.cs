@@ -36,6 +36,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
         public List<Channel> LoadSingleStream(string url, string streamLabel)
         {
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Channel] 加载单流播放源 label={streamLabel} url={url}");
             var channels = new List<Channel>();
             var ch = new Channel 
             { 
@@ -54,10 +55,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             if (!string.IsNullOrEmpty(m3uPath))
             {
                 AppSettings.Current.LastLocalM3uPath = m3uPath;
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playlist] 更新上次播放源 type=local path={m3uPath}");
             }
             else if (src != null)
             {
                 AppSettings.Current.LastLocalM3uPath = "";
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playlist] 更新上次播放源 type=saved name={src.Name} url={src.Url}");
                 if (AppSettings.Current.SavedSources != null)
                 {
                     foreach (var s in AppSettings.Current.SavedSources)
@@ -82,6 +85,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         {
             _pendingRestoreUrl = src?.Url ?? "";
             _pendingRestoreChannelKey = src?.LastChannelKey ?? "";
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playlist] 准备恢复播放列表上次频道 source={_pendingRestoreUrl} key={_pendingRestoreChannelKey}");
         }
 
         /// <summary>Returns the channel key to restore for the playlist that just finished loading and
@@ -93,7 +97,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             _pendingRestoreUrl = "";
             _pendingRestoreChannelKey = "";
             if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(loadedUrl)) return "";
-            return string.Equals(armedUrl, loadedUrl, StringComparison.OrdinalIgnoreCase) ? key : "";
+            var matched = string.Equals(armedUrl, loadedUrl, StringComparison.OrdinalIgnoreCase);
+            if (!matched)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playlist] 忽略不匹配的频道恢复 armedUrl={armedUrl} loadedUrl={loadedUrl}");
+                return "";
+            }
+            return key;
         }
 
         /// <summary>Drops any armed channel restore without consuming it. Startup calls this before the
@@ -101,6 +111,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         /// playback at launch.</summary>
         public void ClearPendingRestore()
         {
+            if (!string.IsNullOrWhiteSpace(_pendingRestoreUrl))
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playlist] 清除未消费的频道恢复 source={_pendingRestoreUrl} key={_pendingRestoreChannelKey}");
+            }
             _pendingRestoreUrl = "";
             _pendingRestoreChannelKey = "";
         }
@@ -116,11 +130,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 if (ApplyRememberedChannel(AppSettings.Current.SavedSources, sourceUrl, UserDataStore.ComputeChannelKey(channel)))
                 {
                     AppSettings.Current.Save();
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playlist] 记住播放列表上次频道 url={sourceUrl} channel={channel.Name} key={UserDataStore.ComputeChannelKey(channel)}");
                 }
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Error("[SourceLoader.RememberChannel] " + ex.Message);
+                LibmpvIptvClient.Diagnostics.Logger.Error($"[Playlist] 记住播放列表上次频道失败 url={sourceUrl} channel={channel.Name} error={ex.GetType().Name} message={ex.Message}");
             }
         }
 

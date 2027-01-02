@@ -1,4 +1,5 @@
 using System;
+using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient.Architecture.Application.Player
 {
@@ -81,6 +82,12 @@ namespace LibmpvIptvClient.Architecture.Application.Player
             // A user pause, a finished archive or an idle core are not network stalls.
             if (signals.UserPaused || signals.EofReached || signals.IdleActive)
             {
+                LogStateChange(
+                    PlaybackStallState.Healthy,
+                    signals.UserPaused ? "user_paused" : signals.EofReached ? "eof" : "idle_active",
+                    signals,
+                    StalledSeconds,
+                    false);
                 _cachePaused = false;
                 Anchor(nowUtc, double.NaN);
                 State = PlaybackStallState.Healthy;
@@ -122,10 +129,12 @@ namespace LibmpvIptvClient.Architecture.Application.Player
                 StalledSeconds = cacheStalled;
                 if (!ShouldEscalate(nowUtc, cacheStalled, dataFlowing))
                 {
+                    LogStateChange(PlaybackStallState.Buffering, "paused_for_cache", signals, cacheStalled, dataFlowing);
                     State = PlaybackStallState.Buffering;
                     return Observation(PlaybackStallState.Buffering, cacheStalled, false, dataFlowing, signals);
                 }
 
+                LogStateChange(PlaybackStallState.Unresponsive, "paused_for_cache_escalated", signals, cacheStalled, dataFlowing);
                 State = PlaybackStallState.Unresponsive;
                 var shouldProbeCache = (nowUtc - _lastProbeUtc).TotalSeconds >= ProbeIntervalSeconds;
                 if (shouldProbeCache) _lastProbeUtc = nowUtc;
@@ -134,6 +143,7 @@ namespace LibmpvIptvClient.Architecture.Application.Player
 
             if (cachePauseReleased)
             {
+                LogStateChange(PlaybackStallState.Healthy, "cache_pause_released", signals, StalledSeconds, dataFlowing);
                 // The cache underrun is over. Start a fresh grace period even if time-pos still
                 // reports the previous frame on this tick.
                 Anchor(nowUtc, pos ?? double.NaN);
@@ -144,6 +154,7 @@ namespace LibmpvIptvClient.Architecture.Application.Player
 
             if (moved)
             {
+                LogStateChange(PlaybackStallState.Healthy, "position_advanced", signals, StalledSeconds, dataFlowing);
                 Anchor(nowUtc, pos!.Value);
                 State = PlaybackStallState.Healthy;
                 StalledSeconds = 0;
@@ -162,16 +173,19 @@ namespace LibmpvIptvClient.Architecture.Application.Player
             StalledSeconds = stalled;
             if (stalled < BufferingThresholdSeconds)
             {
+                LogStateChange(PlaybackStallState.Healthy, "below_buffering_threshold", signals, stalled, dataFlowing);
                 State = PlaybackStallState.Healthy;
                 return new PlaybackStallObservation(PlaybackStallState.Healthy, stalled, false);
             }
 
             if (!ShouldEscalate(nowUtc, stalled, dataFlowing))
             {
+                LogStateChange(PlaybackStallState.Buffering, "no_position_progress", signals, stalled, dataFlowing);
                 State = PlaybackStallState.Buffering;
                 return Observation(PlaybackStallState.Buffering, stalled, false, dataFlowing, signals);
             }
 
+            LogStateChange(PlaybackStallState.Unresponsive, "no_data_escalated", signals, stalled, dataFlowing);
             State = PlaybackStallState.Unresponsive;
             var shouldProbe = (nowUtc - _lastProbeUtc).TotalSeconds >= ProbeIntervalSeconds;
             if (shouldProbe)
@@ -222,6 +236,14 @@ namespace LibmpvIptvClient.Architecture.Application.Player
             _hasAnchor = true;
             _anchorPos = pos;
             _anchorUtc = nowUtc;
+        }
+
+        private void LogStateChange(PlaybackStallState next, string reason, PlaybackStreamSignals signals, double stalledSeconds, bool dataFlowing)
+        {
+            if (State == next) return;
+            var rate = signals.InputRateBytesPerSec ?? 0;
+            var cacheSec = signals.CacheDurationSeconds ?? 0;
+            Logger.Debug($"[Playback] 卡顿状态转换 state={State}->{next} reason={reason} stalled={stalledSeconds:0.0}s dataFlowing={dataFlowing} rate={rate:0} cacheSec={cacheSec:0.#} pausedForCache={signals.PausedForCache} eof={signals.EofReached} userPaused={signals.UserPaused} idle={signals.IdleActive}");
         }
 
         /// <summary>Reads the mpv signals needed by <see cref="Observe"/> from a live or fake engine.</summary>

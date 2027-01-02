@@ -50,6 +50,13 @@ namespace LibmpvIptvClient.Services
             }
             return false;
         }
+
+        public static GatewayProbe LogResult(GatewayProbe probe, Uri canonical)
+        {
+            var outcome = probe.IsVerified ? "success" : "failed";
+            Diagnostics.Logger.Debug($"[Gateway] 探测结果 outcome={outcome} type={probe.Type} url={canonical.AbsoluteUri} reachable={probe.IsReachable} identityConfirmed={probe.IsIdentityConfirmed} auth={probe.AuthState} issue={probe.Issue} channels={probe.ChannelCount?.ToString() ?? "0"} version='{probe.Version ?? ""}'");
+            return probe;
+        }
     }
 
     public sealed class Rtp2HttpdDiscoveryAdapter : IGatewayDiscoveryAdapter
@@ -61,6 +68,7 @@ namespace LibmpvIptvClient.Services
         public async Task<GatewayProbe> ProbeAsync(Uri canonicalPlaylistUri, string? token,
             CancellationToken cancellationToken, int timeoutMs)
         {
+            GatewayProbe Log(GatewayProbe probe) => GatewayProbeMapping.LogResult(probe, canonicalPlaylistUri);
             var binding = string.IsNullOrEmpty(token) ? null : new GatewayBinding
             {
                 Type = GatewayType.Rtp2Httpd,
@@ -70,13 +78,13 @@ namespace LibmpvIptvClient.Services
             var response = await _http.GetAsync(issued, cancellationToken, timeoutMs).ConfigureAwait(false);
             if (response.Outcome != GatewayHttpOutcome.Response)
             {
-                return GatewayProbeMapping.Failed(Type, canonicalPlaylistUri,
-                    GatewayProbeMapping.TransportIssue(response));
+                return Log(GatewayProbeMapping.Failed(Type, canonicalPlaylistUri,
+                    GatewayProbeMapping.TransportIssue(response)));
             }
 
             if (response.StatusCode is 401 or 403)
             {
-                return new GatewayProbe
+                return Log(new GatewayProbe
                 {
                     Type = Type,
                     Host = canonicalPlaylistUri.Host,
@@ -86,28 +94,28 @@ namespace LibmpvIptvClient.Services
                     IsReachable = true,
                     AuthState = string.IsNullOrEmpty(token) ? GatewayAuthState.NeedsToken : GatewayAuthState.TokenInvalid,
                     Issue = GatewayProbeIssue.AccessDenied
-                };
+                });
             }
             if (!response.IsSuccess)
             {
-                return GatewayProbeMapping.Failed(Type, canonicalPlaylistUri, GatewayProbeIssue.HttpError, reachable: true);
+                return Log(GatewayProbeMapping.Failed(Type, canonicalPlaylistUri, GatewayProbeIssue.HttpError, reachable: true));
             }
 
             try
             {
                 var text = await M3UParser.DecodePlaylistAsync(response.Body, GatewayHttpClient.DefaultMaxBytes).ConfigureAwait(false);
                 if (!GatewayProbeMapping.LooksLikeM3u(text))
-                    return GatewayProbeMapping.Failed(Type, canonicalPlaylistUri, GatewayProbeIssue.NotPlaylist,
-                        reachable: true, identityConfirmed: true);
+                    return Log(GatewayProbeMapping.Failed(Type, canonicalPlaylistUri, GatewayProbeIssue.NotPlaylist,
+                        reachable: true, identityConfirmed: true));
                 var parser = new M3UParser();
                 var channels = parser.Parse(text, canonicalPlaylistUri);
                 if (channels.Count == 0)
-                    return GatewayProbeMapping.Failed(Type, canonicalPlaylistUri, GatewayProbeIssue.EmptyPlaylist,
-                        reachable: true, identityConfirmed: true);
+                    return Log(GatewayProbeMapping.Failed(Type, canonicalPlaylistUri, GatewayProbeIssue.EmptyPlaylist,
+                        reachable: true, identityConfirmed: true));
                 Uri? epg = null;
                 var epgText = GatewayPlaylistNormalizer.NormalizeEpgUrl(parser.TvgUrl, canonicalPlaylistUri, Type);
                 if (GatewayUrlPolicy.TryGetHttpUri(epgText, out var parsedEpg)) epg = parsedEpg;
-                return new GatewayProbe
+                return Log(new GatewayProbe
                 {
                     Type = Type,
                     Host = canonicalPlaylistUri.Host,
@@ -120,17 +128,17 @@ namespace LibmpvIptvClient.Services
                     AuthState = string.IsNullOrEmpty(token) ? GatewayAuthState.NoAuthRequired : GatewayAuthState.Authenticated,
                     Issue = GatewayProbeIssue.None,
                     ChannelCount = channels.Count
-                };
+                });
             }
             catch (InvalidOperationException)
             {
-                return GatewayProbeMapping.Failed(Type, canonicalPlaylistUri, GatewayProbeIssue.ResponseTooLarge,
-                    reachable: true, identityConfirmed: true);
+                return Log(GatewayProbeMapping.Failed(Type, canonicalPlaylistUri, GatewayProbeIssue.ResponseTooLarge,
+                    reachable: true, identityConfirmed: true));
             }
             catch (Exception)
             {
-                return GatewayProbeMapping.Failed(Type, canonicalPlaylistUri, GatewayProbeIssue.InvalidResponse,
-                    reachable: true, identityConfirmed: true);
+                return Log(GatewayProbeMapping.Failed(Type, canonicalPlaylistUri, GatewayProbeIssue.InvalidResponse,
+                    reachable: true, identityConfirmed: true));
             }
         }
     }
@@ -144,18 +152,19 @@ namespace LibmpvIptvClient.Services
         public async Task<GatewayProbe> ProbeAsync(Uri canonicalPlaylistUri, string? token,
             CancellationToken cancellationToken, int timeoutMs)
         {
+            GatewayProbe Log(GatewayProbe probe) => GatewayProbeMapping.LogResult(probe, canonicalPlaylistUri);
             // Omni is a no-credential adapter: its admin token is never accepted, sent or saved here.
             var origin = GatewayUrlPolicy.GetOrigin(canonicalPlaylistUri);
             var healthUri = new Uri(origin + "/api/health", UriKind.Absolute);
             var health = await _http.GetAsync(healthUri, cancellationToken, timeoutMs).ConfigureAwait(false);
             if (health.Outcome != GatewayHttpOutcome.Response)
             {
-                return GatewayProbeMapping.Failed(Type, canonicalPlaylistUri,
-                    GatewayProbeMapping.TransportIssue(health));
+                return Log(GatewayProbeMapping.Failed(Type, canonicalPlaylistUri,
+                    GatewayProbeMapping.TransportIssue(health)));
             }
             if (!health.IsSuccess)
             {
-                return GatewayProbeMapping.Failed(Type, canonicalPlaylistUri, GatewayProbeIssue.NotGateway, reachable: true);
+                return Log(GatewayProbeMapping.Failed(Type, canonicalPlaylistUri, GatewayProbeIssue.NotGateway, reachable: true));
             }
 
             string? version = null;
@@ -191,7 +200,7 @@ namespace LibmpvIptvClient.Services
             }
             catch (InvalidOperationException)
             {
-                return GatewayProbeMapping.Failed(Type, canonicalPlaylistUri, GatewayProbeIssue.ResponseTooLarge, reachable: true);
+                return Log(GatewayProbeMapping.Failed(Type, canonicalPlaylistUri, GatewayProbeIssue.ResponseTooLarge, reachable: true));
             }
             catch (Exception)
             {
@@ -202,13 +211,13 @@ namespace LibmpvIptvClient.Services
                  !string.Equals(healthStatus, "ok", StringComparison.OrdinalIgnoreCase) &&
                  !string.Equals(healthStatus, "healthy", StringComparison.OrdinalIgnoreCase)))
             {
-                return GatewayProbeMapping.Failed(Type, canonicalPlaylistUri, GatewayProbeIssue.NotGateway, reachable: true);
+                return Log(GatewayProbeMapping.Failed(Type, canonicalPlaylistUri, GatewayProbeIssue.NotGateway, reachable: true));
             }
 
             var response = await _http.GetAsync(canonicalPlaylistUri, cancellationToken, timeoutMs).ConfigureAwait(false);
             if (response.Outcome != GatewayHttpOutcome.Response)
             {
-                return new GatewayProbe
+                return Log(new GatewayProbe
                 {
                     Type = Type,
                     Host = canonicalPlaylistUri.Host,
@@ -219,11 +228,11 @@ namespace LibmpvIptvClient.Services
                     IsIdentityConfirmed = true,
                     Version = version,
                     Issue = GatewayProbeMapping.TransportIssue(response)
-                };
+                });
             }
             if (response.StatusCode is 401 or 403)
             {
-                return new GatewayProbe
+                return Log(new GatewayProbe
                 {
                     Type = Type,
                     Host = canonicalPlaylistUri.Host,
@@ -234,11 +243,11 @@ namespace LibmpvIptvClient.Services
                     IsIdentityConfirmed = true,
                     Version = version,
                     Issue = GatewayProbeIssue.AccessDenied
-                };
+                });
             }
             if (!response.IsSuccess)
             {
-                return new GatewayProbe
+                return Log(new GatewayProbe
                 {
                     Type = Type,
                     Host = canonicalPlaylistUri.Host,
@@ -249,7 +258,7 @@ namespace LibmpvIptvClient.Services
                     IsIdentityConfirmed = true,
                     Version = version,
                     Issue = GatewayProbeIssue.HttpError
-                };
+                });
             }
 
             try
@@ -260,7 +269,7 @@ namespace LibmpvIptvClient.Services
                     var bad = GatewayProbeMapping.Failed(Type, canonicalPlaylistUri, GatewayProbeIssue.NotPlaylist,
                         reachable: true, identityConfirmed: true);
                     bad.Version = version;
-                    return bad;
+                    return Log(bad);
                 }
                 var parser = new M3UParser();
                 var channels = parser.Parse(text, canonicalPlaylistUri);
@@ -269,12 +278,12 @@ namespace LibmpvIptvClient.Services
                     var empty = GatewayProbeMapping.Failed(Type, canonicalPlaylistUri, GatewayProbeIssue.EmptyPlaylist,
                         reachable: true, identityConfirmed: true);
                     empty.Version = version;
-                    return empty;
+                    return Log(empty);
                 }
                 Uri? epg = null;
                 var epgText = GatewayPlaylistNormalizer.NormalizeEpgUrl(parser.TvgUrl, canonicalPlaylistUri, Type);
                 if (GatewayUrlPolicy.TryGetHttpUri(epgText, out var parsedEpg)) epg = parsedEpg;
-                return new GatewayProbe
+                return Log(new GatewayProbe
                 {
                     Type = Type,
                     Host = canonicalPlaylistUri.Host,
@@ -288,21 +297,21 @@ namespace LibmpvIptvClient.Services
                     Issue = GatewayProbeIssue.None,
                     ChannelCount = channels.Count,
                     Version = version
-                };
+                });
             }
             catch (InvalidOperationException)
             {
                 var tooLarge = GatewayProbeMapping.Failed(Type, canonicalPlaylistUri, GatewayProbeIssue.ResponseTooLarge,
                     reachable: true, identityConfirmed: true);
                 tooLarge.Version = version;
-                return tooLarge;
+                return Log(tooLarge);
             }
             catch (Exception)
             {
                 var invalid = GatewayProbeMapping.Failed(Type, canonicalPlaylistUri, GatewayProbeIssue.InvalidResponse,
                     reachable: true, identityConfirmed: true);
                 invalid.Version = version;
-                return invalid;
+                return Log(invalid);
             }
         }
     }

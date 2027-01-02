@@ -13,7 +13,9 @@ public sealed class MainWindowDialogActionsViewModel : ViewModelBase
     public string? PromptOpenFile()
     {
         var dlg = new Microsoft.Win32.OpenFileDialog { Filter = PlaylistFilter };
-        return dlg.ShowDialog() == true ? dlg.FileName : null;
+        var ok = dlg.ShowDialog() == true;
+        LibmpvIptvClient.Diagnostics.Logger.Debug($"[App] 打开文件对话框 result={(ok ? "selected" : "cancelled")} file={dlg.FileName}");
+        return ok ? dlg.FileName : null;
     }
 
     public IReadOnlyList<string> PromptOpenFiles()
@@ -23,7 +25,9 @@ public sealed class MainWindowDialogActionsViewModel : ViewModelBase
             Filter = PlaylistFilter,
             Multiselect = true
         };
-        return dlg.ShowDialog() == true ? dlg.FileNames : new List<string>();
+        var ok = dlg.ShowDialog() == true;
+        LibmpvIptvClient.Diagnostics.Logger.Debug($"[App] 添加 M3U 文件对话框 result={(ok ? "selected" : "cancelled")} count={(ok ? dlg.FileNames.Length : 0)} files={(ok ? string.Join(";", dlg.FileNames) : "")}");
+        return ok ? dlg.FileNames : new List<string>();
     }
 
     public string? PromptOpenUrl(System.Windows.Window owner)
@@ -36,10 +40,12 @@ public sealed class MainWindowDialogActionsViewModel : ViewModelBase
         dlg.HideNameField();
         if (dlg.ShowDialog() != true)
         {
+            LibmpvIptvClient.Diagnostics.Logger.Debug("[App] 打开链接对话框已取消");
             return null;
         }
 
         var url = dlg.SourceUrl.Trim();
+        LibmpvIptvClient.Diagnostics.Logger.Debug($"[App] 打开链接对话框结果 url={url}");
         return string.IsNullOrWhiteSpace(url) ? null : url;
     }
 
@@ -48,9 +54,11 @@ public sealed class MainWindowDialogActionsViewModel : ViewModelBase
         var dlg = new LibmpvIptvClient.AddM3uWindow { Owner = owner };
         if (dlg.ShowDialog() != true)
         {
+            LibmpvIptvClient.Diagnostics.Logger.Debug("[Playlist] 添加 M3U 链接对话框已取消");
             return null;
         }
 
+        LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playlist] 添加 M3U 链接对话框结果 name={dlg.SourceName} url={dlg.SourceUrl} epgUrl={dlg.SourceEpgUrl}");
         return new AddM3uDialogResult(dlg.SourceName, dlg.SourceUrl, dlg.SourceEpgUrl);
     }
 
@@ -61,8 +69,10 @@ public sealed class MainWindowDialogActionsViewModel : ViewModelBase
         
         if (dlg.ShowDialog() == true)
         {
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playlist] 编辑 M3U 源对话框结果 delete={dlg.IsDeleteRequested} name={dlg.SourceName} url={dlg.SourceUrl} epgUrl={dlg.SourceEpgUrl}");
             return new EditM3uResult(dlg.IsDeleteRequested, dlg.SourceName, dlg.SourceUrl, dlg.SourceEpgUrl);
         }
+        LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playlist] 编辑 M3U 源对话框已取消 name={currentName}");
         return null;
     }
 }

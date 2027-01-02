@@ -66,7 +66,7 @@ namespace LibmpvIptvClient
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Warn($"[Resume] 暂停状态处理失败: {ex.GetType().Name}: {ex.Message}");
+                Diagnostics.Logger.Warn($"[Playback] 暂停状态处理失败 error={ex.GetType().Name} message={ex.Message}");
             }
         }
 
@@ -79,7 +79,11 @@ namespace LibmpvIptvClient
             ResetResumeGuard();
             _pauseStartedUtc = default;
             _pauseMode = _shell.PlaybackMode;
-            if (!IsResumeSupportedMode(_pauseMode) || string.IsNullOrWhiteSpace(_shell.CurrentUrl)) return;
+            if (!IsResumeSupportedMode(_pauseMode) || string.IsNullOrWhiteSpace(_shell.CurrentUrl))
+            {
+                Diagnostics.Logger.Debug($"[Playback] 暂停锚点未记录 reason={(IsResumeSupportedMode(_pauseMode) ? "no_url" : "unsupported_mode")} mode={_pauseMode}");
+                return;
+            }
 
             _pauseStartedUtc = DateTime.UtcNow;
             _pauseUrl = _shell.CurrentUrl;
@@ -87,6 +91,7 @@ namespace LibmpvIptvClient
             _pauseLocalTime = _pauseMode == PlaybackMode.Replay || _pauseMode == PlaybackMode.Timeshift
                 ? ResolvePauseLocalTime(_pausePositionSeconds)
                 : null;
+            Diagnostics.Logger.Debug($"[Playback] 记录暂停锚点 mode={_pauseMode} position={_pausePositionSeconds:0.#}s url={_pauseUrl}");
         }
 
         DateTime? ResolvePauseLocalTime(double positionSeconds)
@@ -119,11 +124,11 @@ namespace LibmpvIptvClient
                 engine.SetPropertyString("demuxer-readahead-secs", secs);
                 engine.SetPropertyString("cache-secs", secs);
                 _vodPausePrefetchActive = true;
-                Diagnostics.Logger.Info("[Resume] 点播暂停：扩大预读窗口，后台继续缓冲 - 模式=Vod");
+                Diagnostics.Logger.Info($"[Playback] 点播暂停扩大预读窗口并转入后台缓冲 mode=Vod readahead={secs}s");
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Warn($"[Resume] 点播暂停预读设置失败: {ex.GetType().Name}: {ex.Message}");
+                Diagnostics.Logger.Warn($"[Playback] 点播暂停预读设置失败 mode=Vod error={ex.GetType().Name} message={ex.Message}");
             }
         }
 
@@ -141,10 +146,11 @@ namespace LibmpvIptvClient
                 if (profile.DemuxerReadaheadSecs.HasValue)
                     engine.SetPropertyString("demuxer-readahead-secs",
                         profile.DemuxerReadaheadSecs.Value.ToString("0.###", CultureInfo.InvariantCulture));
+                Diagnostics.Logger.Debug($"[Playback] 点播暂停预读窗口已恢复 mode=Vod cacheSecs={profile.CacheSecs} readaheadSecs={profile.DemuxerReadaheadSecs}");
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Warn($"[Resume] 点播暂停预读恢复失败: {ex.GetType().Name}: {ex.Message}");
+                Diagnostics.Logger.Warn($"[Playback] 点播暂停预读恢复失败 mode=Vod error={ex.GetType().Name} message={ex.Message}");
             }
         }
 
@@ -156,14 +162,26 @@ namespace LibmpvIptvClient
             var url = _pauseUrl;
             _pauseStartedUtc = default;
             if (!IsResumeSupportedMode(mode)) return;
-            if (_shell.PlaybackMode != mode) return;
-            if (!string.Equals(_shell.CurrentUrl, url, StringComparison.Ordinal)) return;
-            if (!PlaybackResumeRules.ShouldArmGuard(pausedFor)) return;
+            if (_shell.PlaybackMode != mode)
+            {
+                Diagnostics.Logger.Debug($"[Playback] 续播处理跳过 reason=mode_changed pausedMode={mode} currentMode={_shell.PlaybackMode}");
+                return;
+            }
+            if (!string.Equals(_shell.CurrentUrl, url, StringComparison.Ordinal))
+            {
+                Diagnostics.Logger.Debug($"[Playback] 续播处理跳过 reason=url_changed mode={mode}");
+                return;
+            }
+            if (!PlaybackResumeRules.ShouldArmGuard(pausedFor))
+            {
+                Diagnostics.Logger.Debug($"[Playback] 续播守卫未启用 reason=short_pause mode={mode} paused={pausedFor:0.#}s");
+                return;
+            }
 
             if (PlaybackResumeRules.ShouldRebuildImmediately(pausedFor, bufferedWhilePaused))
             {
                 Diagnostics.Logger.Info(
-                    $"[Resume] 暂停 {pausedFor:0.#}s 后恢复，直接重建连接 - 模式={mode}, 位置={_pausePositionSeconds:0.#}s");
+                    $"[Playback] 暂停后恢复，直接重建连接 mode={mode} paused={pausedFor:0.#}s position={_pausePositionSeconds:0.#}s buffered={bufferedWhilePaused}");
                 _resumeGuardRebuilt = true;
                 _resumeGuardActive = false;
                 // Deferred so the IsPaused setter finishes its own pause=no call before the reload.
@@ -176,7 +194,7 @@ namespace LibmpvIptvClient
                     }
                     catch (Exception ex)
                     {
-                        Diagnostics.Logger.Warn($"[Resume] 延迟重建失败 - 模式={mode}: {ex.GetType().Name}: {ex.Message}");
+                        Diagnostics.Logger.Warn($"[Playback] 暂停恢复延迟重建失败 mode={mode} error={ex.GetType().Name} message={ex.Message}");
                     }
                 }));
                 return;
@@ -189,7 +207,7 @@ namespace LibmpvIptvClient
             _resumeGuardMode = mode;
             _resumeGuardUrl = url;
             Diagnostics.Logger.Info(
-                $"[Resume] 暂停 {pausedFor:0.#}s 后恢复播放，开始续播守卫 - 模式={mode}, 位置={_resumeGuardStartPos:0.#}s");
+                $"[Playback] 暂停后恢复播放，开始续播守卫 mode={mode} paused={pausedFor:0.#}s position={_resumeGuardStartPos:0.#}s");
         }
 
         void ResetResumeGuard()
@@ -249,18 +267,19 @@ namespace LibmpvIptvClient
                 var waited = (DateTime.UtcNow - _resumeGuardStartedUtc).TotalSeconds;
                 ResetResumeGuard();
                 Diagnostics.Logger.Warn(
-                    $"[Resume] 续播守卫检测到连接已失效（{waited:0.#}s 无进度无数据），正在重建播放 - 模式={mode}, 位置={_pausePositionSeconds:0.#}s");
+                    $"[Playback] 续播守卫检测到连接失效，重建播放 mode={mode} waited={waited:0.#}s position={_pausePositionSeconds:0.#}s");
                 RebuildAfterPause(mode);
             }
             catch (Exception ex)
             {
                 ResetResumeGuard();
-                Diagnostics.Logger.Warn($"[Resume] 续播守卫检测失败: {ex.GetType().Name}: {ex.Message}");
+                Diagnostics.Logger.Warn($"[Playback] 续播守卫检测失败 error={ex.GetType().Name} message={ex.Message}");
             }
         }
 
         void RebuildAfterPause(PlaybackMode mode)
         {
+            Diagnostics.Logger.Debug($"[Playback] 暂停恢复重建播放 mode={mode} channel={_shell.CurrentChannel?.Name ?? ""} url={_shell.CurrentUrl ?? ""}");
             switch (mode)
             {
                 case PlaybackMode.Vod:

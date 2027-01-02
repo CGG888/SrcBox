@@ -46,6 +46,7 @@ namespace LibmpvIptvClient
             NewBox.PasswordChanged += (_, _) => ErrorText.Visibility = Visibility.Collapsed;
             ConfirmBox.PasswordChanged += (_, _) => ErrorText.Visibility = Visibility.Collapsed;
             CurrentBox.PasswordChanged += (_, _) => ErrorText.Visibility = Visibility.Collapsed;
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 打开成人保护密码对话框 action={_action}");
         }
 
         static string Text(string key, string fallback)
@@ -66,10 +67,12 @@ namespace LibmpvIptvClient
                 error = _validate(CurrentBox.Password, NewBox.Password, ConfirmBox.Password);
             if (error != null)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 成人保护密码校验失败 action={_action} error={error}");
                 ErrorText.Text = error;
                 ErrorText.Visibility = Visibility.Visible;
                 return;
             }
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 成人保护密码校验通过 action={_action}");
             DialogResult = true;
         }
     }

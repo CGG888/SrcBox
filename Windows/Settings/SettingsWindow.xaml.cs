@@ -71,9 +71,26 @@ namespace LibmpvIptvClient
         {
             InitializeComponent();
             _currentVersion = ResolveCurrentVersion();
+            Logger.Info($"[Settings] 设置窗口已打开: version={_currentVersion} language={current?.Language} theme={current?.ThemeMode} update_channel={current?.UpdateChannel} cdn_count={current?.UpdateCdnMirrors?.Count ?? 0}");
             LoadBrowseScopeOptions(browseGroups, current.BrowseScopeGroup);
-            try { VodSettingsControl?.LoadSettings(current?.Vod); } catch { }
-            try { RealtimeTranslationControl?.LoadSettings(current?.RealtimeTranslation); } catch { }
+            try
+            {
+                VodSettingsControl?.LoadSettings(current?.Vod);
+                Logger.Debug($"[Settings] 点播设置分区已加载: section=vod enabled={current?.Vod?.Enabled} outcome=ok");
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 点播设置分区加载失败: section=vod reason={ex.Message} outcome=failed");
+            }
+            try
+            {
+                RealtimeTranslationControl?.LoadSettings(current?.RealtimeTranslation);
+                Logger.Debug($"[Settings] 实时翻译字幕分区已加载: section=realtime_translation enabled={current?.RealtimeTranslation?.Enabled} outcome=ok");
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 实时翻译字幕分区加载失败: section=realtime_translation reason={ex.Message} outcome=failed");
+            }
             PreviewKeyDown += Settings_PreviewKeyDown;
             try
             {
@@ -87,8 +104,9 @@ namespace LibmpvIptvClient
                 _legalActionsViewModel = new SettingsLegalActionsViewModel(_legalDocumentsViewModel, localizationService);
                 _windowUiActionsViewModel = new SettingsWindowUiActionsViewModel(_appearanceViewModel, _timeOverrideViewModel, themeService, localizationService);
             }
-            catch
+            catch (Exception ex)
             {
+                Logger.Warn($"[Settings] 解析设置依赖失败，回退到本地实现: reason={ex.Message} outcome=fallback");
                 var localizationService = new ResourceLocalizationService();
                 var webDavService = new WebDavSettingsService(localizationService);
                 var themeService = new WindowsTitleBarThemeService();
@@ -133,7 +151,10 @@ namespace LibmpvIptvClient
                 SetComboByTag(CbDeinterlaceMode, string.IsNullOrWhiteSpace(current.Deinterlace) ? "auto" : current.Deinterlace);
                 SetComboByTag(CbDeinterlaceAlgo, string.IsNullOrWhiteSpace(current.DeinterlaceAlgorithm) ? "yadif" : current.DeinterlaceAlgorithm);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 加载反交错控件失败: section=deinterlace reason={ex.Message} outcome=failed");
+            }
             // 音频设置
             try
             {
@@ -144,7 +165,10 @@ namespace LibmpvIptvClient
                 TxtVolumeMax.Text = $"{current.VolumeMax:0}%";
                 TxtAudioDelay.Text = $"{current.AudioDelay:0.0} s";
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 加载音频控件失败: section=audio reason={ex.Message} outcome=failed");
+            }
             // New playback options
             try
             {
@@ -176,7 +200,10 @@ namespace LibmpvIptvClient
                 TbBrowseDwellSeconds.Text = Math.Clamp(current.BrowseDwellSeconds, 1, 30).ToString(CultureInfo.InvariantCulture);
                 SetComboByTag(CbBrowseScope, ResolveBrowseScope(current.BrowseScopeGroup));
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 加载播放设置控件失败: section=playback reason={ex.Message} outcome=failed");
+            }
 
             // Load HTTP/RTSP Header settings
             _tempHttpHeader = new HttpHeaderConfig();
@@ -217,7 +244,10 @@ namespace LibmpvIptvClient
                 if (ChkAllowInvalidCert != null) ChkAllowInvalidCert.IsChecked = hh.AllowInvalidCertificates;
                 // Password is not shown for security, it stays encrypted
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 加载 HTTP/RTSP 头设置控件失败: section=http_headers reason={ex.Message} outcome=failed");
+            }
 
             try
             {
@@ -269,7 +299,10 @@ namespace LibmpvIptvClient
                     if (CbUrlEncode != null) CbUrlEncode.IsChecked = to.UrlEncode;
                     UpdateTimeOverrideKeyFieldsVisibility();
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    Logger.Warn($"[Settings] 加载时间覆盖控件失败: section=time_override reason={ex.Message} outcome=failed");
+                }
 
                 // Web Remote settings
                 try
@@ -286,7 +319,10 @@ namespace LibmpvIptvClient
                     if (TbWebRemoteMaxEpgItems != null) TbWebRemoteMaxEpgItems.Text = System.Math.Clamp(wr.MaxEpgItems, 5, 500).ToString();
                     LoadWebRemoteVoiceUi(wr);
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    Logger.Warn($"[Settings] 加载 Web Remote 设置控件失败: section=webremote reason={ex.Message} outcome=failed");
+                }
 
                 RefreshWebRemoteAccessPanel();
 
@@ -298,7 +334,10 @@ namespace LibmpvIptvClient
                     if (TbChannelPreviewHeight != null) TbChannelPreviewHeight.Text = current.ChannelPreviewHeight.ToString();
                     if (TbChannelPreviewConcurrent != null) TbChannelPreviewConcurrent.Text = current.ChannelPreviewMaxConcurrent.ToString();
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    Logger.Warn($"[Settings] 加载频道预览控件失败: section=channel_preview reason={ex.Message} outcome=failed");
+                }
 
                 // 源健康检查（开关 + 探测并发数）
                 try
@@ -306,9 +345,15 @@ namespace LibmpvIptvClient
                     if (CbSourceHealthEnable != null) CbSourceHealthEnable.IsChecked = current.EnableSourceHealthScan;
                     if (TbSourceHealthConcurrent != null) TbSourceHealthConcurrent.Text = current.SourceHealthMaxConcurrent.ToString();
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    Logger.Warn($"[Settings] 加载源健康检查控件失败: section=source_health reason={ex.Message} outcome=failed");
+                }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 加载设置分区控件失败: section=controls reason={ex.Message} outcome=failed");
+            }
 
             try
             {
@@ -321,7 +366,10 @@ namespace LibmpvIptvClient
                     CbTheme.SelectedIndex = _appearanceViewModel.ResolveThemeIndex(current.ThemeMode);
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 加载界面语言/主题控件失败: section=appearance reason={ex.Message} outcome=failed");
+            }
             // CDN
             _cdnViewModel.Load(current.UpdateCdnMirrors);
             ListCdn.ItemsSource = _cdnViewModel.CdnList;
@@ -333,7 +381,11 @@ namespace LibmpvIptvClient
             {
                 SetWebDavFields(current.WebDav);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 回填 WebDAV 字段失败: reason={ex.Message} outcome=failed");
+            }
+            Logger.Info($"[Settings] 设置窗口初始化完成: version={_currentVersion} language={current?.Language} theme={current?.ThemeMode} update_channel={UpdateChannelOptions.Normalize(current?.UpdateChannel)} cdn_count={_cdnViewModel.CdnList.Count} webdav_enabled={current?.WebDav?.Enabled} outcome=ok");
         }
         void SetWebDavFields(WebDavConfig? wd)
         {
@@ -348,8 +400,12 @@ namespace LibmpvIptvClient
                 TbWebDavRoot.Text = state.RootPath;
                 TbWebDavRec.Text = state.RecordingsPath;
                 TbWebDavUserData.Text = state.UserDataPath;
+                Logger.Debug($"[Settings] WebDAV 字段已回填: section=webdav enabled={state.Enabled} base_url={state.BaseUrl} username={state.Username} has_credential={!string.IsNullOrEmpty(state.Token)} self_signed={state.AllowSelfSignedCert}");
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 回填 WebDAV 字段失败: section=webdav reason={ex.Message} outcome=failed");
+            }
         }
         SettingsWebDavFormState ReadWebDavFormState()
         {
@@ -443,6 +499,7 @@ namespace LibmpvIptvClient
 
         void BtnOptimizationsDisable_Click(object sender, RoutedEventArgs e)
         {
+            Logger.Info("[Settings] 用户关闭全部播放优化并保存: section=optimizations target=off outcome=apply");
             SetOptimizationControls(new PlaybackOptimizationSettings());
             BtnSave_Click(sender, e);
         }
@@ -452,6 +509,7 @@ namespace LibmpvIptvClient
             var current = AppSettings.Current?.Optimizations ?? new PlaybackOptimizationSettings();
             if (!PlaybackOptimizationBackup.TrySave(current, null, out var error))
             {
+                Logger.Warn($"[Settings] 备份当前优化设置失败，未应用推荐优化: section=optimizations reason={error} outcome=failed");
                 ShowOptimizationError(
                     LibmpvIptvClient.Helpers.ResxLocalizer.Get("UI_Optimizations_BackupFailed", "无法备份当前优化设置，未应用推荐优化"),
                     error);
@@ -461,6 +519,7 @@ namespace LibmpvIptvClient
             recommended.CopyFrom(current);
             recommended.ApplyRecommended(DateTime.UtcNow);
             SetOptimizationControls(recommended);
+            Logger.Info($"[Settings] 已应用推荐播放优化并保存: section=optimizations applied_at={recommended.AppliedRecommendationUtc} outcome=apply");
             BtnSave_Click(sender, e);
         }
 
@@ -469,12 +528,14 @@ namespace LibmpvIptvClient
             var backup = PlaybackOptimizationBackup.TryLoad(null, out var error);
             if (backup == null)
             {
+                Logger.Warn($"[Settings] 没有可恢复的优化设置备份: section=optimizations reason={error} outcome=failed");
                 ShowOptimizationError(
                     LibmpvIptvClient.Helpers.ResxLocalizer.Get("UI_Optimizations_BackupMissing", "没有可恢复的优化设置备份"),
                     error);
                 return;
             }
             SetOptimizationControls(backup);
+            Logger.Info("[Settings] 已从备份恢复播放优化并保存: section=optimizations outcome=restore");
             BtnSave_Click(sender, e);
         }
 
@@ -611,6 +672,7 @@ namespace LibmpvIptvClient
         {
             try
             {
+                Logger.Info($"[Settings] 设置窗口重新加载开始: language={s.Language} theme={s.ThemeMode} update_channel={UpdateChannelOptions.Normalize(s.UpdateChannel)} cdn_count={s.UpdateCdnMirrors?.Count ?? 0} webdav_enabled={s.WebDav?.Enabled} outcome=start");
                 // 基础播放设置
                 var pState = _playbackViewModel.BuildFormState(s);
                 SetComboByTag(CbDecoder, pState.Decoder);
@@ -764,8 +826,12 @@ namespace LibmpvIptvClient
 
                 if (CbSourceHealthEnable != null) CbSourceHealthEnable.IsChecked = s.EnableSourceHealthScan;
                 if (TbSourceHealthConcurrent != null) TbSourceHealthConcurrent.Text = s.SourceHealthMaxConcurrent.ToString();
+                Logger.Info($"[Settings] 设置窗口重新加载完成: language={s.Language} theme={s.ThemeMode} update_channel={UpdateChannelOptions.Normalize(s.UpdateChannel)} cdn_count={s.UpdateCdnMirrors?.Count ?? 0} webdav_enabled={s.WebDav?.Enabled} outcome=ok");
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 设置窗口重新加载失败: reason={ex.Message} outcome=failed");
+            }
         }
         void Settings_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
         {
@@ -787,22 +853,29 @@ namespace LibmpvIptvClient
             {
                 if (CbTimeOverrideMode == null) return;
                 var idx = CbTimeOverrideMode.SelectedIndex;
+                var oldModeIndex = _prevModeIndex;
                 var prompt = _windowUiActionsViewModel.BuildModeChangePrompt(idx);
                 if (prompt.ShouldConfirm)
                 {
                     var ok = ModernMessageBox.Show(this, prompt.Message, prompt.Title, MessageBoxButton.YesNo) == true;
                     if (!ok)
                     {
+                        Logger.Info($"[Settings] 时间覆盖模式切换已取消: section=time_override old_mode_index={_prevModeIndex} requested_mode_index={idx} outcome=cancelled");
                         CbTimeOverrideMode.SelectedIndex = _prevModeIndex;
                         return;
                     }
                 }
                 _prevModeIndex = idx;
+                Logger.Info($"[Settings] 时间覆盖模式已切换: section=time_override old_mode_index={oldModeIndex} new_mode_index={idx} outcome=ok");
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 时间覆盖模式切换处理失败: section=time_override reason={ex.Message} outcome=failed");
+            }
         }
         void BtnSave_Click(object sender, RoutedEventArgs e)
         {
+            Logger.Info($"[Settings] 开始保存设置: language_index={CbLanguage?.SelectedIndex ?? 0} theme_index={CbTheme?.SelectedIndex ?? 0} update_channel={UpdateChannelOptions.Normalize(GetComboTag(CbUpdateChannel, UpdateChannelOptions.StableTag))} outcome=start");
             // Save from Controls to Temp Configs
             _replayDrawerViewModel.SaveDrawer(_playbackDrawer, _tempReplay);
             _timeshiftDrawerViewModel.SaveDrawer(_timeshiftDrawer, _tempTimeshift);
@@ -815,6 +888,7 @@ namespace LibmpvIptvClient
             var vodError = VodSettingsControl?.ValidateSettings();
             if (vodError != null)
             {
+                Logger.Warn($"[Settings] 保存已取消，点播设置校验失败: section=vod reason={vodError} outcome=cancelled");
                 try { NavTabs.SelectedItem = TabVod; } catch { }
                 try
                 {
@@ -829,6 +903,7 @@ namespace LibmpvIptvClient
             var realtimeError = RealtimeTranslationControl?.ValidateSettings();
             if (realtimeError != null)
             {
+                Logger.Warn($"[Settings] 保存已取消，实时翻译字幕设置校验失败: section=realtime_translation reason={realtimeError} outcome=cancelled");
                 try { NavTabs.SelectedItem = TabRealtimeSubtitle; } catch { }
                 try
                 {
@@ -861,7 +936,7 @@ namespace LibmpvIptvClient
                 // Building the settings object used to fall back to a fresh default instance, which then
                 // overwrote and persisted the user's whole configuration because of one unexpected error
                 // while reading the form. Abort the save instead and say so.
-                try { LibmpvIptvClient.Diagnostics.Logger.Error("[Settings] 构建设置失败，本次保存已取消: " + ex); } catch { }
+                try { Logger.Error($"[Settings] 构建设置失败，本次保存已取消: reason={ex.Message} outcome=cancelled exception={ex}"); } catch { }
                 try
                 {
                     ModernMessageBox.Show(this,
@@ -873,13 +948,13 @@ namespace LibmpvIptvClient
                 return;
             }
             // Real-time translation subtitle settings (DPAPI re-encryption happens inside the view model)
-            try { s.RealtimeTranslation = RealtimeTranslationControl?.BuildSaveConfig() ?? s.RealtimeTranslation; } catch { }
+            try { s.RealtimeTranslation = RealtimeTranslationControl?.BuildSaveConfig() ?? s.RealtimeTranslation; } catch (Exception ex) { Logger.Warn($"[Settings] 保存实时翻译字幕设置失败，已跳过该分区: section=realtime_translation reason={ex.Message} outcome=skipped"); }
 
             // Save HTTP/RTSP Header settings
             s.HttpHeaders = ReadHttpHeaderFormState();
 
             // Update channel: saved with the rest of the settings; everything update related reads it back.
-            try { s.UpdateChannel = UpdateChannelOptions.Normalize(GetComboTag(CbUpdateChannel, UpdateChannelOptions.StableTag)); } catch { }
+            try { s.UpdateChannel = UpdateChannelOptions.Normalize(GetComboTag(CbUpdateChannel, UpdateChannelOptions.StableTag)); } catch (Exception ex) { Logger.Warn($"[Settings] 读取更新通道失败，保存时沿用原通道: section=update reason={ex.Message} outcome=fallback"); }
 
             // Deinterlace (反交错) - 三选一 + 算法
             try
@@ -904,8 +979,12 @@ namespace LibmpvIptvClient
             try
             {
                 s.WebRemote = BuildWebRemoteConfigFromUi();
+                Logger.Debug($"[Settings] Web Remote 设置已从界面回收: section=webremote enabled={s.WebRemote.Enabled} port={s.WebRemote.HttpPort} require_password={s.WebRemote.RequirePassword} show_channels={s.WebRemote.ShowChannelList} show_epg={s.WebRemote.ShowEpgList} voice_enabled={s.WebRemote.Voice?.Enabled} outcome=ok");
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 保存 Web Remote 设置失败，已跳过该分区: section=webremote reason={ex.Message} outcome=skipped");
+            }
 
             // 频道快照预览
             try
@@ -925,8 +1004,19 @@ namespace LibmpvIptvClient
             }
             catch { }
 
+            var oldSavedLanguage = AppSettings.Current.Language;
+            var oldSavedTheme = AppSettings.Current.ThemeMode;
+            var oldSavedUpdateChannel = UpdateChannelOptions.Normalize(AppSettings.Current.UpdateChannel);
             Result = s;
             ApplySettingsRequested?.Invoke(s);
+
+            if (!string.Equals(oldSavedLanguage ?? "", s.Language ?? "", StringComparison.OrdinalIgnoreCase))
+                Logger.Info($"[Settings] 界面语言切换已保存: section=appearance old={oldSavedLanguage} new={s.Language} outcome=ok");
+            if (!string.Equals(oldSavedTheme ?? "System", s.ThemeMode ?? "System", StringComparison.OrdinalIgnoreCase))
+                Logger.Info($"[Settings] 主题模式切换已保存: section=appearance old={oldSavedTheme} new={s.ThemeMode} outcome=ok");
+            if (!string.Equals(oldSavedUpdateChannel, UpdateChannelOptions.Normalize(s.UpdateChannel), StringComparison.Ordinal))
+                Logger.Info($"[Settings] 更新通道切换已保存: section=update old={oldSavedUpdateChannel} new={UpdateChannelOptions.Normalize(s.UpdateChannel)} outcome=ok");
+            Logger.Info($"[Settings] 设置保存完成: language={s.Language} theme={s.ThemeMode} update_channel={UpdateChannelOptions.Normalize(s.UpdateChannel)} decoder={s.Decoder} cache_secs={s.CacheSecs} replay_enabled={s.Replay?.Enabled} timeshift_enabled={s.Timeshift?.Enabled} epg_enabled={s.Epg?.Enabled} logo_enabled={s.Logo?.Enabled} recording_enabled={s.Recording?.Enabled} vod_enabled={s.Vod?.Enabled} cdn_count={s.UpdateCdnMirrors?.Count ?? 0} webdav_enabled={s.WebDav?.Enabled} time_override_enabled={s.TimeOverride?.Enabled} outcome=ok");
 
             ModernMessageBox.Show(this, LibmpvIptvClient.Helpers.ResxLocalizer.Get("Msg_SettingsSaved", "设置已保存"), LibmpvIptvClient.Helpers.ResxLocalizer.Get("Common_Tips", "提示"), MessageBoxButton.OK);
             // DialogResult = true;
@@ -939,7 +1029,10 @@ namespace LibmpvIptvClient
                 var result = await _webDavActionsViewModel.TestConnectionAsync(ReadWebDavFormState());
                 ModernMessageBox.Show(this, result.Message, result.Title, MessageBoxButton.OK);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Error($"[Settings] WebDAV 连接测试异常: reason={ex.Message} outcome=failed");
+            }
         }
         async void BtnTestHttp_Click(object sender, RoutedEventArgs e)
         {
@@ -948,9 +1041,11 @@ namespace LibmpvIptvClient
                 var url = TbTestUrl?.Text?.Trim() ?? "";
                 if (string.IsNullOrWhiteSpace(url))
                 {
+                    Logger.Warn("[Settings] HTTP 测试已取消: reason=empty_url outcome=cancelled");
                     ModernMessageBox.Show(this, LibmpvIptvClient.Helpers.ResxLocalizer.Get("Msg_TestUrlRequired", "请输入测试URL"), LibmpvIptvClient.Helpers.ResxLocalizer.Get("Common_Tips", "提示"), MessageBoxButton.OK);
                     return;
                 }
+                Logger.Info($"[Settings] HTTP 测试开始: url={url}");
                 if (BtnTestHttp != null)
                 {
                     BtnTestHttp.IsEnabled = false;
@@ -972,6 +1067,7 @@ namespace LibmpvIptvClient
                     player.SetString("msg-level", "all=debug");
                     player.LoadFile(url);
                     await System.Threading.Tasks.Task.Delay(3000);
+                    Logger.Info($"[Settings] HTTP 测试已启动: url={url} outcome=started");
                     ModernMessageBox.Show(this, LibmpvIptvClient.Helpers.ResxLocalizer.Get("Msg_TestHttpStarted", "HTTP测试已启动，请查看播放器的调试日志"), LibmpvIptvClient.Helpers.ResxLocalizer.Get("Common_Tips", "提示"), MessageBoxButton.OK);
                 }
                 finally
@@ -982,6 +1078,7 @@ namespace LibmpvIptvClient
             }
             catch (Exception ex)
             {
+                Logger.Error($"[Settings] HTTP 测试失败: url={TbTestUrl?.Text?.Trim()} reason={ex.Message} outcome=failed");
                 ModernMessageBox.Show(this, $"{LibmpvIptvClient.Helpers.ResxLocalizer.Get("Common_Error", "错误")}: {ex.Message}", LibmpvIptvClient.Helpers.ResxLocalizer.Get("Common_Tips", "提示"), MessageBoxButton.OK);
             }
         }
@@ -992,9 +1089,11 @@ namespace LibmpvIptvClient
                 var url = TbTestUrl?.Text?.Trim() ?? "";
                 if (string.IsNullOrWhiteSpace(url))
                 {
+                    Logger.Warn("[Settings] RTSP 测试已取消: reason=empty_url outcome=cancelled");
                     ModernMessageBox.Show(this, LibmpvIptvClient.Helpers.ResxLocalizer.Get("Msg_TestUrlRequired", "请输入测试URL"), LibmpvIptvClient.Helpers.ResxLocalizer.Get("Common_Tips", "提示"), MessageBoxButton.OK);
                     return;
                 }
+                Logger.Info($"[Settings] RTSP 测试开始: url={url}");
                 if (BtnTestRtsp != null)
                 {
                     BtnTestRtsp.IsEnabled = false;
@@ -1016,6 +1115,7 @@ namespace LibmpvIptvClient
                     player.SetString("msg-level", "all=debug");
                     player.LoadFile(url);
                     await System.Threading.Tasks.Task.Delay(3000);
+                    Logger.Info($"[Settings] RTSP 测试已启动: url={url} outcome=started");
                     ModernMessageBox.Show(this, LibmpvIptvClient.Helpers.ResxLocalizer.Get("Msg_TestRtspStarted", "RTSP测试已启动，请查看播放器的调试日志"), LibmpvIptvClient.Helpers.ResxLocalizer.Get("Common_Tips", "提示"), MessageBoxButton.OK);
                 }
                 finally
@@ -1026,6 +1126,7 @@ namespace LibmpvIptvClient
             }
             catch (Exception ex)
             {
+                Logger.Error($"[Settings] RTSP 测试失败: url={TbTestUrl?.Text?.Trim()} reason={ex.Message} outcome=failed");
                 ModernMessageBox.Show(this, $"{LibmpvIptvClient.Helpers.ResxLocalizer.Get("Common_Error", "错误")}: {ex.Message}", LibmpvIptvClient.Helpers.ResxLocalizer.Get("Common_Tips", "提示"), MessageBoxButton.OK);
             }
         }
@@ -1036,7 +1137,10 @@ namespace LibmpvIptvClient
                 var result = await _webDavActionsViewModel.BackupUserDataAsync(ReadWebDavFormState(), AppDomain.CurrentDomain.BaseDirectory);
                 ModernMessageBox.Show(this, result.Message, result.Title, MessageBoxButton.OK);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Error($"[Settings] WebDAV 用户数据备份异常: reason={ex.Message} outcome=failed");
+            }
         }
         async void BtnWebDavRestore_Click(object sender, RoutedEventArgs e)
         {
@@ -1047,7 +1151,11 @@ namespace LibmpvIptvClient
                 if (confirmInfo.ShouldConfirm)
                 {
                     bool? confirm = ModernMessageBox.Show(this, confirmInfo.Message, confirmInfo.Title, MessageBoxButton.YesNo);
-                    if (confirm != true) return;
+                    if (confirm != true)
+                    {
+                        Logger.Info("[Settings] 用户取消了 WebDAV 用户数据恢复: outcome=cancelled");
+                        return;
+                    }
                 }
                 var result = await _webDavActionsViewModel.RestoreUserDataAsync(ReadWebDavFormState(), dir);
                 ModernMessageBox.Show(this, result.Message, result.Title, MessageBoxButton.OK);
@@ -1055,15 +1163,22 @@ namespace LibmpvIptvClient
                 {
                     if (result.ShouldReload)
                     {
+                        Logger.Info("[Settings] WebDAV 用户数据恢复后重新加载设置: outcome=ok");
                         var reloaded = PlaybackSettings.Load();
                         AppSettings.Current = reloaded;
                         ReloadFromSettings(reloaded);
                         ApplySettingsRequested?.Invoke(reloaded);
                     }
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    Logger.Warn($"[Settings] WebDAV 恢复后重新加载设置失败: reason={ex.Message} outcome=failed");
+                }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Error($"[Settings] WebDAV 用户数据恢复失败: reason={ex.Message} outcome=failed");
+            }
         }
         async void BtnWebDavTestRecordingsWrite_Click(object sender, RoutedEventArgs e)
         {
@@ -1072,7 +1187,10 @@ namespace LibmpvIptvClient
                 var result = await _webDavActionsViewModel.TestRecordingsWriteAsync(ReadWebDavFormState());
                 ModernMessageBox.Show(this, result.Message, result.Title, MessageBoxButton.OK);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] WebDAV 录制目录写入测试失败: reason={ex.Message} outcome=failed");
+            }
         }
         
         void BtnPreviewReplay_Click(object sender, RoutedEventArgs e)
@@ -1084,7 +1202,10 @@ namespace LibmpvIptvClient
                 if (TbPreviewResult != null) TbPreviewResult.Text = result.PreviewUrl;
                 if (TbPreviewTemplate != null) TbPreviewTemplate.Text = result.PreviewTemplate;
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 生成回看时间覆盖预览失败: kind=replay reason={ex.Message} outcome=failed");
+            }
         }
         void BtnPreviewTimeshift_Click(object sender, RoutedEventArgs e)
         {
@@ -1095,16 +1216,21 @@ namespace LibmpvIptvClient
                 if (TbPreviewResult != null) TbPreviewResult.Text = result.PreviewUrl;
                 if (TbPreviewTemplate != null) TbPreviewTemplate.Text = result.PreviewTemplate;
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 生成时移时间覆盖预览失败: kind=timeshift reason={ex.Message} outcome=failed");
+            }
         }
 
         void BtnCancel_Click(object sender, RoutedEventArgs e)
         {
+            Logger.Info("[Settings] 用户取消设置修改: outcome=cancelled");
             try { Close(); } catch { }
         }
         protected override void OnClosed(EventArgs e)
         {
             base.OnClosed(e);
+            Logger.Info($"[Settings] 设置窗口已关闭: version={_currentVersion} outcome=closed");
             try
             {
                 if (Owner != null)
@@ -1161,9 +1287,11 @@ namespace LibmpvIptvClient
         }
         async void BtnCheckUpdateInline_Click(object sender, RoutedEventArgs e)
         {
+            var selected = "unknown";
             try
             {
-                var selected = UpdateChannelOptions.Normalize(GetComboTag(CbUpdateChannel, UpdateChannelOptions.StableTag));
+                selected = UpdateChannelOptions.Normalize(GetComboTag(CbUpdateChannel, UpdateChannelOptions.StableTag));
+                Logger.Info($"[Settings] 设置页请求检查更新: section=update channel={selected} coordinator={(_updateCoordinator != null)} outcome=start");
                 if (_updateCoordinator != null)
                 {
                     _updateCoordinator.OpenFromSettings(this, selected);
@@ -1172,8 +1300,10 @@ namespace LibmpvIptvClient
 
                 // Fallback for a settings dialog created outside the main window flow: the same single
                 // update window, no prompt, no inline result.
-                if (!string.Equals(selected, UpdateChannelOptions.Normalize(AppSettings.Current.UpdateChannel), StringComparison.Ordinal))
+                var savedChannel = UpdateChannelOptions.Normalize(AppSettings.Current.UpdateChannel);
+                if (!string.Equals(selected, savedChannel, StringComparison.Ordinal))
                 {
+                    Logger.Info($"[Settings] 更新通道已切换: section=update old={savedChannel} new={selected} outcome=ok");
                     AppSettings.Current.UpdateChannel = selected;
                     AppSettings.Current.KnownNewerRelease = null;
                     AppSettings.Current.KnownNewerVersion = "";
@@ -1188,9 +1318,14 @@ namespace LibmpvIptvClient
                     WindowStartupLocation = WindowStartupLocation.CenterOwner,
                     Topmost = Topmost,
                 };
+                Logger.Info($"[Settings] 打开独立更新窗口: section=update channel={selected} outcome=open");
                 dlg.ShowDialog();
+                Logger.Info($"[Settings] 独立更新窗口已关闭: section=update channel={selected} outcome=closed");
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Error($"[Settings] 打开更新检查失败: section=update channel={selected} reason={ex.Message} outcome=failed");
+            }
         }
 
         private void OpenDrawer()
@@ -1293,7 +1428,10 @@ namespace LibmpvIptvClient
             {
                 await _cdnActionsViewModel.RunSpeedTestAsync();
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Error($"[Settings] CDN 测速失败: section=cdn reason={ex.Message} outcome=failed");
+            }
         }
         void Inline_RequestNavigate(object sender, System.Windows.Navigation.RequestNavigateEventArgs e)
         {
@@ -1333,7 +1471,10 @@ namespace LibmpvIptvClient
                     dlg.ShowDialog();
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Error($"[Settings] 打开开源许可证失败: document=license reason={ex.Message} outcome=failed");
+            }
         }
         async void BtnThirdParty_Click(object sender, RoutedEventArgs e)
         {
@@ -1369,16 +1510,24 @@ namespace LibmpvIptvClient
                     dlg.ShowDialog();
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Error($"[Settings] 打开第三方声明失败: document=third_party reason={ex.Message} outcome=failed");
+            }
         }
         /// <summary>Current running version for the app card; does not require a network client.</summary>
         private static string ResolveCurrentVersion()
         {
             try { return SrcBoxArchitectureHost.Kernel.Resolve<IUpdateService>().GetCurrentVersion(); }
-            catch
+            catch (Exception ex)
             {
+                Logger.Debug($"[Settings] 从内核解析更新服务失败，回退到本地版本读取: section=update reason={ex.Message} outcome=fallback");
                 try { return new GithubUpdateService(LibmpvIptvClient.Services.HttpClientService.Instance.Client).GetCurrentVersion(); }
-                catch { return "0.0.0"; }
+                catch (Exception inner)
+                {
+                    Logger.Warn($"[Settings] 读取当前程序版本失败: section=update reason={inner.Message} fallback=0.0.0 outcome=failed");
+                    return "0.0.0";
+                }
             }
         }
 
@@ -1406,9 +1555,11 @@ namespace LibmpvIptvClient
                 var current = AppSettings.Current.WebRemote ?? new WebRemoteConfig();
                 if (current.Enabled != desired)
                 {
+                    Logger.Info($"[Settings] Web Remote 开关已切换: section=webremote old={current.Enabled} new={desired} outcome=apply");
                     ApplyWebRemoteSettingsNow();
                     return;
                 }
+                Logger.Debug($"[Settings] Web Remote 开关未变化: section=webremote enabled={desired} outcome=noop");
             }
             catch (Exception ex)
             {
@@ -1435,6 +1586,7 @@ namespace LibmpvIptvClient
             {
                 WebRemoteCertificateService.Regenerate();
                 if (AppSettings.Current.WebRemote?.Enabled == true) WebRemoteManager.RestartIfNeeded();
+                Logger.Info($"[Settings] Web Remote 证书已重新生成: section=webremote restarted={AppSettings.Current.WebRemote?.Enabled == true} outcome=ok");
             }
             catch (Exception ex)
             {
@@ -1454,9 +1606,14 @@ namespace LibmpvIptvClient
             try
             {
                 var url = text ?? string.Empty;
-                if (string.IsNullOrWhiteSpace(url)) return;
+                if (string.IsNullOrWhiteSpace(url))
+                {
+                    Logger.Debug("[Settings] 复制 Web Remote 地址被跳过: section=webremote reason=empty_url outcome=noop");
+                    return;
+                }
 
                 System.Windows.Clipboard.SetText(url);
+                Logger.Info($"[Settings] 已复制 Web Remote 地址: section=webremote url={url} outcome=ok");
                 if (TbWebRemoteCopied == null) return;
 
                 TbWebRemoteCopied.Visibility = Visibility.Visible;
@@ -1477,7 +1634,11 @@ namespace LibmpvIptvClient
         private WebRemoteConfig BuildWebRemoteConfigFromUi()
         {
             var port = ParsePort(TbWebRemotePort?.Text, 8899);
-            if (!int.TryParse(TbWebRemoteMaxEpgItems?.Text?.Trim(), out var maxEpgItems)) maxEpgItems = 50;
+            if (!int.TryParse(TbWebRemoteMaxEpgItems?.Text?.Trim(), out var maxEpgItems))
+            {
+                maxEpgItems = 50;
+                Logger.Warn($"[Settings] Web Remote 节目指南条数无效，使用默认值: section=webremote field=max_epg_items value={TbWebRemoteMaxEpgItems?.Text} fallback=50");
+            }
 
             return new WebRemoteConfig
             {
@@ -1498,7 +1659,11 @@ namespace LibmpvIptvClient
         private VoiceConfig BuildVoiceConfigFromUi()
         {
             var step = 10.0;
-            if (!double.TryParse(TbWebRemoteVoiceVolumeStep?.Text?.Trim(), out step)) step = 10.0;
+            if (!double.TryParse(TbWebRemoteVoiceVolumeStep?.Text?.Trim(), out step))
+            {
+                step = 10.0;
+                Logger.Warn($"[Settings] 语音音量步长无效，使用默认值: section=voice field=volume_step value={TbWebRemoteVoiceVolumeStep?.Text} fallback=10");
+            }
 
             var wakeWords = (TbWebRemoteVoiceWakeWords?.Text ?? "")
                 .Split(new[] { '|', ',', '，', '、', ';', '；' }, StringSplitOptions.RemoveEmptyEntries)
@@ -1508,7 +1673,11 @@ namespace LibmpvIptvClient
                 .ToList();
 
             var hint = VoiceTimeParser.DefaultTimeHintMinutes;
-            if (!int.TryParse(TbWebRemoteVoiceTimeHint?.Text?.Trim(), out hint)) hint = VoiceTimeParser.DefaultTimeHintMinutes;
+            if (!int.TryParse(TbWebRemoteVoiceTimeHint?.Text?.Trim(), out hint))
+            {
+                hint = VoiceTimeParser.DefaultTimeHintMinutes;
+                Logger.Warn($"[Settings] 语音时间提示无效，使用默认值: section=voice field=time_hint_minutes value={TbWebRemoteVoiceTimeHint?.Text} fallback={hint}");
+            }
 
             var extraNoise = (TbWebRemoteVoiceExtraNoise?.Text ?? "")
                 .Split(new[] { '|', ',', '，', '、', ';', '；' }, StringSplitOptions.RemoveEmptyEntries)
@@ -1596,6 +1765,7 @@ namespace LibmpvIptvClient
             var error = VoiceGrammar.LastError;
             if (!string.IsNullOrWhiteSpace(error))
             {
+                Logger.Warn($"[Settings] 语音词表包不可用: section=voice reason={error} outcome=failed");
                 TbWebRemoteVoicePackStatus!.Text = string.Format(
                     Helpers.Localizer.S("UI_WebRemote_VoicePackImportFailed", "词表包不可用：{0}"), error);
                 return;
@@ -1623,6 +1793,7 @@ namespace LibmpvIptvClient
 
             BtnWebRemoteVoicePackCheck.IsEnabled = false;
             if (BtnWebRemoteVoicePackImport != null) BtnWebRemoteVoicePackImport.IsEnabled = false;
+            Logger.Info($"[Settings] 语音词表包检查开始: section=voice lang={PackLanguage()} manifests={VoiceGrammarPackStore.ManifestUrls().Count} outcome=start");
             try
             {
                 TbWebRemoteVoicePackStatus!.Text = Helpers.Localizer.S("UI_WebRemote_VoicePackChecking", "正在检查词表包…");
@@ -1632,6 +1803,7 @@ namespace LibmpvIptvClient
                 if (entry == null)
                 {
                     RefreshVoicePackStatus();
+                    Logger.Info($"[Settings] 语音词表包已是最新: section=voice version={VoiceGrammar.InstalledVersion} outcome=up_to_date");
                     TbWebRemoteVoicePackStatus!.Text = string.Format(
                         Helpers.Localizer.S("UI_WebRemote_VoicePackUpToDate", "词表包已是最新（v{0}）"),
                         VoiceGrammar.InstalledVersion);
@@ -1642,15 +1814,18 @@ namespace LibmpvIptvClient
                 if (ok)
                 {
                     RefreshVoicePackStatus();
+                    Logger.Info($"[Settings] 语音词表包已更新: section=voice version={VoiceGrammar.InstalledVersion} lang={VoiceGrammar.InstalledLang} outcome=ok");
                     return;
                 }
 
+                Logger.Warn($"[Settings] 语音词表包更新失败: section=voice reason={VoiceGrammarPackStore.LastError} outcome=failed");
                 TbWebRemoteVoicePackStatus!.Text = string.Format(
                     Helpers.Localizer.S("UI_WebRemote_VoicePackFailed", "词表包更新失败：{0}"),
                     VoiceGrammarPackStore.LastError);
             }
             catch (Exception ex)
             {
+                Logger.Error($"[Settings] 语音词表包检查异常: section=voice reason={ex.Message} outcome=failed");
                 TbWebRemoteVoicePackStatus!.Text = string.Format(
                     Helpers.Localizer.S("UI_WebRemote_VoicePackFailed", "词表包更新失败：{0}"), ex.Message);
             }
@@ -1671,17 +1846,23 @@ namespace LibmpvIptvClient
                 Filter = "JSON (*.json)|*.json",
                 CheckFileExists = true
             };
-            if (dialog.ShowDialog(this) != true) return;
+            if (dialog.ShowDialog(this) != true)
+            {
+                Logger.Debug("[Settings] 导入语音词表包已取消: section=voice outcome=cancelled");
+                return;
+            }
 
             if (VoiceGrammarPackStore.InstallFromFile(dialog.FileName))
             {
                 RefreshVoicePackStatus();
+                Logger.Info($"[Settings] 语音词表包已导入: section=voice file={dialog.FileName} version={VoiceGrammar.InstalledVersion} lang={VoiceGrammar.InstalledLang} outcome=ok");
                 TbWebRemoteVoicePackStatus!.Text = string.Format(
                     Helpers.Localizer.S("UI_WebRemote_VoicePackImported", "已导入词表包 v{0}"),
                     VoiceGrammar.InstalledVersion);
                 return;
             }
 
+            Logger.Warn($"[Settings] 导入语音词表包失败: section=voice file={dialog.FileName} reason={VoiceGrammarPackStore.LastError} outcome=failed");
             TbWebRemoteVoicePackStatus!.Text = string.Format(
                 Helpers.Localizer.S("UI_WebRemote_VoicePackImportFailed", "词表包不可用：{0}"),
                 VoiceGrammarPackStore.LastError);
@@ -1692,6 +1873,7 @@ namespace LibmpvIptvClient
             if (TbWebRemoteVoicePackStatus == null) return;
             if (string.IsNullOrWhiteSpace(VoiceGrammar.InstalledSource))
             {
+                Logger.Debug("[Settings] 移除语音词表包被跳过: section=voice reason=using_builtin outcome=noop");
                 RefreshVoicePackStatus();
                 return;
             }
@@ -1701,9 +1883,14 @@ namespace LibmpvIptvClient
                 Helpers.Localizer.S("UI_WebRemote_VoicePackRemoveConfirm", "移除词表包并回到内置词表？"),
                 Helpers.Localizer.S("UI_WebRemote_VoicePackTitle", "词表包"),
                 MessageBoxButton.OKCancel);
-            if (answer != true) return;
+            if (answer != true)
+            {
+                Logger.Info("[Settings] 用户取消移除语音词表包: section=voice outcome=cancelled");
+                return;
+            }
 
             VoiceGrammarPackStore.Remove();
+            Logger.Info($"[Settings] 语音词表包已移除，回到内置词表: section=voice version={VoiceGrammar.InstalledVersion} outcome=ok");
             TbWebRemoteVoicePackStatus!.Text = Helpers.Localizer.S("UI_WebRemote_VoicePackRemoved", "已回到内置词表");
         }
 
@@ -1722,6 +1909,7 @@ namespace LibmpvIptvClient
             }
             catch (Exception ex)
             {
+                Logger.Warn($"[Settings] 刷新离线语音模型状态失败: section=voice reason={ex.Message} outcome=failed");
                 TbWebRemoteVoiceModelStatus.Text = ex.Message;
             }
         }
@@ -1745,6 +1933,7 @@ namespace LibmpvIptvClient
                 // Off: hand the model's memory back instead of leaving a warm session with nothing to do.
                 OfflineSpeechRecognizer.Forget();
                 SaveVoiceSettings();
+                Logger.Info("[Settings] 离线语音已关闭: section=voice outcome=ok");
                 return;
             }
 
@@ -1758,6 +1947,7 @@ namespace LibmpvIptvClient
                     MessageBoxButton.YesNo);
                 if (answer != true || !DownloadVoiceModel())
                 {
+                    Logger.Warn($"[Settings] 离线语音开启已取消: section=voice reason={(answer != true ? "download_declined" : "download_failed")} outcome=cancelled");
                     SetVoiceOfflineChecked(false);
                     return;
                 }
@@ -1766,6 +1956,7 @@ namespace LibmpvIptvClient
             SetVoiceModelStatus(Helpers.Localizer.S("UI_WebRemote_VoiceModelLoading", "正在加载语音模型…"));
             await CheckVoiceModelAsync();
             SaveVoiceSettings();
+            Logger.Info("[Settings] 离线语音已开启: section=voice outcome=ok");
         }
 
         /// <summary>Moves the offline switch without going through the download prompt.</summary>
@@ -1798,20 +1989,27 @@ namespace LibmpvIptvClient
             if (BtnWebRemoteVoiceModelDownload == null || TbWebRemoteVoiceModelStatus == null) return false;
 
             BtnWebRemoteVoiceModelDownload.IsEnabled = false;
+            Logger.Info($"[Settings] 离线语音模型下载开始: section=voice total_mb={VoiceModelStore.TotalMegabytes} outcome=start");
             try
             {
                 var dialog = new VoiceModelDownloadWindow { Owner = this };
                 dialog.ShowDialog();
 
-                if (dialog.Succeeded) return true;
+                if (dialog.Succeeded)
+                {
+                    Logger.Info("[Settings] 离线语音模型下载完成: section=voice outcome=ok");
+                    return true;
+                }
                 if (!dialog.WasCancelled)
                 {
+                    Logger.Warn($"[Settings] 离线语音模型下载失败: section=voice reason={dialog.Failure} outcome=failed");
                     SetVoiceModelStatus(string.Format(
                         Helpers.Localizer.S("UI_WebRemote_VoiceModelFailed", "下载失败：{0}"),
                         dialog.Failure ?? string.Empty));
                     return false;
                 }
 
+                Logger.Info($"[Settings] 离线语音模型下载已取消: section=voice installed={VoiceModelStore.IsInstalled(null)} outcome=cancelled");
                 return VoiceModelStore.IsInstalled(null);
             }
             finally
@@ -1827,10 +2025,12 @@ namespace LibmpvIptvClient
             try
             {
                 await Task.Run(() => OfflineSpeechRecognizer.VerifyRunnable(null));
+                Logger.Info("[Settings] 离线语音模型自检通过: section=voice outcome=ok");
                 SetVoiceModelStatus(Helpers.Localizer.S("UI_WebRemote_VoiceModelCheckOk", "语音模型已就绪，自检通过"));
             }
             catch (Exception ex)
             {
+                Logger.Warn($"[Settings] 离线语音模型自检失败: section=voice reason={ex.Message} outcome=failed");
                 SetVoiceModelStatus(string.Format(
                     Helpers.Localizer.S("UI_WebRemote_VoiceModelCheckFailed", "语音模型自检失败：{0}"),
                     ex.Message));
@@ -1845,6 +2045,7 @@ namespace LibmpvIptvClient
         {
             if (!VoiceModelStore.IsInstalled(null))
             {
+                Logger.Debug("[Settings] 删除离线语音模型被跳过: section=voice reason=not_installed outcome=noop");
                 RefreshVoiceModelStatus();
                 return;
             }
@@ -1855,7 +2056,11 @@ namespace LibmpvIptvClient
             var answer = ModernMessageBox.Show(this, question,
                 Helpers.Localizer.S("UI_WebRemote_VoiceModelDelete", "删除模型"),
                 MessageBoxButton.YesNo);
-            if (answer != true) return;
+            if (answer != true)
+            {
+                Logger.Info("[Settings] 用户取消删除离线语音模型: section=voice outcome=cancelled");
+                return;
+            }
 
             // Let go of the files before deleting them: a warm session holds the 228 MB model open.
             OfflineSpeechRecognizer.Forget();
@@ -1863,6 +2068,7 @@ namespace LibmpvIptvClient
             SetVoiceOfflineChecked(false);
             SaveVoiceSettings();
             RefreshVoiceModelStatus();
+            Logger.Info("[Settings] 离线语音模型已删除: section=voice outcome=ok");
         }
 
         /// <summary>Downloads the model on request, then leaves it loaded and switched on.</summary>
@@ -1874,6 +2080,7 @@ namespace LibmpvIptvClient
             SaveVoiceSettings();
             SetVoiceModelStatus(Helpers.Localizer.S("UI_WebRemote_VoiceModelLoading", "正在加载语音模型…"));
             await CheckVoiceModelAsync();
+            Logger.Info("[Settings] 离线语音模型已下载并启用: section=voice outcome=ok");
         }
 
         /// <summary>
@@ -1882,8 +2089,10 @@ namespace LibmpvIptvClient
         /// </summary>
         private void SaveVoiceSettings()
         {
-            AppSettings.Current.WebRemote = BuildWebRemoteConfigFromUi();
+            var config = BuildWebRemoteConfigFromUi();
+            AppSettings.Current.WebRemote = config;
             AppSettings.Current.Save();
+            Logger.Info($"[Settings] 语音设置已保存: section=voice enabled={config.Voice?.Enabled} offline={config.Voice?.OfflineEnabled} hands_free={config.Voice?.HandsFree} speak_back={config.Voice?.SpeakBack} outcome=ok");
         }
 
         /// <summary>Saves and applies the current Web Remote UI state (used when the switch is toggled).</summary>
@@ -1894,6 +2103,7 @@ namespace LibmpvIptvClient
             AppSettings.Current.Save();
             WebRemoteManager.RestartIfNeeded();
             RefreshWebRemoteAccessPanel();
+            Logger.Info($"[Settings] Web Remote 设置已实时应用: section=webremote enabled={config.Enabled} port={config.HttpPort} require_password={config.RequirePassword} outcome=ok");
         }
 
         /// <summary>Rebuilds the access link and QR code from the current switch/port state.</summary>
@@ -1929,6 +2139,7 @@ namespace LibmpvIptvClient
                 }
 
                 RefreshWebRemoteCertificateStatus();
+                Logger.Debug($"[Settings] Web Remote 访问面板已刷新: section=webremote enabled={enabled} https={useHttps} url={url} has_url={hasUrl} outcome=ok");
             }
             catch (Exception ex)
             {
@@ -1963,7 +2174,10 @@ namespace LibmpvIptvClient
         /// <summary>Parses a port from a text box, falling back for missing or out-of-range input.</summary>
         private static int ParsePort(string? text, int fallback)
         {
-            return int.TryParse(text?.Trim(), out var parsed) && parsed > 0 && parsed <= 65535 ? parsed : fallback;
+            if (int.TryParse(text?.Trim(), out var parsed) && parsed > 0 && parsed <= 65535)
+                return parsed;
+            Logger.Debug($"[Settings] Web Remote 端口无效，使用回退值: section=webremote value={text} fallback={fallback}");
+            return fallback;
         }
 
         // ---- Deinterlace (反交错) 设置 ----
@@ -2015,6 +2229,7 @@ namespace LibmpvIptvClient
                     mode,
                     "auto",
                     GetComboTag(CbDeinterlaceAlgo, "yadif"));
+                Logger.Info($"[Settings] 反交错模式预览已应用: section=deinterlace mode={mode} algo={GetComboTag(CbDeinterlaceAlgo, "yadif")} outcome=preview");
             }
             catch { }
         }
@@ -2029,6 +2244,7 @@ namespace LibmpvIptvClient
                     GetComboTag(CbDeinterlaceMode, "auto"),
                     "auto",
                     algo);
+                Logger.Info($"[Settings] 反交错算法预览已应用: section=deinterlace mode={GetComboTag(CbDeinterlaceMode, "auto")} algo={algo} outcome=preview");
             }
             catch { }
         }
@@ -2130,7 +2346,14 @@ namespace LibmpvIptvClient
         public void SelectTab(int index)
         {
             if (index >= 0 && index < NavTabs.Items.Count)
+            {
                 NavTabs.SelectedIndex = index;
+                Logger.Info($"[Settings] 设置页签已切换: tab_index={index} outcome=ok");
+            }
+            else
+            {
+                Logger.Debug($"[Settings] 设置页签切换被忽略: tab_index={index} tab_count={NavTabs.Items.Count} reason=out_of_range outcome=noop");
+            }
         }
 
     }

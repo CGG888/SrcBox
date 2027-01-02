@@ -27,7 +27,7 @@ namespace LibmpvIptvClient.Services
         {
             var assessment = ClassifyCore(statusChain);
             if (Logger.IsLevelEnabled(LogLevel.Debug))
-                Logger.Debug($"[Probe] 归档失败分类 kind={assessment.Kind} reason={assessment.Reason}");
+                Logger.Debug($"[Probe] 归档失败分类 kind={assessment.Kind} reason={assessment.Reason} statusChain={(string.IsNullOrEmpty(statusChain) ? "<empty>" : statusChain)}");
             return assessment;
         }
 

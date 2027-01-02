@@ -1,5 +1,6 @@
-using LibmpvIptvClient.Services;
 using System;
+using LibmpvIptvClient.Diagnostics;
+using LibmpvIptvClient.Services;
 
 namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings;
 
@@ -38,6 +39,7 @@ public sealed class SettingsTimeOverrideViewModel : ViewModelBase
     {
         if (config is null)
         {
+            Logger.Debug("[Settings] 时间覆盖表单已加载: section=time_override source=null (defaults)");
             return new SettingsTimeOverrideFormState(false, 0, 0, 0, "start", "end", "duration", "playseek", false);
         }
 
@@ -52,7 +54,7 @@ public sealed class SettingsTimeOverrideViewModel : ViewModelBase
         else if (string.Equals(config.Encoding, ENC_UNIX, StringComparison.OrdinalIgnoreCase)) encIdx = 2;
         else if (string.Equals(config.Encoding, ENC_UNIX_MS, StringComparison.OrdinalIgnoreCase)) encIdx = 3;
 
-        return new SettingsTimeOverrideFormState(
+        var state = new SettingsTimeOverrideFormState(
             config.Enabled,
             modeIdx,
             layoutIdx,
@@ -63,11 +65,13 @@ public sealed class SettingsTimeOverrideViewModel : ViewModelBase
             config.PlayseekKey ?? "playseek",
             config.UrlEncode
         );
+        Logger.Debug($"[Settings] 时间覆盖表单已加载: section=time_override enabled={config.Enabled} mode={config.Mode} layout={config.Layout} encoding={config.Encoding} url_encode={config.UrlEncode} start_key={state.StartKey} end_key={state.EndKey} duration_key={state.DurationKey} playseek_key={state.PlayseekKey}");
+        return state;
     }
 
     public TimeOverrideConfig BuildSaveConfig(SettingsTimeOverrideFormState form)
     {
-        return new TimeOverrideConfig
+        var config = new TimeOverrideConfig
         {
             Enabled = form.Enabled,
             Mode = form.ModeIndex == 1 ? MODE_REPLACE : MODE_APPEND,
@@ -90,6 +94,8 @@ public sealed class SettingsTimeOverrideViewModel : ViewModelBase
             PlayseekKey = (form.PlayseekKey ?? "playseek").Trim(),
             UrlEncode = form.UrlEncode
         };
+        Logger.Debug($"[Settings] 时间覆盖配置已构建: section=time_override enabled={config.Enabled} mode={config.Mode} layout={config.Layout} encoding={config.Encoding} url_encode={config.UrlEncode} start_key={config.StartKey} end_key={config.EndKey} duration_key={config.DurationKey} playseek_key={config.PlayseekKey}");
+        return config;
     }
 
     public TimeOverrideVisibilityState GetVisibilityState(int layoutIndex)
@@ -101,12 +107,14 @@ public sealed class SettingsTimeOverrideViewModel : ViewModelBase
             _ => LAYOUT_START_END
         };
 
-        return new TimeOverrideVisibilityState(
+        var state = new TimeOverrideVisibilityState(
             ShowStart: layout == LAYOUT_START_END || layout == LAYOUT_START_DURATION,
             ShowEnd: layout == LAYOUT_START_END,
             ShowDuration: layout == LAYOUT_START_DURATION,
             ShowPlayseek: layout == LAYOUT_PLAYSEEK
         );
+        Logger.Debug($"[Settings] 时间覆盖字段可见性已计算: section=time_override layout={layout} show_start={state.ShowStart} show_end={state.ShowEnd} show_duration={state.ShowDuration} show_playseek={state.ShowPlayseek}");
+        return state;
     }
 
     public string GeneratePreviewResult(string baseUrl, SettingsTimeOverrideFormState form, bool isTimeshift)
@@ -117,7 +125,9 @@ public sealed class SettingsTimeOverrideViewModel : ViewModelBase
         var start = now.AddHours(-3);
         var end = start.AddHours(1);
         
-        return UrlTimeRewriter.RewriteIfEnabled(settings, baseUrl, start, end, isTimeshift);
+        var result = UrlTimeRewriter.RewriteIfEnabled(settings, baseUrl, start, end, isTimeshift);
+        Logger.Debug($"[Settings] 时间覆盖 URL 预览已生成: section=time_override kind={(isTimeshift ? "timeshift" : "replay")} enabled={config.Enabled} base_url={baseUrl} preview_url={result}");
+        return result;
     }
 
     public string GenerateTemplatePreview(string baseUrl, SettingsTimeOverrideFormState form)
@@ -159,7 +169,9 @@ public sealed class SettingsTimeOverrideViewModel : ViewModelBase
 
         if (string.IsNullOrWhiteSpace(baseUrl)) return query;
         var sep = baseUrl.Contains("?") ? "&" : "?";
-        return baseUrl + sep + query;
+        var template = baseUrl + sep + query;
+        Logger.Debug($"[Settings] 时间覆盖模板预览已生成: section=time_override layout={config.Layout} encoding={config.Encoding} template={template}");
+        return template;
     }
 
     public bool NeedsConfirmationForModeChange(int newIndex)

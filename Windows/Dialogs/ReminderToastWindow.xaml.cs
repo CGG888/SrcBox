@@ -5,6 +5,7 @@ using System.Windows.Media.Imaging;
 using System.Linq;
 using System.Windows.Threading;
 using System.Runtime.InteropServices;
+using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient
 {
@@ -123,6 +124,7 @@ namespace LibmpvIptvClient
                     if (!TryAutoPlayFromCountdown()) _autoClose.Start();
                     _reposition.Tick += (s3, e3) => { try { CenterToAnchor(); } catch { } };
                     _reposition.Start();
+                    try { Logger.Debug($"[Reminder] 提醒弹窗已显示 taskKind={_taskKind} ch={_channelName} chId={_channelId} program={TxtProgram.Text} due={_isDue} countdownSec={_remainSec} playMode={_playMode ?? "default"} statusKey={StatusResourceKey ?? ""}"); } catch { }
                 }
                 catch { }
             };
@@ -176,6 +178,7 @@ namespace LibmpvIptvClient
             _autoPlayOnCountdown = false;
             _autoClose.Stop();
             _reposition.Stop();
+            try { Logger.Debug($"[Reminder] 提醒弹窗进入录制完成模式 ch={_channelName} status={statusText} file={filePath ?? ""} size={sizeLabel ?? ""} showPlayButton={showPlayButton}"); } catch { }
         }
         public void SetAutoHide(int milliseconds)
         {
@@ -228,6 +231,7 @@ namespace LibmpvIptvClient
                 _autoHideMs = -1;
                 try { BtnPlay.Visibility = Visibility.Collapsed; } catch { }
                 try { BtnDismiss.Visibility = Visibility.Collapsed; } catch { }
+                try { Logger.Debug($"[Reminder] 提醒弹窗已启用倒计时结束自动播放 ch={_channelName} program={TxtProgram.Text} countdownSec={_remainSec}"); } catch { }
             }
 
             /// <summary>Informational recording reminders still dismiss themselves after five seconds.</summary>
@@ -238,6 +242,7 @@ namespace LibmpvIptvClient
                 try { BtnPlay.Visibility = Visibility.Collapsed; } catch { }
                 try { BtnDismiss.Visibility = Visibility.Collapsed; } catch { }
                 try { TxtCountdown.Visibility = Visibility.Collapsed; } catch { }
+                try { Logger.Debug($"[Reminder] 提醒弹窗已启用自动关闭 ch={_channelName} program={TxtProgram.Text} autoHideMs=5000"); } catch { }
             }
 
             internal bool IsCountdownAutoplayArmed => _autoPlayOnCountdown && _autoHideMs < 0 && !_autoPlayed;
@@ -253,6 +258,7 @@ namespace LibmpvIptvClient
                 try
                 {
                     var mw = System.Windows.Application.Current?.Windows.OfType<MainWindow>().FirstOrDefault();
+                    try { Logger.Info($"[Reminder] 提醒倒计时结束自动播放 ch={_channelName} chId={_channelId} program={TxtProgram.Text} playMode={_playMode ?? "default"} mainWindowFound={mw != null}"); } catch { }
                     try
                     {
                         if (mw != null)
@@ -261,8 +267,15 @@ namespace LibmpvIptvClient
                             ApplyPlayMode(mw, _playMode ?? "default");
                             mw.JumpToChannelByIdOrName(_channelId, _channelName);
                         }
+                        else
+                        {
+                            try { Logger.Warn($"[Reminder] 自动播放失败：未找到主窗口 ch={_channelName} chId={_channelId}"); } catch { }
+                        }
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        try { Logger.Warn($"[Reminder] 自动播放跳转频道失败 ch={_channelName} chId={_channelId} playMode={_playMode ?? "default"} error={ex.GetType().Name} message={ex.Message}"); } catch { }
+                    }
                     var started = LibmpvIptvClient.Helpers.ResxLocalizer.Get("Reminder_Status_AutoPlayed", "已开始播放");
                     try { TxtStatus.Text = started; } catch { }
                     try { BtnPlay.IsEnabled = false; } catch { }
@@ -275,6 +288,7 @@ namespace LibmpvIptvClient
         {
             if (_fadeClosing) return;
             _fadeClosing = true;
+            try { Logger.Debug($"[Reminder] 提醒弹窗开始淡出关闭 ch={_channelName} program={TxtProgram.Text}"); } catch { }
             try
             {
                 var ani = new System.Windows.Media.Animation.DoubleAnimation(1.0, 0.0, new Duration(TimeSpan.FromMilliseconds(300)));
@@ -314,14 +328,19 @@ namespace LibmpvIptvClient
                             UseShellExecute = true
                         };
                         System.Diagnostics.Process.Start(psi);
+                        try { Logger.Info($"[Reminder] 用户从完成提示打开录制文件 file={_completionFilePath}"); } catch { }
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        try { Logger.Warn($"[Reminder] 从完成提示打开录制文件失败 file={_completionFilePath} error={ex.GetType().Name} message={ex.Message}"); } catch { }
+                    }
                 }
                 else
                 {
                     // The button only starts live playback for an informational program reminder.
                     if (_taskKind != ReminderToastTaskKind.Notice || !_isDue) return;
                     var mw = System.Windows.Application.Current?.Windows.OfType<MainWindow>().FirstOrDefault();
+                    try { Logger.Info($"[Reminder] 用户点击立即播放 ch={_channelName} chId={_channelId} program={TxtProgram.Text} playMode={_playMode ?? "default"} mainWindowFound={mw != null}"); } catch { }
                     try
                     {
                         if (mw != null)
@@ -330,19 +349,31 @@ namespace LibmpvIptvClient
                             ApplyPlayMode(mw, _playMode ?? "default");
                             mw.JumpToChannelByIdOrName(_channelId, _channelName);
                         }
+                        else
+                        {
+                            try { Logger.Warn($"[Reminder] 立即播放失败：未找到主窗口 ch={_channelName} chId={_channelId}"); } catch { }
+                        }
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        try { Logger.Warn($"[Reminder] 立即播放跳转频道失败 ch={_channelName} chId={_channelId} error={ex.GetType().Name} message={ex.Message}"); } catch { }
+                    }
                 }
             }
             catch { }
             Close();
         }
-        void BtnDismiss_Click(object sender, RoutedEventArgs e) => Close();
+        void BtnDismiss_Click(object sender, RoutedEventArgs e)
+        {
+            try { Logger.Debug($"[Reminder] 用户关闭提醒弹窗 ch={_channelName} program={TxtProgram.Text}"); } catch { }
+            Close();
+        }
         protected override void OnClosed(EventArgs e)
         {
             try { _autoClose.Stop(); } catch { }
             try { _reposition.Stop(); } catch { }
             try { if (!string.IsNullOrWhiteSpace(_soundKey)) LibmpvIptvClient.Services.AudioManager.Instance.Stop(_soundKey!); } catch { }
+            try { Logger.Debug($"[Reminder] 提醒弹窗已关闭 ch={_channelName} chId={_channelId} program={TxtProgram.Text} taskKind={_taskKind}"); } catch { }
             base.OnClosed(e);
         }
     }

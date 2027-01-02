@@ -33,19 +33,53 @@ namespace LibmpvIptvClient.Controls
         private static VodSiteRow? ResolveRow(object sender) =>
             (sender as FrameworkElement)?.DataContext as VodSiteRow;
 
-        private void OnAddClick(object sender, RoutedEventArgs e) => _viewModel.AddSite();
+        private void OnAddClick(object sender, RoutedEventArgs e)
+        {
+            _viewModel.AddSite();
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 设置添加采集站 count={_viewModel.Sites.Count}");
+        }
 
-        private void OnRemoveClick(object sender, RoutedEventArgs e) => _viewModel.RemoveSite(ResolveRow(sender));
+        private void OnRemoveClick(object sender, RoutedEventArgs e)
+        {
+            var row = ResolveRow(sender);
+            if (row != null)
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 设置移除采集站 site={row.Name} siteId={row.Id} api={row.Api} count={_viewModel.Sites.Count}");
+            _viewModel.RemoveSite(row);
+        }
 
-        private void OnMoveUpClick(object sender, RoutedEventArgs e) => _viewModel.MoveSite(ResolveRow(sender), -1);
+        private void OnMoveUpClick(object sender, RoutedEventArgs e)
+        {
+            var row = ResolveRow(sender);
+            if (row != null)
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 设置上移采集站 site={row.Name} siteId={row.Id}");
+            _viewModel.MoveSite(row, -1);
+        }
 
-        private void OnMoveDownClick(object sender, RoutedEventArgs e) => _viewModel.MoveSite(ResolveRow(sender), 1);
+        private void OnMoveDownClick(object sender, RoutedEventArgs e)
+        {
+            var row = ResolveRow(sender);
+            if (row != null)
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 设置下移采集站 site={row.Name} siteId={row.Id}");
+            _viewModel.MoveSite(row, 1);
+        }
 
-        private async void OnTestClick(object sender, RoutedEventArgs e) => await _viewModel.TestSiteAsync(ResolveRow(sender));
+        private async void OnTestClick(object sender, RoutedEventArgs e)
+        {
+            var row = ResolveRow(sender);
+            if (row != null)
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 设置测试采集站 site={row.Name} siteId={row.Id} api={row.Api}");
+            await _viewModel.TestSiteAsync(row);
+            if (row != null)
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 站点测试完成 site={row.Name} siteId={row.Id} status={_viewModel.StatusText}");
+        }
 
         private void OnPrimaryChecked(object sender, RoutedEventArgs e)
         {
-            if (ResolveRow(sender) is { } row) _viewModel.SetPrimary(row);
+            if (ResolveRow(sender) is { } row)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 设置主采集站 site={row.Name} siteId={row.Id}");
+                _viewModel.SetPrimary(row);
+            }
         }
 
         private void OnAdultFilterClick(object sender, RoutedEventArgs e)
@@ -56,7 +90,16 @@ namespace LibmpvIptvClient.Controls
                 var dialog = new VodAdultPasswordDialog(VodAdultPasswordDialog.PasswordAction.Enable,
                     (_, password, confirmation) => _viewModel.TryEnableAdultFilter(password, confirmation, out var error) ? null : error
                         ?? Localizer.S("Vod_Settings_ErrAdultPasswordRule", "密码不符合要求")) { Owner = Window.GetWindow(this) };
-                if (dialog.ShowDialog() != true) AdultFilterCheck.IsChecked = false;
+                var result = dialog.ShowDialog();
+                if (result != true)
+                {
+                    AdultFilterCheck.IsChecked = false;
+                    LibmpvIptvClient.Diagnostics.Logger.Info("[Vod] 启用成人保护已取消");
+                }
+                else
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Info("[Vod] 启用成人保护已确认");
+                }
             }
             else
             {
@@ -64,9 +107,19 @@ namespace LibmpvIptvClient.Controls
                 var dialog = new VodAdultPasswordDialog(VodAdultPasswordDialog.PasswordAction.Disable,
                     (password, _, _) => _viewModel.TryDisableAdultFilter(password, out var error) ? null : error
                         ?? Localizer.S("Vod_Settings_ErrAdultPasswordWrong", "当前密码不正确")) { Owner = Window.GetWindow(this) };
-                if (dialog.ShowDialog() != true) AdultFilterCheck.IsChecked = true;
+                var result = dialog.ShowDialog();
+                if (result != true)
+                {
+                    AdultFilterCheck.IsChecked = true;
+                    LibmpvIptvClient.Diagnostics.Logger.Info("[Vod] 关闭成人保护已取消");
+                }
+                else
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Info("[Vod] 关闭成人保护已确认");
+                }
             }
             AdultFilterCheck.IsChecked = _viewModel.AdultFilterEnabled;
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 成人保护状态已更新 enabled={_viewModel.AdultFilterEnabled}");
         }
 
         private void OnAdultPasswordClick(object sender, RoutedEventArgs e)
@@ -75,7 +128,8 @@ namespace LibmpvIptvClient.Controls
             var dialog = new VodAdultPasswordDialog(VodAdultPasswordDialog.PasswordAction.Change,
                 (current, next, confirmation) => _viewModel.TryChangeAdultPassword(current, next, confirmation, out var error) ? null : error
                     ?? Localizer.S("Vod_Settings_ErrAdultPasswordWrong", "当前密码不正确")) { Owner = Window.GetWindow(this) };
-            dialog.ShowDialog();
+            var result = dialog.ShowDialog();
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 修改成人保护密码{(result == true ? "已确认" : "已取消")}");
         }
     }
 }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -27,14 +27,24 @@ namespace LibmpvIptvClient.Services.Vod
 
         public static async Task<VodSourceTestResult> TestAsync(VodSettings? settings, VodSourceRef source, CancellationToken cancellationToken)
         {
-            if (settings == null || source == null) return VodSourceTestResult.Failed("unavailable");
+            if (settings == null || source == null)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 源测速跳过 site={source?.SiteName} siteId={source?.SiteId} kind=api reason=missing-arguments");
+                return VodSourceTestResult.Failed("unavailable");
+            }
             var site = settings.Sites?.FirstOrDefault(s => string.Equals(s.Id, source.SiteId, StringComparison.Ordinal));
             if (site == null || !site.Enabled || string.IsNullOrWhiteSpace(site.Api))
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 源测速跳过 site={source.SiteName} siteId={source.SiteId} kind=api reason={(site == null ? "site-missing" : (!site.Enabled ? "site-disabled" : "empty-api"))}");
                 return VodSourceTestResult.Failed("unavailable");
+            }
             var url = !string.IsNullOrWhiteSpace(source.VodId)
                 ? VodApiUrl.DetailUrl(site.Api, source.VodId)
                 : VodApiUrl.CategoryListUrl(site.Api);
-            return await MeasureAsync(VodHttpClient.Instance, url, cancellationToken).ConfigureAwait(false);
+            var watch = Stopwatch.StartNew();
+            var result = await MeasureAsync(VodHttpClient.Instance, url, cancellationToken).ConfigureAwait(false);
+            LogResult("api", source, url, result, watch.ElapsedMilliseconds);
+            return result;
         }
 
         /// <summary>
@@ -49,9 +59,18 @@ namespace LibmpvIptvClient.Services.Vod
             string? playUrl,
             CancellationToken cancellationToken)
         {
-            if (settings == null || source == null) return VodSourceTestResult.Failed("unavailable");
-            if (string.IsNullOrWhiteSpace(playUrl)) return await TestAsync(settings, source, cancellationToken).ConfigureAwait(false);
+            if (settings == null || source == null)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 源测速跳过 site={source?.SiteName} siteId={source?.SiteId} kind=media reason=missing-arguments");
+                return VodSourceTestResult.Failed("unavailable");
+            }
+            if (string.IsNullOrWhiteSpace(playUrl))
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 源测速回退API site={source.SiteName} siteId={source.SiteId} reason=empty-play-url");
+                return await TestAsync(settings, source, cancellationToken).ConfigureAwait(false);
+            }
             var timeout = TimeSpan.FromSeconds(8);
+            var watch = Stopwatch.StartNew();
             try
             {
                 var mediaUrl = playUrl!;
@@ -59,19 +78,38 @@ namespace LibmpvIptvClient.Services.Vod
                 {
                     mediaUrl = await VodPlayUrlExtractor.ExtractAsync(mediaUrl, Math.Clamp(settings.TimeoutSeconds, 3, 30), cancellationToken).ConfigureAwait(false);
                     if (string.IsNullOrWhiteSpace(mediaUrl))
+                    {
+                        LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 源测速回退API site={source.SiteName} siteId={source.SiteId} pageUrl={playUrl} reason=extract-failed elapsed={watch.ElapsedMilliseconds}ms");
                         return await TestAsync(settings, source, cancellationToken).ConfigureAwait(false);
+                    }
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 源测速解析到媒体地址 site={source.SiteName} siteId={source.SiteId} pageUrl={playUrl} mediaUrl={mediaUrl} elapsed={watch.ElapsedMilliseconds}ms");
                 }
                 var result = await MeasureMediaAsync(VodHttpClient.Instance, mediaUrl, timeout, cancellationToken).ConfigureAwait(false);
-                return result.Ok ? result : await TestAsync(settings, source, cancellationToken).ConfigureAwait(false);
+                if (result.Ok)
+                {
+                    LogResult("media", source, mediaUrl, result, watch.ElapsedMilliseconds);
+                    return result;
+                }
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 源媒体测速失败，回退API测速 site={source.SiteName} siteId={source.SiteId} mediaUrl={mediaUrl} reason={result.Error} elapsed={watch.ElapsedMilliseconds}ms");
+                return await TestAsync(settings, source, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 throw;
             }
-            catch
+            catch (Exception ex)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 源媒体测速异常 site={source.SiteName} siteId={source.SiteId} playUrl={playUrl} elapsed={watch.ElapsedMilliseconds}ms error={ex.Message}");
                 return VodSourceTestResult.Failed("unavailable");
             }
+        }
+
+        static void LogResult(string kind, VodSourceRef? source, string url, VodSourceTestResult result, long elapsedMs)
+        {
+            if (result.Ok)
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 源测速成功 kind={kind} site={source?.SiteName} siteId={source?.SiteId} url={url} latencyMs={result.LatencyMs} bytes={result.Bytes} speedBps={result.BytesPerSecond:0} elapsed={elapsedMs}ms");
+            else
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 源测速失败 kind={kind} site={source?.SiteName} siteId={source?.SiteId} url={url} reason={result.Error} elapsed={elapsedMs}ms");
         }
 
         internal static async Task<VodSourceTestResult> MeasureMediaAsync(

@@ -492,11 +492,11 @@ namespace LibmpvIptvClient.Services.WebRemote
             try
             {
                 var certificateOnly = new X509Certificate2(pkcs12);
-                Logger.Error($"[WebRemote] Certificate part parses: subject={certificateOnly.Subject}");
+                Logger.Info($"[WebRemote] 证书部分解析成功 subject={certificateOnly.Subject}");
             }
             catch (Exception ex)
             {
-                Logger.Error($"[WebRemote] Certificate part does not parse: {ex.GetType().Name} hr=0x{ex.HResult:X8}: {ex.Message}");
+                Logger.Warn($"[WebRemote] 证书部分无法解析 error={ex.GetType().Name} hr=0x{ex.HResult:X8}: {ex.Message}");
             }
 
             ProbeKeyStore();
@@ -524,12 +524,12 @@ namespace LibmpvIptvClient.Services.WebRemote
 
                 using var key = CngKey.Create(CngAlgorithm.Rsa, name, parameters);
                 var persisted = CngKey.Exists(name, CngProvider.MicrosoftSoftwareKeyStorageProvider);
-                Logger.Error($"[WebRemote] Key container can be created: name={name} persisted={persisted}");
+                Logger.Info($"[WebRemote] CNG 密钥容器可创建 name={name} persisted={persisted}");
                 key.Delete();
             }
             catch (Exception ex)
             {
-                Logger.Error($"[WebRemote] Key container cannot be created: {ex.GetType().Name} hr=0x{ex.HResult:X8}: {ex.Message}");
+                Logger.Warn($"[WebRemote] CNG 密钥容器无法创建 error={ex.GetType().Name} hr=0x{ex.HResult:X8}: {ex.Message}");
             }
 
             var keysDirectory = Path.Combine(
@@ -542,23 +542,23 @@ namespace LibmpvIptvClient.Services.WebRemote
                 var probe = Path.Combine(keysDirectory, "srcbox-probe-" + Guid.NewGuid().ToString("N") + ".tmp");
                 File.WriteAllText(probe, "probe");
                 File.Delete(probe);
-                Logger.Error($"[WebRemote] Key store directory is writable: {keysDirectory}");
+                Logger.Info($"[WebRemote] 密钥存储目录可写 path={keysDirectory}");
             }
             catch (Exception ex)
             {
-                Logger.Error($"[WebRemote] Key store directory is not writable: {keysDirectory}: {ex.GetType().Name} hr=0x{ex.HResult:X8}: {ex.Message}");
+                Logger.Warn($"[WebRemote] 密钥存储目录不可写 path={keysDirectory} error={ex.GetType().Name} hr=0x{ex.HResult:X8}: {ex.Message}");
             }
 
             try
             {
                 var parameters = new CspParameters(1) { KeyContainerName = name };
                 using var rsa = new RSACryptoServiceProvider(2048, parameters);
-                Logger.Error($"[WebRemote] CAPI key container can be created: {rsa.CspKeyContainerInfo.KeyContainerName}");
+                Logger.Info($"[WebRemote] CAPI 密钥容器可创建 name={rsa.CspKeyContainerInfo.KeyContainerName}");
                 rsa.PersistKeyInCsp = false;
             }
             catch (Exception ex)
             {
-                Logger.Error($"[WebRemote] CAPI key container cannot be created: {ex.GetType().Name} hr=0x{ex.HResult:X8}: {ex.Message}");
+                Logger.Warn($"[WebRemote] CAPI 密钥容器无法创建 error={ex.GetType().Name} hr=0x{ex.HResult:X8}: {ex.Message}");
             }
         }
 
@@ -581,17 +581,17 @@ namespace LibmpvIptvClient.Services.WebRemote
                     {
                         var bytes = certificate.Export(X509ContentType.Pfx, password);
                         using var reloaded = new X509Certificate2(bytes, password, X509KeyStorageFlags.Exportable);
-                        Logger.Error($"[WebRemote] Round trip with a {flavour} password works (hasKey={reloaded.HasPrivateKey})");
+                        Logger.Info($"[WebRemote] 证书往返探测成功 password={flavour} hasKey={reloaded.HasPrivateKey}");
                     }
                     catch (Exception ex)
                     {
-                        Logger.Error($"[WebRemote] Round trip with a {flavour} password failed: {ex.GetType().Name} hr=0x{ex.HResult:X8}: {ex.Message}");
+                        Logger.Warn($"[WebRemote] 证书往返探测失败 password={flavour} error={ex.GetType().Name} hr=0x{ex.HResult:X8}: {ex.Message}");
                     }
                 }
             }
             catch (Exception ex)
             {
-                Logger.Error($"[WebRemote] Password probe could not run: {ex.GetType().Name}: {ex.Message}");
+                Logger.Warn($"[WebRemote] 证书密码探测无法执行 error={ex.GetType().Name}: {ex.Message}");
             }
         }
 

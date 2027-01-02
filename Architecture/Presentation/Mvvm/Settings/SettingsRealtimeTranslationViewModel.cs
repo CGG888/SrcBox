@@ -496,6 +496,7 @@ public sealed class TranslationProviderRow : ObservableObject
         set
         {
             if (!SetProperty(ref _model, value ?? "")) return;
+            Diagnostics.Logger.Debug($"[Translation] 翻译提供方模型变更 provider={Name} providerId={Id} model={_model}");
             if (!_suppressLinkage && IsOpenAiCompatible && !IsCustomProvider)
             {
                 _modelDrivenLinkage = true;
@@ -862,6 +863,7 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
                 foreach (TranslationProviderRow row in e.NewItems) row.PropertyChanged += OnProviderRowChanged;
             OnPropertyChanged(nameof(HasProviders));
         };
+        Diagnostics.Logger.Debug("[Translation] 实时字幕设置视图模型已创建");
         LoadFrom(new RealtimeTranslationConfig());
     }
 
@@ -982,6 +984,7 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
         var source = (settings ?? new RealtimeTranslationConfig()).Clone();
         source.Normalize();
         _loaded = source.Clone();
+        Diagnostics.Logger.Debug($"[Translation] 实时字幕设置已加载 enabled={source.Enabled} source={source.SourceLanguage} target={source.TargetLanguage} providers={source.Providers.Count} styleMode={source.Style?.SubtitleMode ?? ""}");
 
         Enabled = source.Enabled;
         AutoStartOnPlay = source.AutoStartOnPlay;
@@ -1073,6 +1076,7 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
             Providers = Providers.Select(p => p.BuildConfig()).ToList()
         };
         config.Normalize();
+        Diagnostics.Logger.Info($"[Translation] 实时字幕配置已构建 providerCount={config.Providers.Count} enabledProviders={config.Providers.Count(p => p.Enabled)} source={config.SourceLanguage} target={config.TargetLanguage} batchWindow={config.BatchWindowMs}ms timeout={config.TimeoutMs}ms fallback={config.FallbackToOriginal}");
         return config;
     }
 
@@ -1135,16 +1139,19 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
             if (p.Kind == TranslationProviderKind.OpenAiCompatible && p.Enabled &&
                 !p.IsReserved && string.IsNullOrWhiteSpace(p.BaseUrl))
             {
+                Diagnostics.Logger.Warn($"[Translation] 实时字幕配置校验失败 reason=base_url_missing provider={p.Name} providerId={p.Id} kind={p.Kind}");
                 return string.Format(Localizer.S("RealtimeTranslation_ErrBaseUrlRequired",
                     "Provider “{0}” requires a BaseUrl."), string.IsNullOrWhiteSpace(p.Name) ? "OpenAI" : p.Name);
             }
             if ((p.Kind == TranslationProviderKind.AzureTranslator || p.Kind == TranslationProviderKind.BaiduTranslate) && p.Enabled &&
                 string.IsNullOrWhiteSpace(p.BaseUrl))
             {
+                Diagnostics.Logger.Warn($"[Translation] 实时字幕配置校验失败 reason=base_url_missing provider={p.Name} providerId={p.Id} kind={p.Kind}");
                 return string.Format(Localizer.S("RealtimeTranslation_ErrBaseUrlRequired",
                     "Provider “{0}” requires a BaseUrl."), string.IsNullOrWhiteSpace(p.Name) ? p.Kind.ToString() : p.Name);
             }
         }
+        Diagnostics.Logger.Debug($"[Translation] 实时字幕配置校验通过 providers={Providers.Count}");
         return null;
     }
 
@@ -1153,6 +1160,7 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
         var style = new SubtitleStyleConfig();
         style.Normalize();
         ApplyStyle(style);
+        Diagnostics.Logger.Info("[Translation] 实时字幕样式已重置为默认");
     }
 
     private void ApplyStyle(SubtitleStyleConfig style)
@@ -1205,29 +1213,47 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
     // ---- Provider management ----
     public TranslationProviderRow AddPreset(string presetId)
     {
+        Diagnostics.Logger.Debug($"[Translation] 添加翻译提供方预设 presetId={presetId}");
         var config = TranslationProviderPresets.CreateConfig(presetId);
         var row = TranslationProviderRow.FromConfig(config);
         Providers.Add(row);
         SelectedProvider = row;
+        Diagnostics.Logger.Info($"[Translation] 翻译提供方已添加 presetId={presetId} provider={row.Name} providerId={row.Id} kind={row.Kind}");
         return row;
     }
 
     public void RemoveSelected()
     {
-        if (SelectedProvider == null) return;
+        if (SelectedProvider == null)
+        {
+            Diagnostics.Logger.Debug("[Translation] 移除翻译提供方跳过 reason=no_selection");
+            return;
+        }
         var index = Providers.IndexOf(SelectedProvider);
+        var removedName = SelectedProvider.Name;
+        var removedId = SelectedProvider.Id;
         Providers.Remove(SelectedProvider);
         SelectedProvider = Providers.Count == 0 ? null : Providers[Math.Clamp(index, 0, Providers.Count - 1)];
         OnPropertyChanged(nameof(HasSelectedProvider));
+        Diagnostics.Logger.Info($"[Translation] 翻译提供方已移除 provider={removedName} providerId={removedId} remaining={Providers.Count}");
     }
 
     public void MoveSelected(int delta)
     {
-        if (SelectedProvider == null) return;
+        if (SelectedProvider == null)
+        {
+            Diagnostics.Logger.Debug($"[Translation] 调整翻译提供方顺序跳过 reason=no_selection delta={delta}");
+            return;
+        }
         var oldIndex = Providers.IndexOf(SelectedProvider);
         var newIndex = oldIndex + delta;
-        if (oldIndex < 0 || newIndex < 0 || newIndex >= Providers.Count) return;
+        if (oldIndex < 0 || newIndex < 0 || newIndex >= Providers.Count)
+        {
+            Diagnostics.Logger.Debug($"[Translation] 调整翻译提供方顺序跳过 reason=out_of_range provider={SelectedProvider.Name} from={oldIndex} to={newIndex} count={Providers.Count}");
+            return;
+        }
         Providers.Move(oldIndex, newIndex);
+        Diagnostics.Logger.Info($"[Translation] 翻译提供方顺序已调整 provider={SelectedProvider.Name} from={oldIndex} to={newIndex}");
         OnPropertyChanged(nameof(SelectedProvider));
         SelectedProviderChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -1235,7 +1261,12 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
     public async Task TestSelectedAsync(CancellationToken cancellationToken = default)
     {
         var row = SelectedProvider;
-        if (row == null || IsTesting) return;
+        if (row == null || IsTesting)
+        {
+            Diagnostics.Logger.Debug($"[Translation] 翻译测试跳过 reason={(row == null ? "no_selection" : "already_testing")}");
+            return;
+        }
+        Diagnostics.Logger.Info($"[Translation] 翻译测试开始 provider={row.Name} providerId={row.Id} kind={row.Kind} model={row.Model} source={SourceCode} target={TargetCode}");
         IsTesting = true;
         TestStatus = Localizer.S("RealtimeTranslation_TestRunning", "Testing connection...");
         try
@@ -1250,16 +1281,23 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
                 (int)Math.Clamp(TimeoutMs, 1000, 30000),
                 cancellationToken).ConfigureAwait(true);
             if (result.Success)
+            {
+                Diagnostics.Logger.Info($"[Translation] 翻译测试成功 provider={row.Name} providerId={row.Id} elapsed={result.LatencyMs}ms");
                 TestStatus = string.Format(
                     Localizer.S("RealtimeTranslation_TestOk", "Connected in {0} ms: “{1}” → “{2}”"),
                     result.LatencyMs, TestText, result.Text);
+            }
             else
+            {
+                Diagnostics.Logger.Warn($"[Translation] 翻译测试失败 provider={row.Name} providerId={row.Id} kind={result.ErrorKind} elapsed={result.LatencyMs}ms error={result.ErrorMessage}");
                 TestStatus = string.Format(
                     Localizer.S("RealtimeTranslation_TestFailed", "Failed ({0}): {1}"),
                     result.ErrorKind, result.ErrorMessage);
+            }
         }
         catch (Exception ex)
         {
+            Diagnostics.Logger.Error($"[Translation] 翻译测试异常 provider={row.Name} providerId={row.Id} error={ex.GetType().Name}: {ex.Message}");
             TestStatus = Localizer.S("RealtimeTranslation_TestFailedGeneric", "Connection test failed: ") + ex.Message;
         }
         finally
@@ -1271,7 +1309,12 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
     public async Task DiscoverModelsAsync(CancellationToken cancellationToken = default)
     {
         var row = SelectedProvider;
-        if (row == null || IsDiscoveringModels) return;
+        if (row == null || IsDiscoveringModels)
+        {
+            Diagnostics.Logger.Debug($"[Translation] 翻译模型发现跳过 reason={(row == null ? "no_selection" : "already_discovering")}");
+            return;
+        }
+        Diagnostics.Logger.Info($"[Translation] 翻译模型发现开始 provider={row.Name} providerId={row.Id} kind={row.Kind} baseUrl={row.BaseUrl}");
         IsDiscoveringModels = true;
         ModelStatus = Localizer.S("RealtimeTranslation_ModelsLoading", "Fetching model list...");
         try
@@ -1279,6 +1322,7 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
             var models = await _router.ListModelsAsync(row.BuildLiveConfig(), cancellationToken).ConfigureAwait(true);
             if (models.Count == 0)
             {
+                Diagnostics.Logger.Warn($"[Translation] 翻译模型发现结果为空 provider={row.Name} providerId={row.Id} cachedModels={_allModels.Count}");
                 // Empty response is treated like a failed refresh: keep any cached list intact.
                 if (_allModels.Count > 0)
                     ApplyModelFilter();
@@ -1291,6 +1335,7 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
             }
             else
             {
+                Diagnostics.Logger.Info($"[Translation] 翻译模型发现成功 provider={row.Name} providerId={row.Id} count={models.Count}");
                 _allModels.Clear();
                 _allModels.AddRange(models);
                 ApplyModelFilter();
@@ -1299,10 +1344,12 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
         }
         catch (OperationCanceledException)
         {
+            Diagnostics.Logger.Warn($"[Translation] 翻译模型发现已取消 provider={row.Name} providerId={row.Id}");
             ModelStatus = Localizer.S("RealtimeTranslation_ModelsFailed", "Failed to fetch models: ") + "Cancelled";
         }
         catch (Exception ex)
         {
+            Diagnostics.Logger.Error($"[Translation] 翻译模型发现失败 provider={row.Name} providerId={row.Id} error={ex.GetType().Name}: {ex.Message}");
             ModelStatus = Localizer.S("RealtimeTranslation_ModelsFailed", "Failed to fetch models: ") + ex.Message;
         }
         finally
@@ -1320,6 +1367,7 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
         if (row == null) return;
         var cached = _modelCache.Get(CacheKeyFor(row));
         if (cached.Count == 0) return;
+        Diagnostics.Logger.Debug($"[Translation] 翻译模型缓存已加载 providerId={row.Id} count={cached.Count}");
         _allModels.Clear();
         _allModels.AddRange(cached);
         ApplyModelFilter();
@@ -1367,6 +1415,7 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
         var todayReq = _router.Usage.GetTodayRequests(row.Id);
         var todayChars = _router.Usage.GetTodayChars(row.Id);
         var monthChars = _router.Usage.GetMonthChars(row.Id);
+        Diagnostics.Logger.Debug($"[Translation] 翻译用量刷新 provider={row.Name} providerId={row.Id} todayRequests={todayReq} todayChars={todayChars} monthChars={monthChars}");
         var template = Localizer.S("RealtimeTranslation_UsageFormat",
             "Today: {0} requests / {1} chars · This month: {2} chars");
         UsageSummary = string.Format(template, todayReq, todayChars, monthChars);
@@ -1374,7 +1423,12 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
 
     public void ResetSelectedUsage()
     {
-        if (SelectedProvider == null) return;
+        if (SelectedProvider == null)
+        {
+            Diagnostics.Logger.Debug("[Translation] 重置翻译用量跳过 reason=no_selection");
+            return;
+        }
+        Diagnostics.Logger.Info($"[Translation] 重置翻译用量 provider={SelectedProvider.Name} providerId={SelectedProvider.Id}");
         _router.Usage.ResetProvider(SelectedProvider.Id);
         RefreshUsage();
     }
@@ -1397,6 +1451,7 @@ public sealed class SettingsRealtimeTranslationViewModel : ViewModelBase
             Models.Clear();
             OnPropertyChanged(nameof(HasModels));
             ModelStatus = "";
+            Diagnostics.Logger.Debug($"[Translation] 翻译提供方地址变更，已清空模型列表 provider={SelectedProvider?.Name ?? ""} property={e.PropertyName} baseUrl={SelectedProvider?.BaseUrl ?? ""}");
             if (SelectedProvider != null && SelectedProvider.IsOpenAiCompatible)
                 LoadCachedModels(SelectedProvider);
         }

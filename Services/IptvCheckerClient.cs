@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Net.Http;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
+using LibmpvIptvClient.Diagnostics;
 using LibmpvIptvClient.Models;
 using LibmpvIptvClient.Services;
 
@@ -28,36 +30,66 @@ namespace LibmpvIptvClient.Services
         public bool IsConfigured => !string.IsNullOrWhiteSpace(_baseUrl);
         public async Task<List<Channel>> LoadChannelsAsync()
         {
-            if (!IsConfigured) return new List<Channel>();
+            if (!IsConfigured)
+            {
+                Logger.Debug("[Source] Checker 频道加载跳过 reason=not_configured");
+                return new List<Channel>();
+            }
+            Logger.Debug($"[Source] Checker 频道加载开始 baseUrl={_baseUrl} jsonEndpoint={_jsonEndpoint} m3uEndpoint={_m3uEndpoint}");
             var ok = await TryLoadJson();
-            if (ok != null && ok.Count > 0) return ok;
+            if (ok != null && ok.Count > 0)
+            {
+                Logger.Debug($"[Source] Checker 频道加载完成 source=json count={ok.Count} baseUrl={_baseUrl}");
+                return ok;
+            }
+            string? m3uUrl = null;
             try
             {
-                var m3uUrl = BuildUrl(_m3uEndpoint);
-                return await _m3u.ParseFromUrlAsync(m3uUrl);
+                m3uUrl = BuildUrl(_m3uEndpoint);
+                var sw = Stopwatch.StartNew();
+                Logger.Debug($"[Source] Checker 回退 M3U 频道加载开始 url={m3uUrl} reason={(ok == null ? "json_failed" : "json_empty")}");
+                var channels = await _m3u.ParseFromUrlAsync(m3uUrl);
+                Logger.Debug($"[Source] Checker M3U 频道加载完成 url={m3uUrl} count={channels?.Count ?? 0} elapsed={sw.ElapsedMilliseconds}ms");
+                return channels;
             }
-            catch
+            catch (Exception ex)
             {
+                Logger.Warn($"[Source] Checker M3U 频道加载失败 url={m3uUrl ?? ""} baseUrl={_baseUrl} endpoint={_m3uEndpoint ?? ""}: {ex.GetType().Name}: {ex.Message}");
                 return new List<Channel>();
             }
         }
         async Task<List<Channel>?> TryLoadJson()
         {
+            var url = "";
             try
             {
-                var url = BuildUrl(_jsonEndpoint);
+                url = BuildUrl(_jsonEndpoint);
+                var sw = Stopwatch.StartNew();
+                Logger.Debug($"[Source] Checker JSON 频道加载开始 url={url}");
                 var txt = await _http.GetStringAsyncWithRetry(url);
                 var node = JsonNode.Parse(txt);
-                if (node == null) return null;
-                if (node is JsonArray arr) return ParseArray(arr);
+                if (node == null)
+                {
+                    Logger.Warn($"[Source] Checker JSON 解析为空，回退 M3U url={url} elapsed={sw.ElapsedMilliseconds}ms");
+                    return null;
+                }
+                List<Channel>? list = null;
+                if (node is JsonArray arr) list = ParseArray(arr);
                 if (node is JsonObject obj)
                 {
-                    if (obj.TryGetPropertyValue("channels", out var chs) && chs is JsonArray a2) return ParseArray(a2);
+                    if (obj.TryGetPropertyValue("channels", out var chs) && chs is JsonArray a2) list = ParseArray(a2);
                 }
-                return null;
+                if (list == null)
+                {
+                    Logger.Warn($"[Source] Checker JSON 结构无法识别，回退 M3U url={url} elapsed={sw.ElapsedMilliseconds}ms");
+                    return null;
+                }
+                Logger.Debug($"[Source] Checker JSON 频道加载完成 url={url} count={list.Count} elapsed={sw.ElapsedMilliseconds}ms");
+                return list;
             }
-            catch
+            catch (Exception ex)
             {
+                Logger.Warn($"[Source] Checker JSON 频道加载失败，回退 M3U url={url} reason={ex.GetType().Name}: {ex.Message}");
                 return null;
             }
         }

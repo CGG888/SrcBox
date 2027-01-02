@@ -117,14 +117,32 @@ namespace LibmpvIptvClient.Services
 
         public static void RecordSilentStart(UserDataStore? store, string? channelKey, string? url, DateTime utcNow)
         {
-            if (!Enabled || store == null || string.IsNullOrWhiteSpace(channelKey) || string.IsNullOrWhiteSpace(url)) return;
-            TryUpdate(store, channelKey!, url!, stats => PlaybackProbeRules.RecordSilentStart(stats, utcNow));
+            if (!Enabled)
+            {
+                Logger.Debug("[Probe] 探测记忆记录跳过 outcome=silent_start reason=disabled");
+                return;
+            }
+            if (store == null || string.IsNullOrWhiteSpace(channelKey) || string.IsNullOrWhiteSpace(url))
+            {
+                Logger.Debug($"[Probe] 探测记忆记录跳过 outcome=silent_start reason=missing_context hasStore={store != null} channelKey={channelKey ?? ""} url={url ?? ""}");
+                return;
+            }
+            TryUpdate(store, channelKey!, url!, "outcome=silent_start", stats => PlaybackProbeRules.RecordSilentStart(stats, utcNow));
         }
 
         public static void RecordStableOutcome(UserDataStore? store, string? channelKey, string? url, bool success, DateTime utcNow)
         {
-            if (!Enabled || store == null || string.IsNullOrWhiteSpace(channelKey) || string.IsNullOrWhiteSpace(url)) return;
-            TryUpdate(store, channelKey!, url!, stats => PlaybackProbeRules.RecordStableOutcome(stats, success, utcNow));
+            if (!Enabled)
+            {
+                Logger.Debug("[Probe] 探测记忆记录跳过 outcome=stable reason=disabled");
+                return;
+            }
+            if (store == null || string.IsNullOrWhiteSpace(channelKey) || string.IsNullOrWhiteSpace(url))
+            {
+                Logger.Debug($"[Probe] 探测记忆记录跳过 outcome=stable reason=missing_context hasStore={store != null} channelKey={channelKey ?? ""} url={url ?? ""}");
+                return;
+            }
+            TryUpdate(store, channelKey!, url!, $"outcome={(success ? "stable_success" : "stable_failure")}", stats => PlaybackProbeRules.RecordStableOutcome(stats, success, utcNow));
         }
 
         public static bool ShouldStartWithStableProbe(UserDataStore? store, string? channelKey, string? url, DateTime utcNow)
@@ -137,18 +155,35 @@ namespace LibmpvIptvClient.Services
                 {
                     var data = store.PeekPlaybackProbeMemory();
                     if (data?.Sources == null || !data.Sources.TryGetValue(key, out var stats) || stats == null)
+                    {
+                        Logger.Debug($"[Probe] 稳定探测建议 key={key} recommend=False reason=no_entry");
                         return false;
-                    return PlaybackProbeRules.ShouldRecommendStable(stats, utcNow);
+                    }
+                    var recommend = PlaybackProbeRules.ShouldRecommendStable(stats, utcNow);
+                    if (Logger.IsLevelEnabled(LogLevel.Debug))
+                    {
+                        var (silent, success, failure) = PlaybackProbeRules.EffectiveWeights(stats, utcNow);
+                        var outcomes = success + failure;
+                        var reason = recommend ? "stable_recommended"
+                            : silent <= 0 ? "no_silent_start"
+                            : outcomes < PlaybackProbeRules.MinOutcomes ? "few_outcomes"
+                            : stats.Sessions < PlaybackProbeRules.MinSessions ? "few_sessions"
+                            : Math.Min(1.0, outcomes / PlaybackHealthRules.ConfidenceFullSamples) < PlaybackProbeRules.MinConfidence ? "low_confidence"
+                            : success / outcomes < PlaybackProbeRules.MinStableSuccessRatio ? "low_stable_success_ratio"
+                            : "unknown";
+                        Logger.Debug($"[Probe] 稳定探测建议 key={key} recommend={recommend} reason={reason} silentStartWeight={silent:0.##} stableSuccessWeight={success:0.##} stableFailureWeight={failure:0.##} sessions={stats.Sessions}");
+                    }
+                    return recommend;
                 }
             }
             catch (Exception ex)
             {
-                Logger.Warn($"[ProbeMemory] 读取探测记忆失败: {ex.GetType().Name}");
+                Logger.Warn($"[Probe] 读取探测记忆失败，回退快速探测 channelKey={channelKey} url={url}: {ex.GetType().Name}: {ex.Message}");
                 return false;
             }
         }
 
-        static void TryUpdate(UserDataStore store, string channelKey, string url, Action<SourceProbeMemoryStats> mutate)
+        static void TryUpdate(UserDataStore store, string channelKey, string url, string detail, Action<SourceProbeMemoryStats> mutate)
         {
             try
             {
@@ -160,17 +195,23 @@ namespace LibmpvIptvClient.Services
                     if (!data.Sources.TryGetValue(key, out var stats))
                     {
                         if (data.Sources.Count >= MaxEntries) Prune(data);
-                        if (data.Sources.Count >= MaxEntries) return;
+                        if (data.Sources.Count >= MaxEntries)
+                        {
+                            Logger.Debug($"[Probe] 探测记忆记录跳过 key={key} reason=capacity limit={MaxEntries} count={data.Sources.Count}");
+                            return;
+                        }
                         stats = new SourceProbeMemoryStats();
                         data.Sources[key] = stats;
+                        Logger.Debug($"[Probe] 探测记忆新增条目 key={key} count={data.Sources.Count}");
                     }
                     mutate(stats);
+                    Logger.Debug($"[Probe] 探测记忆已记录 key={key} {detail} silentStartWeight={stats.SilentStartWeight:0.##} stableSuccessWeight={stats.StableSuccessWeight:0.##} stableFailureWeight={stats.StableFailureWeight:0.##} sessions={stats.Sessions}");
                 }
                 store.SavePlaybackProbeMemory();
             }
             catch (Exception ex)
             {
-                Logger.Warn($"[ProbeMemory] 记录探测记忆失败: {ex.GetType().Name}");
+                Logger.Warn($"[Probe] 记录探测记忆失败 channelKey={channelKey} url={url}: {ex.GetType().Name}: {ex.Message}");
             }
         }
 
@@ -182,6 +223,7 @@ namespace LibmpvIptvClient.Services
                 .Select(kv => kv.Key)
                 .ToList();
             foreach (var key in stale) data.Sources.Remove(key);
+            Logger.Debug($"[Probe] 探测记忆裁剪 removed={stale.Count} remaining={data.Sources.Count} limit={MaxEntries}");
         }
     }
 }

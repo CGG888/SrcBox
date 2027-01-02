@@ -1,4 +1,5 @@
 using System;
+using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient.Architecture.Application.Player
 {
@@ -93,6 +94,7 @@ namespace LibmpvIptvClient.Architecture.Application.Player
             {
                 SoftwareFallback = true;
                 Reason = MultiScreenDecodeFallbackReason.HardwareUnavailable;
+                Logger.Debug($"[Playback] 多屏解码守卫回退 reason=HardwareUnavailable hwdecCurrent={(string.IsNullOrWhiteSpace(sample.HwdecCurrent) ? "<empty>" : sample.HwdecCurrent)} elapsedSinceLoad={elapsed:0.#}s timePos={(sample.TimePos?.ToString("0.##") ?? "n/a")}");
                 return Reason;
             }
 
@@ -115,6 +117,7 @@ namespace LibmpvIptvClient.Architecture.Application.Player
                 {
                     SoftwareFallback = true;
                     Reason = MultiScreenDecodeFallbackReason.FrameDrops;
+                    Logger.Debug($"[Playback] 多屏解码守卫回退 reason=FrameDrops consecutiveDropChecks={_consecutiveDropChecks} frameDropCount={sample.FrameDropCount ?? 0} threshold={ConsecutiveDropChecks}");
                 }
             }
             else
@@ -188,6 +191,10 @@ namespace LibmpvIptvClient.Architecture.Application.Player
             // A user pause is intentional; do not reconnect a paused tile.
             if (sample.Paused)
             {
+                if (LastCondition != MultiScreenPlaybackCondition.Healthy)
+                {
+                    Logger.Debug($"[Playback] 多屏监控状态转换 state={LastCondition}->Healthy reason=user_paused");
+                }
                 _lastProgressUtc = nowUtc;
                 _hasAnchor = false;
                 LastCondition = MultiScreenPlaybackCondition.Healthy;
@@ -197,6 +204,10 @@ namespace LibmpvIptvClient.Architecture.Application.Player
             var elapsedSinceLoad = (nowUtc - _loadStartedUtc).TotalSeconds;
             if (sample.EofReached || (sample.IdleActive && elapsedSinceLoad >= StartupGraceSeconds))
             {
+                if (LastCondition != MultiScreenPlaybackCondition.Ended)
+                {
+                    Logger.Debug($"[Playback] 多屏监控状态转换 state={LastCondition}->Ended reason={(sample.EofReached ? "eof" : "idle_active")} elapsedSinceLoad={elapsedSinceLoad:0.#}s");
+                }
                 LastCondition = MultiScreenPlaybackCondition.Ended;
                 return LastCondition;
             }
@@ -205,6 +216,10 @@ namespace LibmpvIptvClient.Architecture.Application.Player
             {
                 if (!_hasAnchor || Math.Abs(pos - _anchorPos) > PositionEpsilonSeconds)
                 {
+                    if (LastCondition != MultiScreenPlaybackCondition.Healthy)
+                    {
+                        Logger.Debug($"[Playback] 多屏监控状态转换 state={LastCondition}->Healthy reason=position_advanced timePos={pos:0.##}");
+                    }
                     _hasAnchor = true;
                     _anchorPos = pos;
                     _lastProgressUtc = nowUtc;
@@ -214,10 +229,15 @@ namespace LibmpvIptvClient.Architecture.Application.Player
             }
 
             var stalledSeconds = (nowUtc - _lastProgressUtc).TotalSeconds;
-            LastCondition = stalledSeconds >= StallThresholdSeconds
+            var nextCondition = stalledSeconds >= StallThresholdSeconds
                 ? MultiScreenPlaybackCondition.Stalled
                 : MultiScreenPlaybackCondition.Healthy;
-            return LastCondition;
+            if (nextCondition != LastCondition)
+            {
+                Logger.Debug($"[Playback] 多屏监控状态转换 state={LastCondition}->{nextCondition} stalled={stalledSeconds:0.#}s threshold={StallThresholdSeconds}s pausedForCache={sample.PausedForCache} timePos={(sample.TimePos?.ToString("0.##") ?? "n/a")}");
+            }
+            LastCondition = nextCondition;
+            return nextCondition;
         }
 
         /// <summary>True once the current load has been alive long enough to be considered settled.</summary>

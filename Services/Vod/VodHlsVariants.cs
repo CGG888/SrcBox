@@ -93,7 +93,11 @@ namespace LibmpvIptvClient.Services.Vod
         public static async Task<IReadOnlyList<VodHlsVariant>> LoadAsync(HttpClient client, string mediaUrl, CancellationToken cancellationToken)
         {
             if (client == null || string.IsNullOrWhiteSpace(mediaUrl)) return Array.Empty<VodHlsVariant>();
-            if (!Uri.TryCreate(mediaUrl, UriKind.Absolute, out var uri)) return Array.Empty<VodHlsVariant>();
+            if (!Uri.TryCreate(mediaUrl, UriKind.Absolute, out var uri))
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] HLS清晰度解析跳过 mediaUrl={mediaUrl} reason=invalid-url");
+                return Array.Empty<VodHlsVariant>();
+            }
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -101,16 +105,26 @@ namespace LibmpvIptvClient.Services.Vod
                 using var request = new HttpRequestMessage(HttpMethod.Get, uri);
                 request.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36");
                 using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode) return Array.Empty<VodHlsVariant>();
+                if (!response.IsSuccessStatusCode)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] HLS清晰度解析失败 mediaUrl={mediaUrl} status={(int)response.StatusCode}");
+                    return Array.Empty<VodHlsVariant>();
+                }
                 var text = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
-                return Parse(text, mediaUrl);
+                var variants = Parse(text, mediaUrl);
+                if (variants.Count > 0)
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] HLS清晰度解析成功 mediaUrl={mediaUrl} count={variants.Count} labels={string.Join("/", variants.Select(v => v.Label))}");
+                else
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] HLS清单无多清晰度 mediaUrl={mediaUrl} reason=media-playlist-or-single");
+                return variants;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 throw;
             }
-            catch
+            catch (Exception ex)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] HLS清晰度解析异常 mediaUrl={mediaUrl} error={ex.Message}");
                 return Array.Empty<VodHlsVariant>();
             }
         }

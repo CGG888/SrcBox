@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using LibmpvIptvClient.Architecture.Application.Player;
+using LibmpvIptvClient.Diagnostics;
 using LibmpvIptvClient.Models;
 
 namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
@@ -131,9 +132,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
         public async Task RunAsync(CancellationToken cancellationToken)
         {
-            if (ChannelCount == 0) return;
+            if (ChannelCount == 0)
+            {
+                Logger.Debug("[Browse] 轮转会话跳过 action=run reason=no-channels");
+                return;
+            }
             int cursor = 0;
             int slotCursor = 0;
+            Logger.Debug($"[Browse] 轮转会话启动 grid={SlotCount} channels={ChannelCount} dwell={_dwellMs}ms startTimeout={_startTimeoutMs}ms frameInterval={_frameIntervalMs}ms cooldown={_failureCooldownMs}ms");
             try
             {
                 while (!cancellationToken.IsCancellationRequested)
@@ -145,6 +151,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                         SetActive(-1);
                         var wait = earliestRetryUtc - now;
                         if (wait < TimeSpan.FromMilliseconds(10)) wait = TimeSpan.FromMilliseconds(10);
+                        Logger.Debug($"[Browse] 暂无就绪频道，等待重试 waitMs={(int)wait.TotalMilliseconds}");
                         await Task.Delay(wait, cancellationToken).ConfigureAwait(false);
                         continue;
                     }
@@ -170,12 +177,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     Publish(index, BrowseSlotState.Loading, null, null);
 
                     string? url = null;
-                    try { url = _resolveUrl(channel); } catch (Exception ex) { Diagnostics.Logger.Debug($"[Browse] resolve {channel.Name}: {ex.Message}"); }
+                    try { url = _resolveUrl(channel); } catch (Exception ex) { Logger.Debug($"[Browse] 解析轮转地址异常 channel='{channel.Name}' error={ex.GetType().Name} message={ex.Message}"); }
                     if (string.IsNullOrWhiteSpace(url))
                     {
+                        Logger.Warn($"[Browse] 轮转频道没有可用地址 slot={index + 1} channel='{channel.Name}' action=skip");
                         MarkUnavailable(index, playlistIndex, null);
                         continue;
                     }
+                    Logger.Debug($"[Browse] 轮转加载 slot={index + 1} channel='{channel.Name}' position={playlistIndex + 1}/{ChannelCount} url={url}");
 
                     bool started = false;
                     try
@@ -186,7 +195,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     }
                     catch (Exception ex)
                     {
-                        Diagnostics.Logger.Debug($"[Browse] load {channel.Name}: {ex.Message}");
+                        Logger.Debug($"[Browse] 加载轮转预览异常 channel='{channel.Name}' error={ex.GetType().Name} message={ex.Message}");
                     }
 
                     var clock = Stopwatch.StartNew();
@@ -204,9 +213,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
                     if (!started)
                     {
+                        Logger.Warn($"[Browse] 轮转频道启动超时 slot={index + 1} channel='{channel.Name}' timeout={_startTimeoutMs}ms action=unavailable");
                         MarkUnavailable(index, playlistIndex, null);
                         continue;
                     }
+                    Logger.Debug($"[Browse] 轮转预览就绪 slot={index + 1} channel='{channel.Name}' elapsed={clock.ElapsedMilliseconds}ms");
 
                     var dwellClock = Stopwatch.StartNew();
                     while (!cancellationToken.IsCancellationRequested && dwellClock.ElapsedMilliseconds < _dwellMs)
@@ -228,6 +239,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             {
                 SetActive(-1);
                 try { _engine.Stop(); } catch { }
+                Logger.Debug("[Browse] 轮转会话结束");
             }
         }
 
@@ -260,7 +272,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             try { frame = null; if (!_engine.TryCaptureFrame(out frame) || frame == null || frame.Pixels.Length == 0) return false; }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Debug($"[Browse] capture {_channels[playlistIndex]?.Name}: {ex.Message}");
+                Logger.Debug($"[Browse] 抓取轮转帧异常 channel='{_channels[playlistIndex]?.Name}' error={ex.GetType().Name} message={ex.Message}");
                 return false;
             }
             if (frame.Width <= 0 || frame.Height <= 0 || frame.Pixels.Length < frame.Width * frame.Height * 4) return false;
@@ -285,6 +297,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             {
                 // Keep the last decoded frame on screen; it is a snapshot until the next rotation.
                 Publish(previous, BrowseSlotState.Frozen, null, null);
+                Logger.Debug($"[Browse] 上一个预览格冻结 slot={previous + 1} channel='{_slotChannels[previous]?.Name}'");
             }
             try { ActiveSlotChanged?.Invoke(index); } catch { }
         }
@@ -313,6 +326,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             if (_disposed) return;
             _disposed = true;
             _engine.Dispose();
+            Logger.Debug("[Browse] 轮转会话已释放");
         }
     }
 }

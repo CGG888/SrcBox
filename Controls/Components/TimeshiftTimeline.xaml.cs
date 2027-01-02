@@ -251,7 +251,7 @@ namespace LibmpvIptvClient
             try { ApplyCompactMode(compact); }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Timeline] SetCompactMode failed: {ex.Message}");
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Timeshift] 切换时间轴紧凑布局失败 error={ex.GetType().Name} message={ex.Message}");
             }
         }
 
@@ -305,7 +305,7 @@ namespace LibmpvIptvClient
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Timeline] SetTimelineState failed: {ex.Message}");
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Timeshift] 应用时间轴快照失败 error={ex.GetType().Name} message={ex.Message}");
             }
         }
 
@@ -363,7 +363,7 @@ namespace LibmpvIptvClient
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Timeline] SetProgrammeWindow failed: {ex.Message}");
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Timeshift] 设置节目时间窗口失败 error={ex.GetType().Name} message={ex.Message}");
             }
         }
 
@@ -566,7 +566,7 @@ namespace LibmpvIptvClient
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Timeline] render failed: {ex.Message}");
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Timeshift] 渲染时间轴失败 error={ex.GetType().Name} message={ex.Message}");
             }
         }
 
@@ -1165,7 +1165,7 @@ namespace LibmpvIptvClient
             StopWheelAnimation();
             if (!_manualWindow) return;
             _manualWindow = false;
-            LibmpvIptvClient.Diagnostics.Logger.Info($"[Timeline] browse window dropped: {reason}");
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Timeshift] 退出时间轴浏览窗口 reason={reason}");
         }
 
         void BtnPrevSegment_Click(object sender, RoutedEventArgs e) => PageSegment(-1);
@@ -1182,13 +1182,13 @@ namespace LibmpvIptvClient
             {
                 var anchor = _manualWindow ? _manualAnchor : _cursor;
                 var target = TimelineBandMetrics.PageAnchor(_programmes, anchor, _windowSpan, direction);
-                LibmpvIptvClient.Diagnostics.Logger.Info($"[Timeline] page {direction} anchor={anchor:HH:mm} -> {target:HH:mm}");
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Timeshift] 时间轴翻页 direction={(direction < 0 ? "prev" : "next")} anchor={anchor:HH:mm} target={target:HH:mm}");
                 MarkManualWindow(target);
                 Render();
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Timeline] segment page failed: {ex.Message}");
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Timeshift] 时间轴翻页失败 error={ex.GetType().Name} message={ex.Message}");
             }
         }
 
@@ -1215,15 +1215,17 @@ namespace LibmpvIptvClient
                 var programme = index >= 0 ? _programmes[index] : null;
                 if (programme != null && ResolveAt(programme.Start, programme.End).Action == TimelineSegmentAction.Book)
                 {
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Timeshift] 时间轴刻度点击 action=book-program time={time:yyyy-MM-dd HH:mm:ss} program={programme.Name} start={programme.Start:yyyy-MM-dd HH:mm:ss}");
                     ProgrammeSelected?.Invoke(programme);
                     return;
                 }
 
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Timeshift] 时间轴刻度点击 action=seek-time time={time:yyyy-MM-dd HH:mm:ss}");
                 TimeSeekRequested?.Invoke(time);
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Timeline] ruler click failed: {ex.Message}");
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Timeshift] 时间轴刻度点击失败 error={ex.GetType().Name} message={ex.Message}");
             }
         }
 
@@ -1273,6 +1275,7 @@ namespace LibmpvIptvClient
             if (glyphProgramme != null)
             {
                 e.Handled = true;
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Timeshift] 时间轴点击回放标记 action=replay-program program={glyphProgramme.Name} start={glyphProgramme.Start:yyyy-MM-dd HH:mm:ss}");
                 ProgrammeReplayRequested?.Invoke(glyphProgramme);
                 return;
             }
@@ -1366,6 +1369,7 @@ namespace LibmpvIptvClient
                             _previewTime = null;
                             SeekValue = MeterSecondsFor(target);
                             UpdateMarkers();
+                            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Timeshift] 时间轴拖动定位 target={target:yyyy-MM-dd HH:mm:ss} value={SeekValue:0.###}s");
                             SeekEnd?.Invoke(SeekValue);
                         }
                         break;
@@ -1380,9 +1384,11 @@ namespace LibmpvIptvClient
                         var time = TimelineBandMetrics.TimeAtPercent(_windowStart, _windowSpan, _dragStartPercent);
                         if (index >= 0 && _programmes[index].Start > DateTime.Now)
                         {
+                            LibmpvIptvClient.Diagnostics.Logger.Info($"[Timeshift] 时间轴点击 action=book-program time={time:yyyy-MM-dd HH:mm:ss} program={_programmes[index].Name} start={_programmes[index].Start:yyyy-MM-dd HH:mm:ss}");
                             ProgrammeSelected?.Invoke(_programmes[index]);
                             break;
                         }
+                        LibmpvIptvClient.Diagnostics.Logger.Info($"[Timeshift] 时间轴点击 action=seek-time time={time:yyyy-MM-dd HH:mm:ss}");
                         TimeSeekRequested?.Invoke(time);
                         break;
                 }
@@ -1441,6 +1447,7 @@ namespace LibmpvIptvClient
                 _wheelTargetAnchor = target;
 
                 if (_wheelTargetAnchor != _manualAnchor) StartWheelAnimation();
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Timeshift] 时间轴滚轮浏览 minutes={minutes:0.##} target={target:HH:mm}");
                 e.Handled = true;
                 return true;
             }
@@ -1576,6 +1583,7 @@ namespace LibmpvIptvClient
         void BtnMute_Click(object sender, RoutedEventArgs e)
         {
             SetMuted(!_muted);
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Timeshift] 时间轴静音按钮 muted={_muted}");
             VolumeChanged?.Invoke(SliderVolume.Volume);
             MuteChanged?.Invoke(_muted);
         }

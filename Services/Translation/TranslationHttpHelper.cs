@@ -45,6 +45,7 @@ namespace LibmpvIptvClient.Services.Translation
                 if (kind is TranslationErrorKind.InvalidResponse or TranslationErrorKind.RateLimited or TranslationErrorKind.Server)
                     kind = TranslationErrorKind.Quota;
             }
+            Diagnostics.Logger.Debug($"[Translation] HTTP 失败分类 provider={providerName} providerId={providerId} status={statusCode} kind={kind} retryAfter={retryAfterSeconds}s");
 
             var detail = string.IsNullOrWhiteSpace(message) ? "" : message;
             var text = kind switch
@@ -112,6 +113,7 @@ namespace LibmpvIptvClient.Services.Translation
                 return TranslationResult.Fail(TranslationErrorKind.Network, "Network error: " + ex.Message, providerId, providerName);
             if (ex is JsonException)
                 return TranslationResult.Fail(TranslationErrorKind.InvalidResponse, "Invalid JSON response.", providerId, providerName);
+            Diagnostics.Logger.Debug($"[Translation] 翻译异常分类 provider={providerName} providerId={providerId} exception={ex.GetType().Name} message={ex.Message}");
             return TranslationResult.Fail(TranslationErrorKind.InvalidResponse, ex.Message, providerId, providerName);
         }
 
@@ -124,8 +126,9 @@ namespace LibmpvIptvClient.Services.Translation
                 // Model catalogues (OpenRouter, Gemini, Cloudflare) can be several hundred KB.
                 return Truncate(body, 2_000_000);
             }
-            catch
+            catch (Exception ex)
             {
+                Diagnostics.Logger.Debug($"[Translation] 读取翻译响应体失败 error={ex.GetType().Name}: {ex.Message}");
                 return "";
             }
         }

@@ -112,13 +112,20 @@ public sealed class UpdatePackageStore
             var meta = JsonSerializer.Deserialize<UpdatePackageMetadata>(json, JsonOptions);
             if (meta == null) return null;
             if (!string.Equals(UpdateChannelOptions.Normalize(meta.Channel), UpdateChannelOptions.ToTag(channel), StringComparison.Ordinal))
+            {
+                Logger.Debug($"[Update] 安装包元数据通道不匹配，忽略: path={path} expected_channel={UpdateChannelOptions.ToTag(channel)} actual_channel={meta.Channel} outcome=ignored");
                 return null;
+            }
             if (!string.Equals((meta.Version ?? "").Trim(), (version ?? "").Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                Logger.Debug($"[Update] 安装包元数据版本不匹配，忽略: path={path} expected_version={version} actual_version={meta.Version} outcome=ignored");
                 return null;
+            }
             return meta;
         }
-        catch
+        catch (Exception ex)
         {
+            Logger.Warn($"[Update] 读取安装包元数据失败，按无元数据处理: channel={UpdateChannelOptions.ToTag(channel)} version={version} path={GetMetadataPath(channel, version)} reason={ex.Message} outcome=failed");
             return null;
         }
     }
@@ -139,7 +146,7 @@ public sealed class UpdatePackageStore
             }
             catch (Exception ex)
             {
-                Logger.Debug("[Update] 保存安装包元数据失败: " + ex.Message);
+                Logger.Warn($"[Update] 保存安装包元数据失败: channel={UpdateChannelOptions.ToTag(channel)} version={metadata.Version} path={GetMetadataPath(channel, metadata.Version)} reason={ex.Message} outcome=failed");
             }
         }
     }
@@ -157,6 +164,7 @@ public sealed class UpdatePackageStore
             Release = CopyRelease(release, channel),
         };
         SaveMetadata(channel, meta);
+        Logger.Debug($"[Update] 安装包元数据已创建: channel={meta.Channel} version={meta.Version} file={meta.FileName} outcome=ok");
         return meta;
     }
 
@@ -185,7 +193,10 @@ public sealed class UpdatePackageStore
             if (meta == null) return null;
             if (!string.Equals(meta.State, CompletedState, StringComparison.OrdinalIgnoreCase))
                 return null;
-            return ValidateCompleted(channel, meta);
+            var package = ValidateCompleted(channel, meta);
+            if (package != null)
+                Logger.Debug($"[Update] 找到已完成的本地安装包: channel={UpdateChannelOptions.ToTag(channel)} version={release.Version} path={package.FilePath} size_bytes={package.SizeBytes}");
+            return package;
         }
         catch
         {
@@ -207,6 +218,7 @@ public sealed class UpdatePackageStore
             var length = new FileInfo(part).Length;
             if (length <= 0) return null;
             if (meta.TotalBytes > 0 && length > meta.TotalBytes) return null;
+            Logger.Debug($"[Update] 找到可续传的断点: channel={UpdateChannelOptions.ToTag(channel)} version={release.Version} part_path={part} downloaded_bytes={length} total_bytes={meta.TotalBytes}");
             return new PartialUpdatePackage
             {
                 Metadata = meta,
@@ -230,10 +242,15 @@ public sealed class UpdatePackageStore
             var fileName = ResolveFileName(meta.Release ?? new ReleaseInfo { FileName = meta.FileName });
             var path = GetFinalPath(channel, meta.Version, fileName);
             var info = new FileInfo(path);
-            if (!info.Exists) return null;
+            if (!info.Exists)
+            {
+                Logger.Warn($"[Update] 已完成的安装包文件缺失，丢弃记录: channel={UpdateChannelOptions.ToTag(channel)} version={meta.Version} path={path} outcome=discard");
+                return null;
+            }
             if (meta.TotalBytes > 0 && info.Length != meta.TotalBytes)
             {
                 // A truncated/overwritten installer must not be offered; drop it so it downloads again.
+                Logger.Warn($"[Update] 安装包大小不匹配，丢弃损坏文件: channel={UpdateChannelOptions.ToTag(channel)} version={meta.Version} path={path} expected_bytes={meta.TotalBytes} actual_bytes={info.Length} outcome=discard");
                 Discard(channel, meta.Version);
                 return null;
             }
@@ -241,13 +258,16 @@ public sealed class UpdatePackageStore
             if (!string.IsNullOrWhiteSpace(sha) && !HashMatches(path, sha))
             {
                 // A corrupted package must never be offered for installation; drop it so it is downloaded again.
+                Logger.Warn($"[Update] 安装包 SHA-256 不匹配，丢弃损坏文件: channel={UpdateChannelOptions.ToTag(channel)} version={meta.Version} path={path} expected_sha256={sha} outcome=discard");
                 Discard(channel, meta.Version);
                 return null;
             }
+            Logger.Debug($"[Update] 安装包完整性校验通过: channel={UpdateChannelOptions.ToTag(channel)} version={meta.Version} path={path} size_bytes={info.Length} sha256_checked={!string.IsNullOrWhiteSpace(sha)}");
             return new CompletedUpdatePackage { Metadata = meta, FilePath = path, SizeBytes = info.Length };
         }
-        catch
+        catch (Exception ex)
         {
+            Logger.Debug($"[Update] 校验本地安装包失败: channel={UpdateChannelOptions.ToTag(channel)} version={meta.Version} reason={ex.Message} outcome=failed");
             return null;
         }
     }
@@ -261,7 +281,11 @@ public sealed class UpdatePackageStore
             {
                 var finalPath = GetFinalPath(channel, version, fileName);
                 var partPath = finalPath + PartSuffix;
-                if (!File.Exists(partPath)) return null;
+                if (!File.Exists(partPath))
+                {
+                    Logger.Warn($"[Update] 无法完成安装包落盘: channel={UpdateChannelOptions.ToTag(channel)} version={version} part_path={partPath} reason=part_missing outcome=failed");
+                    return null;
+                }
                 if (File.Exists(finalPath)) File.Delete(finalPath);
                 File.Move(partPath, finalPath);
                 meta.FileName = ResolveFileName(new ReleaseInfo { FileName = fileName });
@@ -270,11 +294,13 @@ public sealed class UpdatePackageStore
                 meta.State = CompletedState;
                 meta.TotalBytes = new FileInfo(finalPath).Length;
                 SaveMetadata(channel, meta);
-                return ValidateCompleted(channel, meta);
+                var completed = ValidateCompleted(channel, meta);
+                Logger.Debug($"[Update] 安装包已重命名为最终文件并标记完成: channel={UpdateChannelOptions.ToTag(channel)} version={version} path={finalPath} size_bytes={meta.TotalBytes} outcome={(completed != null ? "ok" : "invalid")}");
+                return completed;
             }
             catch (Exception ex)
             {
-                Logger.Debug("[Update] 完成安装包落盘失败: " + ex.Message);
+                Logger.Error($"[Update] 完成安装包落盘失败: channel={UpdateChannelOptions.ToTag(channel)} version={version} reason={ex.Message} outcome=failed");
                 return null;
             }
         }
@@ -287,11 +313,15 @@ public sealed class UpdatePackageStore
             try
             {
                 var dir = GetPackageDirectory(channel, version);
-                if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+                if (Directory.Exists(dir))
+                {
+                    Directory.Delete(dir, recursive: true);
+                    Logger.Info($"[Update] 已删除安装包目录: channel={UpdateChannelOptions.ToTag(channel)} version={version} path={dir} outcome=ok");
+                }
             }
             catch (Exception ex)
             {
-                Logger.Debug("[Update] 清理安装包目录失败: " + ex.Message);
+                Logger.Warn($"[Update] 清理安装包目录失败: channel={UpdateChannelOptions.ToTag(channel)} version={version} path={GetPackageDirectory(channel, version)} reason={ex.Message} outcome=failed");
             }
         }
     }
@@ -310,7 +340,7 @@ public sealed class UpdatePackageStore
             if (SemanticVersion.Compare(ver, keepVersion) < 0)
             {
                 Discard(channel, ver);
-                Logger.Info($"[Update] 已自动清理旧安装包 {UpdateChannelOptions.ToTag(channel)}/{ver}");
+                Logger.Info($"[Update] 已自动清理旧安装包: channel={UpdateChannelOptions.ToTag(channel)} version={ver} keep_version={keepVersion} outcome=ok");
             }
         }
     }
@@ -322,7 +352,11 @@ public sealed class UpdatePackageStore
         {
             if (ver.Length == 0) continue;
             if (!string.Equals(meta.State, DownloadingState, StringComparison.OrdinalIgnoreCase)) continue;
-            if (SemanticVersion.Compare(ver, keepVersion) < 0) Discard(channel, ver);
+            if (SemanticVersion.Compare(ver, keepVersion) < 0)
+            {
+                Discard(channel, ver);
+                Logger.Info($"[Update] 已清理旧版本断点文件: channel={UpdateChannelOptions.ToTag(channel)} version={ver} keep_version={keepVersion} outcome=ok");
+            }
         }
     }
 
@@ -332,7 +366,11 @@ public sealed class UpdatePackageStore
     /// </summary>
     public void CleanupObsolete(string? currentVersion)
     {
-        if (!SemanticVersion.TryParse(currentVersion, out _)) return;
+        if (!SemanticVersion.TryParse(currentVersion, out _))
+        {
+            Logger.Debug($"[Update] 当前版本无法解析，跳过过期安装包清理: current={currentVersion} outcome=skipped");
+            return;
+        }
         foreach (var channel in new[] { UpdateChannel.Stable, UpdateChannel.Preview })
         {
             foreach (var (ver, meta) in EnumerateChannel(channel))
@@ -341,7 +379,7 @@ public sealed class UpdatePackageStore
                 if (SemanticVersion.TryParse(ver, out _) && SemanticVersion.Compare(ver, currentVersion) <= 0)
                 {
                     Discard(channel, ver);
-                    Logger.Info($"[Update] 已清理过期安装包 {UpdateChannelOptions.ToTag(channel)}/{ver}");
+                    Logger.Info($"[Update] 已清理过期安装包: channel={UpdateChannelOptions.ToTag(channel)} version={ver} current_version={currentVersion} outcome=ok");
                 }
             }
         }
@@ -364,6 +402,8 @@ public sealed class UpdatePackageStore
                 bestVersion = ver;
             }
         }
+        if (best != null)
+            Logger.Info($"[Update] 找到可用的本地安装包: channel={UpdateChannelOptions.ToTag(channel)} version={best.Metadata.Version} path={best.FilePath} size_bytes={best.SizeBytes} newer_than={newerThanVersion ?? "any"} outcome=ok");
         return best;
     }
 
@@ -373,7 +413,11 @@ public sealed class UpdatePackageStore
         if (!Directory.Exists(channelDir)) yield break;
         string[] dirs;
         try { dirs = Directory.GetDirectories(channelDir); }
-        catch { yield break; }
+        catch (Exception ex)
+        {
+            Logger.Debug($"[Update] 枚举安装包目录失败: channel={UpdateChannelOptions.ToTag(channel)} path={channelDir} reason={ex.Message} outcome=failed");
+            yield break;
+        }
         foreach (var dir in dirs)
         {
             var ver = Path.GetFileName(dir);
@@ -391,8 +435,9 @@ public sealed class UpdatePackageStore
             var actual = Convert.ToHexString(hash);
             return string.Equals(actual, expectedHex.Trim(), StringComparison.OrdinalIgnoreCase);
         }
-        catch
+        catch (Exception ex)
         {
+            Logger.Debug($"[Update] 计算安装包 SHA-256 失败: path={path} reason={ex.Message} outcome=failed");
             return false;
         }
     }

@@ -1,5 +1,7 @@
 using System;
+using System.Diagnostics;
 using System.IO;
+using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient.Services
 {
@@ -16,10 +18,20 @@ namespace LibmpvIptvClient.Services
 
         public static TimeSpan? Estimate(string path, int windowBytes = 8 * 1024 * 1024)
         {
+            var sw = Stopwatch.StartNew();
             try
             {
                 var fi = new FileInfo(path);
-                if (!fi.Exists || fi.Length < TsPacket * 3) return null;
+                if (!fi.Exists)
+                {
+                    Logger.Debug($"[Probe] TS 时长估算跳过 path={path} reason=file_missing");
+                    return null;
+                }
+                if (fi.Length < TsPacket * 3)
+                {
+                    Logger.Debug($"[Probe] TS 时长估算跳过 path={path} reason=too_small size={fi.Length} minBytes={TsPacket * 3}");
+                    return null;
+                }
                 using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
                 long firstPts = -1, lastPts = -1;
                 double minPcr = double.MaxValue, maxPcr = double.MinValue;
@@ -32,16 +44,31 @@ namespace LibmpvIptvClient.Services
                 if (maxPcr > minPcr && minPcr < double.MaxValue)
                 {
                     var secs = maxPcr - minPcr;
-                    if (secs > 0.2) return TimeSpan.FromSeconds(secs);
+                    if (secs > 0.2)
+                    {
+                        Logger.Debug($"[Probe] TS 时长估算成功 path={path} durationSec={secs:0.###} source=pcr windowBytes={windowBytes} size={fi.Length} elapsed={sw.ElapsedMilliseconds}ms");
+                        return TimeSpan.FromSeconds(secs);
+                    }
+                    Logger.Debug($"[Probe] TS 时长估算 PCR 区间过小 path={path} pcrRangeSec={secs:0.###} outcome=fallback_pts elapsed={sw.ElapsedMilliseconds}ms");
                 }
                 if (firstPts >= 0 && lastPts >= 0)
                 {
                     long diff = lastPts >= firstPts ? (lastPts - firstPts) : (lastPts + PtsWrap - firstPts);
-                    if (diff > 0) return TimeSpan.FromSeconds(diff / PtsClock);
+                    if (diff > 0)
+                    {
+                        var secs = diff / PtsClock;
+                        Logger.Debug($"[Probe] TS 时长估算成功 path={path} durationSec={secs:0.###} source=pts windowBytes={windowBytes} size={fi.Length} elapsed={sw.ElapsedMilliseconds}ms");
+                        return TimeSpan.FromSeconds(secs);
+                    }
                 }
+                Logger.Debug($"[Probe] TS 时长估算失败 path={path} reason=no_pcr_or_pts pcrFound={minPcr < double.MaxValue} firstPts={firstPts} lastPts={lastPts} elapsed={sw.ElapsedMilliseconds}ms");
                 return null;
             }
-            catch { return null; }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Probe] TS 时长估算失败 path={path} elapsed={sw.ElapsedMilliseconds}ms: {ex.GetType().Name}: {ex.Message}");
+                return null;
+            }
         }
 
         static void ScanWindow(FileStream fs, long start, int length, ref long firstPts, ref long lastPts, ref double minPcr, ref double maxPcr, bool stopAfterFirst)

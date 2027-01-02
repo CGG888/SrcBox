@@ -14,6 +14,7 @@ namespace LibmpvIptvClient.Services.Translation
         public static string BuildSystemPrompt(string targetLanguage, string customPrompt, string? sourceLanguage = null, string? glossary = null, string? context = null)
         {
             var target = TranslationLanguageMap.PromptName(targetLanguage);
+            Diagnostics.Logger.Debug($"[Translation] 翻译提示词构建 target={target} source={(string.IsNullOrWhiteSpace(sourceLanguage) ? "auto" : sourceLanguage)} glossaryChars={(glossary ?? "").Trim().Length} contextChars={(context ?? "").Trim().Length} customPromptChars={(customPrompt ?? "").Trim().Length}");
             var basePrompt = DefaultSystemPrompt.Replace("{target}", target);
             var source = (sourceLanguage ?? "").Trim();
             if (string.IsNullOrEmpty(source) || source.Equals("auto", System.StringComparison.OrdinalIgnoreCase))

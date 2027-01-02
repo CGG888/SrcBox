@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using LibmpvIptvClient.Diagnostics;
 using LibmpvIptvClient.Models;
 
 namespace LibmpvIptvClient.Architecture.Application.Player
@@ -40,6 +41,7 @@ namespace LibmpvIptvClient.Architecture.Application.Player
             _debounceMs = debounceMs;
             _channels = new Channel?[slotCount];
             _worker = Task.Run(() => RunAsync(_cts.Token));
+            Logger.Debug($"[Browse] 悬停音频控制器启动 slots={slotCount} debounce={debounceMs}ms");
         }
 
         /// <summary>Updates the channel currently bound to a tile; only the hovered tile matters.</summary>
@@ -54,31 +56,41 @@ namespace LibmpvIptvClient.Architecture.Application.Player
                 changed = slotIndex == _hoveredSlot;
                 if (changed) _version++;
             }
-            if (changed) Wake();
+            if (changed)
+            {
+                Logger.Debug($"[Browse] 悬停音频绑定更新 slot={slotIndex + 1} channel='{channel?.Name}'");
+                Wake();
+            }
         }
 
         /// <summary>Starts (after a short debounce) the audio of the hovered tile, replacing any old sound.</summary>
         public void SetHoveredSlot(int slotIndex)
         {
+            string? channelName;
             lock (_sync)
             {
                 if (_disposed || slotIndex < 0 || slotIndex >= _channels.Length) return;
                 if (_hoveredSlot == slotIndex) return;
                 _hoveredSlot = slotIndex;
                 _version++;
+                channelName = _channels[slotIndex]?.Name;
             }
+            Logger.Debug($"[Browse] 悬停音频请求 slot={slotIndex + 1} channel='{channelName}'");
             Wake();
         }
 
         /// <summary>Clears hover only when the pointer is leaving the tile that is still marked hovered.</summary>
         public void ClearHoveredSlot(int slotIndex)
         {
+            string? channelName = null;
             lock (_sync)
             {
                 if (_disposed || _hoveredSlot != slotIndex) return;
+                channelName = _channels[slotIndex]?.Name;
                 _hoveredSlot = -1;
                 _version++;
             }
+            Logger.Debug($"[Browse] 悬停音频移出 slot={slotIndex + 1} channel='{channelName}'");
             Wake();
         }
 
@@ -91,6 +103,7 @@ namespace LibmpvIptvClient.Architecture.Application.Player
                 _hoveredSlot = -1;
                 _version++;
             }
+            Logger.Debug("[Browse] 清除悬停音频");
             Wake();
         }
 
@@ -124,7 +137,7 @@ namespace LibmpvIptvClient.Architecture.Application.Player
                         {
                             appliedVersion = -1;
                             StopEngine();
-                            Diagnostics.Logger.Debug("[BrowseHoverAudio] stopped");
+                            Logger.Debug("[Browse] 悬停音频已停止");
                         }
                         await _wake.WaitAsync(cancellationToken).ConfigureAwait(false);
                         continue;
@@ -159,7 +172,7 @@ namespace LibmpvIptvClient.Architecture.Application.Player
 
                     string? url = null;
                     try { url = _resolveUrl(channel); }
-                    catch (Exception ex) { Diagnostics.Logger.Debug($"[BrowseHoverAudio] resolve {channel.Name}: {ex.Message}"); }
+                    catch (Exception ex) { Logger.Debug($"[Browse] 解析悬停音频地址异常 channel='{channel.Name}' error={ex.GetType().Name} message={ex.Message}"); }
                     lock (_sync)
                     {
                         // Pointer movement or a rotation update while resolving means this load is stale.
@@ -171,17 +184,17 @@ namespace LibmpvIptvClient.Architecture.Application.Player
                     // regular rotation will publish a fresh binding if the source recovers.
                     if (string.IsNullOrWhiteSpace(url))
                     {
-                        Diagnostics.Logger.Debug($"[BrowseHoverAudio] no playable url for {channel.Name}");
+                        Logger.Debug($"[Browse] 悬停音频频道没有可用地址 slot={slot + 1} channel='{channel.Name}' action=skip");
                         continue;
                     }
                     try
                     {
                         _engine.Load(url!);
-                        Diagnostics.Logger.Info($"[BrowseHoverAudio] playing slot={slot + 1} channel={channel.Name}");
+                        Logger.Debug($"[Browse] 悬停音频开始播放 slot={slot + 1} channel='{channel.Name}' url={url}");
                     }
                     catch (Exception ex)
                     {
-                        Diagnostics.Logger.Warn($"[BrowseHoverAudio] load {channel.Name} failed: {ex.Message}");
+                        Logger.Warn($"[Browse] 悬停音频加载失败 slot={slot + 1} channel='{channel.Name}' error={ex.GetType().Name} message={ex.Message}");
                     }
                 }
             }
@@ -191,20 +204,21 @@ namespace LibmpvIptvClient.Architecture.Application.Player
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Warn($"[BrowseHoverAudio] worker failed: {ex.Message}");
+                Logger.Error($"[Browse] 悬停音频工作线程异常 error={ex.GetType().Name} message={ex.Message}");
             }
             finally
             {
                 try { _engine.Stop(); } catch { }
                 try { _engine.Dispose(); } catch { }
                 _wake.Dispose();
+                Logger.Debug("[Browse] 悬停音频工作线程结束");
             }
         }
 
         private void StopEngine()
         {
             try { _engine.Stop(); }
-            catch (Exception ex) { Diagnostics.Logger.Debug($"[BrowseHoverAudio] stop failed: {ex.Message}"); }
+            catch (Exception ex) { Logger.Debug($"[Browse] 悬停音频停止异常 error={ex.GetType().Name} message={ex.Message}"); }
         }
 
         public void Dispose()
@@ -219,6 +233,7 @@ namespace LibmpvIptvClient.Architecture.Application.Player
             try { _cts.Cancel(); } catch { }
             try { _worker.GetAwaiter().GetResult(); } catch (OperationCanceledException) { }
             _cts.Dispose();
+            Logger.Debug("[Browse] 悬停音频控制器已释放");
         }
     }
 }

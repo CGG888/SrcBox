@@ -139,7 +139,11 @@ namespace LibmpvIptvClient
                 MediaInfoPanelPopup.PlacementTarget = VideoArea;
                 MediaInfoPanelPopup.Width = VideoArea.ActualWidth;
                 MediaInfoPanelPopup.Height = VideoArea.ActualHeight;
-                if (!MediaInfoPanelPopup.IsOpen) MediaInfoPanelPopup.IsOpen = true;
+                if (!MediaInfoPanelPopup.IsOpen)
+                {
+                    MediaInfoPanelPopup.IsOpen = true;
+                    Diagnostics.Logger.Debug($"[Playback] 媒体信息面板浮层显示 mode={_shell.PlaybackMode} title={_shell.PlaybackInfoTitle ?? ""}");
+                }
                 ApplyMediaInfoPassThrough();
                 MoveMediaInfoPopup();
                 // The popup HWND can be created asynchronously on first open; re-assert pass-through.
@@ -163,6 +167,7 @@ namespace LibmpvIptvClient
             {
                 if (!MediaInfoPanelPopup.IsOpen) return;
                 MediaInfoPanelPopup.IsOpen = false;
+                Diagnostics.Logger.Debug($"[Playback] 媒体信息面板浮层隐藏 mode={_shell.PlaybackMode}");
             }
             catch { }
         }

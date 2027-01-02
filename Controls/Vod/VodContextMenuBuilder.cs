@@ -64,20 +64,24 @@ namespace LibmpvIptvClient.Controls.Vod
                 }
 
                 ContextMenu menu;
-                if (box != null) menu = BuildForSearchBox(vm, box);
-                else if (card != null) menu = BuildForCard(vm, card);
-                else if (history != null) menu = BuildForHistory(vm, history);
+                string menuKind;
+                if (box != null) { menu = BuildForSearchBox(vm, box); menuKind = "search-box"; }
+                else if (card != null) { menu = BuildForCard(vm, card); menuKind = "card"; }
+                else if (history != null) { menu = BuildForHistory(vm, history); menuKind = "history"; }
                 else
                 {
                     menu = BuildForPanel(vm);
                     target = owner;
+                    menuKind = "panel";
                 }
 
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 打开右键菜单 target={menuKind}");
                 Open(menu, target ?? owner);
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 打开右键菜单失败 error={ex.Message}");
                 return false;
             }
         }
@@ -128,6 +132,7 @@ namespace LibmpvIptvClient.Controls.Vod
                     "\uE721",
                     () =>
                     {
+                        LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 搜索所选内容 keyword={selected.Trim()}");
                         vm.SearchText = selected.Trim();
                         vm.SearchNowCommand.Execute(null);
                     }));
@@ -293,7 +298,10 @@ namespace LibmpvIptvClient.Controls.Vod
                 item.Click += (_, _) =>
                 {
                     try { action(); }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        LibmpvIptvClient.Diagnostics.Logger.Error($"[Vod] 右键菜单动作异常 header={header} error={ex.Message}");
+                    }
                 };
             }
 
@@ -304,9 +312,14 @@ namespace LibmpvIptvClient.Controls.Vod
         {
             try
             {
-                if (!string.IsNullOrEmpty(title)) WpfClipboard.SetText(title);
+                if (string.IsNullOrEmpty(title)) return;
+                WpfClipboard.SetText(title);
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 复制标题成功 title={title}");
             }
-            catch { }
+            catch (Exception ex)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 复制标题失败 title={title} error={ex.Message}");
+            }
         }
     }
 }

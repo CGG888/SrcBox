@@ -1,6 +1,7 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -68,16 +69,20 @@ namespace LibmpvIptvClient.Services.Vod
 
             var settings = _settingsProvider();
             var pageUrl = FirstEpisodeUrl(request.Detail, request.LineIndex, request.EpisodeIndex) ?? request.Detail.PlayUrl;
+            var watch = Stopwatch.StartNew();
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 开始解析点播播放 title={request.Detail?.Title} site={request.Source?.SiteName} siteId={request.Source?.SiteId} line={request.LineIndex} episode={request.EpisodeIndex} openInBrowser={request.OpenInBrowser} pageUrl={pageUrl}");
 
             // A site that is disabled must not be played from a stale card: the dock hides itself and
             // the next search no longer returns that site, so fail fast instead of playing an old URL.
             if (settings == null || !settings.Enabled || !settings.HasEnabledSites || !settings.HasLegalConsent)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 点播播放被阻止 title={request.Detail?.Title} site={request.Source?.SiteName} siteId={request.Source?.SiteId} reason={(settings == null ? "settings-null" : !settings.Enabled ? "vod-disabled" : !settings.HasEnabledSites ? "no-enabled-sites" : "no-legal-consent")} elapsed={watch.ElapsedMilliseconds}ms");
                 return new VodPlaybackResult(VodPlayOutcome.Failed, request.Detail, request.Source,
                     request.LineIndex, request.EpisodeIndex, null, pageUrl, 0);
             }
             if (VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(request.Detail))
             {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 点播播放被阻止 title={request.Detail?.Title} site={request.Source?.SiteName} siteId={request.Source?.SiteId} reason=adult-filter elapsed={watch.ElapsedMilliseconds}ms");
                 return new VodPlaybackResult(VodPlayOutcome.Failed, request.Detail, request.Source,
                     request.LineIndex, request.EpisodeIndex, null, pageUrl, 0);
             }
@@ -85,6 +90,7 @@ namespace LibmpvIptvClient.Services.Vod
             if (request.OpenInBrowser)
             {
                 if (!string.IsNullOrWhiteSpace(pageUrl)) _openInBrowser(pageUrl);
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 点播播放转入浏览器 title={request.Detail?.Title} site={request.Source?.SiteName} pageUrl={pageUrl} reason=user-request elapsed={watch.ElapsedMilliseconds}ms");
                 return new VodPlaybackResult(VodPlayOutcome.BrowserOpened, request.Detail, request.Source,
                     request.LineIndex, request.EpisodeIndex, null, pageUrl, 0);
             }
@@ -95,15 +101,18 @@ namespace LibmpvIptvClient.Services.Vod
             {
                 if (_openInBrowser(pageUrl))
                 {
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 点播播放转入浏览器 title={request.Detail?.Title} site={request.Source?.SiteName} pageUrl={pageUrl} reason=default-play-mode elapsed={watch.ElapsedMilliseconds}ms");
                     return new VodPlaybackResult(VodPlayOutcome.BrowserOpened, request.Detail, request.Source,
                         request.LineIndex, request.EpisodeIndex, null, pageUrl, 0);
                 }
+                LibmpvIptvClient.Diagnostics.Logger.Error($"[Vod] 点播播放失败 title={request.Detail?.Title} site={request.Source?.SiteName} pageUrl={pageUrl} reason=browser-open-failed elapsed={watch.ElapsedMilliseconds}ms");
                 return new VodPlaybackResult(VodPlayOutcome.Failed, request.Detail, request.Source,
                     request.LineIndex, request.EpisodeIndex, null, pageUrl, 0);
             }
 
             var candidates = BuildCandidates(settings, request).ToList();
             var tried = candidates.Count;
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 点播候选源 title={request.Detail?.Title} count={tried} candidates={string.Join(",", candidates.Select(c => c.Source.SiteId + ":" + c.Source.SiteName))}");
             using var raceCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             var pending = candidates
                 .Select((candidate, index) => ResolveCandidateAsync(settings, request, candidate.Source, candidate.Detail, index + 1, raceCts.Token))
@@ -123,6 +132,7 @@ namespace LibmpvIptvClient.Services.Vod
                     // First candidate that yields a playable URL wins; the others are cancelled so
                     // slow sites never delay startup or keep downloading pages in the background.
                     raceCts.Cancel();
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 播放地址解析成功 outcome={resolved.Outcome} title={resolved.Detail?.Title} site={resolved.Source?.SiteName} siteId={resolved.Source?.SiteId} line={resolved.LineIndex} episode={resolved.EpisodeIndex} pageUrl={resolved.PageUrl} mediaUrl={resolved.MediaUrl} tried={resolved.TriedSites} elapsed={watch.ElapsedMilliseconds}ms");
                     return Finish(resolved.Outcome, request, resolved.Source, resolved.Detail, resolved.LineIndex,
                         resolved.EpisodeIndex, resolved.MediaUrl!, resolved.PageUrl!, resolved.TriedSites);
                 }
@@ -135,15 +145,18 @@ namespace LibmpvIptvClient.Services.Vod
                 var page = browserFallback.PageUrl;
                 if (!string.IsNullOrWhiteSpace(page) && _openInBrowser(page!))
                 {
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 点播播放转入浏览器 title={browserFallback.Detail?.Title} site={browserFallback.Source?.SiteName} pageUrl={page} reason=no-playable-media elapsed={watch.ElapsedMilliseconds}ms");
                     return new VodPlaybackResult(VodPlayOutcome.BrowserOpened, browserFallback.Detail,
                         browserFallback.Source, browserFallback.LineIndex, browserFallback.EpisodeIndex,
                         null, page, browserFallback.TriedSites);
                 }
+                LibmpvIptvClient.Diagnostics.Logger.Error($"[Vod] 点播播放失败 title={browserFallback.Detail?.Title} site={browserFallback.Source?.SiteName} pageUrl={page} reason=browser-open-failed elapsed={watch.ElapsedMilliseconds}ms");
                 return new VodPlaybackResult(VodPlayOutcome.Failed, browserFallback.Detail,
                     browserFallback.Source, browserFallback.LineIndex, browserFallback.EpisodeIndex,
                     null, page, browserFallback.TriedSites);
             }
 
+            LibmpvIptvClient.Diagnostics.Logger.Error($"[Vod] 点播播放失败 title={request.Detail?.Title} site={request.Source?.SiteName} pageUrl={pageUrl} tried={tried} reason=no-playable-source elapsed={watch.ElapsedMilliseconds}ms");
             return new VodPlaybackResult(VodPlayOutcome.Failed, request.Detail, request.Source,
                 request.LineIndex, request.EpisodeIndex, null, pageUrl, tried);
         }
@@ -162,24 +175,49 @@ namespace LibmpvIptvClient.Services.Vod
         {
             cancellationToken.ThrowIfCancellationRequested();
             detail ??= await _aggregator.LoadDetailAsync(settings, source, cancellationToken).ConfigureAwait(false);
-            if (detail == null) return null;
-            if (VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(detail)) return null;
+            if (detail == null)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 候选源不可用 site={source.SiteName} siteId={source.SiteId} tried={tried} reason=detail-unavailable");
+                return null;
+            }
+            if (VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(detail))
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 候选源被成人保护过滤 site={source.SiteName} siteId={source.SiteId} tried={tried} title={detail.Title}");
+                return null;
+            }
 
             var groups = VodPlayUrlParser.Parse(detail.PlayUrl);
-            if (groups.Count == 0) return null;
+            if (groups.Count == 0)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 候选源无播放线路 site={source.SiteName} siteId={source.SiteId} tried={tried} title={detail.Title}");
+                return null;
+            }
             var lineIndex = Math.Clamp(request.LineIndex, 0, groups.Count - 1);
             var group = groups[lineIndex];
-            if (group.Episodes.Count == 0) return null;
+            if (group.Episodes.Count == 0)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 候选源该线路无剧集 site={source.SiteName} siteId={source.SiteId} tried={tried} line={lineIndex}");
+                return null;
+            }
             var episodeIndex = Math.Clamp(request.EpisodeIndex, 0, group.Episodes.Count - 1);
             var playUrl = group.Episodes[episodeIndex].Url;
-            if (string.IsNullOrWhiteSpace(playUrl)) return null;
+            if (string.IsNullOrWhiteSpace(playUrl))
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 候选源剧集地址为空 site={source.SiteName} siteId={source.SiteId} tried={tried} line={lineIndex} episode={episodeIndex}");
+                return null;
+            }
 
             var resolution = VodUrlResolver.Resolve(playUrl);
-            if (resolution.Kind == VodPlayKind.Empty) return null;
+            if (resolution.Kind == VodPlayKind.Empty)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 候选源剧集地址无效 site={source.SiteName} siteId={source.SiteId} tried={tried} playUrl={playUrl} reason=empty-resolution");
+                return null;
+            }
             var timeout = Math.Clamp(settings.TimeoutSeconds, 3, 30);
             if (resolution.Kind == VodPlayKind.Direct)
             {
                 _ = VodHttpClient.WarmMediaHostAsync(playUrl);
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 候选源直链可用 site={source.SiteName} siteId={source.SiteId} tried={tried} line={lineIndex} episode={episodeIndex} playUrl={playUrl}");
                 return Finish(VodPlayOutcome.Direct, request, source, detail, lineIndex, episodeIndex,
                     playUrl, playUrl, tried, persist: false);
             }
@@ -187,11 +225,13 @@ namespace LibmpvIptvClient.Services.Vod
             var extracted = await ResolveExtractedAsync(playUrl, timeout, cancellationToken).ConfigureAwait(false);
             if (!string.IsNullOrWhiteSpace(extracted))
             {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 候选源解析成功 site={source.SiteName} siteId={source.SiteId} tried={tried} line={lineIndex} episode={episodeIndex} pageUrl={playUrl} mediaUrl={extracted}");
                 return Finish(VodPlayOutcome.Extracted, request, source, detail, lineIndex, episodeIndex,
                     extracted, playUrl, tried, persist: false);
             }
 
             // Keep the player page as a fallback; PlayAsync only opens it if no candidate succeeds.
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 候选源解析失败，保留播放页回退 site={source.SiteName} siteId={source.SiteId} tried={tried} pageUrl={playUrl}");
             return new VodPlaybackResult(VodPlayOutcome.BrowserOpened, detail, source, lineIndex, episodeIndex,
                 null, playUrl, tried);
         }
@@ -199,12 +239,16 @@ namespace LibmpvIptvClient.Services.Vod
         async Task<string> ResolveExtractedAsync(string playUrl, int timeout, CancellationToken cancellationToken)
         {
             if (_resolvedPages.TryGetValue(playUrl, out var cached) && cached.ExpiresUtc > DateTime.UtcNow)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 播放页解析命中缓存 pageUrl={playUrl} mediaUrl={cached.MediaUrl}");
                 return cached.MediaUrl;
+            }
             var extracted = await _extractUrl(playUrl, timeout, cancellationToken).ConfigureAwait(false);
             if (!string.IsNullOrWhiteSpace(extracted))
             {
                 StoreResolved(playUrl, extracted);
                 _ = VodHttpClient.WarmMediaHostAsync(extracted);
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 播放页解析成功 pageUrl={playUrl} mediaUrl={extracted}");
             }
             return extracted ?? string.Empty;
         }
@@ -231,32 +275,62 @@ namespace LibmpvIptvClient.Services.Vod
         {
             if (request == null) return false;
             var settings = _settingsProvider();
-            if (settings == null || !settings.Enabled || !settings.HasEnabledSites || !settings.HasLegalConsent) return false;
-            if (VodAdultProtection.IsActive(settings) && request.Detail != null && VodAdultContentFilter.IsAdult(request.Detail)) return false;
+            if (settings == null || !settings.Enabled || !settings.HasEnabledSites || !settings.HasLegalConsent)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 预取跳过 title={request.Detail?.Title} site={request.Source?.SiteName} reason={(settings == null ? "settings-null" : !settings.Enabled ? "vod-disabled" : !settings.HasEnabledSites ? "no-enabled-sites" : "no-legal-consent")}");
+                return false;
+            }
+            if (VodAdultProtection.IsActive(settings) && request.Detail != null && VodAdultContentFilter.IsAdult(request.Detail))
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 预取跳过 title={request.Detail?.Title} site={request.Source?.SiteName} reason=adult-filter");
+                return false;
+            }
             try
             {
                 var detail = request.Detail ?? await _aggregator.LoadDetailAsync(settings, request.Source, cancellationToken).ConfigureAwait(false);
-                if (detail == null) return false;
-                if (VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(detail)) return false;
+                if (detail == null)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 预取跳过 title={request.Detail?.Title} site={request.Source?.SiteName} reason=detail-unavailable");
+                    return false;
+                }
+                if (VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(detail))
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 预取跳过 title={detail.Title} site={request.Source?.SiteName} reason=adult-filter");
+                    return false;
+                }
                 var groups = VodPlayUrlParser.Parse(detail.PlayUrl);
-                if (groups.Count == 0) return false;
+                if (groups.Count == 0)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 预取跳过 title={detail.Title} site={request.Source?.SiteName} reason=no-lines");
+                    return false;
+                }
                 var lineIndex = Math.Clamp(request.LineIndex, 0, groups.Count - 1);
                 var group = groups[lineIndex];
-                if (group.Episodes.Count == 0) return false;
+                if (group.Episodes.Count == 0)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 预取跳过 title={detail.Title} site={request.Source?.SiteName} line={lineIndex} reason=no-episodes");
+                    return false;
+                }
                 var episodeIndex = Math.Clamp(request.EpisodeIndex, 0, group.Episodes.Count - 1);
                 var playUrl = group.Episodes[episodeIndex].Url;
-                if (string.IsNullOrWhiteSpace(playUrl)) return false;
+                if (string.IsNullOrWhiteSpace(playUrl))
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 预取跳过 title={detail.Title} site={request.Source?.SiteName} line={lineIndex} episode={episodeIndex} reason=empty-play-url");
+                    return false;
+                }
                 var resolution = VodUrlResolver.Resolve(playUrl);
                 if (resolution.Kind == VodPlayKind.Direct)
                 {
                     StoreResolved(playUrl, playUrl);
                     _ = VodHttpClient.WarmMediaHostAsync(playUrl);
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 预取成功 title={detail.Title} site={request.Source?.SiteName} line={lineIndex} episode={episodeIndex} outcome=Direct mediaUrl={playUrl}");
                     return true;
                 }
                 if (resolution.Kind == VodPlayKind.PlayerPage)
                 {
                     var timeout = Math.Clamp(settings.TimeoutSeconds, 3, 30);
                     var extracted = await ResolveExtractedAsync(playUrl, timeout, cancellationToken).ConfigureAwait(false);
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 预取{(string.IsNullOrWhiteSpace(extracted) ? "失败" : "成功")} title={detail.Title} site={request.Source?.SiteName} line={lineIndex} episode={episodeIndex} pageUrl={playUrl} mediaUrl={extracted}");
                     return !string.IsNullOrWhiteSpace(extracted);
                 }
                 return false;
@@ -265,9 +339,10 @@ namespace LibmpvIptvClient.Services.Vod
             {
                 throw;
             }
-            catch
+            catch (Exception ex)
             {
                 // Prefetch is best effort; the real playback request retries normally.
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 预取异常 title={request.Detail?.Title} site={request.Source?.SiteName} error={ex.Message}");
                 return false;
             }
         }
@@ -282,40 +357,64 @@ namespace LibmpvIptvClient.Services.Vod
             if (request == null) throw new ArgumentNullException(nameof(request));
             var settings = _settingsProvider();
             var pageUrl = FirstEpisodeUrl(request.Detail, request.LineIndex, request.EpisodeIndex) ?? request.Detail.PlayUrl;
+            var watch = Stopwatch.StartNew();
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 开始解析内嵌播放 title={request.Detail?.Title} site={request.Source?.SiteName} siteId={request.Source?.SiteId} line={request.LineIndex} episode={request.EpisodeIndex} pageUrl={pageUrl}");
             if (settings == null || !settings.Enabled || !settings.HasEnabledSites || !settings.HasLegalConsent)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 内嵌播放被阻止 title={request.Detail?.Title} site={request.Source?.SiteName} reason={(settings == null ? "settings-null" : !settings.Enabled ? "vod-disabled" : !settings.HasEnabledSites ? "no-enabled-sites" : "no-legal-consent")} elapsed={watch.ElapsedMilliseconds}ms");
                 return new VodPlaybackResult(VodPlayOutcome.Failed, request.Detail, request.Source,
                     request.LineIndex, request.EpisodeIndex, null, pageUrl, 0);
             }
             if (VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(request.Detail))
             {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 内嵌播放被阻止 title={request.Detail?.Title} site={request.Source?.SiteName} reason=adult-filter elapsed={watch.ElapsedMilliseconds}ms");
                 return new VodPlaybackResult(VodPlayOutcome.Failed, request.Detail, request.Source,
                     request.LineIndex, request.EpisodeIndex, null, pageUrl, 0);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
             var detail = request.Detail ?? await _aggregator.LoadDetailAsync(settings, request.Source, cancellationToken).ConfigureAwait(false);
-            if (detail == null) return new VodPlaybackResult(VodPlayOutcome.Failed, request.Detail, request.Source,
-                request.LineIndex, request.EpisodeIndex, null, pageUrl, 1);
+            if (detail == null)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Error($"[Vod] 内嵌播放失败 title={request.Detail?.Title} site={request.Source?.SiteName} siteId={request.Source?.SiteId} reason=detail-unavailable elapsed={watch.ElapsedMilliseconds}ms");
+                return new VodPlaybackResult(VodPlayOutcome.Failed, request.Detail, request.Source,
+                    request.LineIndex, request.EpisodeIndex, null, pageUrl, 1);
+            }
             if (VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(detail))
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 内嵌播放被阻止 title={detail.Title} site={request.Source?.SiteName} reason=adult-filter elapsed={watch.ElapsedMilliseconds}ms");
                 return new VodPlaybackResult(VodPlayOutcome.Failed, detail, request.Source, request.LineIndex, request.EpisodeIndex, null, pageUrl, 1);
+            }
             var groups = VodPlayUrlParser.Parse(detail.PlayUrl);
-            if (groups.Count == 0) return new VodPlaybackResult(VodPlayOutcome.Failed, detail, request.Source,
-                request.LineIndex, request.EpisodeIndex, null, pageUrl, 1);
+            if (groups.Count == 0)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Error($"[Vod] 内嵌播放失败 title={detail.Title} site={request.Source?.SiteName} reason=no-lines elapsed={watch.ElapsedMilliseconds}ms");
+                return new VodPlaybackResult(VodPlayOutcome.Failed, detail, request.Source,
+                    request.LineIndex, request.EpisodeIndex, null, pageUrl, 1);
+            }
             var lineIndex = Math.Clamp(request.LineIndex, 0, groups.Count - 1);
             var group = groups[lineIndex];
-            if (group.Episodes.Count == 0) return new VodPlaybackResult(VodPlayOutcome.Failed, detail, request.Source,
-                lineIndex, request.EpisodeIndex, null, pageUrl, 1);
+            if (group.Episodes.Count == 0)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Error($"[Vod] 内嵌播放失败 title={detail.Title} site={request.Source?.SiteName} line={lineIndex} reason=no-episodes elapsed={watch.ElapsedMilliseconds}ms");
+                return new VodPlaybackResult(VodPlayOutcome.Failed, detail, request.Source,
+                    lineIndex, request.EpisodeIndex, null, pageUrl, 1);
+            }
             var episodeIndex = Math.Clamp(request.EpisodeIndex, 0, group.Episodes.Count - 1);
             var playUrl = group.Episodes[episodeIndex].Url;
-            if (string.IsNullOrWhiteSpace(playUrl)) return new VodPlaybackResult(VodPlayOutcome.Failed, detail, request.Source,
-                lineIndex, episodeIndex, null, pageUrl, 1);
+            if (string.IsNullOrWhiteSpace(playUrl))
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Error($"[Vod] 内嵌播放失败 title={detail.Title} site={request.Source?.SiteName} line={lineIndex} episode={episodeIndex} reason=empty-play-url elapsed={watch.ElapsedMilliseconds}ms");
+                return new VodPlaybackResult(VodPlayOutcome.Failed, detail, request.Source,
+                    lineIndex, episodeIndex, null, pageUrl, 1);
+            }
 
             var resolution = VodUrlResolver.Resolve(playUrl);
             var timeout = Math.Clamp(settings.TimeoutSeconds, 3, 30);
             if (resolution.Kind == VodPlayKind.Direct)
             {
                 _ = VodHttpClient.WarmMediaHostAsync(playUrl);
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 内嵌播放解析成功 outcome=Direct title={detail.Title} site={request.Source?.SiteName} line={lineIndex} episode={episodeIndex} mediaUrl={playUrl} elapsed={watch.ElapsedMilliseconds}ms");
                 return Finish(VodPlayOutcome.Direct, request, request.Source, detail, lineIndex, episodeIndex,
                     playUrl, playUrl, 1, persist: false);
             }
@@ -324,10 +423,12 @@ namespace LibmpvIptvClient.Services.Vod
                 var extracted = await ResolveExtractedAsync(playUrl, timeout, cancellationToken).ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(extracted) && VodUrlResolver.Resolve(extracted).Kind == VodPlayKind.Direct)
                 {
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 内嵌播放解析成功 outcome=Extracted title={detail.Title} site={request.Source?.SiteName} line={lineIndex} episode={episodeIndex} pageUrl={playUrl} mediaUrl={extracted} elapsed={watch.ElapsedMilliseconds}ms");
                     return Finish(VodPlayOutcome.Extracted, request, request.Source, detail, lineIndex, episodeIndex,
                         extracted, playUrl, 1, persist: false);
                 }
             }
+            LibmpvIptvClient.Diagnostics.Logger.Error($"[Vod] 内嵌播放解析失败 title={detail.Title} site={request.Source?.SiteName} line={lineIndex} episode={episodeIndex} pageUrl={playUrl} reason=no-playable-media elapsed={watch.ElapsedMilliseconds}ms");
             return new VodPlaybackResult(VodPlayOutcome.Failed, detail, request.Source, lineIndex, episodeIndex,
                 null, playUrl, 1);
         }
@@ -410,7 +511,7 @@ namespace LibmpvIptvClient.Services.Vod
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Warn($"[VodPlayback] open browser failed: {ex.Message}");
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 浏览器打开失败 url={url} error={ex.Message}");
                 return false;
             }
         }

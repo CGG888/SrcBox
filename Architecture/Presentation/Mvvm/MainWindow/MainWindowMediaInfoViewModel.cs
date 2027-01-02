@@ -86,7 +86,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 if (currentHwdecInfo != _lastHwdecInfo)
                 {
                     _lastHwdecInfo = currentHwdecInfo;
-                    Logger.Debug($"[MediaInfo] {currentHwdecInfo}");
+                    Logger.Debug($"[Playback] 媒体信息硬件解码信息变更 hwdecCurrent={hw} hwdecSetting={hwdecSetting} width={w} height={h}");
                 }
                 
                 // Bitrate calculation

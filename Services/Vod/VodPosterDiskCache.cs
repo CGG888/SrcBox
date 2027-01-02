@@ -45,14 +45,24 @@ namespace LibmpvIptvClient.Services.Vod
             try
             {
                 var path = PathFor(url);
-                if (!File.Exists(path)) return false;
+                if (!File.Exists(path))
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 海报磁盘缓存未命中 url={url} reason=file-missing");
+                    return false;
+                }
                 var length = new FileInfo(path).Length;
-                if (length <= 0 || length > MaxFileBytes) return false;
+                if (length <= 0 || length > MaxFileBytes)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 海报磁盘缓存无效 url={url} size={length} reason=invalid-size");
+                    return false;
+                }
                 bytes = File.ReadAllBytes(path);
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 海报磁盘缓存命中 url={url} bytes={bytes.Length} path={path}");
                 return bytes.Length > 0;
             }
-            catch
+            catch (Exception ex)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 海报磁盘缓存读取失败 url={url} error={ex.Message}");
                 return false;
             }
         }
@@ -68,12 +78,14 @@ namespace LibmpvIptvClient.Services.Vod
                 var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 File.WriteAllBytes(temp, bytes);
                 File.Move(temp, path, overwrite: true);
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 海报磁盘缓存写入 url={url} bytes={bytes.Length} path={path}");
                 if (Interlocked.Increment(ref _writesSincePrune) % PruneEveryWrites == 0)
                     Prune();
             }
-            catch
+            catch (Exception ex)
             {
                 // Best effort: a full or read-only disk must never break poster loading.
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 海报磁盘缓存写入失败 url={url} bytes={bytes.Length} error={ex.Message}");
             }
         }
 
@@ -91,8 +103,12 @@ namespace LibmpvIptvClient.Services.Vod
                 {
                     try { File.Delete(file); } catch { }
                 }
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 海报磁盘缓存已清空 path={dir}");
             }
-            catch { }
+            catch (Exception ex)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 海报磁盘缓存清理失败 error={ex.Message}");
+            }
         }
 
         static void Prune()
@@ -106,6 +122,9 @@ namespace LibmpvIptvClient.Services.Vod
                 long total = 0;
                 foreach (var file in files) total += file.Length;
                 if (total <= MaxTotalBytes) return;
+                var totalBefore = total;
+                var removed = 0;
+                var removedBytes = 0L;
                 Array.Sort(files, (a, b) => a.LastWriteTimeUtc.CompareTo(b.LastWriteTimeUtc));
                 foreach (var file in files)
                 {
@@ -113,12 +132,18 @@ namespace LibmpvIptvClient.Services.Vod
                     try
                     {
                         total -= file.Length;
+                        removed++;
+                        removedBytes += file.Length;
                         file.Delete();
                     }
                     catch { }
                 }
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 海报磁盘缓存清理 path={dir} removed={removed} removedBytes={removedBytes} bytesBefore={totalBefore} bytesAfter={total}");
             }
-            catch { }
+            catch (Exception ex)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 海报磁盘缓存清理失败 error={ex.Message}");
+            }
             finally { Interlocked.Exchange(ref _pruneGate, 0); }
         }
 

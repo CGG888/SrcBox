@@ -1,12 +1,14 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Threading;
+using LibmpvIptvClient.Architecture.Application.Settings;
 using LibmpvIptvClient.Architecture.Application.Updates;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.Update;
+using LibmpvIptvClient.Diagnostics;
 using LibmpvIptvClient.Helpers;
 using MediaBrush = System.Windows.Media.Brush;
 using MediaColor = System.Windows.Media.Color;
@@ -44,11 +46,16 @@ namespace LibmpvIptvClient
         {
             try
             {
+                Logger.Info($"[Update] 更新对话框已加载: channel={UpdateChannelOptions.ToTag(_vm.Channel)} current={_vm.CurrentVersionText} outcome=start");
                 Render();
                 await _vm.InitializeAsync();
                 Render();
+                Logger.Info($"[Update] 更新对话框初始化完成: channel={UpdateChannelOptions.ToTag(_vm.Channel)} state={_vm.State} version={_vm.Release?.Version ?? "none"} outcome=ok");
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Error($"[Update] 更新对话框初始化失败: channel={UpdateChannelOptions.ToTag(_vm.Channel)} reason={ex.Message} outcome=failed");
+            }
         }
 
         private void OnClosed(object? sender, EventArgs e)
@@ -56,6 +63,7 @@ namespace LibmpvIptvClient
             try { _vm.StateChanged -= OnStateChanged; } catch { }
             try { _vm.InstallRequested -= OnInstallRequested; } catch { }
             try { _vm.ManageRoutesRequested -= OnManageRoutesRequested; } catch { }
+            Logger.Info($"[Update] 更新对话框已关闭: channel={UpdateChannelOptions.ToTag(_vm.Channel)} state={_vm.State} version={_vm.Release?.Version ?? "none"} outcome=closed");
         }
 
         private void OnStateChanged()
@@ -72,6 +80,7 @@ namespace LibmpvIptvClient
         {
             // Closing never asks for confirmation. A running transfer is paused and keeps its partial
             // file so the next open (or the next launch) continues where it stopped.
+            Logger.Info($"[Update] 更新对话框正在关闭: channel={UpdateChannelOptions.ToTag(_vm.Channel)} state={_vm.State} outcome=closing");
             _vm.OnWindowClosing();
         }
 
@@ -79,6 +88,7 @@ namespace LibmpvIptvClient
         {
             void CloseAndShutdown()
             {
+                Logger.Info($"[Update] 安装已启动，关闭更新窗口并退出应用: version={_vm.Release?.Version} outcome=ok");
                 try { Close(); } catch { }
                 try { System.Windows.Application.Current?.Shutdown(); } catch { }
             }
@@ -90,22 +100,43 @@ namespace LibmpvIptvClient
         private void OnManageRoutesRequested()
         {
             ManageRoutesRequested = true;
+            Logger.Info($"[Update] 用户从更新窗口请求管理下载线路: version={_vm.Release?.Version} outcome=ok");
             try { Close(); } catch { }
         }
 
-        private void BtnClose_Click(object sender, RoutedEventArgs e) => Close();
+        private void BtnClose_Click(object sender, RoutedEventArgs e)
+        {
+            Logger.Info($"[Update] 用户点击关闭更新窗口: state={_vm.State} version={_vm.Release?.Version} outcome=close");
+            Close();
+        }
 
         private void BtnViewNotes_Click(object sender, RoutedEventArgs e)
         {
             try
             {
                 var url = _vm.ReleasePageUrl;
-                if (string.IsNullOrWhiteSpace(url)) return;
-                if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return;
-                if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) return;
+                if (string.IsNullOrWhiteSpace(url))
+                {
+                    Logger.Debug("[Update] 打开发布说明被忽略: reason=empty_url outcome=noop");
+                    return;
+                }
+                if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+                {
+                    Logger.Warn($"[Update] 打开发布说明失败: url={url} reason=invalid_url outcome=failed");
+                    return;
+                }
+                if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+                {
+                    Logger.Warn($"[Update] 打开发布说明失败: url={url} reason=unsupported_scheme outcome=failed");
+                    return;
+                }
                 Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+                Logger.Info($"[Update] 打开发布说明: url={uri.AbsoluteUri} outcome=ok");
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Error($"[Update] 打开发布说明异常: url={_vm.ReleasePageUrl} reason={ex.Message} outcome=failed");
+            }
         }
 
         private void BtnManageRoutes_Click(object sender, RoutedEventArgs e)
@@ -125,6 +156,7 @@ namespace LibmpvIptvClient
 
         private async void BtnPrimary_Click(object sender, RoutedEventArgs e)
         {
+            Logger.Info($"[Update] 更新窗口主按钮点击: state={_vm.State} action={_vm.PrimaryAction} version={_vm.Release?.Version} outcome=click");
             try
             {
                 switch (_vm.PrimaryAction)
@@ -144,11 +176,15 @@ namespace LibmpvIptvClient
                         break;
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Error($"[Update] 更新窗口主按钮处理失败: action={_vm.PrimaryAction} state={_vm.State} reason={ex.Message} outcome=failed");
+            }
         }
 
         private async void BtnSecondary_Click(object sender, RoutedEventArgs e)
         {
+            Logger.Info($"[Update] 更新窗口次按钮点击: state={_vm.State} action={_vm.SecondaryAction} version={_vm.Release?.Version} outcome=click");
             try
             {
                 switch (_vm.SecondaryAction)
@@ -164,7 +200,10 @@ namespace LibmpvIptvClient
                         break;
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Error($"[Update] 更新窗口次按钮处理失败: action={_vm.SecondaryAction} state={_vm.State} reason={ex.Message} outcome=failed");
+            }
         }
 
         private void ProgressHost_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateProgressWidth();

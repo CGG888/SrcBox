@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Net;
@@ -61,6 +61,7 @@ namespace LibmpvIptvClient.Services.Vod
                 var now = DateTime.UtcNow;
                 if (LastWarmupUtc.TryGetValue(hostKey, out var last) && now - last < WarmupCooldown) continue;
                 LastWarmupUtc[hostKey] = now;
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 预热站点连接 site={site.Name} siteId={site.Id} host={hostKey} api={site.Api}");
                 tasks.Add(WarmHostAsync(uri));
             }
             return tasks.Count == 0 ? Task.CompletedTask : Task.WhenAll(tasks);
@@ -78,6 +79,7 @@ namespace LibmpvIptvClient.Services.Vod
             var now = DateTime.UtcNow;
             if (LastWarmupUtc.TryGetValue(hostKey, out var last) && now - last < WarmupCooldown) return Task.CompletedTask;
             LastWarmupUtc[hostKey] = now;
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 预热媒体主机 url={url}");
             return WarmHostAsync(uri);
         }
 
@@ -89,10 +91,12 @@ namespace LibmpvIptvClient.Services.Vod
                 using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(baseUri, "/"));
                 using var response = await Instance.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
                 // Headers are enough: DNS, TCP and TLS are now pooled for the real API request.
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 主机预热完成 url={new Uri(baseUri, "/")} status={(int)response.StatusCode}");
             }
-            catch
+            catch (Exception ex)
             {
                 // Warm-up is best effort; real requests retry normally.
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 主机预热失败 url={new Uri(baseUri, "/")} error={ex.Message}");
             }
         }
     }

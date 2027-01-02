@@ -51,6 +51,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
 
         public void Reset()
         {
+            Diagnostics.Logger.Debug($"[RealtimeSubtitle] VAD 已重置 inSpeech={_inSpeech} bufferedSamples={_segment.Count}");
             _frameCount = 0;
             _segment.Clear();
             _frameRms.Clear();
@@ -251,6 +252,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 StartSample = _segmentStartSample,
                 EndSample = _segmentStartSample + cutSamples
             });
+            Diagnostics.Logger.Debug($"[RealtimeSubtitle] VAD 达到最大时长分段 startSample={_segmentStartSample} samples={cutSamples} durationMs={cutSamples * 1000 / SampleRate}");
 
             _segment.RemoveRange(0, cutSamples);
             _frameRms.RemoveRange(0, Math.Min(cutFrame, _frameRms.Count));
@@ -293,6 +295,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                     StartSample = _segmentStartSample,
                     EndSample = _segmentStartSample + length
                 });
+                Diagnostics.Logger.Debug($"[RealtimeSubtitle] VAD 分段完成 startSample={_segmentStartSample} samples={length} durationMs={length * 1000 / SampleRate} speechMs={speechLike * 1000 / SampleRate}");
             }
 
             _segment.Clear();

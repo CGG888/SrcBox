@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Net;
 using System.Runtime.InteropServices;
@@ -52,7 +53,11 @@ namespace LibmpvIptvClient.Services
 
         public static void PrefetchForChannels(IEnumerable<Channel> channels, int maxHosts = 40)
         {
-            if (channels == null) return;
+            if (channels == null)
+            {
+                Logger.Debug("[Source] DNS 预取跳过 reason=null_channels");
+                return;
+            }
             var hosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var ch in channels)
             {
@@ -65,20 +70,35 @@ namespace LibmpvIptvClient.Services
                 }
                 if (hosts.Count >= maxHosts) break;
             }
-            if (hosts.Count == 0) return;
+            if (hosts.Count == 0)
+            {
+                Logger.Debug("[Source] DNS 预取跳过 reason=no_hosts");
+                return;
+            }
+            Logger.Debug($"[Source] DNS 预取调度 hosts={hosts.Count} maxHosts={maxHosts}");
             Task.Run(() => PrefetchHostsAsync(hosts));
         }
 
         public static void PrefetchForUrls(IEnumerable<string> urls)
         {
-            if (urls == null) return;
+            if (urls == null)
+            {
+                Logger.Debug("[Source] DNS 预取跳过 reason=null_urls");
+                return;
+            }
             var hosts = new HashSet<string>(urls.Select(ExtractHost).Where(h => !string.IsNullOrEmpty(h))!, StringComparer.OrdinalIgnoreCase);
-            if (hosts.Count == 0) return;
+            if (hosts.Count == 0)
+            {
+                Logger.Debug("[Source] DNS 预取跳过 reason=no_hosts");
+                return;
+            }
+            Logger.Debug($"[Source] DNS 预取调度 hosts={hosts.Count} source=urls");
             Task.Run(() => PrefetchHostsAsync(hosts));
         }
 
         static async Task PrefetchHostsAsync(HashSet<string> hosts)
         {
+            var sw = Stopwatch.StartNew();
             try
             {
                 var warmEnabled = AppSettings.Current?.Optimizations?.EnableWarmPoolTable == true;
@@ -88,11 +108,20 @@ namespace LibmpvIptvClient.Services
                         WarmPoolService.RecordUsed("dns:" + h, "dns", h, "dns", DateTime.UtcNow);
                 }
                 var nowUtc = DateTime.UtcNow;
+                var seenSkipped = hosts.Count(h => _seen.ContainsKey(h));
+                var cooldownSkipped = warmEnabled
+                    ? hosts.Count(h => !_seen.ContainsKey(h) && WarmPoolService.IsCoolingDown("dns:" + h, nowUtc))
+                    : 0;
                 var toResolve = hosts
                     .Where(h => !_seen.ContainsKey(h))
                     .Where(h => !warmEnabled || !WarmPoolService.IsCoolingDown("dns:" + h, nowUtc))
                     .ToArray();
-                if (toResolve.Length == 0) return;
+                if (toResolve.Length == 0)
+                {
+                    Logger.Debug($"[Source] DNS 预取跳过 reason=all_seen_or_cooling hosts={hosts.Count} seen={seenSkipped} cooldown={cooldownSkipped} warmTable={warmEnabled}");
+                    return;
+                }
+                Logger.Debug($"[Source] DNS 预取批次开始 hosts={hosts.Count} pending={toResolve.Length} seen={seenSkipped} cooldown={cooldownSkipped} warmTable={warmEnabled} maxParallel={_maxParallel}");
                 using var throttler = new SemaphoreSlim(_maxParallel, _maxParallel);
                 var tasks = new List<Task>();
                 foreach (var h in toResolve)
@@ -100,10 +129,16 @@ namespace LibmpvIptvClient.Services
                     tasks.Add(Task.Run(async () =>
                     {
                         await throttler.WaitAsync().ConfigureAwait(false);
+                        var hostSw = Stopwatch.StartNew();
                         try
                         {
                             // Skip literals (IPs)
-                            if (IPAddress.TryParse(h, out _)) { _seen[h] = DateTime.UtcNow; return; }
+                            if (IPAddress.TryParse(h, out _))
+                            {
+                                _seen[h] = DateTime.UtcNow;
+                                Logger.Debug($"[Source] DNS 预取跳过 host={h} reason=ip_literal");
+                                return;
+                            }
 
                             // Try SRV lookup first (OPT-6: for services like _rtp._udp.example.com)
                             var srvTargets = await ResolveSrvRecordsAsync(h).ConfigureAwait(false);
@@ -121,14 +156,17 @@ namespace LibmpvIptvClient.Services
                             if (resolved.Count > 0)
                             {
                                 WarmPoolService.RecordResult("dns:" + h, true, DateTime.UtcNow);
-                                Logger.Debug($"[DNS] 预解析 {h} -> {string.Join(",", resolved.Take(3))}" +
-                                    (srvTargets.Count > 0 ? $" (via SRV: {srvTargets.Count} targets)" : ""));
+                                Logger.Debug($"[Source] DNS 预解析成功 host={h} addresses={string.Join(",", resolved.Take(3))} addressCount={resolved.Count} srvTargets={srvTargets.Count} elapsed={hostSw.ElapsedMilliseconds}ms");
+                            }
+                            else
+                            {
+                                Logger.Debug($"[Source] DNS 预解析结果为空 host={h} elapsed={hostSw.ElapsedMilliseconds}ms reason=no_address");
                             }
                         }
                         catch (Exception ex)
                         {
                             WarmPoolService.RecordResult("dns:" + h, false, DateTime.UtcNow);
-                            Logger.Warn($"[DNS] 预解析失败 {h}: {ex.Message}");
+                            Logger.Warn($"[Source] DNS 预解析失败 host={h} elapsed={hostSw.ElapsedMilliseconds}ms: {ex.GetType().Name}: {ex.Message}");
                         }
                         finally
                         {
@@ -137,8 +175,12 @@ namespace LibmpvIptvClient.Services
                     }));
                 }
                 await Task.WhenAll(tasks).ConfigureAwait(false);
+                Logger.Debug($"[Source] DNS 预取批次完成 hosts={hosts.Count} requested={toResolve.Length} elapsed={sw.ElapsedMilliseconds}ms");
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Source] DNS 预取批次异常 hosts={hosts.Count} elapsed={sw.ElapsedMilliseconds}ms: {ex.GetType().Name}: {ex.Message}");
+            }
         }
 
         // Query SRV records for a domain (OPT-6)
@@ -193,10 +235,16 @@ namespace LibmpvIptvClient.Services
                             DnsRecordListFree(result, 0);
                         }
                     }
-                    catch { /* Per-query failure is non-fatal */ }
+                    catch (Exception ex)
+                    {
+                        Logger.Debug($"[Source] DNS SRV 查询失败 name={srvName}: {ex.GetType().Name}: {ex.Message}");
+                    }
                 }
             }
-            catch { /* SRV lookup failure is non-fatal, fallback to A/AAAA */ }
+            catch (Exception ex)
+            {
+                Logger.Debug($"[Source] DNS SRV 查询批次失败 domain={domain}，回退 A/AAAA: {ex.GetType().Name}: {ex.Message}");
+            }
 
             return targets;
         }

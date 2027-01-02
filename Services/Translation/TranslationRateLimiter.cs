@@ -28,11 +28,18 @@ namespace LibmpvIptvClient.Services.Translation
                     }
                     var cutoff = DateTime.UtcNow.AddMinutes(-1);
                     while (window.Count > 0 && window.Peek() <= cutoff) window.Dequeue();
-                    if (window.Count >= config.Rpm) return false;
+                    if (window.Count >= config.Rpm)
+                    {
+                        Diagnostics.Logger.Debug($"[Translation] 本地 RPM 限流 providerId={config.Id} rpm={config.Rpm} windowRequests={window.Count}");
+                        return false;
+                    }
                 }
             }
             if (config.Rpd > 0 && _usage != null && _usage.GetTodayRequests(config.Id) >= config.Rpd)
+            {
+                Diagnostics.Logger.Debug($"[Translation] 本地 RPD 限流 providerId={config.Id} rpd={config.Rpd} todayRequests={_usage.GetTodayRequests(config.Id)}");
                 return false;
+            }
             return true;
         }
 
@@ -56,6 +63,7 @@ namespace LibmpvIptvClient.Services.Translation
             {
                 if (providerId == null) _rpmWindows.Clear();
                 else _rpmWindows.Remove(providerId);
+                Diagnostics.Logger.Debug($"[Translation] 本地限流记录已重置 providerId={providerId ?? "all"}");
             }
         }
     }

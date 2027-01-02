@@ -1,6 +1,7 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -90,21 +91,46 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             ExpandCommand = new RelayCommand(Expand, () => IsVisible);            CollapseCommand = new RelayCommand(Collapse);
             ClearSearchCommand = new RelayCommand(ClearSearch);
             SearchNowCommand = new RelayCommand(() => _ = SearchNowAsync());
-            ManageSitesCommand = new RelayCommand(() => ManageSitesRequested?.Invoke());
-            OpenPlaybackProxySettingsCommand = new RelayCommand(() => PlaybackProxySettingsRequested?.Invoke());
+            ManageSitesCommand = new RelayCommand(() =>
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Info("[Vod] 打开采集站管理");
+                ManageSitesRequested?.Invoke();
+            });
+            OpenPlaybackProxySettingsCommand = new RelayCommand(() =>
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Info("[Vod] 打开点播代理设置");
+                PlaybackProxySettingsRequested?.Invoke();
+            });
             SelectSiteCommand = new RelayCommand<string?>(SelectSite);
             RefreshCommand = new RelayCommand(Refresh);
             OpenCardCommand = new RelayCommand<VodDockCard?>(card =>
             {
                 if (card == null) return;
                 if (IsDoubanRankingItem(card.Item))
+                {
                     OpenRankingInSearch(card);
+                }
                 else
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 打开点播详情 title={card.Title} site={card.Item.SiteName} siteId={card.Item.SiteId} sources={card.Item.SourceCount}");
                     OpenDetailRequested?.Invoke(card);
+                }
             });
-            NextEpisodeCommand = new RelayCommand(() => NextEpisodeRequested?.Invoke());
-            BackToLiveCommand = new RelayCommand(() => BackToLiveRequested?.Invoke());
-            ShowNowPlayingDetailCommand = new RelayCommand(() => ShowNowPlayingDetailRequested?.Invoke());
+            NextEpisodeCommand = new RelayCommand(() =>
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 请求播放下一集 title={NowPlayingItem?.Title} episode={NowPlayingEpisode + 1}");
+                NextEpisodeRequested?.Invoke();
+            });
+            BackToLiveCommand = new RelayCommand(() =>
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 请求返回直播 title={NowPlayingItem?.Title} episode={NowPlayingEpisode}");
+                BackToLiveRequested?.Invoke();
+            });
+            ShowNowPlayingDetailCommand = new RelayCommand(() =>
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 请求查看正在播放详情 title={NowPlayingItem?.Title} episode={NowPlayingEpisode}");
+                ShowNowPlayingDetailRequested?.Invoke();
+            });
             ToggleBrowseCommand = new RelayCommand(ToggleBrowseWhilePlaying);
             OpenDrawerCommand = new RelayCommand(() =>
             {
@@ -118,6 +144,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 var settings = _settingsProvider();
                 if (settings == null || !settings.HasLegalConsent) return;
                 IsExpanded = !IsExpanded;
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 点击点播资源入口 layout={(IsDrawer ? "drawer" : "bottom")} expanded={IsExpanded} playing={IsVodPlaying}");
                 if (IsExpanded && (IsCategoryView || !HasSearchText)) _ = LoadActiveViewAsync();
             });
             ShowSearchCommand = new RelayCommand(ShowSearch);
@@ -133,11 +160,19 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             NextPageCommand = new RelayCommand(GoNextPage, () => CanGoNextPage);
             HistoryOpenCommand = new RelayCommand<VodHistoryItem?>(item =>
             {
-                if (item != null) HistoryOpenRequested?.Invoke(item);
+                if (item != null)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 从观看历史打开 title={item.Title} site={item.Entry.SiteName} episode={item.Entry.EpisodeIndex + 1} seconds={item.Entry.Seconds:0.0}");
+                    HistoryOpenRequested?.Invoke(item);
+                }
             });
             RemoveHistoryCommand = new RelayCommand<VodHistoryItem?>(item =>
             {
-                if (item != null) HistoryRemoveRequested?.Invoke(item);
+                if (item != null)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 从观看历史移除 title={item.Title} site={item.Entry.SiteName}");
+                    HistoryRemoveRequested?.Invoke(item);
+                }
             });
 
             // "全部" + the last six years + "更早"; the tokens are what the aggregator filters on.
@@ -245,6 +280,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         void OnFilterChanged()
         {
             if (!IsVisible) return;
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 筛选条件变更 year={CurrentYearToken()} region={CurrentRegionToken()} genre={CurrentGenreToken()} view={_view} category={_selectedCategoryKey} secondary={_selectedSecondaryKey}");
             if (IsCategoryView)
             {
                 if (!IsRankingCategory) _ = LoadCategoryAsync(0, true);
@@ -434,7 +470,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             {
                 if (string.IsNullOrWhiteSpace(item.Pic)) return;
                 var bitmap = await VodPosterLoader.GetAsync(item.Pic).ConfigureAwait(false);
-                if (bitmap == null) return;
+                if (bitmap == null)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 正在播放海报不可用 title={item.Title} pic={item.Pic}");
+                    return;
+                }
                 void Apply()
                 {
                     if (!ReferenceEquals(NowPlayingItem, item)) return;
@@ -449,7 +489,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 else
                     Apply();
             }
-            catch { }
+            catch (Exception ex)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 正在播放海报加载异常 title={item.Title} pic={item.Pic} error={ex.Message}");
+            }
         }
 
         /// <summary>
@@ -558,6 +601,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             OnPropertyChanged(nameof(ShowHistoryEmpty));
             // The host pushes the snapshot when the history tab opens; it owns the status line then.
             SetHistoryStatus(string.Format(Localize("Vod_History_Count", "{0} 条观看记录"), HistoryItems.Count));
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 更新观看历史 count={HistoryItems.Count}");
         }
 
         static string HistoryKey(VodResumeEntry entry) =>
@@ -565,6 +609,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
         void ShowSearch()
         {
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 打开搜索页签 from={_view}");
             var fromCategory = IsCategoryView;
             SetView(DockView.Search);
             if (fromCategory)
@@ -582,12 +627,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
         void ShowHistory()
         {
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 打开观看历史页签 from={_view}");
             SetView(DockView.History);
             HistoryRefreshRequested?.Invoke();
         }
 
         void ShowFavorites()
         {
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 打开收藏页签 from={_view}");
             SetView(DockView.Favorites);
             RefreshFavorites();
         }
@@ -610,6 +657,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             SetDisplayedStatus(string.Format(
                 Localize("Vod_Dock_FavoritesCount", "已收藏 {0} 部"),
                 FavoriteCards.Count));
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 收藏列表已刷新 count={FavoriteCards.Count}");
         }
 
         /// <summary>
@@ -624,16 +672,26 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 VodHistoryItem history => BuildItem(history),
                 _ => null
             };
-            if (item == null || string.IsNullOrWhiteSpace(item.Title)) return;
-            if (VodAdultProtection.IsActive(_settingsProvider()) && VodAdultContentFilter.IsAdult(item)) return;
+            if (item == null || string.IsNullOrWhiteSpace(item.Title))
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 收藏操作跳过 reason={(item == null ? "unsupported-source" : "empty-title")}");
+                return;
+            }
+            if (VodAdultProtection.IsActive(_settingsProvider()) && VodAdultContentFilter.IsAdult(item))
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 收藏操作被成人保护拦截 title={item.Title} site={item.SiteName}");
+                return;
+            }
 
             var wasFavorite = _favorites.IsFavorite(item.Title);
             var saved = wasFavorite ? _favorites.Remove(item.Title) : _favorites.Add(item);
             if (!saved)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 收藏操作失败 title={item.Title} site={item.SiteName} action={(wasFavorite ? "remove" : "add")} reason=save-failed");
                 SetDisplayedStatus(Localize("Vod_Favorite_SaveFailed", "收藏保存失败，请检查写入权限"));
                 return;
             }
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 收藏操作成功 title={item.Title} site={item.SiteName} action={(wasFavorite ? "remove" : "add")}");
 
             foreach (var card in Cards) card.IsFavorite = _favorites.IsFavorite(card.Title);
             foreach (var row in HistoryItems) row.IsFavorite = _favorites.IsFavorite(row.Title);
@@ -645,13 +703,19 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         public void RefreshAdultProtection()
         {
             if (!VodAdultProtection.IsActive(_settingsProvider())) return;
-            foreach (var card in Cards.Where(c => VodAdultContentFilter.IsAdult(c.Item)).ToList()) Cards.Remove(card);
+            var removed = 0;
+            foreach (var card in Cards.Where(c => VodAdultContentFilter.IsAdult(c.Item)).ToList())
+            {
+                Cards.Remove(card);
+                removed++;
+            }
             SetHistory(HistoryItems.Select(row => row.Entry).ToList());
             RefreshFavorites();
             OnPropertyChanged(nameof(HasHistory));
             OnPropertyChanged(nameof(HasFavorites));
             OnPropertyChanged(nameof(ShowHistoryEmpty));
             OnPropertyChanged(nameof(ShowFavoritesEmpty));
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 成人保护生效，已过滤内容 removedCards={removed} history={HistoryItems.Count} favorites={FavoriteCards.Count}");
         }
 
         static bool IsAdultEntry(VodResumeEntry entry) => VodAdultContentFilter.IsAdult(new VodItem
@@ -698,6 +762,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
         void ShowCategory()
         {
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 打开分类页签 from={_view}");
             SetView(DockView.Category);
             if (IsVisible) _ = LoadCategoryAsync(0, true);
         }
@@ -738,6 +803,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 RequestScrollReset();
                 if (IsVisible) _ = LoadCategoryAsync(0, true);
             }
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 切换分类 category={_selectedCategoryKey} secondary={_selectedSecondaryKey} changed={changed} page={CurrentPage}");
         }
 
         void SelectSecondary(string? key)
@@ -755,6 +821,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             RequestScrollReset();
             if (IsVisible && IsCategoryView)
                 _ = LoadCategoryAsync(0, true);
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 切换二级分类 category={_selectedCategoryKey} secondary={_selectedSecondaryKey}");
         }
 
         void ApplySubCategories(IReadOnlyList<VodCategorySubOption> subs, bool reset)
@@ -779,13 +846,16 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             if (keep.Length > 0 && !SecondaryOptions.Any(o => string.Equals(o.Key, keep, StringComparison.Ordinal)))
                 SelectedSecondaryKey = string.Empty;
             OnPropertyChanged(nameof(HasSecondaryOptions));
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 更新二级分类 category={_selectedCategoryKey} count={SecondaryOptions.Count}");
         }
 
         void SetView(DockView view)
         {
             if (_view == view) return;
+            var previous = _view;
             var leftCategory = _view == DockView.Category;
             _view = view;
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 切换点播视图 from={previous} to={view}");
             OnPropertyChanged(nameof(IsSearchView));
             OnPropertyChanged(nameof(IsHistoryView));
             OnPropertyChanged(nameof(IsCategoryView));
@@ -846,6 +916,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             {
                 if (SetProperty(ref _isVisible, value))
                 {
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 点播面板可见性变更 visible={value} layout={(IsDrawer ? "drawer" : "bottom")} expanded={IsExpanded} playing={IsVodPlaying}");
                     if (value) _ = VodHttpClient.WarmupAsync(_settingsProvider());
                     (ExpandCommand as RelayCommand)?.RaiseCanExecuteChanged();
                     OnPropertyChanged(nameof(DrawerVisible));
@@ -884,6 +955,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             set
             {
                 if (!SetProperty(ref _isExpanded, value)) return;
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 点播面板{(value ? "展开" : "收起")} layout={(IsDrawer ? "drawer" : "bottom")} playing={IsVodPlaying}");
                 if (IsVodPlaying) IsBrowsingWhilePlaying = value;
                 OnPropertyChanged(nameof(DockHeight));
                 OnPropertyChanged(nameof(ShowDock));
@@ -999,6 +1071,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             set
             {
                 if (!SetProperty(ref _onlyPrimary, value)) return;
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 切换仅主站筛选 primaryOnly={value}");
                 _ = SearchNowAsync();
             }
         }
@@ -1028,6 +1101,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         {
             var settings = _settingsProvider();
             var enabled = settings?.GetAvailableSites() ?? (IReadOnlyList<VodSite>)Array.Empty<VodSite>();
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 应用点播设置 enabled={settings?.Enabled} consent={settings?.HasLegalConsent} sites={enabled.Count} siteNames={string.Join(",", enabled.Select(s => s.Name))} onlyPrimary={settings?.OnlyPrimary} drawer={(settings?.DockPosition == VodDockPosition.Drawer)} autoExpand={settings?.AutoExpand} playMode={settings?.DefaultPlayMode} showPrimaryWhenEmpty={settings?.ShowPrimaryWhenEmpty}");
 
             _suppressSearch = true;
             try
@@ -1119,10 +1193,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         /// </summary>
         async Task StartSearchAsync(int? scheduledGeneration)
         {
+            var watch = Stopwatch.StartNew();
             var settings = _settingsProvider();
             var keyword = (SearchText ?? string.Empty).Trim();
             if (settings == null || !settings.Enabled || !settings.HasLegalConsent || !IsVisible)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 搜索跳过 keyword={keyword} reason={(settings == null ? "settings-null" : !settings.Enabled ? "vod-disabled" : !settings.HasLegalConsent ? "no-legal-consent" : "not-visible")}");
                 Cards.Clear();
                 HasSearched = false;
                 StatusText = Localize("Vod_Dock_TypeHint", "输入关键词，搜索你添加的采集站");
@@ -1131,6 +1207,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
             if (keyword.Length == 0 && !settings.ShowPrimaryWhenEmpty)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 搜索跳过 keyword=empty reason=primary-when-empty-disabled");
                 lock (_searchGate)
                 {
                     CancelDebounce();
@@ -1170,6 +1247,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             }
             if (expandDrawer) IsExpanded = true;
             RequestScrollReset();
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 开始{(keyword.Length == 0 ? "载入主源最新" : "搜索")} keyword={keyword} page={_searchPage + 1} siteId={(string.IsNullOrEmpty(SelectedSiteId) ? "all" : SelectedSiteId)} primaryOnly={settings.OnlyPrimary} filters=year:{CurrentYearToken()}|region:{CurrentRegionToken()}|genre:{CurrentGenreToken()} generation={generation}");
 
             if (keyword.Length == 0)
             {
@@ -1204,10 +1282,15 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                     StatusText = Cards.Count > 0
                         ? string.Format(Localize("Vod_Dock_Latest", "主源最新 · {0} 部"), Cards.Count)
                         : Localize("Vod_Dock_LatestEmpty", "主源暂时没有可展示的资源");
+                    if (Cards.Count > 0)
+                        LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 载入主源最新完成 keyword=empty siteId={(idleSite ?? "all")} page={_searchPage + 1} items={Cards.Count} hasMore={_searchHasMore} elapsed={watch.ElapsedMilliseconds}ms");
+                    else
+                        LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 主源最新无结果 siteId={(idleSite ?? "all")} page={_searchPage + 1} elapsed={watch.ElapsedMilliseconds}ms");
                     _ = EnrichCardsAsync(addedCards, settings, generation, token);
                 }
                 catch (OperationCanceledException)
                 {
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 载入主源最新已取消 siteId={(idleSite ?? "all")} elapsed={watch.ElapsedMilliseconds}ms");
                 }
                 catch (Exception ex)
                 {
@@ -1215,6 +1298,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                     Cards.Clear();
                     HasSearched = false;
                     StatusText = string.Format(Localize("Vod_Dock_Error", "搜索失败：{0}"), ex.Message);
+                    LibmpvIptvClient.Diagnostics.Logger.Error($"[Vod] 载入主源最新失败 siteId={(idleSite ?? "all")} elapsed={watch.ElapsedMilliseconds}ms error={ex.Message}");
                 }
                 finally
                 {
@@ -1266,11 +1350,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
                 HasSearched = true;
                 StatusText = BuildResultStatus(result, Cards.Count);
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 搜索完成 keyword={keyword} page={_searchPage + 1} items={Cards.Count} okSites={result.Statuses.Count(s => s.Ok)} failedSites={result.Statuses.Count(s => !s.Ok)} hasMore={_searchHasMore} partial={result.IsPartial} elapsed={watch.ElapsedMilliseconds}ms");
                 _ = EnrichCardsAsync(addedCards, settings, generation, token);
             }
             catch (OperationCanceledException)
             {
                 // A newer keystroke owns the panel now; leave its state untouched.
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 搜索已取消 keyword={keyword} elapsed={watch.ElapsedMilliseconds}ms");
             }
             catch (Exception ex)
             {
@@ -1281,6 +1367,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 StatusText = string.Format(
                     Localize("Vod_Dock_Error", "搜索失败：{0}"),
                     ex.Message);
+                LibmpvIptvClient.Diagnostics.Logger.Error($"[Vod] 搜索失败 keyword={keyword} elapsed={watch.ElapsedMilliseconds}ms error={ex.Message}");
             }
             finally
             {
@@ -1309,6 +1396,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 foreach (var card in added) _ = card.LoadPosterAsync();
                 HasSearched = true;
                 if (!IsSearching) StatusText = BuildResultStatus(patch.Result, Cards.Count);
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 合并慢站点搜索结果 keyword={keyword} added={added.Count} total={Cards.Count} okSites={patch.Result.Statuses.Count(s => s.Ok)}");
             }
             var dispatcher = System.Windows.Application.Current?.Dispatcher;
             if (dispatcher != null && !dispatcher.CheckAccess())
@@ -1353,11 +1441,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         async Task EnrichCardsAsync(IReadOnlyList<VodDockCard> cards, VodSettings settings, int generation, CancellationToken token)
         {
             if (_douban == null || cards.Count == 0) return;
+            var watch = Stopwatch.StartNew();
             // Let the first cards render before enrichment starts and keep only two lookups in
             // flight, so Douban metadata does not compete with the collection-site search fan-out.
             try { await Task.Delay(180, token).ConfigureAwait(true); } catch (OperationCanceledException) { return; }
             if (generation != _searchGeneration || token.IsCancellationRequested) return;
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 开始豆瓣信息补全 count={cards.Count} generation={generation}");
             using var gate = new SemaphoreSlim(2, 2);
+            var missed = 0;
             var tasks = cards.Select(async card =>
             {
                 try
@@ -1372,7 +1463,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                             card.Item.Year,
                             Math.Min(settings.TimeoutSeconds, 8),
                             token).ConfigureAwait(true);
-                        if (subject == null || generation != _searchGeneration) return;
+                        if (generation != _searchGeneration) return;
+                        if (subject == null)
+                        {
+                            Interlocked.Increment(ref missed);
+                            return;
+                        }
                         card.ApplyDouban(subject);
                         if (card.PosterImage == null && !string.IsNullOrWhiteSpace(subject.Poster))
                             _ = card.LoadPosterAsync();
@@ -1391,10 +1487,15 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 }
             }).ToList();
             await Task.WhenAll(tasks).ConfigureAwait(true);
+            if (missed > 0)
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 豆瓣信息补全部分缺失 count={cards.Count} missed={missed} elapsed={watch.ElapsedMilliseconds}ms");
+            else
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 豆瓣信息补全结束 count={cards.Count} elapsed={watch.ElapsedMilliseconds}ms");
         }
 
         public void ClearSearch()
         {
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 清空搜索关键词 keyword={SearchText}");
             lock (_searchGate)
             {
                 CancelDebounce();
@@ -1407,9 +1508,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
         async Task LoadCategoryAsync(int page, bool reset, bool replacePage = false)
         {
+            var watch = Stopwatch.StartNew();
             var settings = _settingsProvider();
             if (settings == null || !settings.Enabled || !settings.HasLegalConsent || !IsVisible)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 分类加载跳过 category={_selectedCategoryKey} secondary={_selectedSecondaryKey} page={page + 1} reason={(settings == null ? "settings-null" : !settings.Enabled ? "vod-disabled" : !settings.HasLegalConsent ? "no-legal-consent" : "not-visible")}");
                 if (reset && !replacePage)
                 {
                     Cards.Clear();
@@ -1442,6 +1545,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                     : Localize("Vod_Dock_CategoryLoading", "正在载入分类…"));
                 RaiseLoadMore();
             }
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 开始加载{(ranking != null ? "豆瓣榜单" : "分类")} category={_selectedCategoryKey} secondary={_selectedSecondaryKey} page={page + 1} reset={reset} replacePage={replacePage} generation={generation}");
 
             var newCards = new List<VodDockCard>();
             try
@@ -1450,6 +1554,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 {
                     if (_douban == null)
                     {
+                        LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 豆瓣榜单加载跳过 ranking={ranking.Key} reason=douban-client-unavailable");
                         if (reset && !replacePage) Cards.Clear();
                         HasSearched = true;
                         SetCategoryStatus(string.Format(
@@ -1472,6 +1577,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
                     if (replacePage && page > 0 && subjects.Count == 0)
                     {
+                        LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 豆瓣榜单翻页无结果 ranking={ranking.Key} page={page + 1}");
                         _categoryHasMore = false;
                         return;
                     }
@@ -1494,6 +1600,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                         Localize("Vod_Dock_RankingResults", "{0} · 已加载 {1} 部"),
                         Localize(ranking.ResourceKey, ranking.FallbackName),
                         Cards.Count));
+                    if (Cards.Count > 0)
+                        LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 豆瓣榜单加载完成 ranking={ranking.Key} name={ranking.FallbackName} page={page + 1} added={subjects.Count} total={Cards.Count} hasMore={_categoryHasMore} elapsed={watch.ElapsedMilliseconds}ms");
+                    else
+                        LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 豆瓣榜单无结果 ranking={ranking.Key} page={page + 1} elapsed={watch.ElapsedMilliseconds}ms");
                     return;
                 }
 
@@ -1562,6 +1672,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                         Cards.Count,
                         "Vod_Dock_CategoryResults",
                         "{0} 条结果 · {1} 个采集站"));
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 分类翻页无结果 category={_selectedCategoryKey} page={page + 1} cards={Cards.Count} hasMore={_categoryHasMore} elapsed={watch.ElapsedMilliseconds}ms");
                     return;
                 }
                 _categoryHasMore = _categoryHasMore && newCards.Count > 0;
@@ -1572,10 +1683,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                     Cards.Count,
                     "Vod_Dock_CategoryResults",
                     "{0} 条结果 · {1} 个采集站"));
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 分类加载完成 category={_selectedCategoryKey} secondary={_selectedSecondaryKey} page={_categoryPage + 1} items={Cards.Count} okSites={result.Statuses.Count(s => s.Ok)} failedSites={result.Statuses.Count(s => !s.Ok)} hasMore={_categoryHasMore} elapsed={watch.ElapsedMilliseconds}ms");
                 _ = EnrichCardsAsync(newCards, settings, generation, token);
             }
             catch (OperationCanceledException)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 分类加载已取消 category={_selectedCategoryKey} page={page + 1} elapsed={watch.ElapsedMilliseconds}ms");
             }
             catch (Exception ex)
             {
@@ -1586,6 +1699,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 SetCategoryStatus(string.Format(
                     Localize("Vod_Dock_Error", "搜索失败：{0}"),
                     ex.Message));
+                LibmpvIptvClient.Diagnostics.Logger.Error($"[Vod] 分类加载失败 category={_selectedCategoryKey} secondary={_selectedSecondaryKey} page={page + 1} elapsed={watch.ElapsedMilliseconds}ms error={ex.Message}");
             }
             finally
             {
@@ -1645,12 +1759,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 _suppressSearch = false;
             }
             SetView(DockView.Search);
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 榜单条目转入搜索 title={card.Title} ranking={card.Item.SiteId}");
             if (IsVisible) _ = SearchNowAsync();
         }
 
         void LoadMore()
         {
             if (!CanLoadMore) return;
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 加载更多 view={_view} targetPage={CurrentPage + 1}");
             if (IsCategoryView) _ = LoadCategoryAsync(_categoryPage + 1, false);
             else if (IsSearchView) _ = LoadMoreSearchAsync();
         }
@@ -1658,6 +1774,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         void GoFirstPage()
         {
             if (!CanGoPrevPage) return;
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 跳转第一页 view={_view}");
             if (IsCategoryView) _ = LoadCategoryAsync(0, true, replacePage: true);
             else if (IsSearchView) _ = GoToSearchPageAsync(1);
         }
@@ -1665,6 +1782,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         void GoPrevPage()
         {
             if (!CanGoPrevPage) return;
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 上一页 view={_view} targetPage={Math.Max(1, CurrentPage - 1)}");
             if (IsCategoryView) _ = LoadCategoryAsync(Math.Max(0, _categoryPage - 1), true, replacePage: true);
             else if (IsSearchView) _ = GoToSearchPageAsync(Math.Max(1, _searchPage - 1));
         }
@@ -1672,12 +1790,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         void GoNextPage()
         {
             if (!CanGoNextPage) return;
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 下一页 view={_view} targetPage={CurrentPage + 1}");
             if (IsCategoryView) _ = LoadCategoryAsync(_categoryPage + 1, true, replacePage: true);
             else if (IsSearchView) _ = GoToSearchPageAsync(Math.Max(1, _searchPage) + 1);
         }
 
         async Task GoToSearchPageAsync(int targetPage)
         {
+            var watch = Stopwatch.StartNew();
             var settings = _settingsProvider();
             var keyword = (SearchText ?? string.Empty).Trim();
             if (settings == null || !settings.Enabled || !settings.HasLegalConsent || !IsVisible || !IsSearchView) return;
@@ -1728,6 +1848,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                         // empty probe with more pages remaining can be retried instead of being
                         // permanently stuck.
                         _searchHasMore = hasMore;
+                        LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 主源最新翻页无结果，保留当前页 targetPage={page} elapsed={watch.ElapsedMilliseconds}ms");
                         return;
                     }
                     Cards.Clear();
@@ -1738,6 +1859,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                     StatusText = Cards.Count > 0
                         ? string.Format(Localize("Vod_Dock_Latest", "主源最新 · {0} 部"), Cards.Count)
                         : Localize("Vod_Dock_LatestEmpty", "主源暂时没有可展示的资源");
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 主源最新翻页完成 page={loadedPage + 1} items={Cards.Count} hasMore={_searchHasMore} elapsed={watch.ElapsedMilliseconds}ms");
                     _ = EnrichCardsAsync(addedCards, settings, generation, token);
                     return;
                 }
@@ -1767,6 +1889,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 if (result.Items.Count == 0 && page > 1)
                 {
                     _searchHasMore = hasMore;
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 搜索翻页无结果，保留当前页 targetPage={page} elapsed={watch.ElapsedMilliseconds}ms");
                     return;
                 }
                 Cards.Clear();
@@ -1776,15 +1899,18 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 HasSearched = true;
                 RequestScrollReset();
                 StatusText = BuildResultStatus(result, Cards.Count);
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 搜索翻页完成 keyword={keyword} page={currentPage} items={Cards.Count} okSites={result.Statuses.Count(s => s.Ok)} failedSites={result.Statuses.Count(s => !s.Ok)} hasMore={_searchHasMore} elapsed={watch.ElapsedMilliseconds}ms");
                 _ = EnrichCardsAsync(addedCards, settings, generation, token);
             }
             catch (OperationCanceledException)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 搜索翻页已取消 keyword={keyword} targetPage={page} elapsed={watch.ElapsedMilliseconds}ms");
             }
             catch (Exception ex)
             {
                 if (generation == _searchGeneration)
                     StatusText = string.Format(Localize("Vod_Dock_Error", "搜索失败：{0}"), ex.Message);
+                LibmpvIptvClient.Diagnostics.Logger.Error($"[Vod] 搜索翻页失败 keyword={keyword} targetPage={page} elapsed={watch.ElapsedMilliseconds}ms error={ex.Message}");
             }
             finally
             {
@@ -1798,6 +1924,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
         async Task LoadMoreSearchAsync()
         {
+            var watch = Stopwatch.StartNew();
             var settings = _settingsProvider();
             var keyword = (SearchText ?? string.Empty).Trim();
             if (settings == null || !settings.Enabled || !settings.HasLegalConsent || !IsVisible || !IsSearchView) return;
@@ -1846,6 +1973,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                     StatusText = Cards.Count > 0
                         ? string.Format(Localize("Vod_Dock_Latest", "主源最新 · {0} 部"), Cards.Count)
                         : Localize("Vod_Dock_LatestEmpty", "主源暂时没有可展示的资源");
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 主源最新加载更多完成 page={_searchPage + 1} items={Cards.Count} hasMore={_searchHasMore} elapsed={watch.ElapsedMilliseconds}ms");
                     _ = EnrichCardsAsync(addedCards, settings, generation, token);
                     return;
                 }
@@ -1879,16 +2007,19 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 {
                     HasSearched = true;
                     StatusText = BuildResultStatus(result, Cards.Count);
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 搜索加载更多完成 keyword={keyword} page={_searchPage + 1} items={Cards.Count} okSites={result.Statuses.Count(s => s.Ok)} failedSites={result.Statuses.Count(s => !s.Ok)} hasMore={_searchHasMore} elapsed={watch.ElapsedMilliseconds}ms");
                     _ = EnrichCardsAsync(addedCards, settings, generation, token);
                 }
             }
             catch (OperationCanceledException)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 搜索加载更多已取消 keyword={keyword} elapsed={watch.ElapsedMilliseconds}ms");
             }
             catch (Exception ex)
             {
                 if (generation == _searchGeneration)
                     StatusText = string.Format(Localize("Vod_Dock_Error", "搜索失败：{0}"), ex.Message);
+                LibmpvIptvClient.Diagnostics.Logger.Error($"[Vod] 搜索加载更多失败 keyword={keyword} elapsed={watch.ElapsedMilliseconds}ms error={ex.Message}");
             }
             finally
             {
@@ -1902,6 +2033,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
         void Refresh()
         {
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 刷新点播视图 view={_view}");
             if (IsFavoritesView)
             {
                 RefreshFavorites();
@@ -1915,6 +2047,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         void SelectSite(string? id)
         {
             SelectedSiteId = string.IsNullOrEmpty(id) ? AllSites : id;
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 切换站点筛选 siteId={(string.IsNullOrEmpty(id) ? "all" : id)}");
             _ = SearchNowAsync();
         }
 
@@ -1928,6 +2061,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 _ = SearchNowAsync();
                 return;
             }
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 搜索输入防抖排队 keyword={SearchText} delayMs={_debounce.TotalMilliseconds:0}");
 
             var settings = _settingsProvider();
             if (settings?.AutoExpand == true) IsExpanded = true;
@@ -2026,9 +2160,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         /// <summary>While playing: opens or closes the browse/search area without interrupting playback.</summary>
         void ToggleBrowseWhilePlaying()
         {
-            if (!IsVodPlaying) return;
+            if (!IsVodPlaying)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug("[Vod] 播放中浏览切换跳过 reason=not-playing");
+                return;
+            }
             IsBrowsingWhilePlaying = !IsBrowsingWhilePlaying;
             IsExpanded = IsBrowsingWhilePlaying;
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 播放中切换浏览面板 browsing={IsBrowsingWhilePlaying} title={NowPlayingItem?.Title}");
             if (IsBrowsingWhilePlaying)
                 _ = LoadActiveViewAsync();
         }
@@ -2097,6 +2236,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             IsVodPlaying = true;
             IsBrowsingWhilePlaying = IsExpanded;
             RefreshBackdropPosters();
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 点播播放开始 title={item.Title} site={NowSourceName} siteId={item.SiteId} episode={episodeNumber}");
             _ = LoadNowPlayingPosterAsync(item);
         }
 
@@ -2106,6 +2246,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         /// </summary>
         public void ClearNowPlaying()
         {
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 点播播放结束 title={NowPlayingItem?.Title} site={NowSourceName} episode={NowPlayingEpisode}");
             NowPlayingItem = null;
             _nowPlayingPoster = null;
             BackdropPosters.Clear();
@@ -2121,6 +2262,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         public void Notify(string message)
         {
             if (string.IsNullOrWhiteSpace(message)) return;
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 界面提示 message={message}");
             StatusText = message;
         }
 

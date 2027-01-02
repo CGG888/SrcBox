@@ -1,4 +1,5 @@
 using LibmpvIptvClient.Architecture.Application.Player;
+using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient.Architecture.Platform.Player
 {
@@ -102,8 +103,12 @@ namespace LibmpvIptvClient.Architecture.Platform.Player
                         _mpv.SetString("vf", "");
                     }
                 }
+                Logger.Debug($"[Player] 反交错设置已应用 mode={mode} parity={fieldParity ?? ""} algorithm={algorithm ?? ""}");
             }
-            catch { /* 静默失败，不影响播放 */ }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Player] 应用反交错设置失败 mode={mode} parity={fieldParity ?? ""} algorithm={algorithm ?? ""}: {ex.GetType().Name}: {ex.Message}");
+            }
         }
 
         public double? GetTimePos()
@@ -125,6 +130,7 @@ namespace LibmpvIptvClient.Architecture.Platform.Player
                 if (string.Equals(eof ?? "", "yes", System.StringComparison.OrdinalIgnoreCase))
                 {
                     _mpv.Stop();
+                    Logger.Debug("[Player] 加载前检测到已到 EOF，先停止并等待 80ms 以重置播放状态");
                     // Use Task.Delay instead of Thread.Sleep to avoid blocking thread pool threads.
                     // Note: callers on UI thread will still block; full async requires IPlayerEngine interface change.
                     System.Threading.Tasks.Task.Delay(80).GetAwaiter().GetResult();
@@ -132,7 +138,7 @@ namespace LibmpvIptvClient.Architecture.Platform.Player
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Warn("[MpvPlayerEngineAdapter] EnsureReadyForLoad failed: " + ex.Message);
+                Logger.Warn($"[Player] 加载前重置播放状态失败: {ex.GetType().Name}: {ex.Message}");
             }
         }
 

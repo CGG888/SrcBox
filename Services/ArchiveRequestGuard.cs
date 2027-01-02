@@ -1,4 +1,5 @@
 using System;
+using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient.Services
 {
@@ -19,9 +20,15 @@ namespace LibmpvIptvClient.Services
         public static ArchiveGuardVerdict Validate(DateTime start, DateTime now, int configuredHours)
         {
             // Allow a tiny clock skew for "play from now" / the current programme's start.
-            if (start > now.AddSeconds(2)) return ArchiveGuardVerdict.Future;
+            if (start > now.AddSeconds(2))
+            {
+                Logger.Debug($"[Playback] 归档请求边界校验 start={start:yyyy-MM-dd HH:mm:ss} now={now:yyyy-MM-dd HH:mm:ss} configuredHours={configuredHours} verdict=Future skewSec={(start - now).TotalSeconds:0.#}");
+                return ArchiveGuardVerdict.Future;
+            }
             var hours = Math.Clamp(configuredHours, 1, ArchiveWindow.MaxHours);
-            return start < now.AddHours(-hours) ? ArchiveGuardVerdict.OutsideWindow : ArchiveGuardVerdict.Allowed;
+            var verdict = start < now.AddHours(-hours) ? ArchiveGuardVerdict.OutsideWindow : ArchiveGuardVerdict.Allowed;
+            Logger.Debug($"[Playback] 归档请求边界校验 start={start:yyyy-MM-dd HH:mm:ss} now={now:yyyy-MM-dd HH:mm:ss} configuredHours={configuredHours} hours={hours} verdict={verdict} ageHours={(now - start).TotalHours:0.##}");
+            return verdict;
         }
 
         public static bool IsAllowed(DateTime start, DateTime now, int configuredHours)

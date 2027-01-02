@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using LibmpvIptvClient.Diagnostics;
 using LibmpvIptvClient.Models;
 
 namespace LibmpvIptvClient.Services
@@ -85,10 +86,14 @@ namespace LibmpvIptvClient.Services
         public void Start()
         {
             if (_disposed || Status != ScheduledRecordingStatus.Waiting)
+            {
+                try { Logger.Debug($"[Recording] 后台录制实例启动被跳过 id={_id} disposed={_disposed} status={Status}"); } catch { }
                 return;
+            }
 
             Status = ScheduledRecordingStatus.Recording;
             StartTime = DateTime.Now;
+            try { Logger.Debug($"[Recording] 后台录制实例启动 id={_id} url={_url} file={_filePath} duration={_durationSeconds}s"); } catch { }
             _recordingTask = RecordAsync();
         }
 
@@ -134,10 +139,12 @@ namespace LibmpvIptvClient.Services
             catch (OperationCanceledException) when (_cts.IsCancellationRequested)
             {
                 cancelled = true;
+                try { Logger.Debug($"[Recording] 后台录制实例取消 id={_id} file={_filePath} bytes={totalBytesRead} elapsed={(DateTime.Now - StartTime!.Value).TotalSeconds:F1}s"); } catch { }
             }
             catch (Exception ex)
             {
                 failure = ex;
+                try { Logger.Warn($"[Recording] 后台录制实例失败 id={_id} file={_filePath} bytes={totalBytesRead} elapsed={(DateTime.Now - StartTime!.Value).TotalSeconds:F1}s error={ex.GetType().Name} message={ex.Message}"); } catch { }
             }
             finally
             {
@@ -157,13 +164,16 @@ namespace LibmpvIptvClient.Services
                     {
                         // No media ever landed on disk: remove the empty artifact so the
                         // recording list never shows a zero-byte placeholder.
-                        try { if (File.Exists(_filePath)) File.Delete(_filePath); } catch { }
+                        try { if (File.Exists(_filePath)) { File.Delete(_filePath); try { Logger.Warn($"[Recording] 后台录制未写入任何媒体，已删除空文件 id={_id} file={_filePath}"); } catch { } } } catch { }
                     }
                 }
             }
 
             if (completed)
+            {
+                try { Logger.Debug($"[Recording] 后台录制实例完成 id={_id} file={_filePath} bytes={totalBytesRead} elapsed={(DateTime.Now - StartTime!.Value).TotalSeconds:F1}s"); } catch { }
                 return;
+            }
             if (cancelled)
             {
                 if (totalBytesRead > 0)
@@ -171,11 +181,13 @@ namespace LibmpvIptvClient.Services
                     // A user stop keeps the already-captured media as a valid recording, matching
                     // the foreground behaviour. The manager already published Stopped for this id.
                     Status = ScheduledRecordingStatus.Stopped;
+                    try { Logger.Debug($"[Recording] 后台录制实例已停止并保留已写入媒体 id={_id} file={_filePath} bytes={totalBytesRead}"); } catch { }
                     Completed?.Invoke(this, new RecordingCompletedEventArgs(
                         _id, _filePath, totalBytesRead, DateTime.Now - StartTime!.Value, true));
                 }
                 else
                 {
+                    try { Logger.Debug($"[Recording] 后台录制实例已取消且未保留媒体 id={_id} file={_filePath}"); } catch { }
                     PublishCompletion(ScheduledRecordingStatus.Cancelled, totalBytesRead, "Cancelled");
                 }
             }
@@ -189,6 +201,7 @@ namespace LibmpvIptvClient.Services
         private void PublishCompletion(ScheduledRecordingStatus terminalStatus, long sizeBytes, string error)
         {
             Status = terminalStatus;
+            try { Logger.Debug($"[Recording] 后台录制实例发布终态 id={_id} status={terminalStatus} bytes={sizeBytes} error={error}"); } catch { }
             // Zero-byte artifacts are removed in the caller; never advertise them as the final path.
             Completed?.Invoke(this, new RecordingCompletedEventArgs(_id, null, sizeBytes, TimeSpan.Zero, false, error));
         }
@@ -196,8 +209,12 @@ namespace LibmpvIptvClient.Services
         public void Stop()
         {
             if (Status != ScheduledRecordingStatus.Recording)
+            {
+                try { Logger.Debug($"[Recording] 后台录制实例停止被忽略 id={_id} status={Status}"); } catch { }
                 return;
+            }
 
+            try { Logger.Debug($"[Recording] 后台录制实例收到停止请求 id={_id} file={_filePath} elapsed={(DateTime.Now - (StartTime ?? DateTime.Now)).TotalSeconds:F1}s"); } catch { }
             _cts.Cancel();
         }
 
@@ -207,6 +224,7 @@ namespace LibmpvIptvClient.Services
                 return;
 
             _disposed = true;
+            try { Logger.Debug($"[Recording] 后台录制实例释放 id={_id} file={_filePath} status={Status} taskCompleted={_recordingTask?.IsCompleted}"); } catch { }
             Stop();
             var recordingTask = _recordingTask;
             if (recordingTask == null || recordingTask.IsCompleted)

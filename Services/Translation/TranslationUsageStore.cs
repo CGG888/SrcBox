@@ -49,11 +49,13 @@ namespace LibmpvIptvClient.Services.Translation
                 {
                     loaded.Providers ??= new Dictionary<string, Dictionary<string, TranslationUsageCounter>>();
                     _data = loaded;
+                    Diagnostics.Logger.Debug($"[Translation] 翻译用量已加载 path={_path} providers={_data.Providers.Count}");
                 }
             }
-            catch
+            catch (Exception ex)
             {
                 _data = new UsageFile();
+                Diagnostics.Logger.Warn($"[Translation] 翻译用量加载失败，使用空记录 path={_path} error={ex.GetType().Name}: {ex.Message}");
             }
         }
 
@@ -68,9 +70,10 @@ namespace LibmpvIptvClient.Services.Translation
                 var json = JsonSerializer.Serialize(_data, new JsonSerializerOptions { WriteIndented = false });
                 File.WriteAllText(_path, json);
             }
-            catch
+            catch (Exception ex)
             {
                 // Usage stats are advisory; a read-only install directory must not break translation.
+                Diagnostics.Logger.Warn($"[Translation] 翻译用量保存失败，统计仅供本地参考 path={_path} error={ex.GetType().Name}: {ex.Message}");
             }
         }
 
@@ -172,6 +175,7 @@ namespace LibmpvIptvClient.Services.Translation
             {
                 _data.Providers.Remove(providerId);
                 SaveLocked();
+                Diagnostics.Logger.Debug($"[Translation] 翻译用量已重置 providerId={providerId}");
             }
         }
 
@@ -181,6 +185,7 @@ namespace LibmpvIptvClient.Services.Translation
             {
                 _data = new UsageFile();
                 SaveLocked();
+                Diagnostics.Logger.Debug("[Translation] 翻译用量已全部重置");
             }
         }
 

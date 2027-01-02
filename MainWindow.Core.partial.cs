@@ -42,6 +42,8 @@ namespace LibmpvIptvClient
 
         /// <summary>The VOD drawer occupies the same right-hand panel column as the channel drawer.</summary>
         internal bool IsVodDrawerVisible => _shell.VodDock.DrawerVisible;
+        /// <summary>Exposes the shell to the input managers so wheel interaction logs can include the resulting volume.</summary>
+        internal MainShellViewModel ShellForManager => _shell;
         private readonly Action _epgRemindersChangedHandler;
         private DateTime _playStartTime;
         private double _baseWindowWidth = 1280;
@@ -301,7 +303,7 @@ private void InitializeSourceRatioIcons()
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Debug($"[Timeline] windowed wiring failed: {ex.Message}");
+                Diagnostics.Logger.Debug($"[Timeshift] 窗口底栏时间轴事件绑定失败 error={ex.GetType().Name} message={ex.Message}");
             }
         }
 
@@ -329,6 +331,7 @@ private void InitializeSourceRatioIcons()
             SetWindowedBarMode(_windowedTimelineHasData && AppSettings.Current.SeekBar != SeekBarStyle.Standard);
             try { _overlayManager?.OverlayWpf?.ApplySeekBarStyle(); } catch { }
             UpdateWindowedBarHeight();
+            Diagnostics.Logger.Debug($"[Overlay] 应用进度条样式 style={AppSettings.Current.SeekBar}");
         }
 
         /// <summary>Space between the timeline and the button row, and above/below that whole stack.</summary>
@@ -370,6 +373,10 @@ private void InitializeSourceRatioIcons()
                 }
             }
             catch { }
+            if (changed)
+            {
+                Diagnostics.Logger.Debug($"[Overlay] 窗口底栏进度条模式切换 bar={(showTimeline ? "timeline" : "standard")}");
+            }
             return changed;
         }
 
@@ -436,12 +443,13 @@ private void InitializeSourceRatioIcons()
             try
             {
                 var groups = GetChannelGroupData();
+                Diagnostics.Logger.Info($"[MultiScreen] 打开多屏窗口 screens={screenCount} channels={groups.Sum(g => g.Channels.Count)} groups={groups.Count}");
                 var win = new LibmpvIptvClient.Controls.MultiScreenWindow(screenCount, () => _shell.FilteredChannels, groups);
                 win.Show();
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Error($"[MultiScreen] Failed to open: {ex.Message}");
+                Diagnostics.Logger.Error($"[MultiScreen] 打开多屏窗口失败 screens={screenCount} error={ex.GetType().Name} message={ex.Message}");
             }
         }
 

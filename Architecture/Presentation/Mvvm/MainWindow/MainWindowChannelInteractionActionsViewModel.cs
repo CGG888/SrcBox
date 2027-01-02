@@ -20,9 +20,15 @@ public sealed class MainWindowChannelInteractionActionsViewModel : ViewModelBase
         }
 
         // Single-click mode reacts to the first click, double-click mode to the second one.
-        return mode == ChannelSwitchClickMode.SingleClick
+        var result = mode == ChannelSwitchClickMode.SingleClick
             ? (clickCount == 1 ? clicked : null)
             : (clickCount == 2 ? clicked : null);
+        if (result != null)
+        {
+            LibmpvIptvClient.Diagnostics.Logger.Debug(
+                $"[Channel] 频道列表点击解析 channel={result.Name} clickCount={clickCount} mode={mode}");
+        }
+        return result;
     }
 
     public bool ToggleFavorite(Channel channel, Func<Channel, string> computeKey, Action<string, bool> persistFavorite)
@@ -36,6 +42,8 @@ public sealed class MainWindowChannelInteractionActionsViewModel : ViewModelBase
         channel.Favorite = next;
         var key = computeKey(channel);
         persistFavorite(key, next);
+        LibmpvIptvClient.Diagnostics.Logger.Info(
+            $"[Channel] 收藏切换 channel={channel.Name} favorite={next} key={key}");
         return true;
     }
 
@@ -54,6 +62,7 @@ public sealed class MainWindowChannelInteractionActionsViewModel : ViewModelBase
             var key = computeKey(c);
             if (set.Add(key)) list.Add(c);
         }
+        LibmpvIptvClient.Diagnostics.Logger.Debug($"[Channel] 构建收藏列表 favorites={list.Count} channels={channels.Count}");
         return list;
     }
 }

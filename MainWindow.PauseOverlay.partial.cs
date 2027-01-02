@@ -154,7 +154,11 @@ namespace LibmpvIptvClient
             {
                 if (!CanShowPausePlayPopup())
                 {
-                    if (PausePlayPopup.IsOpen) PausePlayPopup.IsOpen = false;
+                    if (PausePlayPopup.IsOpen)
+                    {
+                        PausePlayPopup.IsOpen = false;
+                        Diagnostics.Logger.Debug("[Overlay] 暂停中央播放按钮隐藏");
+                    }
                     return;
                 }
                 PausePlayPopup.PlacementTarget = VideoArea;
@@ -163,6 +167,7 @@ namespace LibmpvIptvClient
                 if (!PausePlayPopup.IsOpen)
                 {
                     PausePlayPopup.IsOpen = true;
+                    Diagnostics.Logger.Debug($"[Overlay] 暂停中央播放按钮显示 mode={_shell.PlaybackMode} channel={_shell.CurrentChannel?.Name ?? ""}");
                     MovePausePlayPopup();
                     // The popup HWND can be created asynchronously on the first open; re-assert the
                     // non-activating style and the final position once the child window exists.
@@ -307,11 +312,12 @@ namespace LibmpvIptvClient
         {
             try
             {
+                Diagnostics.Logger.Info($"[Playback] 点击暂停浮层中央播放按钮 paused={_shell.IsPaused} mode={_shell.PlaybackMode} channel={_shell.CurrentChannel?.Name ?? ""}");
                 _shell.ShortcutActions.ExecuteAction(MainWindowShortcutAction.TogglePlayPause);
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Warn($"[Playback] 中央播放按钮执行失败: {ex.GetType().Name}: {ex.Message}");
+                Diagnostics.Logger.Warn($"[Playback] 中央播放按钮执行失败 error={ex.GetType().Name} message={ex.Message}");
             }
         }
     }

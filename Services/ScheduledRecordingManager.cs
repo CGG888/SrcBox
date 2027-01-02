@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using LibmpvIptvClient.Diagnostics;
 using LibmpvIptvClient.Models;
 
 namespace LibmpvIptvClient.Services
@@ -66,11 +67,13 @@ namespace LibmpvIptvClient.Services
                 var config = LibmpvIptvClient.AppSettings.Current?.Recording;
                 lock (_gate)
                     _maxBackgroundRecordings = Math.Max(1, config?.MaxBackgroundRecordings ?? 3);
+                try { Logger.Debug($"[Recording] 后台录制上限已刷新 max={MaxBackgroundRecordings}"); } catch { }
             }
-            catch
+            catch (Exception ex)
             {
                 lock (_gate)
                     _maxBackgroundRecordings = 3;
+                try { Logger.Warn($"[Recording] 读取后台录制上限失败，回退默认值 max=3 error={ex.GetType().Name} message={ex.Message}"); } catch { }
             }
         }
 
@@ -126,16 +129,24 @@ namespace LibmpvIptvClient.Services
                 info.SizeLabel = FormatSizeCore(info.SizeBytes);
                 _recordings[info.Id] = info;
             }
+            try { Logger.Info($"[Recording] 预约录制已登记 id={info.Id} type={info.Type} ch={info.ChannelName} program={info.ProgramTitle} start={info.ScheduledStart:yyyy-MM-dd HH:mm:ss} end={info.ScheduledEnd:yyyy-MM-dd HH:mm:ss} durationMin={info.ScheduledDurationMin} file={info.FilePath}"); } catch { }
             RecordingUpdated?.Invoke(this, info);
         }
 
         public void Remove(string id)
         {
+            bool removed = false;
             lock (_gate)
             {
-                if (_activeInstances.ContainsKey(id)) return;
-                _recordings.TryRemove(id, out _);
+                if (_activeInstances.ContainsKey(id))
+                {
+                    try { Logger.Debug($"[Recording] 录制仍在后台运行，暂不移除 id={id}"); } catch { }
+                    return;
+                }
+                removed = _recordings.TryRemove(id, out _);
             }
+            if (removed)
+                try { Logger.Info($"[Recording] 已移除录制任务 id={id}"); } catch { }
         }
 
         public void UpdateStatus(string id, ScheduledRecordingStatus status, string? errorMessage = null)
@@ -146,10 +157,26 @@ namespace LibmpvIptvClient.Services
                 if (!_recordings.TryGetValue(id, out info)) return;
                 // Terminal outcomes are final. In particular a late failure continuation must not
                 // overwrite a user's Stopped state or a completed recording.
-                if (IsTerminal(info.Status) && info.Status != status) return;
+                if (IsTerminal(info.Status) && info.Status != status)
+                {
+                    try { Logger.Debug($"[Recording] 忽略终态后的状态覆盖 id={id} current={info.Status} requested={status}"); } catch { }
+                    return;
+                }
+                var previous = info.Status;
                 info.Status = status;
                 info.StatusLabel = GetStatusLabelCore(status);
                 if (errorMessage != null) info.ErrorMessage = errorMessage;
+                if (previous != status)
+                {
+                    if (status == ScheduledRecordingStatus.Failed)
+                        try { Logger.Error($"[Recording] 录制失败 id={id} ch={info.ChannelName} program={info.ProgramTitle} type={info.Type} file={info.FilePath} error={errorMessage ?? info.ErrorMessage ?? "unknown"}"); } catch { }
+                    else
+                        try { Logger.Info($"[Recording] 录制状态变更 id={id} ch={info.ChannelName} program={info.ProgramTitle} type={info.Type} from={previous} to={status} file={info.FilePath} error={errorMessage ?? ""}"); } catch { }
+                }
+                else if (errorMessage != null)
+                {
+                    try { Logger.Debug($"[Recording] 录制状态未变化，记录错误信息 id={id} status={status} error={errorMessage}"); } catch { }
+                }
             }
             RecordingUpdated?.Invoke(this, info);
         }
@@ -163,6 +190,7 @@ namespace LibmpvIptvClient.Services
                 info.SizeBytes = sizeBytes;
                 info.SizeLabel = FormatSizeCore(sizeBytes);
             }
+            try { Logger.Debug($"[Recording] 录制进度 id={id} ch={info!.ChannelName} size={sizeBytes} sizeLabel={info.SizeLabel} elapsed={elapsed.TotalSeconds:F1}s"); } catch { }
             RecordingUpdated?.Invoke(this, info);
         }
 
@@ -175,19 +203,32 @@ namespace LibmpvIptvClient.Services
         {
             if (info.Type is not (RecordingType.Front or RecordingType.Realtime)
                 || info.Status != ScheduledRecordingStatus.Waiting)
+            {
+                try { Logger.Debug($"[Recording] 前台录制注册被跳过 id={info.Id} type={info.Type} status={info.Status}"); } catch { }
                 return false;
+            }
 
             lock (_gate)
             {
                 if (_disposed || IsTerminal(info.Status))
+                {
+                    try { Logger.Warn($"[Recording] 前台录制注册失败：管理器已释放或任务已终态 id={info.Id} status={info.Status}"); } catch { }
                     return false;
+                }
                 // A future reservation does not prevent a manual realtime capture from starting.
                 // It still blocks any other capture from taking over the foreground slot while active.
                 if (_recordings.Values.Any(r => !ReferenceEquals(r, info)
                         && (r.Type == RecordingType.Front || r.Type == RecordingType.Realtime)
                         && (r.Status == ScheduledRecordingStatus.Recording
                             || (info.Type == RecordingType.Front && r.Status == ScheduledRecordingStatus.Waiting))))
+                {
+                    var blocking = _recordings.Values.FirstOrDefault(r => !ReferenceEquals(r, info)
+                        && (r.Type == RecordingType.Front || r.Type == RecordingType.Realtime)
+                        && (r.Status == ScheduledRecordingStatus.Recording
+                            || (info.Type == RecordingType.Front && r.Status == ScheduledRecordingStatus.Waiting)));
+                    try { Logger.Warn($"[Recording] 前台录制注册被占用 id={info.Id} type={info.Type} ch={info.ChannelName} blockingId={blocking?.Id} blockingType={blocking?.Type} blockingStatus={blocking?.Status}"); } catch { }
                     return false;
+                }
 
                 info.Status = ScheduledRecordingStatus.Recording;
                 info.ActualStartTime = DateTime.Now;
@@ -197,6 +238,7 @@ namespace LibmpvIptvClient.Services
                 info.SizeBytes = 0;
                 info.SizeLabel = FormatSizeCore(0);
                 _recordings[info.Id] = info;
+                try { Logger.Info($"[Recording] 前台录制已注册 id={info.Id} type={info.Type} ch={info.ChannelName} program={info.ProgramTitle} start={info.ScheduledStart:yyyy-MM-dd HH:mm:ss} end={info.ScheduledEnd:yyyy-MM-dd HH:mm:ss} file={info.FilePath}"); } catch { }
             }
 
             RecordingStarted?.Invoke(this, info);
@@ -212,12 +254,16 @@ namespace LibmpvIptvClient.Services
             lock (_gate)
             {
                 if (_disposed || _activeInstances.Count >= _maxBackgroundRecordings)
+                {
+                    try { Logger.Warn($"[Recording] 后台录制启动被跳过 id={info.Id} ch={info.ChannelName} program={info.ProgramTitle} reason={(_disposed ? "disposed" : "max_background_limit")} active={_activeInstances.Count} max={_maxBackgroundRecordings}"); } catch { }
                     return null;
+                }
 
                 info.Type = RecordingType.Back;
                 if (!RecordingTiming.CanStart(now, info.ScheduledEnd))
                 {
                     FailLocked(info, "Scheduled recording time elapsed before background capture started");
+                    try { Logger.Warn($"[Recording] 后台录制启动被跳过 id={info.Id} ch={info.ChannelName} program={info.ProgramTitle} reason=time_elapsed scheduledEnd={info.ScheduledEnd:yyyy-MM-dd HH:mm:ss}"); } catch { }
                 }
                 else
                 {
@@ -240,6 +286,7 @@ namespace LibmpvIptvClient.Services
                     {
                         instance = null;
                         FailLocked(info, ex.Message);
+                        try { Logger.Error($"[Recording] 后台录制实例创建失败 id={info.Id} ch={info.ChannelName} program={info.ProgramTitle} file={info.FilePath} error={ex.GetType().Name} message={ex.Message}"); } catch { }
                     }
                 }
             }
@@ -271,6 +318,7 @@ namespace LibmpvIptvClient.Services
 
             if (started && _activeInstances.ContainsKey(info.Id))
             {
+                try { Logger.Info($"[Recording] 后台录制已开始 id={info.Id} ch={info.ChannelName} program={info.ProgramTitle} start={info.ScheduledStart:yyyy-MM-dd HH:mm:ss} end={info.ScheduledEnd:yyyy-MM-dd HH:mm:ss} file={info.FilePath} active={_activeInstances.Count}/{_maxBackgroundRecordings}"); } catch { }
                 RecordingStarted?.Invoke(this, info);
                 RecordingUpdated?.Invoke(this, info);
             }
@@ -279,7 +327,11 @@ namespace LibmpvIptvClient.Services
 
         private void OnBackCompleted(ScheduledRecordingInfo info, BackgroundRecordingInstance instance, RecordingCompletedEventArgs e)
         {
-            if (!_activeInstances.TryRemove(info.Id, out _)) return;
+            if (!_activeInstances.TryRemove(info.Id, out _))
+            {
+                try { Logger.Debug($"[Recording] 后台录制完成回调被忽略：实例已移除 id={info.Id} success={e.Success} size={e.SizeBytes}"); } catch { }
+                return;
+            }
 
             bool userStopped;
             bool alreadyPublished;
@@ -330,8 +382,23 @@ namespace LibmpvIptvClient.Services
                         (info.ActualStartTime ?? info.ScheduledStart).ToUniversalTime(),
                         info.ActualEndTime?.ToUniversalTime());
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    try { Logger.Warn($"[Recording] 后台录制元数据 sidecar 刷新失败 id={info.Id} file={info.FilePath} error={ex.GetType().Name} message={ex.Message}"); } catch { }
+                }
             }
+
+            try
+            {
+                var elapsed = info.ActualStartTime.HasValue && info.ActualEndTime.HasValue
+                    ? (info.ActualEndTime.Value - info.ActualStartTime.Value)
+                    : TimeSpan.Zero;
+                if (!e.Success && !userStopped)
+                    Logger.Error($"[Recording] 后台录制失败 id={info.Id} ch={info.ChannelName} program={info.ProgramTitle} file={info.FilePath} size={e.SizeBytes} elapsed={elapsed.TotalSeconds:F1}s error={failure ?? e.ErrorMessage ?? "unknown"}");
+                else
+                    Logger.Info($"[Recording] 后台录制结束 id={info.Id} ch={info.ChannelName} program={info.ProgramTitle} outcome={info.Status} success={e.Success} userStopped={userStopped} file={info.FilePath} size={e.SizeBytes} sizeLabel={FormatSizeCore(e.SizeBytes)} elapsed={elapsed.TotalSeconds:F1}s");
+            }
+            catch { }
 
             if (alreadyPublished)
             {
@@ -342,7 +409,7 @@ namespace LibmpvIptvClient.Services
 
             if (userStopped)
             {
-                try { LibmpvIptvClient.Diagnostics.Logger.Info($"[Recording] user stopped recording id={info.Id} ch={info.ChannelName} status={info.Status}"); } catch { }
+                try { Logger.Info($"[Recording] 用户停止后台录制 id={info.Id} ch={info.ChannelName} program={info.ProgramTitle} status={info.Status} file={info.FilePath} size={e.SizeBytes}"); } catch { }
             }
             else
             {
@@ -353,7 +420,10 @@ namespace LibmpvIptvClient.Services
                         info.ChannelId, info.ChannelName, info.ProgramTitle, info.ChannelLogo,
                         "back", e.Success ? e.FilePath : null, e.Success ? sizeLabel : failure);
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    try { Logger.Debug($"[Recording] 后台录制完成提示显示失败 id={info.Id} error={ex.GetType().Name} message={ex.Message}"); } catch { }
+                }
             }
 
             RecordingCompleted?.Invoke(this, (info.Id, e.Success, failure ?? e.ErrorMessage));
@@ -367,18 +437,26 @@ namespace LibmpvIptvClient.Services
         /// </summary>
         public void UpdateStoppedForegroundSize(string id, long sizeBytes)
         {
-            if (sizeBytes <= 0) return;
+            if (sizeBytes <= 0)
+            {
+                try { Logger.Debug($"[Recording] 前台录制停止后未测得文件大小，跳过更新 id={id} size={sizeBytes}"); } catch { }
+                return;
+            }
             ScheduledRecordingInfo? info;
             lock (_gate)
             {
                 if (!_recordings.TryGetValue(id, out info)
                     || info.Status is not (ScheduledRecordingStatus.Recording or ScheduledRecordingStatus.Stopped)
                     || info.Type is not (RecordingType.Front or RecordingType.Realtime))
+                {
+                    try { Logger.Debug($"[Recording] 前台录制停止后的大小更新被忽略 id={id} size={sizeBytes}"); } catch { }
                     return;
+                }
                 info.SizeBytes = sizeBytes;
                 info.SizeLabel = FormatSizeCore(sizeBytes);
                 if (info.Status == ScheduledRecordingStatus.Recording) return;
             }
+            try { Logger.Info($"[Recording] 前台录制停止后已更新文件大小 id={id} ch={info!.ChannelName} program={info.ProgramTitle} file={info.FilePath} size={sizeBytes} sizeLabel={info.SizeLabel}"); } catch { }
             RecordingUpdated?.Invoke(this, info);
         }
 
@@ -389,8 +467,16 @@ namespace LibmpvIptvClient.Services
             bool isFront = false;
             lock (_gate)
             {
-                if (!_recordings.TryGetValue(id, out info)) return;
-                if (info.Status != ScheduledRecordingStatus.Recording) return;
+                if (!_recordings.TryGetValue(id, out info))
+                {
+                    try { Logger.Warn($"[Recording] 停止录制失败：未找到任务 id={id}"); } catch { }
+                    return;
+                }
+                if (info.Status != ScheduledRecordingStatus.Recording)
+                {
+                    try { Logger.Debug($"[Recording] 停止录制被忽略：任务不在录制中 id={id} status={info.Status}"); } catch { }
+                    return;
+                }
 
                 info.Status = ScheduledRecordingStatus.Stopped;
                 info.StatusLabel = GetStatusLabelCore(info.Status);
@@ -407,6 +493,7 @@ namespace LibmpvIptvClient.Services
                     // Keep the instance registered until its completion callback reports the final size.
                     // OnBackCompleted recognizes Stopped as a user outcome and does not publish twice.
                 }
+                try { Logger.Info($"[Recording] 已请求停止录制 id={id} type={info.Type} ch={info.ChannelName} program={info.ProgramTitle} file={info.FilePath}"); } catch { }
             }
 
             if (isFront)
@@ -425,14 +512,21 @@ namespace LibmpvIptvClient.Services
 
         public void CompleteForegroundRecording(string id, long sizeBytes)
         {
-            if (sizeBytes <= 0) return;
+            if (sizeBytes <= 0)
+            {
+                try { Logger.Warn($"[Recording] 前台录制完成但未写入媒体，保持原状态 id={id} size={sizeBytes}"); } catch { }
+                return;
+            }
             ScheduledRecordingInfo? info;
             lock (_gate)
             {
                 if (!_recordings.TryGetValue(id, out info)) return;
                 if (info.Type is not (RecordingType.Front or RecordingType.Realtime)
                     || info.Status != ScheduledRecordingStatus.Recording)
+                {
+                    try { Logger.Debug($"[Recording] 前台录制完成回调被忽略 id={id} type={info.Type} status={info.Status} size={sizeBytes}"); } catch { }
                     return;
+                }
 
                 info.Status = ScheduledRecordingStatus.Completed;
                 info.StatusLabel = GetStatusLabelCore(info.Status);
@@ -449,7 +543,11 @@ namespace LibmpvIptvClient.Services
                     info.ChannelId, info.ChannelName, info.ProgramTitle, info.ChannelLogo,
                     "front", info.FilePath, FormatSizeCore(sizeBytes));
             }
-            catch { }
+            catch (Exception ex)
+            {
+                try { Logger.Debug($"[Recording] 前台录制完成提示显示失败 id={id} error={ex.GetType().Name} message={ex.Message}"); } catch { }
+            }
+            try { Logger.Info($"[Recording] 前台录制完成 id={id} ch={info.ChannelName} program={info.ProgramTitle} file={info.FilePath} size={sizeBytes} sizeLabel={FormatSizeCore(sizeBytes)}"); } catch { }
 
             RecordingCompleted?.Invoke(this, (id, true, null));
             RecordingStopped?.Invoke(this, info);
@@ -461,9 +559,14 @@ namespace LibmpvIptvClient.Services
             ScheduledRecordingInfo? info;
             lock (_gate)
             {
-                if (!_recordings.TryGetValue(id, out info) || info.Status != ScheduledRecordingStatus.Waiting) return;
+                if (!_recordings.TryGetValue(id, out info) || info.Status != ScheduledRecordingStatus.Waiting)
+                {
+                    try { Logger.Warn($"[Recording] 取消预约失败：任务不存在或不在等待中 id={id}"); } catch { }
+                    return;
+                }
                 info.Status = ScheduledRecordingStatus.Cancelled;
                 info.StatusLabel = GetStatusLabelCore(info.Status);
+                try { Logger.Info($"[Recording] 已取消预约录制 id={id} type={info.Type} ch={info.ChannelName} program={info.ProgramTitle} start={info.ScheduledStart:yyyy-MM-dd HH:mm:ss}"); } catch { }
             }
             RecordingStopped?.Invoke(this, info);
             RecordingUpdated?.Invoke(this, info);
@@ -520,19 +623,26 @@ namespace LibmpvIptvClient.Services
         public void Dispose()
         {
             List<BackgroundRecordingInstance> instances;
+            int total;
             lock (_gate)
             {
                 if (_disposed) return;
                 _disposed = true;
                 instances = _activeInstances.Values.ToList();
                 _activeInstances.Clear();
+                total = _recordings.Count;
                 _recordings.Clear();
             }
 
             foreach (var instance in instances)
             {
-                try { instance.Dispose(); } catch { }
+                try { instance.Dispose(); }
+                catch (Exception ex)
+                {
+                    try { Logger.Warn($"[Recording] 释放后台录制实例失败 id={instance.Id} error={ex.GetType().Name} message={ex.Message}"); } catch { }
+                }
             }
+            try { Logger.Info($"[Recording] 录制管理器已释放 background={instances.Count} total={total}"); } catch { }
         }
     }
 }

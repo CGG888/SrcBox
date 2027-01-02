@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
@@ -168,12 +168,19 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
         {
             if (string.IsNullOrWhiteSpace(token) || token!.Length > 96
                 || !_progressTokens.TryGetValue(token, out var entry) || entry.ExpiresUtc <= DateTime.UtcNow)
+            {
+                Diagnostics.Logger.Debug($"[WebRemote] 播放器状态查询失败 reason=progress_expired hasToken={!string.IsNullOrWhiteSpace(token)}");
                 return Fail("progress_expired");
+            }
             var settings = _settingsProvider();
             if (settings != null && VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(entry.Detail))
+            {
+                Diagnostics.Logger.Debug($"[WebRemote] 播放器状态查询拒绝 reason=content_blocked title={entry.Detail.Title}");
                 return Fail("content_blocked");
+            }
             lock (entry.Sync)
             {
+                Diagnostics.Logger.Debug($"[WebRemote] 播放器状态查询 title={entry.Detail.Title} sourceId={entry.Source.SiteId} line={entry.LineIndex} episode={entry.EpisodeIndex}");
                 return Ok(BuildPlayerState(entry, token!));
             }
         }
@@ -232,10 +239,21 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
         {
             if (string.IsNullOrWhiteSpace(token) || token!.Length > 96
                 || !_progressTokens.TryGetValue(token, out var entry) || entry.ExpiresUtc <= DateTime.UtcNow)
+            {
+                Diagnostics.Logger.Debug($"[WebRemote] 切换播放源失败 reason=progress_expired hasToken={!string.IsNullOrWhiteSpace(token)}");
                 return Fail("progress_expired");
+            }
             var settings = _settingsProvider();
-            if (!Available(settings)) return Fail("vod_disabled");
-            if (VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(entry.Detail)) return Fail("content_blocked");
+            if (!Available(settings))
+            {
+                Diagnostics.Logger.Debug($"[WebRemote] 切换播放源失败 reason=vod_disabled title={entry.Detail.Title}");
+                return Fail("vod_disabled");
+            }
+            if (VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(entry.Detail))
+            {
+                Diagnostics.Logger.Debug($"[WebRemote] 切换播放源拒绝 reason=content_blocked title={entry.Detail.Title}");
+                return Fail("content_blocked");
+            }
 
             VodItem detail;
             VodSourceRef source;
@@ -259,7 +277,11 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             if (!string.Equals(source.SiteId, entry.Source.SiteId, StringComparison.Ordinal))
             {
                 var loaded = await _aggregator.LoadDetailAsync(settings!, source, ct).ConfigureAwait(false);
-                if (loaded == null || string.IsNullOrWhiteSpace(loaded.PlayUrl)) return Fail("source_failed");
+                if (loaded == null || string.IsNullOrWhiteSpace(loaded.PlayUrl))
+                {
+                    Diagnostics.Logger.Warn($"[WebRemote] 切换播放源失败 reason=source_failed siteId={source.SiteId} title={entry.Detail.Title}");
+                    return Fail("source_failed");
+                }
                 detail = loaded;
                 // Clamp to the new source's structure while keeping the episode number when possible.
                 var newGroups = VodPlayUrlParser.Parse(detail.PlayUrl);
@@ -272,7 +294,10 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             var result = await _coordinator.ResolveEmbeddedAsync(request, ct).ConfigureAwait(false);
             if ((result.Outcome != VodPlayOutcome.Direct && result.Outcome != VodPlayOutcome.Extracted)
                 || string.IsNullOrWhiteSpace(result.MediaUrl))
+            {
+                Diagnostics.Logger.Warn($"[WebRemote] 切换播放源解析失败 reason=resolve_failed siteId={source.SiteId} line={line} episode={episode} outcome={result.Outcome} title={entry.Detail.Title}");
                 return Fail("resolve_failed");
+            }
 
             string stateToken;
             lock (entry.Sync)
@@ -306,6 +331,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             if (previous == null || previous.EpisodeIndex != result.EpisodeIndex)
                 SavePlayback(result.Detail, result.LineIndex, result.EpisodeIndex, 0);
 
+            Diagnostics.Logger.Debug($"[WebRemote] 已切换播放源 title={result.Detail.Title} siteId={source.SiteId} line={result.LineIndex} episode={result.EpisodeIndex} url={result.MediaUrl}");
             return Ok(new
             {
                 src = result.MediaUrl,
@@ -319,15 +345,34 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
         {
             if (string.IsNullOrWhiteSpace(token) || token!.Length > 96
                 || !_progressTokens.TryGetValue(token, out var entry) || entry.ExpiresUtc <= DateTime.UtcNow)
+            {
+                Diagnostics.Logger.Debug($"[WebRemote] 保存跳过片头片尾失败 reason=progress_expired enabled={enabled} intro={introSeconds} outro={outroSeconds}");
                 return Fail("progress_expired");
-            if (introSeconds < 0 || introSeconds > 600 || outroSeconds < 0 || outroSeconds > 600) return Fail("bad_skip");
-            if (outroSeconds > 0 && introSeconds >= outroSeconds) return Fail("bad_skip");
+            }
+            if (introSeconds < 0 || introSeconds > 600 || outroSeconds < 0 || outroSeconds > 600)
+            {
+                Diagnostics.Logger.Debug($"[WebRemote] 保存跳过片头片尾失败 reason=bad_skip title={entry.Detail.Title} enabled={enabled} intro={introSeconds} outro={outroSeconds}");
+                return Fail("bad_skip");
+            }
+            if (outroSeconds > 0 && introSeconds >= outroSeconds)
+            {
+                Diagnostics.Logger.Debug($"[WebRemote] 保存跳过片头片尾失败 reason=bad_skip_range title={entry.Detail.Title} intro={introSeconds} outro={outroSeconds}");
+                return Fail("bad_skip");
+            }
             var settings = _settingsProvider();
             if (settings != null && VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(entry.Detail))
+            {
+                Diagnostics.Logger.Debug($"[WebRemote] 保存跳过片头片尾拒绝 reason=content_blocked title={entry.Detail.Title}");
                 return Fail("content_blocked");
+            }
             var title = entry.Detail.Title;
-            if (string.IsNullOrWhiteSpace(title)) return Fail("bad_title");
+            if (string.IsNullOrWhiteSpace(title))
+            {
+                Diagnostics.Logger.Debug("[WebRemote] 保存跳过片头片尾失败 reason=bad_title");
+                return Fail("bad_title");
+            }
             _skipStore.Save(VodSkipStore.KeyFor(title), title, introSeconds, outroSeconds, enabled);
+            Diagnostics.Logger.Debug($"[WebRemote] 已保存跳过片头片尾 title={title} enabled={enabled && (introSeconds > 0 || outroSeconds > 0)} intro={introSeconds} outro={outroSeconds}");
             return Ok(new
             {
                 skip = new
@@ -364,11 +409,21 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
         {
             if (string.IsNullOrWhiteSpace(token) || token!.Length > 96
                 || !_progressTokens.TryGetValue(token, out var entry) || entry.ExpiresUtc <= DateTime.UtcNow)
+            {
+                Diagnostics.Logger.Debug($"[WebRemote] 保存播放进度失败 reason=progress_expired seconds={seconds} ended={ended}");
                 return Fail("progress_expired");
-            if (!double.IsFinite(seconds)) return Fail("bad_position");
+            }
+            if (!double.IsFinite(seconds))
+            {
+                Diagnostics.Logger.Debug($"[WebRemote] 保存播放进度失败 reason=bad_position title={entry.Detail.Title} seconds={seconds}");
+                return Fail("bad_position");
+            }
             var settings = _settingsProvider();
             if (settings != null && VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(entry.Detail))
+            {
+                Diagnostics.Logger.Debug($"[WebRemote] 保存播放进度拒绝 reason=content_blocked title={entry.Detail.Title}");
                 return Fail("content_blocked");
+            }
 
             int savedEpisode;
             int savedLine;
@@ -387,6 +442,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 savedLine = entry.LineIndex;
             }
             SavePlayback(entry.Detail, savedLine, savedEpisode, clamped);
+            Diagnostics.Logger.Debug($"[WebRemote] 已保存播放进度 title={entry.Detail.Title} line={savedLine} episode={savedEpisode} seconds={clamped} ended={ended}");
             return Ok(new { saved = true, seconds = clamped, ended });
         }
 
@@ -395,11 +451,18 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
         {
             if (string.IsNullOrWhiteSpace(token) || token!.Length > 96
                 || !_progressTokens.TryGetValue(token, out var entry) || entry.ExpiresUtc <= DateTime.UtcNow)
+            {
+                Diagnostics.Logger.Debug($"[WebRemote] 查询跳过片头片尾失败 reason=progress_expired hasToken={!string.IsNullOrWhiteSpace(token)}");
                 return Fail("progress_expired");
+            }
             var settings = _settingsProvider();
             if (settings != null && VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(entry.Detail))
+            {
+                Diagnostics.Logger.Debug($"[WebRemote] 查询跳过片头片尾拒绝 reason=content_blocked title={entry.Detail.Title}");
                 return Fail("content_blocked");
+            }
             var skip = _skipStore.Find(entry.Detail.Title);
+            Diagnostics.Logger.Debug($"[WebRemote] 查询跳过片头片尾 title={entry.Detail.Title} enabled={skip?.Enabled ?? false} intro={skip?.IntroSeconds ?? 0} outro={skip?.OutroSeconds ?? 0}");
             return Ok(new
             {
                 skip = new
@@ -416,11 +479,14 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
         {
             if (old == null) return;
             var now = DateTime.UtcNow;
+            var imported = 0;
             foreach (var pair in old._progressTokens)
             {
                 if (pair.Value.ExpiresUtc <= now) continue;
                 _progressTokens[pair.Key] = pair.Value;
+                imported++;
             }
+            Diagnostics.Logger.Debug($"[WebRemote] 已迁移播放器令牌 count={imported}");
         }
 
         public VodWebController(
@@ -446,6 +512,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             _skipStore = skipStore ?? new VodSkipStore();
             _douban = douban ?? DoubanClient.Instance;
             _aggregator.SearchPatched += OnAggregatorSearchPatched;
+            Diagnostics.Logger.Debug("[WebRemote] VOD Web 控制器已初始化");
         }
 
         /// <summary>Local HLS relay used by the browser player.</summary>
@@ -471,11 +538,13 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                     statuses = MapStatuses(patch.Result?.Statuses),
                     hasMore = patch.Result?.HasMore ?? false
                 };
+                Diagnostics.Logger.Debug($"[WebRemote] VOD 搜索补丁推送 keywordChars={patch.Keyword?.Length ?? 0} items={items.Count} hasMore={patch.Result?.HasMore ?? false}");
                 PushEvent?.Invoke(data);
             }
-            catch
+            catch (Exception ex)
             {
                 // A failed push must never affect the search that produced the patch.
+                Diagnostics.Logger.Debug($"[WebRemote] VOD 搜索补丁推送失败 error={ex.GetType().Name}: {ex.Message}");
             }
         }
 
@@ -484,6 +553,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
         /// <summary>Called after settings are saved; removes protected data and stops a protected desktop stream immediately.</summary>
         public void RefreshProtection()
         {
+            Diagnostics.Logger.Debug("[WebRemote] 刷新 VOD 内容保护设置");
             _buffers.Clear();
             SyncAdultProtection();
         }
@@ -499,11 +569,15 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 _filterRevision++;
                 _buffers.Clear();
                 _aggregator.ClearCache();
+                Diagnostics.Logger.Info($"[WebRemote] VOD 内容保护状态变更 active={active} filterRevision={_filterRevision}");
                 if (!active) return;
+                var removedKnown = 0;
+                var removedSessions = 0;
                 foreach (var pair in _known)
-                    if (VodAdultContentFilter.IsAdult(pair.Value.Item)) _known.TryRemove(pair.Key, out _);
+                    if (VodAdultContentFilter.IsAdult(pair.Value.Item) && _known.TryRemove(pair.Key, out _)) removedKnown++;
                 foreach (var pair in _sessions)
-                    if (VodAdultContentFilter.IsAdult(pair.Value.Detail)) _sessions.TryRemove(pair.Key, out _);
+                    if (VodAdultContentFilter.IsAdult(pair.Value.Detail) && _sessions.TryRemove(pair.Key, out _)) removedSessions++;
+                Diagnostics.Logger.Debug($"[WebRemote] VOD 内容保护已清理缓存 removedKnown={removedKnown} removedSessions={removedSessions}");
                 checkHost = true;
             }
 
@@ -516,48 +590,59 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 var context = _host.GetContext();
                 if (context != null && VodAdultContentFilter.IsAdult(context.Detail)) _host.Stop();
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Debug($"[WebRemote] VOD 内容保护停止桌面播放失败 error={ex.GetType().Name}: {ex.Message}");
+            }
         }
 
         public async Task<VodWebReply> HandleAsync(JsonElement json, CancellationToken ct)
         {
             var action = ReadString(json, "action", 64);
-            if (!action.StartsWith("vod", StringComparison.Ordinal)) return Fail("unknown_action");
+            Diagnostics.Logger.Debug($"[WebRemote] VOD 请求 action={action}");
+            if (!action.StartsWith("vod", StringComparison.Ordinal))
+            {
+                Diagnostics.Logger.Debug($"[WebRemote] VOD 请求拒绝 action={action} reason=unknown_action");
+                return Fail("unknown_action");
+            }
             try
             {
                 SyncAdultProtection();
+                VodWebReply reply;
                 switch (action)
                 {
-                    case "vodConfig": return Config();
-                    case "vodCatalog": return Catalog();
-                    case "vodHome": return await HomeAsync(json, ct).ConfigureAwait(false);
-                    case "vodSearch": return await SearchAsync(json, ct).ConfigureAwait(false);
-                    case "vodCategory": return await CategoryAsync(json, ct).ConfigureAwait(false);
-                    case "vodRank": return await RankAsync(json, ct).ConfigureAwait(false);
-                    case "vodLibrary": return Library();
-                    case "vodFavorite": return ToggleFavorite(json);
-                    case "vodRemoveHistory": return RemoveHistory(json);
-                    case "vodProgress": return SaveBrowserProgress(json);
-                    case "vodOpen": return await OpenAsync(json, ct).ConfigureAwait(false);
-                    case "vodSource": return await SwitchSourceAsync(json, ct).ConfigureAwait(false);
-                    case "vodSourceTest": return await TestSourceAsync(json, ct).ConfigureAwait(false);
-                    case "vodPlay": return await PlayAsync(json, ct).ConfigureAwait(false);
-                    case "vodState": return State();
-                    case "vodPause": return Control(() => _host.Pause());
-                    case "vodResume": return Control(() => _host.Resume());
-                    case "vodStop": return Control(() => _host.Stop());
-                    case "vodFullscreen": return Control(() => _host.ToggleFullscreen());
-                    case "vodVolume": return Volume(json);
-                    case "vodMute": return Control(() => _host.ToggleMute());
-                    case "vodStep": return await StepAsync(json, ct).ConfigureAwait(false);
-                    case "vodSeek": return Seek(json);
-                    default: return Fail("unknown_action");
+                    case "vodConfig": reply = Config(); break;
+                    case "vodCatalog": reply = Catalog(); break;
+                    case "vodHome": reply = await HomeAsync(json, ct).ConfigureAwait(false); break;
+                    case "vodSearch": reply = await SearchAsync(json, ct).ConfigureAwait(false); break;
+                    case "vodCategory": reply = await CategoryAsync(json, ct).ConfigureAwait(false); break;
+                    case "vodRank": reply = await RankAsync(json, ct).ConfigureAwait(false); break;
+                    case "vodLibrary": reply = Library(); break;
+                    case "vodFavorite": reply = ToggleFavorite(json); break;
+                    case "vodRemoveHistory": reply = RemoveHistory(json); break;
+                    case "vodProgress": reply = SaveBrowserProgress(json); break;
+                    case "vodOpen": reply = await OpenAsync(json, ct).ConfigureAwait(false); break;
+                    case "vodSource": reply = await SwitchSourceAsync(json, ct).ConfigureAwait(false); break;
+                    case "vodSourceTest": reply = await TestSourceAsync(json, ct).ConfigureAwait(false); break;
+                    case "vodPlay": reply = await PlayAsync(json, ct).ConfigureAwait(false); break;
+                    case "vodState": reply = State(); break;
+                    case "vodPause": reply = Control(() => _host.Pause()); break;
+                    case "vodResume": reply = Control(() => _host.Resume()); break;
+                    case "vodStop": reply = Control(() => _host.Stop()); break;
+                    case "vodFullscreen": reply = Control(() => _host.ToggleFullscreen()); break;
+                    case "vodVolume": reply = Volume(json); break;
+                    case "vodMute": reply = Control(() => _host.ToggleMute()); break;
+                    case "vodStep": reply = await StepAsync(json, ct).ConfigureAwait(false); break;
+                    case "vodSeek": reply = Seek(json); break;
+                    default: reply = Fail("unknown_action"); break;
                 }
+                Diagnostics.Logger.Debug($"[WebRemote] VOD 请求完成 action={action} ok={reply.Ok} code={reply.Code ?? "ok"}");
+                return reply;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Warn($"[VodWeb] {action} failed: {ex.GetType().Name}: {ex.Message}");
+                Diagnostics.Logger.Warn($"[WebRemote] VOD 请求异常 action={action} error={ex.GetType().Name}: {ex.Message}");
                 return Fail("internal_error");
             }
         }
@@ -570,6 +655,8 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 : !settings.HasLegalConsent ? "consent"
                 : settings.GetAvailableSites().Count == 0 ? "sites"
                 : null;
+            if (reason != null)
+                Diagnostics.Logger.Debug($"[WebRemote] VOD 配置查询 enabled=false reason={reason}");
             return Ok(new
             {
                 enabled = reason == null,
@@ -633,6 +720,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 var (items, statuses, _, hasMore) = await GetPagedItemsAsync(
                     key, BufferSignature(settings), page, pageSize, PagedSettings(settings, pageSize), Fetch, ct).ConfigureAwait(false);
                 _buffers.TryGetValue(key, out var buffer);
+                Diagnostics.Logger.Debug($"[WebRemote] VOD 首页加载 siteId={siteId} page={page} items={items.Count} hasMore={hasMore} fromCache={buffer?.FromCache ?? false} stale={buffer?.Stale ?? false}");
                 return Ok(new
                 {
                     items = items.Select(MapCard).ToList(),
@@ -665,6 +753,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             var year = ReadYearToken(json);
             var region = ReadRegionToken(json);
             var genre = ReadGenreToken(json);
+            Diagnostics.Logger.Debug($"[WebRemote] VOD 搜索 keywordChars={q.Length} siteIds={(siteIds == null ? "" : string.Join(",", siteIds))} page={page} year={year} region={region} genre={genre}");
             await _queryGate.WaitAsync(ct).ConfigureAwait(false);
             try
             {
@@ -685,6 +774,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 var stale = buffer?.Stale ?? false;
                 var pendingSiteIds = buffer?.PendingSiteIds ?? Array.Empty<string>();
                 var queryKey = buffer?.QuerySignature ?? string.Empty;
+                Diagnostics.Logger.Debug($"[WebRemote] VOD 搜索完成 keywordChars={q.Length} page={page} items={items.Count} hasMore={hasMore} fromCache={fromCache} stale={stale} pendingSites={pendingSiteIds.Count}");
                 return Ok(new
                 {
                     keyword = q,
@@ -730,6 +820,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 var (items, statuses, subCategories, hasMore) = await GetPagedItemsAsync(
                     bufferKey, BufferSignature(settings), page, pageSize, PagedSettings(settings, pageSize), Fetch, ct).ConfigureAwait(false);
                 _buffers.TryGetValue(bufferKey, out var buffer);
+                Diagnostics.Logger.Debug($"[WebRemote] VOD 分类加载 key={canonical.Key} secondaryKey={secondaryKey ?? ""} page={page} items={items.Count} hasMore={hasMore} fromCache={buffer?.FromCache ?? false} stale={buffer?.Stale ?? false}");
                 return Ok(new
                 {
                     key = canonical.Key,
@@ -800,6 +891,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 }).Where(x => x != null).ToList();
                 var hasMore = subjects.Count >= pageSize
                     && (ranking.MaxItems == null || page * pageSize < ranking.MaxItems);
+                Diagnostics.Logger.Debug($"[WebRemote] VOD 榜单加载 rankingId={ranking.Key} page={page} items={items.Count} hasMore={hasMore}");
                 return Ok(new
                 {
                     rankingId = ranking.Key,
@@ -839,6 +931,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             var favorites = _favorites.All().Select(VodFavoriteStore.ToItem)
                 .Where(item => !VodAdultProtection.IsActive(settings) || !VodAdultContentFilter.IsAdult(item))
                 .Select(MapCard).ToList();
+            Diagnostics.Logger.Debug($"[WebRemote] VOD 媒体库加载 history={history.Count} favorites={favorites.Count}");
             return Ok(new { history, favorites });
         }
 
@@ -867,15 +960,25 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             if (VodAdultProtection.IsActive(_settingsProvider()) && VodAdultContentFilter.IsAdult(known.Item)) return Fail("content_blocked");
             var wasFavorite = _favorites.IsFavorite(known.Item.Title);
             var changed = wasFavorite ? _favorites.Remove(known.Item.Title) : _favorites.Add(known.Item);
-            if (!changed) return Fail("favorite_failed");
+            if (!changed)
+            {
+                Diagnostics.Logger.Warn($"[WebRemote] VOD 收藏操作失败 title={known.Item.Title} action={(wasFavorite ? "remove" : "add")}");
+                return Fail("favorite_failed");
+            }
+            Diagnostics.Logger.Debug($"[WebRemote] VOD 收藏操作成功 title={known.Item.Title} action={(wasFavorite ? "remove" : "add")} favorite={!wasFavorite}");
             return Ok(new { favorite = !wasFavorite, title = known.Item.Title });
         }
 
         VodWebReply RemoveHistory(JsonElement json)
         {
             var title = ReadString(json, "title", 200);
-            if (title.Length == 0) return Fail("bad_title");
+            if (title.Length == 0)
+            {
+                Diagnostics.Logger.Debug("[WebRemote] VOD 删除历史失败 reason=bad_title");
+                return Fail("bad_title");
+            }
             _resume.Clear(title);
+            Diagnostics.Logger.Debug($"[WebRemote] VOD 已删除历史记录 title={title}");
             return Ok(new { removed = true });
         }
 
@@ -905,6 +1008,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             }
             if (VodAdultProtection.IsActive(_settingsProvider()) && VodAdultContentFilter.IsAdult(detail)) return Fail("content_blocked");
             SavePlayback(detail, line, episode, Math.Clamp(seconds, 0, 7 * 24 * 3600));
+            Diagnostics.Logger.Debug($"[WebRemote] VOD 浏览器播放进度已保存 title={detail.Title} line={line} episode={episode} seconds={seconds}");
             return Ok(new { saved = true });
         }
 
@@ -925,10 +1029,18 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             };
             {
                 var detail = await _aggregator.LoadDetailAsync(settings, source, ct).ConfigureAwait(false);
-                if (detail == null || string.IsNullOrWhiteSpace(detail.PlayUrl)) return Fail("detail_failed");
+                if (detail == null || string.IsNullOrWhiteSpace(detail.PlayUrl))
+                {
+                    Diagnostics.Logger.Warn($"[WebRemote] VOD 打开详情失败 reason=detail_failed siteId={source.SiteId} title={item.Title}");
+                    return Fail("detail_failed");
+                }
                 var sources = BuildSources(item, source);
                 var groups = VodPlayUrlParser.Parse(detail.PlayUrl);
-                if (groups.Count == 0) return Fail("detail_failed");
+                if (groups.Count == 0)
+                {
+                    Diagnostics.Logger.Warn($"[WebRemote] VOD 打开详情失败 reason=no_episodes siteId={source.SiteId} title={item.Title}");
+                    return Fail("detail_failed");
+                }
                 // Reopen history on the line and episode the user last watched.
                 var saved = _resume.Find(detail.Title);
                 var startLine = saved == null ? 0 : Math.Clamp(saved.LineIndex, 0, groups.Count - 1);
@@ -940,6 +1052,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 };
                 PruneSessions();
                 _sessions[session.Id] = session;
+                Diagnostics.Logger.Debug($"[WebRemote] VOD 已打开详情 title={detail.Title} siteId={source.SiteId} lines={groups.Count} sources={sources.Count} line={startLine} episode={startEpisode}");
                 return OkDetail(session, id);
             }
         }
@@ -961,9 +1074,17 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             }
             {
                 var detail = await _aggregator.LoadDetailAsync(settings, source, ct).ConfigureAwait(false);
-                if (detail == null || string.IsNullOrWhiteSpace(detail.PlayUrl)) return Fail("source_failed");
+                if (detail == null || string.IsNullOrWhiteSpace(detail.PlayUrl))
+                {
+                    Diagnostics.Logger.Warn($"[WebRemote] VOD 切换源失败 reason=source_failed siteId={source.SiteId}");
+                    return Fail("source_failed");
+                }
                 var groups = VodPlayUrlParser.Parse(detail.PlayUrl);
-                if (groups.Count == 0) return Fail("source_failed");
+                if (groups.Count == 0)
+                {
+                    Diagnostics.Logger.Warn($"[WebRemote] VOD 切换源失败 reason=no_episodes siteId={source.SiteId}");
+                    return Fail("source_failed");
+                }
                 string publicId;
                 lock (session)
                 {
@@ -976,6 +1097,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                     session.TouchedUtc = DateTime.UtcNow;
                     publicId = Remember(detail);
                 }
+                Diagnostics.Logger.Debug($"[WebRemote] VOD 已切换源 title={detail.Title} siteId={source.SiteId} lines={groups.Count} line={session.LineIndex} episode={session.EpisodeIndex}");
                 return OkDetail(session, publicId);
             }
         }
@@ -1011,6 +1133,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             var result = !string.IsNullOrWhiteSpace(episodeUrl)
                 ? await VodSourceTester.TestMediaAsync(settings, source, episodeUrl, ct).ConfigureAwait(false)
                 : await VodSourceTester.TestAsync(settings, source, ct).ConfigureAwait(false);
+            Diagnostics.Logger.Debug($"[WebRemote] VOD 源测速完成 siteId={siteId} title={session.Detail.Title} testedMedia={!string.IsNullOrWhiteSpace(episodeUrl)} ok={result.Ok} latency={result.LatencyMs}ms bytesPerSecond={result.BytesPerSecond} error={result.Error}");
             return Ok(new
             {
                 siteId,
@@ -1059,7 +1182,10 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 var result = await _coordinator.ResolveEmbeddedAsync(request, ct).ConfigureAwait(false);
                 if ((result.Outcome != VodPlayOutcome.Direct && result.Outcome != VodPlayOutcome.Extracted)
                     || string.IsNullOrWhiteSpace(result.MediaUrl))
+                {
+                    Diagnostics.Logger.Warn($"[WebRemote] VOD 播放解析失败 reason=resolve_failed mode={mode} title={detail.Title} line={lineIndex} episode={episodeIndex} outcome={result.Outcome}");
                     return Fail("resolve_failed");
+                }
 
                 if (mode == "desktop")
                 {
@@ -1074,6 +1200,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                         session.TouchedUtc = DateTime.UtcNow;
                     }
                     var snapshot = _host.GetSnapshot();
+                    Diagnostics.Logger.Debug($"[WebRemote] VOD 桌面播放已开始 title={result.Detail.Title} line={result.LineIndex} episode={result.EpisodeIndex} url={result.MediaUrl}");
                     return Ok(new
                     {
                         mode = "desktop", sessionId = sid, lineIndex = result.LineIndex, episodeIndex = result.EpisodeIndex,
@@ -1081,7 +1208,11 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                     });
                 }
 
-                if (!VodPosterProxy.IsHttpUrl(result.MediaUrl)) return Fail("resolve_failed");
+                if (!VodPosterProxy.IsHttpUrl(result.MediaUrl))
+                {
+                    Diagnostics.Logger.Warn($"[WebRemote] VOD 浏览器播放失败 reason=resolve_failed title={result.Detail.Title} mediaUrlInvalid=true");
+                    return Fail("resolve_failed");
+                }
                 int resumeSeconds;
                 string progressToken;
                 lock (session)
@@ -1108,6 +1239,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 // remote page itself and its desktop-play path stay untouched. The progress token is
                 // still issued so built-in player clients can report progress, but direct browser
                 // playback is handed the source address as-is.
+                Diagnostics.Logger.Debug($"[WebRemote] VOD 浏览器播放已开始 title={result.Detail.Title} line={result.LineIndex} episode={result.EpisodeIndex} resume={resumeSeconds} url={result.MediaUrl}");
                 return Ok(new
                 {
                     mode = "browser", sessionId = sid, lineIndex = result.LineIndex, episodeIndex = result.EpisodeIndex,
@@ -1139,7 +1271,8 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                     {
                         if (active && VodAdultContentFilter.IsAdult(context.Detail))
                         {
-                            try { _host.Stop(); } catch { }
+                            try { _host.Stop(); }
+                            catch (Exception ex) { Diagnostics.Logger.Debug($"[WebRemote] VOD 内容保护停止桌面播放失败 error={ex.GetType().Name}: {ex.Message}"); }
                             snapshot = new VodDesktopSnapshot(false, false, 0, 0, "", 0, "", "", false);
                         }
                         else
@@ -1152,9 +1285,14 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                         }
                     }
                 }
+                Diagnostics.Logger.Debug($"[WebRemote] VOD 状态查询 active={snapshot.Active} hasDetail={detail != null} adultFilter={active} revision={revision}");
                 return Ok(new { desktop = snapshot, detail, nowId, adultFilterEnabled = active, filterRevision = revision });
             }
-            catch { return Ok(new { desktop = new VodDesktopSnapshot(false, false, 0, 0, "", 0, "", "", false), adultFilterEnabled = active, filterRevision = revision }); }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Warn($"[WebRemote] VOD 状态查询失败 error={ex.GetType().Name}: {ex.Message}");
+                return Ok(new { desktop = new VodDesktopSnapshot(false, false, 0, 0, "", 0, "", "", false), adultFilterEnabled = active, filterRevision = revision });
+            }
         }
 
         VodWebReply Volume(JsonElement json)
@@ -1180,7 +1318,11 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                     snapshot = _host.GetSnapshot();
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-                catch { return Fail("step_unavailable"); }
+                catch (Exception ex)
+                {
+                    Diagnostics.Logger.Debug($"[WebRemote] VOD 切换集数失败 delta={delta} error={ex.GetType().Name}: {ex.Message}");
+                    return Fail("step_unavailable");
+                }
                 return Ok(new { desktop = snapshot });
             }
             finally { _playGate.Release(); }
@@ -1193,10 +1335,18 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             try
             {
                 ok = action();
-                if (!ok) return Fail("desktop_inactive");
+                if (!ok)
+                {
+                    Diagnostics.Logger.Debug("[WebRemote] VOD 桌面控制失败 reason=desktop_inactive");
+                    return Fail("desktop_inactive");
+                }
                 snapshot = _host.GetSnapshot();
             }
-            catch { return Fail("desktop_inactive"); }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Debug($"[WebRemote] VOD 桌面控制异常 error={ex.GetType().Name}: {ex.Message}");
+                return Fail("desktop_inactive");
+            }
             return Ok(new { desktop = snapshot });
         }
 
@@ -1209,10 +1359,18 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             try
             {
                 ok = _host.Seek(value);
-                if (!ok) return Fail("desktop_inactive");
+                if (!ok)
+                {
+                    Diagnostics.Logger.Debug($"[WebRemote] VOD 拖动失败 reason=desktop_inactive seconds={value}");
+                    return Fail("desktop_inactive");
+                }
                 snapshot = _host.GetSnapshot();
             }
-            catch { return Fail("desktop_inactive"); }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Debug($"[WebRemote] VOD 拖动异常 seconds={value} error={ex.GetType().Name}: {ex.Message}");
+                return Fail("desktop_inactive");
+            }
             return Ok(new { desktop = snapshot });
         }
 

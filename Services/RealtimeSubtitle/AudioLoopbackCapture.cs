@@ -46,8 +46,8 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
         {
             lock (_gate)
             {
-                if (_disposed) throw new ObjectDisposedException(nameof(AudioLoopbackCapture));
-                if (IsCapturing) return;
+            if (_disposed) throw new ObjectDisposedException(nameof(AudioLoopbackCapture));
+            if (IsCapturing) return;
                 _resampleBuffer.Clear();
                 _resamplePosition = 0;
                 _ratio = 1.0;
@@ -56,12 +56,14 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 _clockOriginUtc = DateTime.UtcNow;
                 _clock.Restart();
             }
+            Diagnostics.Logger.Debug("[RealtimeSubtitle] 音频采集启动中");
 
             WasapiLoopbackCapture? capture = null;
             try
             {
                 capture = new WasapiLoopbackCapture();
                 var format = capture.WaveFormat;
+                Diagnostics.Logger.Debug($"[RealtimeSubtitle] 音频采集格式 rate={format.SampleRate}Hz channels={format.Channels} bits={format.BitsPerSample} encoding={format.Encoding}");
                 lock (_gate)
                 {
                     _ratio = format.SampleRate > 0 ? (double)format.SampleRate / TargetSampleRate : 1.0;
@@ -71,9 +73,11 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 capture.RecordingStopped += OnRecordingStopped;
                 capture.StartRecording();
                 IsCapturing = true;
+                Diagnostics.Logger.Info($"[RealtimeSubtitle] 音频采集已启动 rate={format.SampleRate}Hz channels={format.Channels} bits={format.BitsPerSample} targetRate={TargetSampleRate}Hz");
             }
             catch (Exception ex)
             {
+                Diagnostics.Logger.Error($"[RealtimeSubtitle] 音频采集启动失败 error={ex.GetType().Name}: {ex.Message}");
                 try { if (capture != null) { capture.DataAvailable -= OnDataAvailable; capture.RecordingStopped -= OnRecordingStopped; capture.Dispose(); } } catch { }
                 lock (_gate) { _capture = null; }
                 IsCapturing = false;
@@ -92,6 +96,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 IsCapturing = false;
             }
             if (capture == null) return;
+            Diagnostics.Logger.Info("[RealtimeSubtitle] 音频采集已停止");
             try { capture.DataAvailable -= OnDataAvailable; } catch { }
             try { capture.RecordingStopped -= OnRecordingStopped; } catch { }
             try { capture.StopRecording(); } catch { }
@@ -106,7 +111,11 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
 
         private void OnRecordingStopped(object? sender, StoppedEventArgs e)
         {
-            if (e.Exception != null) Failed?.Invoke(e.Exception);
+            if (e.Exception != null)
+            {
+                Diagnostics.Logger.Error($"[RealtimeSubtitle] 音频采集异常停止 error={e.Exception.GetType().Name}: {e.Exception.Message}");
+                Failed?.Invoke(e.Exception);
+            }
         }
 
         private void OnDataAvailable(object? sender, WaveInEventArgs e)
@@ -123,6 +132,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             }
             catch (Exception ex)
             {
+                Diagnostics.Logger.Debug($"[RealtimeSubtitle] 音频块处理失败 error={ex.GetType().Name}: {ex.Message}");
                 Failed?.Invoke(ex);
             }
         }
@@ -210,6 +220,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 // Bound the buffer if something stalls; linear interpolation only needs two samples ahead.
                 if (_resampleBuffer.Count > TargetSampleRate * 30)
                 {
+                    Diagnostics.Logger.Warn($"[RealtimeSubtitle] 音频重采样缓冲超限，丢弃旧数据 droppedSamples={_resampleBuffer.Count - TargetSampleRate * 10}");
                     _resampleBuffer.RemoveRange(0, _resampleBuffer.Count - TargetSampleRate * 10);
                     _resamplePosition = 0;
                 }
@@ -242,6 +253,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
         {
             if (_disposed) return;
             _disposed = true;
+            Diagnostics.Logger.Debug("[RealtimeSubtitle] 音频采集实例已释放");
             Stop();
             lock (_gate) { _resampleBuffer.Clear(); }
         }

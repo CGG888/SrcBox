@@ -100,28 +100,44 @@ namespace LibmpvIptvClient.Services.Translation
             var providerId = config?.Id ?? "";
             var providerName = config?.Name ?? "Baidu Translate";
             if (config == null)
+            {
+                Diagnostics.Logger.Warn("[Translation] 百度翻译配置无效 providerId= reason=provider_missing");
                 return TranslationResult.Fail(TranslationErrorKind.Configuration, "Provider is missing.", providerId, providerName);
+            }
             var appId = (config.AppId ?? "").Trim();
             var secretKey = (config.ResolveApiKey() ?? "").Trim();
             if (appId.Length == 0)
+            {
+                Diagnostics.Logger.Warn($"[Translation] 百度翻译配置无效 provider={providerName} providerId={providerId} reason=app_id_missing");
                 return TranslationResult.Fail(TranslationErrorKind.Configuration, "Baidu APPID (AppId) is required.", providerId, providerName);
+            }
             if (secretKey.Length == 0)
+            {
+                Diagnostics.Logger.Warn($"[Translation] 百度翻译配置无效 provider={providerName} providerId={providerId} reason=api_key_missing");
                 return TranslationResult.Fail(TranslationErrorKind.Configuration, "Baidu secret key (API Key) is required.", providerId, providerName);
+            }
 
             var from = ToBaiduLanguage(request?.SourceLanguage, allowAuto: true);
             var to = ToBaiduLanguage(request?.TargetLanguage, allowAuto: false);
             if (from.Length == 0) from = "auto";
             if (to.Length == 0)
+            {
+                Diagnostics.Logger.Warn($"[Translation] 百度翻译配置无效 provider={providerName} providerId={providerId} reason=target_language_missing");
                 return TranslationResult.Fail(TranslationErrorKind.Configuration, "Baidu Translate requires a concrete target language.", providerId, providerName);
+            }
             var text = (request?.Text ?? "").Trim();
             if (text.Length == 0)
+            {
+                Diagnostics.Logger.Debug($"[Translation] 百度翻译跳过原因=空文本 provider={providerName} providerId={providerId}");
                 return TranslationResult.Ok("", providerId, providerName, 0);
+            }
 
             var endpoint = ResolveEndpoint(config.BaseUrl);
             var sw = Stopwatch.StartNew();
             try
             {
                 var chunks = SplitByByteLimit(text, MaxChunkBytes);
+                Diagnostics.Logger.Debug($"[Translation] 百度翻译请求开始 provider={providerName} providerId={providerId} endpoint={endpoint} from={from} to={to} chars={text.Length} chunks={chunks.Count}");
                 var translated = new List<string>(chunks.Count);
                 var detected = "";
                 foreach (var chunk in chunks)
@@ -130,6 +146,7 @@ namespace LibmpvIptvClient.Services.Translation
                     if (!result.Success)
                     {
                         result.LatencyMs = (int)sw.ElapsedMilliseconds;
+                        Diagnostics.Logger.Warn($"[Translation] 百度翻译失败 provider={providerName} providerId={providerId} chunk={translated.Count + 1}/{chunks.Count} kind={result.ErrorKind} elapsed={sw.ElapsedMilliseconds}ms error={result.ErrorMessage}");
                         return result;
                     }
                     if (detected.Length == 0) detected = result.DetectedLanguage;
@@ -137,6 +154,7 @@ namespace LibmpvIptvClient.Services.Translation
                 }
                 sw.Stop();
                 var joined = translated.Count == 1 ? translated[0] : string.Join("\n", translated);
+                Diagnostics.Logger.Debug($"[Translation] 百度翻译成功 provider={providerName} providerId={providerId} chunks={chunks.Count} chars={joined.Length} detected={detected} elapsed={sw.ElapsedMilliseconds}ms");
                 return TranslationResult.Ok(joined, providerId, providerName, (int)sw.ElapsedMilliseconds, detected);
             }
             catch (Exception ex)
@@ -144,6 +162,7 @@ namespace LibmpvIptvClient.Services.Translation
                 sw.Stop();
                 var failed = TranslationHttpHelper.ClassifyException(ex, cancellationToken, providerId, providerName);
                 failed.LatencyMs = (int)sw.ElapsedMilliseconds;
+                Diagnostics.Logger.Warn($"[Translation] 百度翻译异常 provider={providerName} providerId={providerId} kind={failed.ErrorKind} elapsed={sw.ElapsedMilliseconds}ms error={ex.GetType().Name}: {ex.Message}");
                 return failed;
             }
         }
@@ -204,15 +223,18 @@ namespace LibmpvIptvClient.Services.Translation
             var body = await TranslationHttpHelper.ReadBodyAsync(response, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
-                return TranslationHttpHelper.ClassifyHttpFailure(
+                var failed = TranslationHttpHelper.ClassifyHttpFailure(
                     (int)response.StatusCode, body, providerId, providerName,
                     TranslationHttpHelper.ParseRetryAfter(response));
+                Diagnostics.Logger.Debug($"[Translation] 百度翻译 HTTP 失败 provider={providerName} providerId={providerId} status={(int)response.StatusCode} kind={failed.ErrorKind}");
+                return failed;
             }
 
             JsonDocument doc;
             try { doc = JsonDocument.Parse(body); }
             catch (JsonException)
             {
+                Diagnostics.Logger.Debug($"[Translation] 百度翻译响应解析失败 provider={providerName} providerId={providerId} reason=invalid_json");
                 return TranslationResult.Fail(
                     TranslationErrorKind.InvalidResponse,
                     "Unexpected Baidu Translate response: " + TranslationHttpHelper.Truncate(body, 120),
@@ -222,7 +244,10 @@ namespace LibmpvIptvClient.Services.Translation
             {
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
+            {
+                Diagnostics.Logger.Debug($"[Translation] 百度翻译响应解析失败 provider={providerName} providerId={providerId} reason=unexpected_shape");
                 return TranslationResult.Fail(TranslationErrorKind.InvalidResponse, "Unexpected Baidu Translate response.", providerId, providerName);
+            }
 
             if (root.TryGetProperty("error_code", out var codeEl))
             {
@@ -236,6 +261,7 @@ namespace LibmpvIptvClient.Services.Translation
                     var failure = TranslationResult.Fail(kind, $"Baidu Translate error {code}: {message}", providerId, providerName);
                     if (kind == TranslationErrorKind.RateLimited || kind == TranslationErrorKind.Quota)
                         failure.RetryAfterSeconds = kind == TranslationErrorKind.Quota ? 3600 : 60;
+                    Diagnostics.Logger.Debug($"[Translation] 百度翻译业务错误 provider={providerName} providerId={providerId} code={code} kind={kind} message={message}");
                     return failure;
                 }
             }
@@ -255,10 +281,14 @@ namespace LibmpvIptvClient.Services.Translation
             }
             var translated = textBuilder.ToString();
             if (string.IsNullOrWhiteSpace(translated))
+            {
+                Diagnostics.Logger.Debug($"[Translation] 百度翻译响应为空 provider={providerName} providerId={providerId}");
                 return TranslationResult.Fail(TranslationErrorKind.InvalidResponse, "Empty translation response.", providerId, providerName);
+            }
             var detected = root.TryGetProperty("from", out var fromEl) && fromEl.ValueKind == JsonValueKind.String
                 ? FromBaiduLanguage(fromEl.GetString())
                 : "";
+            Diagnostics.Logger.Debug($"[Translation] 百度翻译分块成功 provider={providerName} providerId={providerId} chars={translated.Length} detected={detected}");
             return TranslationResult.Ok(translated, providerId, providerName, 0, detected);
             }
         }

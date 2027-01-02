@@ -31,6 +31,7 @@ namespace LibmpvIptvClient.Services.WebRemote
                 }
             }
 
+            Diagnostics.Logger.Debug($"[WebRemote] 频道编号已生成 count={map.Count}");
             return map;
         }
     }

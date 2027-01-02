@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -28,6 +28,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             try
             {
                 var cm = CreateAppMenu();
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[App] 打开应用标题菜单 items={cm.Items.Count}");
                 _window.BtnAppTitle.ContextMenu = cm;
                 _window.BtnAppTitle.ContextMenu.PlacementTarget = _window.BtnAppTitle;
                 _window.BtnAppTitle.ContextMenu.IsOpen = true;
@@ -39,26 +40,28 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         {
             MenuBuilder.SetSpeedCallback((speed) =>
             {
-                if (!MainWindowPlaybackSpeedOverlaySyncActionsViewModel.IsSpeedMode(_shell.PlaybackMode)) return;
-                System.Diagnostics.Debug.WriteLine($"[MenuManager.SetSpeedCallback] ENTER speed={speed}");
-                System.Diagnostics.Debug.WriteLine($"[MenuManager.SetSpeedCallback] OverlayWpf is null: {_overlayManager.OverlayWpf == null}");
+                if (!MainWindowPlaybackSpeedOverlaySyncActionsViewModel.IsSpeedMode(_shell.PlaybackMode))
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Playback] 菜单切换播放速度被忽略 reason=unsupported_mode mode={_shell.PlaybackMode} speed={speed}");
+                    return;
+                }
                 _shell.PlaybackSpeed = speed;
                 MenuBuilder.SetCurrentSpeed(speed);
                 MenuBuilder.RefreshAllSpeedChecks(speed);
                 if (_overlayManager.OverlayWpf != null)
                 {
-                    System.Diagnostics.Debug.WriteLine($"[MenuManager.SetSpeedCallback] calling SetSpeed {speed}");
                     _overlayManager.OverlayWpf.SetSpeed(speed);
-                    System.Diagnostics.Debug.WriteLine($"[MenuManager.SetSpeedCallback] SetSpeed called successfully");
                 }
                 else
                 {
-                    System.Diagnostics.Debug.WriteLine($"[MenuManager.SetSpeedCallback] OverlayWpf is NULL, skipping SetSpeed");
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playback] 菜单选择播放速度时浮层未创建，仅更新主窗口 speed={speed}");
                 }
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playback] 菜单选择播放速度 speed={speed} mode={_shell.PlaybackMode}");
             });
 
             MenuBuilder.SetRatioCallback((val) =>
             {
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Playback] 菜单切换画面比例 ratio={val} channel={_shell.CurrentChannel?.Name ?? ""} mode={_shell.PlaybackMode}");
                 _shell.CurrentAspect = val;
                 MenuBuilder.SetCurrentAspectRatio(val);
                 MenuBuilder.RefreshAllRatioChecks(val);
@@ -112,6 +115,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             {
                 _window.Dispatcher.Invoke(() =>
                 {
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Playback] 切换解码器 decoder={decoder}");
                     AppSettings.Current.Decoder = decoder;
                     AppSettings.Current.Save();
                     try { _window.ApplyDecoder(decoder); } catch { }
@@ -125,7 +129,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 addM3uUrl: () => _shell.MenuActions.AddM3uUrl(),
                 editM3u: (s) => _shell.MenuActions.EditM3u(s),
                 loadM3u: (s) => _shell.MenuActions.LoadM3u(s),
-                openSettings: () => _window.Dispatcher.Invoke(() => OpenSettings()),
+                openSettings: () => _window.Dispatcher.Invoke(() =>
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Info("[App] 菜单打开设置 action=open-settings");
+                    OpenSettings();
+                }),
                 exitApp: () => _shell.MenuActions.ExitApp(),
                 toggleFcc: (on) => _shell.MenuActions.ToggleFcc(on),
                 toggleUdp: (on) => _shell.MenuActions.ToggleUdp(on),
@@ -139,7 +147,15 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 minimalMode: _shell.IsMinimalMode,
                 refreshChannels: () => {
                     var selected = AppSettings.Current.SavedSources?.FirstOrDefault(s => s.IsSelected);
-                    if (selected != null) _ = _shell.ForceRefreshChannels(selected.Url);
+                    if (selected != null)
+                    {
+                        LibmpvIptvClient.Diagnostics.Logger.Info($"[Playlist] 菜单刷新频道 url={selected.Url}");
+                        _ = _shell.ForceRefreshChannels(selected.Url);
+                    }
+                    else
+                    {
+                        LibmpvIptvClient.Diagnostics.Logger.Warn("[Playlist] 菜单刷新频道跳过 reason=no_selected_source");
+                    }
                 },
                 togglePlayPause: () => _shell.ShortcutActions.ExecuteAction(MainWindowShortcutAction.TogglePlayPause),
                 stopPlayback: () => _shell.ShortcutActions.ExecuteAction(MainWindowShortcutAction.Stop),
@@ -150,9 +166,17 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 toggleMute: () => _shell.ShortcutActions.ExecuteAction(MainWindowShortcutAction.ToggleMute),
                 volumeUp: () => _shell.ShortcutActions.ExecuteAction(MainWindowShortcutAction.VolumeUp),
                 volumeDown: () => _shell.ShortcutActions.ExecuteAction(MainWindowShortcutAction.VolumeDown),
-                toggleTopmost: (on) => { _window.Topmost = on; },
+                toggleTopmost: (on) =>
+                {
+                    _window.Topmost = on;
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[App] 应用菜单切换窗口置顶 topmost={on}");
+                },
                 openDebug: () => _window.Dispatcher.Invoke(() => _window.OpenDebugWindowFromManager()),
-                showShortcuts: () => _window.Dispatcher.Invoke(() => _window.ShowShortcuts()),
+                showShortcuts: () => _window.Dispatcher.Invoke(() =>
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Info("[App] 菜单打开快捷键说明 action=show-shortcuts");
+                    _window.ShowShortcuts();
+                }),
                 isTopmostChecked: _window.Topmost,
                 clearCloseMode: null,
                 openMultiScreen: (count) => _window.Dispatcher.Invoke(() => _window.OpenMultiScreen(count)),
@@ -182,6 +206,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     try
                     {
                         var cm = CreateAppMenu();
+                        LibmpvIptvClient.Diagnostics.Logger.Info($"[App] 打开视频区右键菜单 items={cm.Items.Count}");
                         cm.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
                         cm.IsOpen = true;
                     }
@@ -196,6 +221,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             {
                 if (IsInsideRecordingsArea(e.OriginalSource as DependencyObject))
                 {
+                    LibmpvIptvClient.Diagnostics.Logger.Debug("[App] 右键菜单交给录制区域处理 area=recordings");
                     e.Handled = true;
                     return;
                 }
@@ -203,10 +229,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 // and empty areas). Never let the player's menu swallow them.
                 if (IsInsideVodArea(e.OriginalSource as DependencyObject))
                 {
+                    LibmpvIptvClient.Diagnostics.Logger.Debug("[App] 右键菜单交给点播区域处理 area=vod");
                     e.Handled = true;
                     return;
                 }
                 var cm = CreateAppMenu();
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[App] 打开主窗口右键菜单 items={cm.Items.Count} source=window");
                 cm.IsOpen = true;
                 e.Handled = true;
             }
@@ -423,6 +451,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             {
                 var menu = BuildSpeedMenu();
                 if (menu == null) return;
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Playback] 打开播放速度菜单 mode={_shell.PlaybackMode} speed={_shell.PlaybackSpeed:0.##}");
                 _window.BtnSpeed.ContextMenu = menu;
                 _window.BtnSpeed.ContextMenu.PlacementTarget = _window.BtnSpeed;
                 _window.BtnSpeed.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Custom;
@@ -459,6 +488,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     if (_window.BtnRatio is System.Windows.Controls.Primitives.ToggleButton tb)
                         tb.IsChecked = false;
                 };
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Playback] 打开画面比例菜单 current={_shell.CurrentAspect} items={menu.Items.Count}");
                 _window.BtnRatio.ContextMenu = menu;
                 _window.BtnRatio.ContextMenu.PlacementTarget = _window.BtnRatio;
                 _window.BtnRatio.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Custom;
@@ -474,7 +504,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             try
             {
                 var items = _shell.MenuActions.BuildSourceMenuItems();
-                if (items.Count == 0) return;
+                if (items.Count == 0)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Source] 打开播放源菜单跳过 reason=no_source entry=button channel={_shell.CurrentChannel?.Name ?? ""}");
+                    return;
+                }
 
                 var menu = new ContextMenu();
                 foreach (var item in items)
@@ -491,6 +525,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 target.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Custom;
                 target.ContextMenu.CustomPopupPlacementCallback = (popupSize, targetSize, offset) =>
                     new[] { new System.Windows.Controls.Primitives.CustomPopupPlacement(new System.Windows.Point((targetSize.Width - popupSize.Width) / 2, -popupSize.Height - 30), System.Windows.Controls.Primitives.PopupPrimaryAxis.Horizontal) };
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Source] 打开播放源菜单 sources={items.Count} entry=button channel={_shell.CurrentChannel?.Name ?? ""}");
                 target.ContextMenu.IsOpen = true;
             }
             catch { }
@@ -500,9 +535,17 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         {
             try
             {
-                if (_overlayManager.OverlayWpf == null) return;
+                if (_overlayManager.OverlayWpf == null)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Source] 打开全屏浮层播放源菜单跳过 reason=no_overlay channel={_shell.CurrentChannel?.Name ?? ""}");
+                    return;
+                }
                 var items = _shell.MenuActions.BuildSourceMenuItems();
-                if (items.Count == 0) return;
+                if (items.Count == 0)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Source] 打开全屏浮层播放源菜单跳过 reason=no_source entry=overlay channel={_shell.CurrentChannel?.Name ?? ""}");
+                    return;
+                }
 
                 var menu = new ContextMenu();
                 foreach (var item in items)
@@ -514,6 +557,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     mi.Command = item.Command;
                     menu.Items.Add(mi);
                 }
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Source] 打开全屏浮层播放源菜单 sources={items.Count} entry=overlay channel={_shell.CurrentChannel?.Name ?? ""}");
                 _overlayManager.OverlayWpf.OpenSourceContextMenu(menu);
             }
             catch { }

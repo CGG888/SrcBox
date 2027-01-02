@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Net.Http;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -39,22 +40,36 @@ namespace LibmpvIptvClient.Services.Vod
             if (string.IsNullOrWhiteSpace(pageUrl)) return string.Empty;
             if (!Uri.TryCreate(pageUrl, UriKind.Absolute, out var uri) ||
                 (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 播放页解析跳过 pageUrl={pageUrl} reason=invalid-url");
                 return string.Empty;
+            }
 
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             cts.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 3, 30)));
+            var watch = Stopwatch.StartNew();
 
             try
             {
                 using var response = await VodHttpClient.Instance
                     .GetAsync(pageUrl, HttpCompletionOption.ResponseHeadersRead, cts.Token)
                     .ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode) return string.Empty;
+                if (!response.IsSuccessStatusCode)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 播放页请求失败 pageUrl={pageUrl} status={(int)response.StatusCode} elapsed={watch.ElapsedMilliseconds}ms");
+                    return string.Empty;
+                }
                 var html = await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
-                return ExtractFromHtml(html);
+                var extracted = ExtractFromHtml(html);
+                if (string.IsNullOrWhiteSpace(extracted))
+                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 播放页未解析到媒体地址 pageUrl={pageUrl} htmlLength={html.Length} elapsed={watch.ElapsedMilliseconds}ms");
+                else
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 播放页解析成功 pageUrl={pageUrl} mediaUrl={extracted} htmlLength={html.Length} elapsed={watch.ElapsedMilliseconds}ms");
+                return extracted;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 播放页解析超时 pageUrl={pageUrl} timeout={Math.Clamp(timeoutSeconds, 3, 30)}s elapsed={watch.ElapsedMilliseconds}ms");
                 return string.Empty;
             }
         }

@@ -89,16 +89,19 @@ namespace LibmpvIptvClient
 
         private void BtnUpdateBadge_Click(object sender, RoutedEventArgs e)
         {
+            LibmpvIptvClient.Diagnostics.Logger.Info("[Update] 点击全屏顶部栏更新徽标 action=open");
             try { OpenUpdateFlow?.Invoke(); } catch { }
         }
 
         private void BtnBrowse_Click(object sender, RoutedEventArgs e)
         {
+            LibmpvIptvClient.Diagnostics.Logger.Info("[App] 点击顶部栏浏览入口 action=open-browse");
             try { OpenBrowse?.Invoke(); } catch { }
         }
 
         private void BtnVodResources_Click(object sender, RoutedEventArgs e)
         {
+            LibmpvIptvClient.Diagnostics.Logger.Info("[App] 点击顶部栏点播入口 action=open-vod");
             try { OpenVod?.Invoke(); } catch { }
         }
 
@@ -141,17 +144,46 @@ namespace LibmpvIptvClient
             catch { }
         }
 
-        private void BtnMin_Click(object sender, RoutedEventArgs e) => Minimize?.Invoke();
-        private void BtnMax_Click(object sender, RoutedEventArgs e) => MaximizeRestore?.Invoke();
-        private void BtnClose_Click(object sender, RoutedEventArgs e) => CloseWindow?.Invoke();
-        private void BtnFullscreen_Click(object sender, RoutedEventArgs e) => FullscreenToggle?.Invoke();
-        private void BtnPin_Click(object sender, RoutedEventArgs e) => TopmostChanged?.Invoke(BtnPin.IsChecked == true);
-        private void BtnMinimal_Click(object sender, RoutedEventArgs e) => MinimalModeChanged?.Invoke(BtnMinimal.IsChecked == true);
+        private void BtnMin_Click(object sender, RoutedEventArgs e)
+        {
+            LibmpvIptvClient.Diagnostics.Logger.Info("[App] 顶部栏最小化窗口 action=minimize");
+            Minimize?.Invoke();
+        }
+        private void BtnMax_Click(object sender, RoutedEventArgs e)
+        {
+            LibmpvIptvClient.Diagnostics.Logger.Info("[App] 顶部栏最大化或还原按钮 action=maximize-restore");
+            MaximizeRestore?.Invoke();
+        }
+        private void BtnClose_Click(object sender, RoutedEventArgs e)
+        {
+            LibmpvIptvClient.Diagnostics.Logger.Info("[App] 顶部栏关闭按钮 action=close-window");
+            CloseWindow?.Invoke();
+        }
+        private void BtnFullscreen_Click(object sender, RoutedEventArgs e)
+        {
+            LibmpvIptvClient.Diagnostics.Logger.Info("[App] 顶部栏全屏按钮 action=toggle-fullscreen");
+            FullscreenToggle?.Invoke();
+        }
+        private void BtnPin_Click(object sender, RoutedEventArgs e)
+        {
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[App] 顶部栏切换置顶 topmost={BtnPin.IsChecked == true}");
+            TopmostChanged?.Invoke(BtnPin.IsChecked == true);
+        }
+        private void BtnMinimal_Click(object sender, RoutedEventArgs e)
+        {
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[App] 顶部栏切换精简模式 enabled={BtnMinimal.IsChecked == true}");
+            MinimalModeChanged?.Invoke(BtnMinimal.IsChecked == true);
+        }
 
-        private void BtnTitle_Click(object sender, RoutedEventArgs e) => ShowTitleMenu();
+        private void BtnTitle_Click(object sender, RoutedEventArgs e)
+        {
+            LibmpvIptvClient.Diagnostics.Logger.Info("[App] 打开顶部栏应用菜单 action=open-menu");
+            ShowTitleMenu();
+        }
 
         private void TopOverlay_MouseRightButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
         {
+            LibmpvIptvClient.Diagnostics.Logger.Info("[App] 打开顶部栏右键菜单 action=open-menu");
             ShowTitleMenu();
             e.Handled = true;
         }
@@ -165,16 +197,22 @@ namespace LibmpvIptvClient
                 addM3uUrl: AddM3u,
                 editM3u: EditM3u,
                 loadM3u: LoadM3u,
-                openSettings: OpenSettings,
+                openSettings: () =>
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Info("[App] 顶部栏菜单打开设置 action=open-settings");
+                    OpenSettings?.Invoke();
+                },
                 exitApp: ExitApp,
                 toggleFcc: (on) =>
                 {
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[App] 顶部栏切换 FCC 快速切台 enabled={on}");
                     AppSettings.Current.FccPrefetchCount = on ? 2 : 0;
                     AppSettings.Current.Save();
                     FccChanged?.Invoke(on);
                 },
                 toggleUdp: (on) =>
                 {
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[App] 顶部栏切换 UDP 组播优化 enabled={on}");
                     AppSettings.Current.EnableUdpOptimization = on;
                     AppSettings.Current.Save();
                     UdpChanged?.Invoke(on);

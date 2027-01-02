@@ -27,7 +27,7 @@ namespace LibmpvIptvClient.Services
     /// <summary>
     /// Single-attempt HTTP transport for gateway traffic. No proxy, ambient credentials,
     /// cookies or automatic redirects are enabled; timeout covers headers and bounded body.
-    /// Callers only log canonical endpoints, never the issued request URI.
+    /// Request addresses are logged verbatim; credential fields are never logged on their own.
     /// </summary>
     public sealed class GatewayHttpClient : IDisposable
     {
@@ -67,6 +67,8 @@ namespace LibmpvIptvClient.Services
             if (issuedRequestUri == null) throw new ArgumentNullException(nameof(issuedRequestUri));
             if (timeoutMs <= 0) throw new ArgumentOutOfRangeException(nameof(timeoutMs));
             if (maxBytes <= 0) throw new ArgumentOutOfRangeException(nameof(maxBytes));
+            var logUrl = issuedRequestUri.AbsoluteUri;
+            Diagnostics.Logger.Debug($"[Gateway] HTTP 请求开始 url={logUrl} timeoutMs={timeoutMs} maxBytes={maxBytes}");
 
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutCts.CancelAfter(timeoutMs);
@@ -80,10 +82,12 @@ namespace LibmpvIptvClient.Services
                 var headers = response.Content.Headers;
                 if (headers.ContentLength is long declared && declared > maxBytes)
                 {
+                    Diagnostics.Logger.Debug($"[Gateway] HTTP 响应过大 url={logUrl} status={status} declaredBytes={declared} maxBytes={maxBytes}");
                     return new GatewayHttpResult { Outcome = GatewayHttpOutcome.ResponseTooLarge, StatusCode = status };
                 }
                 if (response.StatusCode != HttpStatusCode.OK)
                 {
+                    Diagnostics.Logger.Debug($"[Gateway] HTTP 响应 url={logUrl} status={status} outcome=non-ok");
                     return new GatewayHttpResult { Outcome = GatewayHttpOutcome.Response, StatusCode = status };
                 }
 
@@ -96,10 +100,12 @@ namespace LibmpvIptvClient.Services
                     if (read <= 0) break;
                     if (buffer.Length + read > maxBytes)
                     {
+                        Diagnostics.Logger.Debug($"[Gateway] HTTP 响应过大 url={logUrl} status={status} bytesRead={buffer.Length + read} maxBytes={maxBytes}");
                         return new GatewayHttpResult { Outcome = GatewayHttpOutcome.ResponseTooLarge, StatusCode = status };
                     }
                     buffer.Write(chunk, 0, read);
                 }
+                Diagnostics.Logger.Debug($"[Gateway] HTTP 请求完成 url={logUrl} status={status} bytes={buffer.Length}");
                 return new GatewayHttpResult
                 {
                     Outcome = GatewayHttpOutcome.Response,
@@ -109,25 +115,33 @@ namespace LibmpvIptvClient.Services
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
+                Diagnostics.Logger.Debug($"[Gateway] HTTP 请求已取消 url={logUrl} outcome=cancelled");
                 return new GatewayHttpResult { Outcome = GatewayHttpOutcome.Cancelled };
             }
             catch (OperationCanceledException)
             {
+                Diagnostics.Logger.Debug($"[Gateway] HTTP 请求超时 url={logUrl} timeoutMs={timeoutMs} outcome=timeout");
                 return new GatewayHttpResult { Outcome = GatewayHttpOutcome.Timeout };
             }
-            catch (HttpRequestException)
+            catch (HttpRequestException ex)
             {
+                Diagnostics.Logger.Debug($"[Gateway] HTTP 请求异常 url={logUrl} error=HttpRequestException message={ex.Message} outcome=unreachable");
                 return new GatewayHttpResult { Outcome = GatewayHttpOutcome.Unreachable };
             }
-            catch (IOException)
+            catch (IOException ex)
             {
+                Diagnostics.Logger.Debug($"[Gateway] HTTP 请求异常 url={logUrl} error=IOException message={ex.Message} outcome=unreachable");
                 return new GatewayHttpResult { Outcome = GatewayHttpOutcome.Unreachable };
             }
         }
 
         public void Dispose()
         {
-            if (_ownsClient) _client.Dispose();
+            if (_ownsClient)
+            {
+                _client.Dispose();
+                Diagnostics.Logger.Debug("[Gateway] HTTP 客户端已释放 ownsClient=true");
+            }
         }
     }
 }

@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Windows;
 using System.Windows.Threading;
+using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient.Helpers
 {
@@ -31,8 +32,10 @@ namespace LibmpvIptvClient.Helpers
                 Center();
                 _instance.Topmost = OwnerWindowResolver.IsOwnerTopmost || _instance.Owner == null;
                 _instance.Activate();
+                Logger.Debug("[Playlist] M3U 列表窗口已激活 action=activate");
                 return;
             }
+            Logger.Info("[Playlist] 打开 M3U 列表窗口 action=open");
             _instance = new M3uListWindow();
             bool isFs = false;
             try
@@ -48,6 +51,7 @@ namespace LibmpvIptvClient.Helpers
             _instance.Closed += (s, e) =>
             {
                 _instance = null; try { _timer?.Stop(); } catch { }
+                Logger.Info("[Playlist] M3U 列表窗口已关闭 action=closed");
                 try
                 {
                     OwnerWindowResolver.MainWindow?.Activate();

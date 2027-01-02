@@ -1,5 +1,6 @@
 using System;
 using System.Windows;
+using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient.Services
 {
@@ -25,10 +26,19 @@ namespace LibmpvIptvClient.Services
     {
         public static void Init()
         {
-            try { AudioManager.Instance.PreloadDefaults(); } catch { }
+            try
+            {
+                AudioManager.Instance.PreloadDefaults();
+                Logger.Info("[App] Toast 服务已初始化: audio_defaults_preloaded=true outcome=ok");
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[App] Toast 服务初始化时预加载音频失败: reason={ex.Message} outcome=fallback");
+            }
         }
         public static void ShowReminder(string channelId, string channelName, string program, DateTime startLocal, string? logoPath, bool isDue)
         {
+            Logger.Debug($"[App] 提醒 Toast 已排队: kind=appointment is_due={isDue} channel_id={channelId} channel={channelName} program={program} start_local={startLocal:yyyy-MM-dd HH:mm}");
             System.Windows.Application.Current?.Dispatcher?.BeginInvoke(() =>
             {
                 var owner = Helpers.OwnerWindowResolver.MainWindow as System.Windows.Window;
@@ -36,10 +46,12 @@ namespace LibmpvIptvClient.Services
                 try { if (owner != null) { win.Owner = owner; win.Topmost = true; } } catch { }
                 ApplyKind(win, isDue ? ToastKind.ProgramStart : ToastKind.Appointment);
                 win.Show();
+                Logger.Info($"[App] 提醒 Toast 已显示: kind={(isDue ? "program_start" : "appointment")} channel_id={channelId} channel={channelName} program={program} start_local={startLocal:yyyy-MM-dd HH:mm} has_logo={!string.IsNullOrWhiteSpace(logoPath)} outcome=ok");
             });
         }
         public static void ShowPlayAppointment(string channelId, string channelName, string program, DateTime startLocal, string? logoPath, string? playMode = null, int? countdownSec = null)
         {
+            Logger.Debug($"[App] 自动播放 Toast 已排队: kind=autoplay channel_id={channelId} channel={channelName} program={program} play_mode={playMode ?? "default"} countdown_sec={countdownSec}");
             System.Windows.Application.Current?.Dispatcher?.BeginInvoke(() =>
             {
                 var owner = Helpers.OwnerWindowResolver.MainWindow as System.Windows.Window;
@@ -50,10 +62,12 @@ namespace LibmpvIptvClient.Services
                 win.SetSound("program_start");
                 try { win.EnableCountdownAutoplay(); } catch { }
                 win.Show();
+                Logger.Info($"[App] 自动播放 Toast 已显示: kind=autoplay channel_id={channelId} channel={channelName} program={program} play_mode={playMode ?? "default"} countdown_sec={countdownSec} outcome=ok");
             });
         }
         public static void ShowRecordingAppointment(string channelId, string channelName, string program, DateTime startLocal, string? logoPath, string recordType, string? playMode = null, int? countdownSec = null)
         {
+            Logger.Debug($"[App] 预约录制 Toast 已排队: record_type={recordType} channel_id={channelId} channel={channelName} program={program} play_mode={playMode ?? "default"} countdown_sec={countdownSec}");
             System.Windows.Application.Current?.Dispatcher?.BeginInvoke(() =>
             {
                 var owner = Helpers.OwnerWindowResolver.MainWindow as System.Windows.Window;
@@ -64,6 +78,7 @@ namespace LibmpvIptvClient.Services
                 ApplyKind(win, isRecordTask ? ToastKind.RecordStart : ToastKind.ProgramStart, null);
                 if (isRecordTask) { try { win.EnableAutoPlayManualClose(); } catch { } }
                 win.Show();
+                Logger.Info($"[App] 预约录制 Toast 已显示: record_type={recordType} task_kind={taskKind} is_record_task={isRecordTask} channel_id={channelId} channel={channelName} program={program} play_mode={playMode ?? "default"} countdown_sec={countdownSec} outcome=ok");
             });
         }
         internal static ReminderToastTaskKind ResolveRecordingToastTaskKind(string? recordType)
@@ -77,6 +92,7 @@ namespace LibmpvIptvClient.Services
         }
         public static void ShowRecordingCompletion(string channelId, string channelName, string? program, string? logoPath, string recordType, string? filePath, string? sizeLabel)
         {
+            Logger.Debug($"[App] 录制完成 Toast 已排队: record_type={recordType} channel_id={channelId} channel={channelName} program={program} file={filePath} size={sizeLabel}");
             System.Windows.Application.Current?.Dispatcher?.BeginInvoke(() =>
             {
                 var owner = Helpers.OwnerWindowResolver.MainWindow as System.Windows.Window;
@@ -89,10 +105,12 @@ namespace LibmpvIptvClient.Services
                 ApplyKind(win, ToastKind.RecordStop, null);
                 win.SetCompletionMode(statusText, filePath, sizeLabel, !string.IsNullOrEmpty(filePath));
                 win.Show();
+                Logger.Info($"[App] 录制完成 Toast 已显示: record_type={recordType} channel_id={channelId} channel={channelName} program={program} file={filePath} size={sizeLabel} outcome=ok");
             });
         }
         public static void ShowSimple(ToastKind kind, string title, string? subtitle = null, string? logoPath = null, int? autoHideMs = null)
         {
+            Logger.Debug($"[App] 通用 Toast 已排队: kind={kind} title={title} subtitle={subtitle} has_logo={!string.IsNullOrWhiteSpace(logoPath)} auto_hide_ms={autoHideMs}");
             System.Windows.Application.Current?.Dispatcher?.BeginInvoke(() =>
             {
                 var now = DateTime.Now;
@@ -117,6 +135,7 @@ namespace LibmpvIptvClient.Services
                 var win = new ReminderToastWindow("", title ?? "SrcBox", subtitle ?? "", now, logoPath, false, null, status, false);
                 ApplyKind(win, kind, autoHideMs);
                 win.Show();
+                Logger.Info($"[App] 通用 Toast 已显示: kind={kind} title={title} subtitle={subtitle} status={status} auto_hide_ms={autoHideMs} outcome=ok");
             });
         }
         static void ApplyKind(ReminderToastWindow w, ToastKind kind, int? autoHideMs = null)
@@ -168,7 +187,10 @@ namespace LibmpvIptvClient.Services
                         break;
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Debug($"[App] 应用 Toast 显示类型失败，沿用默认行为: kind={kind} reason={ex.Message} outcome=fallback");
+            }
         }
     }
 }

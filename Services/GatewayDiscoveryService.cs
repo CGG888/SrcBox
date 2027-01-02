@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Net.Sockets;
 using System.Threading;
@@ -55,7 +56,12 @@ namespace LibmpvIptvClient.Services
             _omni = new OmniIptvDiscoveryAdapter(_http);
         }
 
-        public IReadOnlyList<GatewayScanRange> GetAutomaticScanRanges() => LanGatewayScanner.GetScanRanges();
+        public IReadOnlyList<GatewayScanRange> GetAutomaticScanRanges()
+        {
+            var ranges = LanGatewayScanner.GetScanRanges();
+            Diagnostics.Logger.Debug($"[Gateway] 自动扫描网段 count={ranges.Count} ranges={string.Join(",", ranges.Select(r => r.Network))}");
+            return ranges;
+        }
 
         public static IReadOnlyList<GatewayEndpoint> BuildDefaultEndpoints(string host, int port, string scheme = "http")
         {
@@ -63,11 +69,13 @@ namespace LibmpvIptvClient.Services
             if (port < 1 || port > 65535) throw new ArgumentOutOfRangeException(nameof(port));
             if (scheme != Uri.UriSchemeHttp && scheme != Uri.UriSchemeHttps)
                 throw new ArgumentException("Only HTTP(S) endpoints are supported.", nameof(scheme));
-            return new[]
+            var endpoints = new[]
             {
                 new GatewayEndpoint { Type = GatewayType.Rtp2Httpd, PlaylistUri = BuildUri(scheme, host, port, "/playlist.m3u") },
                 new GatewayEndpoint { Type = GatewayType.OmniIptvEngine, PlaylistUri = BuildUri(scheme, host, port, "/iptv.m3u") }
             };
+            Diagnostics.Logger.Debug($"[Gateway] 构造默认端点 scheme={scheme} host={host} port={port} count={endpoints.Length}");
+            return endpoints;
         }
 
         /// <summary>Accepts only an HTTP(S) host:port (optional trailing slash), never paths/credentials.</summary>
@@ -114,6 +122,7 @@ namespace LibmpvIptvClient.Services
                 throw new ArgumentException("Unexpected gateway playlist path.", nameof(canonicalPlaylistUri));
 
             IGatewayDiscoveryAdapter adapter = candidateType == GatewayType.Rtp2Httpd ? _rtp : _omni;
+            Diagnostics.Logger.Debug($"[Gateway] 开始探测 type={candidateType} url={canonicalPlaylistUri.AbsoluteUri} hasToken={!string.IsNullOrEmpty(transientRtpToken)} timeoutMs={timeoutMs}");
             return adapter.ProbeAsync(canonicalPlaylistUri, candidateType == GatewayType.Rtp2Httpd ? transientRtpToken : null,
                 cancellationToken, timeoutMs);
         }
@@ -166,17 +175,29 @@ namespace LibmpvIptvClient.Services
             if (probeOne == null) throw new ArgumentNullException(nameof(probeOne));
             var (priorityHosts, sweepHosts) = BuildHostPriority(ranges);
             var workerCount = Math.Clamp(maxConcurrency, 1, 256);
+            var clock = Stopwatch.StartNew();
+            Diagnostics.Logger.Info($"[Gateway] 网络扫描开始 ranges={ranges.Count} priorityHosts={priorityHosts.Count} sweepHosts={sweepHosts.Count} concurrency={workerCount} timeoutMs={timeoutMs}");
 
             // Priority hosts are completed first so a local/default gateway appears immediately.
             // Then default ports are exhausted across the subnet before alternate ports are tried.
-            await RunStageAsync(BuildTargets(priorityHosts, DefaultPorts), PriorityConnectTimeoutMs).ConfigureAwait(false);
-            await RunStageAsync(BuildTargets(priorityHosts, AlternatePorts), PriorityConnectTimeoutMs).ConfigureAwait(false);
-            await RunStageAsync(BuildTargets(sweepHosts, DefaultPorts), SweepConnectTimeoutMs).ConfigureAwait(false);
-            await RunStageAsync(BuildTargets(sweepHosts, AlternatePorts), SweepConnectTimeoutMs).ConfigureAwait(false);
+            try
+            {
+                await RunStageAsync(BuildTargets(priorityHosts, DefaultPorts), PriorityConnectTimeoutMs).ConfigureAwait(false);
+                await RunStageAsync(BuildTargets(priorityHosts, AlternatePorts), PriorityConnectTimeoutMs).ConfigureAwait(false);
+                await RunStageAsync(BuildTargets(sweepHosts, DefaultPorts), SweepConnectTimeoutMs).ConfigureAwait(false);
+                await RunStageAsync(BuildTargets(sweepHosts, AlternatePorts), SweepConnectTimeoutMs).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                Diagnostics.Logger.Info($"[Gateway] 网络扫描已取消 ranges={ranges.Count} elapsed={clock.ElapsedMilliseconds}ms");
+                throw;
+            }
+            Diagnostics.Logger.Info($"[Gateway] 网络扫描完成 ranges={ranges.Count} elapsed={clock.ElapsedMilliseconds}ms");
 
             async Task RunStageAsync(IReadOnlyList<ScanPortTarget> targets, int connectTimeoutMs)
             {
                 if (targets.Count == 0) return;
+                Diagnostics.Logger.Debug($"[Gateway] 扫描阶段开始 targets={targets.Count} connectTimeoutMs={connectTimeoutMs}");
                 var options = new ParallelOptions
                 {
                     CancellationToken = cancellationToken,
@@ -194,6 +215,7 @@ namespace LibmpvIptvClient.Services
                         return;
                     }
                     if (!open) return;
+                    Diagnostics.Logger.Debug($"[Gateway] TCP 端口开放 host={target.Host} port={target.Port}");
 
                     // A user-chosen port may run either gateway type. Probe both protocols, but only
                     // after TCP has confirmed that the port is open. No credentials are ever sent.
@@ -292,7 +314,11 @@ namespace LibmpvIptvClient.Services
 
         public void Dispose()
         {
-            if (_ownsHttp) _http.Dispose();
+            if (_ownsHttp)
+            {
+                _http.Dispose();
+                Diagnostics.Logger.Debug("[Gateway] 发现服务已释放 ownsHttp=true");
+            }
         }
     }
 }

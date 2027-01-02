@@ -11,6 +11,7 @@ public sealed class MainWindowVolumeMuteOverlaySyncActionsViewModel : ViewModelB
     {
         if (double.IsNaN(volume) || double.IsInfinity(volume))
         {
+            LibmpvIptvClient.Diagnostics.Logger.Warn($"[Playback] 音量值无效，回退为 0 volume={volume}");
             return 0;
         }
         return Math.Max(0, Math.Min(100, volume));

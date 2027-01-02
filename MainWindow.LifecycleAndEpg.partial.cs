@@ -1019,6 +1019,7 @@ namespace LibmpvIptvClient
         {
             try
             {
+                try { LibmpvIptvClient.Diagnostics.Logger.Debug($"[Recording] 收到预约录制触发 reminderId={e.ReminderId} action={e.Action} chId={e.ChannelId} ch={e.ChannelName} program={e.ProgramTitle} start={e.ScheduledStart:yyyy-MM-dd HH:mm:ss} end={e.ScheduledEnd:yyyy-MM-dd HH:mm:ss} recordMode={e.RecordMode ?? ""} durationMin={e.RecordDurationMin}"); } catch { }
                 var exactMatch = _shell.Channels.FirstOrDefault(c =>
                     string.Equals(c.Id, e.ChannelId, StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(c.Name, e.ChannelName, StringComparison.OrdinalIgnoreCase));
@@ -1028,7 +1029,7 @@ namespace LibmpvIptvClient
 
                 if (channel == null)
                 {
-                    try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[ScheduledRecord] channel not found: {e.ChannelName}"); } catch { }
+                    try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Recording] 预约录制触发暂未处理：未找到频道，保持待重试 reminderId={e.ReminderId} action={e.Action} chId={e.ChannelId} ch={e.ChannelName} program={e.ProgramTitle} channels={_shell.Channels?.Count ?? 0}"); } catch { }
                     return;
                 }
 
@@ -1056,10 +1057,11 @@ namespace LibmpvIptvClient
                 {
                     if (!ScheduledRecordingManager.Instance.CanStartFrontRecording())
                     {
-                        try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[ScheduledRecord] front recording conflict"); } catch { }
+                        try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Recording] 前台录制触发被拒绝：已有前台录制占用 reminderId={e.ReminderId} ch={channel.Name} program={e.ProgramTitle} reason=front_recording_busy"); } catch { }
                         e.Reject("front_recording_busy");
                         return;
                     }
+                    try { LibmpvIptvClient.Diagnostics.Logger.Info($"[Recording] 已接受前台录制触发 reminderId={e.ReminderId} ch={channel.Name} program={e.ProgramTitle} start={e.ScheduledStart:yyyy-MM-dd HH:mm:ss} end={scheduledEnd:yyyy-MM-dd HH:mm:ss} durationMin={e.RecordDurationMin}"); } catch { }
                     ScheduledRecordingManager.Instance.Add(info);
                     var previousPlaybackPath = "";
                     var previousPlaybackUrl = _shell.CurrentUrl ?? "";
@@ -1075,38 +1077,47 @@ namespace LibmpvIptvClient
                     // credential. Protected gateway channels must not bypass authentication.
                     if (GatewayPlaybackPolicy.IsProtectedChannel(channel))
                     {
-                        try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[ScheduledRecord] back recording disabled for protected gateway channel: {channel.Name}"); } catch { }
+                        try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Recording] 后台录制触发被拒绝：受保护网关频道 reminderId={e.ReminderId} ch={channel.Name} program={e.ProgramTitle} reason=protected_gateway"); } catch { }
                         try { Services.ToastService.ShowSimple(Services.ToastKind.RecordStop, channel.Name, "受保护的 rtp2httpd 网关源不支持后台录制"); } catch { }
                         e.Reject("protected_gateway");
                         return;
                     }
                     if (!ScheduledRecordingManager.Instance.CanStartBackRecording())
                     {
-                        try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[ScheduledRecord] back recording limit reached"); } catch { }
+                        try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Recording] 后台录制触发被拒绝：并发已达上限 reminderId={e.ReminderId} ch={channel.Name} program={e.ProgramTitle} active={ScheduledRecordingManager.Instance.ActiveBackRecordingCount} max={ScheduledRecordingManager.Instance.MaxBackgroundRecordings} reason=back_recording_limit"); } catch { }
                         e.Reject("back_recording_limit");
                         return;
                     }
                     var source = SelectBestSource(channel.Sources);
                     if (source == null)
                     {
-                        try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[ScheduledRecord] no source available for {channel.Name}"); } catch { }
+                        try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Recording] 后台录制触发被拒绝：没有可用源 reminderId={e.ReminderId} ch={channel.Name} program={e.ProgramTitle} sources={channel.Sources?.Count ?? 0} reason=no_source"); } catch { }
                         e.Reject("no_source");
                         return;
                     }
                     info.FilePath = ResolveScheduledRecordingPath(channel, info);
+                    try { LibmpvIptvClient.Diagnostics.Logger.Info($"[Recording] 已接受后台录制触发 reminderId={e.ReminderId} ch={channel.Name} program={e.ProgramTitle} start={e.ScheduledStart:yyyy-MM-dd HH:mm:ss} end={scheduledEnd:yyyy-MM-dd HH:mm:ss} durationMin={e.RecordDurationMin} file={info.FilePath} sourceUrl={source.Url}"); } catch { }
                     ScheduledRecordingManager.Instance.Add(info);
                     var sourceUrl = source.Url;
                     var instance = ScheduledRecordingManager.Instance.StartBackRecording(info, (id, url, duration) =>
                     {
                         return new Services.BackgroundRecordingInstance(id, sourceUrl, info.FilePath!, duration);
                     });
-                    if (instance == null) e.Reject("back_recording_limit");
-                    else e.Accept();
+                    if (instance == null)
+                    {
+                        try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Recording] 后台录制启动失败：并发上限或预约时间已过 reminderId={e.ReminderId} ch={channel.Name} program={e.ProgramTitle} file={info.FilePath} reason=back_recording_limit"); } catch { }
+                        e.Reject("back_recording_limit");
+                    }
+                    else
+                    {
+                        try { LibmpvIptvClient.Diagnostics.Logger.Debug($"[Recording] 后台录制实例已启动 id={instance} reminderId={e.ReminderId} ch={channel.Name} file={info.FilePath}"); } catch { }
+                        e.Accept();
+                    }
                 }
             }
             catch (Exception ex)
             {
-                try { LibmpvIptvClient.Diagnostics.Logger.Error($"[ScheduledRecord] trigger error: {ex.Message}"); } catch { }
+                try { LibmpvIptvClient.Diagnostics.Logger.Error($"[Recording] 预约录制触发处理异常 reminderId={e.ReminderId} action={e.Action} ch={e.ChannelName} program={e.ProgramTitle} error={ex.GetType().Name} message={ex.Message}"); } catch { }
             }
         }
 
@@ -1124,7 +1135,11 @@ namespace LibmpvIptvClient
                 var name = $"{startStr}_{endStr}_{safeTitle}.ts";
                 return Path.Combine(dir, name).Replace("\\", "/");
             }
-            catch { return ""; }
+            catch (Exception ex)
+            {
+                try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Recording] 解析预约录制路径失败 ch={channel.Name} program={info.ProgramTitle} error={ex.GetType().Name} message={ex.Message}"); } catch { }
+                return "";
+            }
         }
 
         private Source? SelectBestSource(System.Collections.Generic.List<Source> sources)

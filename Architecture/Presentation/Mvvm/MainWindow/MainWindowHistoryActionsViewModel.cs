@@ -18,7 +18,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
         public List<HistoryItem> DeleteSelected(UserDataStore store, System.Collections.IList selectedItems)
         {
-            if (selectedItems == null || selectedItems.Count == 0) return store.GetHistory().ToList();
+            if (selectedItems == null || selectedItems.Count == 0)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug("[Channel] 删除历史记录跳过 reason=no_selection");
+                return store.GetHistory().ToList();
+            }
 
             var keys = new List<string>();
             foreach (var item in selectedItems)
@@ -34,7 +38,9 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 store.RemoveHistory(k);
             }
 
-            return store.GetHistory().ToList();
+            var list = store.GetHistory().ToList();
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Channel] 删除历史记录 count={keys.Count} remaining={list.Count} keys={string.Join(";", keys)}");
+            return list;
         }
 
         public List<HistoryItem> DeleteOne(UserDataStore store, HistoryItem item)
@@ -42,13 +48,19 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             if (item != null && !string.IsNullOrWhiteSpace(item.Key))
             {
                 store.RemoveHistory(item.Key);
+                var list = store.GetHistory().ToList();
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Channel] 删除历史记录 key={item.Key} name={item.Name} remaining={list.Count}");
+                return list;
             }
+            LibmpvIptvClient.Diagnostics.Logger.Debug("[Channel] 删除历史记录跳过 reason=no_item");
             return store.GetHistory().ToList();
         }
 
         public List<HistoryItem> ClearAll(UserDataStore store)
         {
+            var before = store.GetHistory().Count();
             store.ClearHistory();
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Channel] 清空历史记录 removed={before}");
             return store.GetHistory().ToList();
         }
 
@@ -60,6 +72,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             Action<HistoryItem, string, string>? playHistoryUrlAction = null)
         {
             if (hi == null) return;
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Channel] 历史记录双击 name={hi.Name} type={hi.PlayTypeLabel} key={hi.Key} url={hi.SourceUrl ?? ""}");
 
             void ReplayUrl(string url, string playTypeLabel)
             {
@@ -74,6 +87,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
             if (!isLive && !string.IsNullOrWhiteSpace(hi.SourceUrl))
             {
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Channel] 历史记录回放 action=play-url name={hi.Name} type={hi.PlayTypeLabel} url={hi.SourceUrl}");
                 ReplayUrl(hi.SourceUrl, hi.PlayTypeLabel);
                 return;
             }
@@ -84,6 +98,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
             if (ch != null)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Channel] 历史记录回放 action=play-channel name={hi.Name} channel={ch.Name} key={hi.Key}");
                 playChannelAction(ch);
                 return;
             }
@@ -91,7 +106,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             // 3. Fallback: Play URL directly if channel not found
             if (!string.IsNullOrWhiteSpace(hi.SourceUrl))
             {
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Channel] 历史记录回放 action=play-url-fallback name={hi.Name} channelMissing=true url={hi.SourceUrl}");
                 ReplayUrl(hi.SourceUrl, "live");
+            }
+            else
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Channel] 历史记录无法播放 reason=no_channel_no_url name={hi.Name} key={hi.Key}");
             }
         }
 

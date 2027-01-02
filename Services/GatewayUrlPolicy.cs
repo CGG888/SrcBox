@@ -153,9 +153,16 @@ namespace LibmpvIptvClient.Services
                 return rawUrl ?? "";
             if (string.IsNullOrWhiteSpace(rawUrl)) return rawUrl ?? "";
             var trimmed = rawUrl.Trim();
-            if (!TryParseRawHttpUrl(trimmed, out var split)) return rawUrl;
-            if (!string.Equals(split.Origin, NormalizeOriginText(binding.Origin), StringComparison.OrdinalIgnoreCase))
+            if (!TryParseRawHttpUrl(trimmed, out var split))
+            {
+                Diagnostics.Logger.Debug($"[Gateway] 令牌未附加 reason=unparseable-url target={trimmed} bindingOrigin={binding.Origin}");
                 return rawUrl;
+            }
+            if (!string.Equals(split.Origin, NormalizeOriginText(binding.Origin), StringComparison.OrdinalIgnoreCase))
+            {
+                Diagnostics.Logger.Debug($"[Gateway] 令牌未附加 reason=origin-mismatch target={trimmed} bindingOrigin={binding.Origin}");
+                return rawUrl;
+            }
 
             var kept = new List<string>();
             if (!string.IsNullOrEmpty(split.Query))
@@ -168,7 +175,9 @@ namespace LibmpvIptvClient.Services
                 }
             }
             kept.Add(RtpTokenParameter + "=" + Uri.EscapeDataString(token));
-            return split.BasePart + "?" + string.Join("&", kept) + split.FragmentPart;
+            var issued = split.BasePart + "?" + string.Join("&", kept) + split.FragmentPart;
+            Diagnostics.Logger.Debug($"[Gateway] 播放地址已附加令牌 origin={split.Origin} url={issued}");
+            return issued;
         }
 
         public static Uri IssueUri(GatewayBinding? binding, string? token, Uri canonicalUri)

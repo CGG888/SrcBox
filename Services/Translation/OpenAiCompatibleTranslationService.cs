@@ -71,14 +71,23 @@ namespace LibmpvIptvClient.Services.Translation
             var providerId = config.Id;
             var providerName = config.Name;
             if (string.IsNullOrWhiteSpace(config.Model))
+            {
+                Diagnostics.Logger.Warn($"[Translation] 翻译配置无效 provider={providerName} providerId={providerId} reason=model_missing");
                 return TranslationResult.Fail(TranslationErrorKind.Configuration, "Model is required.", providerId, providerName);
+            }
 
             var format = AiApiFormatAdapter.Normalize(config.ApiFormat);
             if (string.IsNullOrWhiteSpace(config.ResolveBaseUrlForFormat(format)))
+            {
+                Diagnostics.Logger.Warn($"[Translation] 翻译配置无效 provider={providerName} providerId={providerId} reason=base_url_missing");
                 return TranslationResult.Fail(TranslationErrorKind.Configuration, "BaseUrl is required.", providerId, providerName);
+            }
             var resolvedBase = ResolveBaseUrl(config, format);
             if (resolvedBase == null)
+            {
+                Diagnostics.Logger.Warn($"[Translation] 翻译配置无效 provider={providerName} providerId={providerId} reason=account_id_missing");
                 return TranslationResult.Fail(TranslationErrorKind.Configuration, "Account ID is required for this provider.", providerId, providerName);
+            }
 
             var url = AiApiFormatAdapter.BuildEndpoint(resolvedBase, format);
             var systemPrompt = TranslationPromptBuilder.BuildSystemPrompt(
@@ -98,6 +107,7 @@ namespace LibmpvIptvClient.Services.Translation
                 Stream = streaming
             };
             var payloadJson = AiApiFormatAdapter.BuildRequestBody(format, canonical);
+            Diagnostics.Logger.Debug($"[Translation] 翻译请求开始 provider={providerName} providerId={providerId} model={config.Model} format={format} streaming={streaming} source={request.SourceLanguage} target={request.TargetLanguage} chars={request.Text?.Length ?? 0} url={url}");
 
             var sw = Stopwatch.StartNew();
             try
@@ -118,7 +128,11 @@ namespace LibmpvIptvClient.Services.Translation
                         sw.Stop();
                         var streamedText = CleanTranslationOutput(streamed);
                         if (string.IsNullOrWhiteSpace(streamedText))
+                        {
+                            Diagnostics.Logger.Warn($"[Translation] 翻译响应为空 provider={providerName} providerId={providerId} stream=true elapsed={sw.ElapsedMilliseconds}ms");
                             return TranslationResult.Fail(TranslationErrorKind.InvalidResponse, "Empty translation response.", providerId, providerName);
+                        }
+                        Diagnostics.Logger.Debug($"[Translation] 翻译请求成功 provider={providerName} providerId={providerId} stream=true chars={streamedText.Length} elapsed={sw.ElapsedMilliseconds}ms");
                         return TranslationResult.Ok(streamedText, providerId, providerName, (int)sw.ElapsedMilliseconds);
                     }
                     // Endpoint ignored stream=true and answered with a normal JSON body.
@@ -126,8 +140,12 @@ namespace LibmpvIptvClient.Services.Translation
                     sw.Stop();
                     var plainText = CleanTranslationOutput(AiApiFormatAdapter.ParseResponse(format, jsonBody).Text);
                     if (string.IsNullOrWhiteSpace(plainText))
+                    {
+                        Diagnostics.Logger.Warn($"[Translation] 翻译响应为空 provider={providerName} providerId={providerId} stream=false elapsed={sw.ElapsedMilliseconds}ms");
                         return TranslationResult.Fail(TranslationErrorKind.InvalidResponse, "Empty translation response.", providerId, providerName);
+                    }
                     await SafeInvokeAsync(onChunk!, plainText).ConfigureAwait(false);
+                    Diagnostics.Logger.Debug($"[Translation] 翻译请求成功 provider={providerName} providerId={providerId} stream=true_fallback chars={plainText.Length} elapsed={sw.ElapsedMilliseconds}ms");
                     return TranslationResult.Ok(plainText, providerId, providerName, (int)sw.ElapsedMilliseconds);
                 }
 
@@ -140,13 +158,18 @@ namespace LibmpvIptvClient.Services.Translation
                         (int)response.StatusCode, body, providerId, providerName,
                         TranslationHttpHelper.ParseRetryAfter(response));
                     failed.LatencyMs = (int)sw.ElapsedMilliseconds;
+                    Diagnostics.Logger.Warn($"[Translation] 翻译请求失败 provider={providerName} providerId={providerId} status={(int)response.StatusCode} kind={failed.ErrorKind} elapsed={sw.ElapsedMilliseconds}ms url={url}");
                     return failed;
                 }
 
                 var text = CleanTranslationOutput(AiApiFormatAdapter.ParseResponse(format, body).Text);
                 if (string.IsNullOrWhiteSpace(text))
+                {
+                    Diagnostics.Logger.Warn($"[Translation] 翻译响应为空 provider={providerName} providerId={providerId} status={(int)response.StatusCode} elapsed={sw.ElapsedMilliseconds}ms");
                     return TranslationResult.Fail(TranslationErrorKind.InvalidResponse, "Empty translation response.", providerId, providerName);
+                }
 
+                Diagnostics.Logger.Debug($"[Translation] 翻译请求成功 provider={providerName} providerId={providerId} stream=false chars={text.Length} elapsed={sw.ElapsedMilliseconds}ms");
                 return TranslationResult.Ok(text, providerId, providerName, (int)sw.ElapsedMilliseconds);
             }
             catch (Exception ex)
@@ -154,6 +177,7 @@ namespace LibmpvIptvClient.Services.Translation
                 sw.Stop();
                 var failed = TranslationHttpHelper.ClassifyException(ex, cancellationToken, providerId, providerName);
                 failed.LatencyMs = (int)sw.ElapsedMilliseconds;
+                Diagnostics.Logger.Warn($"[Translation] 翻译请求异常 provider={providerName} providerId={providerId} kind={failed.ErrorKind} elapsed={sw.ElapsedMilliseconds}ms error={ex.GetType().Name}: {ex.Message}");
                 return failed;
             }
         }
@@ -171,6 +195,7 @@ namespace LibmpvIptvClient.Services.Translation
         {
             var accumulated = new StringBuilder();
             var sawDone = false;
+            var deltaChunks = 0;
             using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
             using var reader = new StreamReader(stream, Encoding.UTF8);
             while (true)
@@ -189,6 +214,7 @@ namespace LibmpvIptvClient.Services.Translation
                 if (!string.IsNullOrEmpty(chunk.DeltaText))
                 {
                     accumulated.Append(chunk.DeltaText);
+                    deltaChunks++;
                     await SafeInvokeAsync(onChunk, accumulated.ToString()).ConfigureAwait(false);
                 }
                 if (chunk.Done)
@@ -198,7 +224,11 @@ namespace LibmpvIptvClient.Services.Translation
                 }
             }
             if (!sawDone && AiApiFormatAdapter.Normalize(format) != AiApiFormat.OpenAiChat)
+            {
+                Diagnostics.Logger.Warn($"[Translation] 流式翻译提前结束 chunks={deltaChunks} sawDone={sawDone} chars={accumulated.Length}");
                 throw new InvalidOperationException("Translation stream ended before the completion event.");
+            }
+            Diagnostics.Logger.Debug($"[Translation] 流式翻译响应结束 chunks={deltaChunks} sawDone={sawDone} chars={accumulated.Length}");
             return accumulated.ToString();
         }
 
@@ -249,10 +279,17 @@ namespace LibmpvIptvClient.Services.Translation
         {
             var format = AiApiFormatAdapter.Normalize(config.ApiFormat);
             if (string.IsNullOrWhiteSpace(config.ResolveBaseUrlForFormat(format)))
+            {
+                Diagnostics.Logger.Warn($"[Translation] 模型列表请求配置无效 provider={config.Name} providerId={config.Id} reason=base_url_missing");
                 throw new InvalidOperationException("BaseUrl is required.");
+            }
             var resolvedBase = ResolveBaseUrl(config, format);
             if (resolvedBase == null)
+            {
+                Diagnostics.Logger.Warn($"[Translation] 模型列表请求配置无效 provider={config.Name} providerId={config.Id} reason=account_id_missing");
                 throw new InvalidOperationException("Account ID is required for this provider.");
+            }
+            Diagnostics.Logger.Debug($"[Translation] 模型列表请求开始 provider={config.Name} providerId={config.Id} format={format}");
 
             var errors = new List<string>();
             if (format != AiApiFormat.OpenAiChat)
@@ -267,6 +304,7 @@ namespace LibmpvIptvClient.Services.Translation
                 catch (Exception ex)
                 {
                     errors.Add(ex.Message);
+                    Diagnostics.Logger.Debug($"[Translation] 模型列表请求失败 provider={config.Name} providerId={config.Id} format={format} error={ex.Message}");
                 }
                 // Some vendors (e.g. DeepSeek's /anthropic gateway) only expose /models on the
                 // OpenAI-compatible base URL; fall back there with Bearer auth.
@@ -285,6 +323,7 @@ namespace LibmpvIptvClient.Services.Translation
                     catch (Exception ex)
                     {
                         errors.Add(ex.Message);
+                        Diagnostics.Logger.Debug($"[Translation] 模型列表回退请求失败 provider={config.Name} providerId={config.Id} format=openai error={ex.Message}");
                     }
                 }
                 if (errors.Count > 0) throw new InvalidOperationException(errors[0]);
@@ -304,6 +343,7 @@ namespace LibmpvIptvClient.Services.Translation
                 catch (Exception ex)
                 {
                     errors.Add(ex.Message);
+                    Diagnostics.Logger.Debug($"[Translation] 模型列表 Cloudflare 请求失败 provider={config.Name} providerId={config.Id} error={ex.Message}");
                 }
             }
 
@@ -333,10 +373,15 @@ namespace LibmpvIptvClient.Services.Translation
                 catch (Exception ex)
                 {
                     errors.Add(ex.Message);
+                    Diagnostics.Logger.Debug($"[Translation] 模型列表候选地址失败 provider={config.Name} providerId={config.Id} error={ex.Message}");
                 }
             }
 
-            if (errors.Count > 0) throw new InvalidOperationException(errors[^1]);
+            if (errors.Count > 0)
+            {
+                Diagnostics.Logger.Warn($"[Translation] 模型列表请求全部失败 provider={config.Name} providerId={config.Id} attempts={errors.Count} error={errors[^1]}");
+                throw new InvalidOperationException(errors[^1]);
+            }
             return Array.Empty<string>();
         }
 
@@ -359,11 +404,13 @@ namespace LibmpvIptvClient.Services.Translation
                 var failure = TranslationHttpHelper.ClassifyHttpFailure(
                     (int)response.StatusCode, body, config.Id, config.Name,
                     TranslationHttpHelper.ParseRetryAfter(response));
+                Diagnostics.Logger.Debug($"[Translation] 模型列表响应失败 provider={config.Name} providerId={config.Id} status={(int)response.StatusCode} kind={failure.ErrorKind}");
                 throw new InvalidOperationException(failure.ErrorMessage);
             }
 
             var models = ParseModelList(body);
             models.Sort(StringComparer.OrdinalIgnoreCase);
+            Diagnostics.Logger.Debug($"[Translation] 模型列表响应成功 provider={config.Name} providerId={config.Id} count={models.Count}");
             return models;
         }
 

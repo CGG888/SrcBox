@@ -32,6 +32,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         public void ShowContextMenu(FrameworkElement fe, Channel channel)
         {
             if (fe == null || channel == null) return;
+            Diagnostics.Logger.Info($"[Channel] 打开频道右键菜单 channel={channel.Name} group={channel.Group} sources={channel.Sources?.Count ?? 0}");
 
             _sourceItems.Clear();
 
@@ -40,6 +41,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             var tag = channel.Tag ?? channel.Sources?.FirstOrDefault();
             if (tag != null && tag.IsHttpSource && AppSettings.Current.EnableSourceHealthScan)
             {
+                Diagnostics.Logger.Debug($"[Channel] 右键菜单触发源健康探测 channel={channel.Name} url={tag.Url}");
                 // Wire callback so Ellipse updates when background scan completes
                 tag.OnHealthChanged = () => channel.NotifySourceHealthChanged();
                 // Fire-and-forget probe - don't block UI thread
@@ -134,6 +136,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 var refresh = new MenuItem { Header = refreshSp, IsEnabled = true };
                 refresh.Click += (_, _) =>
                 {
+                    Diagnostics.Logger.Info($"[Source] 手动检测源健康 channel={channel.Name} url={tag?.Url ?? ""}");
                     SourceHealthService.Instance.StartImmediateRecheck(channel, _shell.UserDataStore);
                     _ = RefreshIconsAfterProbe(channel);
                 };
@@ -305,19 +308,19 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
                 if (_shell.CurrentChannel == channel && !string.IsNullOrWhiteSpace(targetSource.Url))
                 {
+                    Diagnostics.Logger.Info($"[Source] 切换当前频道播放源 channel={channel.Name} source={targetSource.Name ?? ""} url={targetSource.Url}");
                     _shell.ChannelPlaybackActions.PlayChannel(channel);
-                    Diagnostics.Logger.Info($"[Source] Manual switch to {targetSource.Name ?? targetSource.Url}");
                 }
                 else
                 {
                     channel.Tag = targetSource;
                     channel.NotifySourceHealthChanged(); // refresh Ellipse color
-                    Diagnostics.Logger.Info($"[Source] Selected source {targetSource.Name ?? targetSource.Url} for {channel.Name}");
+                    Diagnostics.Logger.Info($"[Source] 选择频道播放源 channel={channel.Name} source={targetSource.Name ?? ""} url={targetSource.Url}");
                 }
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Debug($"[Source] SwitchToSource error: {ex.Message}");
+                Diagnostics.Logger.Warn($"[Source] 切换或选择频道播放源失败 channel={channel.Name} source={targetSource.Name ?? ""} url={targetSource.Url} error={ex.GetType().Name} message={ex.Message}");
             }
         }
 

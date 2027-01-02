@@ -62,6 +62,7 @@ namespace LibmpvIptvClient.Controls
         {
             var requested = Math.Max(0, pageIndex);
             if (requested == _pageIndex) return false;
+            Diagnostics.Logger.Debug($"[Subtitle] 字幕卡片翻页 page={requested}/{Math.Max(1, _pageCount)}");
             _pageIndex = requested;
             _layoutDirty = true;
             InvalidateMeasure();
@@ -79,6 +80,7 @@ namespace LibmpvIptvClient.Controls
         {
             var nextStyle = (style ?? new SubtitleStyleConfig()).Clone();
             nextStyle.Normalize();
+            Diagnostics.Logger.Debug($"[Subtitle] 字幕视图应用文本 translatedChars={(translatedText ?? "").Length} originalChars={(originalText ?? "").Length} showOriginal={showOriginal} fallback={isFallback} statusChars={(statusText ?? "").Length}");
             _style = nextStyle;
             _translatedText = translatedText ?? "";
             _originalText = originalText ?? "";
@@ -93,6 +95,7 @@ namespace LibmpvIptvClient.Controls
 
         public void SetText(string? translatedText, string? originalText = null, bool showOriginal = false, bool isFallback = false, string? statusText = null)
         {
+            Diagnostics.Logger.Debug($"[Subtitle] 字幕视图更新文本 translatedChars={(translatedText ?? "").Length} originalChars={(originalText ?? "").Length} showOriginal={showOriginal} fallback={isFallback}");
             _translatedText = translatedText ?? "";
             _originalText = originalText ?? "";
             _showOriginal = showOriginal && !string.IsNullOrWhiteSpace(_originalText);
@@ -298,6 +301,7 @@ namespace LibmpvIptvClient.Controls
             _cachedWidth = width;
             _cachedDpi = pixelsPerDip;
             _layoutDirty = false;
+            Diagnostics.Logger.Debug($"[Subtitle] 字幕布局完成 width={width:0} pages={pageCount} translatedLines={layout.TranslatedLines.Count} originalLines={layout.OriginalLines.Count} height={layout.TotalHeight:0} badge={layout.Badge != null}");
             return layout;
         }
 
@@ -444,7 +448,11 @@ namespace LibmpvIptvClient.Controls
         {
             FontFamily family;
             try { family = new FontFamily(string.IsNullOrWhiteSpace(fontFamily) ? "Microsoft YaHei UI" : fontFamily); }
-            catch { family = new FontFamily("Microsoft YaHei UI"); }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Debug($"[Subtitle] 字幕字体无效，回退到默认字体 font={fontFamily ?? ""} error={ex.Message}");
+                family = new FontFamily("Microsoft YaHei UI");
+            }
             var weight = weightName switch
             {
                 "Bold" => FontWeights.Bold,

@@ -73,6 +73,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             _router = router ?? TranslationRouter.Shared;
             _utcNow = utcNow ?? (() => DateTime.UtcNow);
             _config.Normalize();
+            LibmpvIptvClient.Diagnostics.Logger.Debug("[RealtimeSubtitle] 实时字幕协调器已创建");
         }
 
         public TranslationRouter Router => _router;
@@ -85,6 +86,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             var copy = (config ?? new RealtimeTranslationConfig()).Clone();
             copy.Normalize();
             lock (_gate) { _config = copy; }
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[RealtimeSubtitle] 翻译配置已更新 enabled={copy.Enabled} source={copy.SourceLanguage} target={copy.TargetLanguage} batchWindow={copy.BatchWindowMs}ms fallback={copy.FallbackToOriginal} providers={copy.Providers.Count} enabledProviders={copy.Providers.Count(p => p != null && p.Enabled)}");
         }
 
         public void StartSession()
@@ -106,6 +108,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             lock (_contextGate) { _contextHistory.Clear(); }
             try { old?.Cancel(); } catch { }
             try { old?.Dispose(); } catch { }
+            LibmpvIptvClient.Diagnostics.Logger.Info("[RealtimeSubtitle] 实时字幕会话已开始");
         }
 
         public void StopSession()
@@ -128,12 +131,14 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             try { old?.Cancel(); } catch { }
             try { old?.Dispose(); } catch { }
             try { batch?.Dispose(); } catch { }
+            LibmpvIptvClient.Diagnostics.Logger.Info("[RealtimeSubtitle] 实时字幕会话已结束");
         }
 
         public void ClearBatch()
         {
             lock (_gate)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[RealtimeSubtitle] 清空字幕批处理队列 count={_batchTexts.Count}");
                 _batchTexts.Clear();
                 _batchLanguage = "";
                 _batchStartUtc = default;
@@ -160,6 +165,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 if (segment.SegmentId > 0) _lastFinalSegmentId = Math.Max(_lastFinalSegmentId, segment.SegmentId);
             }
             if (sessionToken.IsCancellationRequested) return;
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[RealtimeSubtitle] 提交字幕 segmentId={segment.SegmentId} chars={segment.Text.Length} lang={segment.DetectedLanguage} partial={segment.IsPartial}");
 
             if (config.BatchWindowMs <= 0)
             {
@@ -184,6 +190,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 try { _batchCts?.Cancel(); } catch { }
                 myBatch = CancellationTokenSource.CreateLinkedTokenSource(sessionToken);
                 _batchCts = myBatch;
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[RealtimeSubtitle] 字幕已加入批处理 queue={_batchTexts.Count} window={config.BatchWindowMs}ms");
             }
             _ = DelayedBatchAsync(config, myBatch);
         }
@@ -201,7 +208,10 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 if (_sessionCts == null || _sessionCts.IsCancellationRequested) return;
                 sessionToken = _sessionCts.Token;
                 if (segment.SegmentId > 0 && _lastFinalSegmentId > 0 && segment.SegmentId <= _lastFinalSegmentId)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[RealtimeSubtitle] 丢弃过期字幕片段 segmentId={segment.SegmentId} lastFinal={_lastFinalSegmentId}");
                     return;
+                }
             }
             if (sessionToken.IsCancellationRequested) return;
             var clean = SubtitleTextSegmenter.NormalizeTranscript(segment.Text);
@@ -223,7 +233,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             try { SubtitlePartialReady?.Invoke(display); }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Warn("[RealtimeSubtitle] partial handler failed: " + ex.Message);
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[RealtimeSubtitle] 字幕片段回调异常 segmentId={segment.SegmentId} error={ex.GetType().Name}: {ex.Message}");
             }
         }
 
@@ -256,6 +266,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 _batchEndUtc = default;
             }
             await ProcessAndPublishAsync(text, language, audioStartUtc, audioEndUtc, config, myBatch.Token, 0).ConfigureAwait(false);
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[RealtimeSubtitle] 批处理字幕已提交 chars={text.Length} lang={language}");
         }
 
         private async Task ProcessAndPublishAsync(
@@ -277,6 +288,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 var sentences = SubtitleTextSegmenter.SplitSentences(clean);
                 if (sentences.Count == 0) sentences.Add(clean);
                 var work = CreateSentenceWork(sentences, audioStartUtc, audioEndUtc, segmentId);
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[RealtimeSubtitle] 字幕处理开始 segmentId={segmentId} chars={clean.Length} sentences={work.Count} lang={detectedLanguage}");
 
                 // Original text appears as soon as ASR finishes; translation cards replace it
                 // in place using the same sequence number.
@@ -291,7 +303,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             catch (OperationCanceledException) { }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Warn("[RealtimeSubtitle] translate pipeline failed: " + ex.Message);
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[RealtimeSubtitle] 字幕翻译管线异常 segmentId={segmentId} error={ex.GetType().Name}: {ex.Message}");
                 if (ct.IsCancellationRequested) return;
                 var fallback = MakeFallback(
                     SubtitleTextSegmenter.NormalizeTranscript(text), detectedLanguage, config ?? CurrentConfig(), "",
@@ -347,7 +359,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             try { SubtitlePreviewReady?.Invoke(display); }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Warn("[RealtimeSubtitle] streaming preview handler failed: " + ex.Message);
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[RealtimeSubtitle] 流式翻译预览回调异常 sequence={sequence} error={ex.GetType().Name}: {ex.Message}");
             }
         }
 
@@ -375,7 +387,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             try { SubtitlePreviewReady?.Invoke(preview); }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Warn("[RealtimeSubtitle] preview handler failed: " + ex.Message);
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[RealtimeSubtitle] 字幕原文预览回调异常 sequence={sequence} segmentId={segmentId} error={ex.GetType().Name}: {ex.Message}");
             }
         }
 
@@ -387,6 +399,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             string context = "")
         {
             var tasks = new List<Task<SubtitleDisplay?>>(work.Count);
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[RealtimeSubtitle] 开始翻译字幕句 sentences={work.Count} lang={detectedLanguage}");
             foreach (var item in work)
             {
                 if (cancellationToken.IsCancellationRequested) break;
@@ -416,7 +429,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Warn("[RealtimeSubtitle] sentence pipeline failed: " + ex.Message);
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[RealtimeSubtitle] 字幕句子处理异常 sequence={work.Sequence} error={ex.GetType().Name}: {ex.Message}");
                 if (cancellationToken.IsCancellationRequested) return null;
                 return MakeFallback(
                     work.Text, detectedLanguage, config, ex.Message, work.Sequence,
@@ -436,7 +449,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Warn("[RealtimeSubtitle] sentence translation failed: " + ex.Message);
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[RealtimeSubtitle] 字幕句子翻译等待异常 error={ex.GetType().Name}: {ex.Message}");
                 return null;
             }
         }
@@ -477,8 +490,9 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                     try { SubtitleReady?.Invoke(card); }
                     catch (Exception ex)
                     {
-                        LibmpvIptvClient.Diagnostics.Logger.Warn("[RealtimeSubtitle] subtitle handler failed: " + ex.Message);
+                        LibmpvIptvClient.Diagnostics.Logger.Warn($"[RealtimeSubtitle] 字幕显示回调异常 sequence={card.Sequence} error={ex.GetType().Name}: {ex.Message}");
                     }
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[RealtimeSubtitle] 字幕已显示 sequence={card.Sequence} segmentId={card.SegmentId} fallback={card.IsFallback} chars={card.TranslatedText.Length} lang={card.DetectedLanguage} provider={card.ProviderName} translationMs={card.TranslationLatencyMs:0}");
                 }
             }
             finally
@@ -517,6 +531,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             var sentences = SubtitleTextSegmenter.SplitSentences(clean);
             if (sentences.Count == 0) sentences.Add(clean);
             var work = CreateSentenceWork(sentences, default, default);
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[RealtimeSubtitle] 字幕卡片生成开始 chars={clean.Length} sentences={work.Count} lang={detectedLanguage}");
             var context = CurrentContextSnapshot();
 
             var tasks = StartSentenceTranslations(work, detectedLanguage, config, cancellationToken, context);
@@ -544,6 +559,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             var seq = work.Sequence;
             if (IsSameLanguage(source, target))
             {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[RealtimeSubtitle] 翻译跳过 reason=same_language source={source} target={target} sequence={seq}");
                 return new SubtitleDisplay
                 {
                     OriginalText = clean,
@@ -603,6 +619,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             if (result.Success && !string.IsNullOrWhiteSpace(result.Text))
             {
                 AppendContext(clean, result.Text);
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[RealtimeSubtitle] 翻译成功 sequence={seq} provider={result.ProviderName} source={source} target={target} chars={result.Text.Length} elapsed={translationMs:0}ms");
                 return new SubtitleDisplay
                 {
                     OriginalText = clean,
@@ -620,8 +637,8 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             }
 
             LibmpvIptvClient.Diagnostics.Logger.Warn(
-                $"[RealtimeSubtitle] translation failed kind={result.ErrorKind} provider={result.ProviderName} " +
-                $"source={source} target={target} msg={result.ErrorMessage}");
+                $"[RealtimeSubtitle] 翻译失败 sequence={seq} kind={result.ErrorKind} provider={result.ProviderName} " +
+                $"source={source} target={target} elapsed={translationMs:0}ms error={result.ErrorMessage}");
             return MakeFallback(clean, source, config, result.ErrorMessage, seq, work.AudioStartUtc, work.AudioEndUtc, translationMs, work.SegmentId);
         }
 
@@ -851,6 +868,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
 
         public void Dispose()
         {
+            LibmpvIptvClient.Diagnostics.Logger.Debug("[RealtimeSubtitle] 实时字幕协调器已释放");
             StopSession();
         }
     }

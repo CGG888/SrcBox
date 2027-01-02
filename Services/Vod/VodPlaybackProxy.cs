@@ -33,7 +33,12 @@ public static class VodPlaybackProxy
     {
         proxyUrl = "";
         if (settings == null || !settings.PlaybackProxyEnabled) return false;
-        return TryNormalize(settings.PlaybackProxyUrl, out proxyUrl);
+        var ok = TryNormalize(settings.PlaybackProxyUrl, out proxyUrl);
+        if (ok)
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 点播播放代理已启用 proxy={proxyUrl}");
+        else
+            LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 点播播放代理配置无效 proxy={settings.PlaybackProxyUrl} reason=invalid-proxy");
+        return ok;
     }
 
     /// <summary>Address for logs: logged verbatim so a failing proxy endpoint can be identified.</summary>

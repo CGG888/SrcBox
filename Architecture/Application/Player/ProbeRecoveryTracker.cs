@@ -1,4 +1,5 @@
 using System;
+using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient.Architecture.Application.Player
 {
@@ -71,7 +72,14 @@ namespace LibmpvIptvClient.Architecture.Application.Player
             if (hasAudioTrack != false)
             {
                 // Audio appeared or the track list is not readable yet: never reload on unknown state.
-                if (hasAudioTrack == true) _stage = 3;
+                if (hasAudioTrack == true)
+                {
+                    if (_stage != 3)
+                    {
+                        Logger.Debug($"[Probe] 检测到音轨，无声恢复检查结束 url={url} previousStage={_stage} elapsedSinceVideo={(utcNow - _videoObservedSinceUtc).TotalSeconds:0.#}s");
+                    }
+                    _stage = 3;
+                }
                 return ProbeRecoveryAction.None;
             }
 
@@ -86,15 +94,18 @@ namespace LibmpvIptvClient.Architecture.Application.Player
             if (_stage == 0)
             {
                 _stage = 1;
+                Logger.Debug($"[Probe] 无声恢复判定 action=Stable url={url} videoObservedSec={(utcNow - _videoObservedSinceUtc).TotalSeconds:0.#} retryIntervalSec={RetryIntervalSeconds:0.#} stage=0");
                 return ProbeRecoveryAction.Stable;
             }
             if (_stage == 1)
             {
                 _stage = 2;
+                Logger.Debug($"[Probe] 无声恢复判定 action=Safe url={url} videoObservedSec={(utcNow - _videoObservedSinceUtc).TotalSeconds:0.#} retryIntervalSec={RetryIntervalSeconds:0.#} stage=1");
                 return ProbeRecoveryAction.Safe;
             }
 
             _stage = 3;
+            Logger.Debug($"[Probe] 无声恢复已达重试上限，结束检查 url={url} stage=done videoObservedSec={(utcNow - _videoObservedSinceUtc).TotalSeconds:0.#}");
             return ProbeRecoveryAction.None;
         }
     }

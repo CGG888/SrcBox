@@ -62,7 +62,10 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             Stop();
 
             if (!VoiceModelStore.IsInstalled(null))
+            {
+                Logger.Error($"[RealtimeSubtitle] 实时语音服务启动失败 reason=model_missing directory={VoiceModelStore.Resolve(null)}");
                 throw new InvalidOperationException("The offline speech recognition model is not installed.");
+            }
 
             var vad = new VadSegmenter
             {
@@ -100,12 +103,14 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             {
                 capture.Start();
             }
-            catch
+            catch (Exception ex)
             {
+                Logger.Error($"[RealtimeSubtitle] 实时语音服务启动失败 reason=capture_start error={ex.GetType().Name}: {ex.Message}");
                 Stop();
                 throw;
             }
             IsRunning = true;
+            Logger.Info($"[RealtimeSubtitle] 实时语音服务已启动 silenceMs={vad.SilenceMs} maxSeconds={vad.MaxSeconds} threshold={vad.Threshold:0.000} sensitivity={config.VadSensitivity}");
 
             // Warm the recognizer off the UI thread so the first sentence is not held up by model load.
             try { OfflineSpeechRecognizer.Warm(null); } catch { }
@@ -128,6 +133,8 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 IsRunning = false;
                 _paused = false;
             }
+            if (capture != null)
+                Logger.Info("[RealtimeSubtitle] 实时语音服务已停止");
 
             if (capture != null)
             {
@@ -144,6 +151,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
         public void SetPaused(bool paused)
         {
             _paused = paused;
+            Logger.Debug($"[RealtimeSubtitle] 实时语音服务暂停状态变更 paused={paused}");
             lock (_gate)
             {
                 // Drop the partial utterance so paused audio is never stitched to resumed audio.
@@ -192,13 +200,14 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             }
             catch (Exception ex)
             {
+                Logger.Debug($"[RealtimeSubtitle] 音频分段处理失败 error={ex.GetType().Name}: {ex.Message}");
                 Error?.Invoke(ex);
             }
         }
 
         private void OnCaptureFailed(Exception ex)
         {
-            Logger.Warn("[RealtimeSubtitle] audio capture failed: " + ex.Message);
+            Logger.Warn($"[RealtimeSubtitle] 音频采集失败 error={ex.GetType().Name}: {ex.Message}");
             Error?.Invoke(ex);
         }
 
@@ -217,15 +226,18 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                                 .TranscribeDetailedAsync(new VoiceAudioClip { Samples = segment.Samples }, ct)
                                 .ConfigureAwait(false);
                             if (ct.IsCancellationRequested || Volatile.Read(ref _runId) != runId) continue;
-                            if (string.IsNullOrWhiteSpace(detail.Text)) continue;
+                            if (string.IsNullOrWhiteSpace(detail.Text))
+                            {
+                                Logger.Debug($"[RealtimeSubtitle] 语音识别结果为空 segmentId={segment.SegmentId} samples={segment.Samples.Length}");
+                                continue;
+                            }
                             if (!detail.IsSpeechEvent)
                             {
-                                Logger.Info($"[RealtimeSubtitle] skip non-speech event={detail.Event} chars={detail.Text.Length}");
+                                Logger.Debug($"[RealtimeSubtitle] 跳过非语音事件 event={detail.Event} chars={detail.Text.Length} segmentId={segment.SegmentId}");
                                 continue;
                             }
                             Logger.Info(
-                                $"[RealtimeSubtitle] asr lang={(string.IsNullOrWhiteSpace(detail.Language) ? "unknown" : detail.Language)} " +
-                                $"chars={detail.Text.Length}");
+                                $"[RealtimeSubtitle] 语音识别完成 lang={(string.IsNullOrWhiteSpace(detail.Language) ? "unknown" : detail.Language)} chars={detail.Text.Length} event={detail.Event} segmentId={segment.SegmentId} samples={segment.Samples.Length}");
                             SegmentRecognized?.Invoke(new SpeechSegmentResult
                             {
                                 Text = detail.Text,
@@ -242,7 +254,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                         }
                         catch (Exception ex)
                         {
-                            Logger.Warn("[RealtimeSubtitle] recognition failed: " + ex.Message);
+                            Logger.Warn($"[RealtimeSubtitle] 语音识别失败 segmentId={segment.SegmentId} error={ex.GetType().Name}: {ex.Message}");
                             Error?.Invoke(ex);
                         }
                     }
@@ -251,7 +263,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
             catch (OperationCanceledException) { }
             catch (Exception ex)
             {
-                Logger.Warn("[RealtimeSubtitle] recognition worker stopped: " + ex.Message);
+                Logger.Error($"[RealtimeSubtitle] 语音识别工作线程异常停止 error={ex.GetType().Name}: {ex.Message}");
                 Error?.Invoke(ex);
             }
         }
@@ -320,13 +332,14 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 catch (OperationCanceledException) { return; }
                 catch (Exception ex)
                 {
-                    Logger.Warn("[RealtimeSubtitle] partial recognition failed: " + ex.Message);
+                    Logger.Debug($"[RealtimeSubtitle] 语音片段识别失败 error={ex.GetType().Name}: {ex.Message}");
                 }
             }
         }
 
         public void Dispose()
         {
+            Logger.Debug("[RealtimeSubtitle] 实时语音服务已释放");
             Stop();
             try { _worker?.Wait(300); } catch { }
         }

@@ -30,19 +30,30 @@ namespace LibmpvIptvClient.Services.Translation
             var providerName = config.Name;
             var source = TranslationLanguageMap.ToMyMemory(request.SourceLanguage);
             if (string.IsNullOrWhiteSpace(source))
+            {
+                Diagnostics.Logger.Warn($"[Translation] MyMemory 配置无效 provider={providerName} providerId={providerId} reason=source_language_missing source={request.SourceLanguage}");
                 return TranslationResult.Fail(TranslationErrorKind.Configuration, "MyMemory requires a source language.", providerId, providerName);
+            }
             var target = TranslationLanguageMap.ToMyMemory(request.TargetLanguage);
             if (string.IsNullOrWhiteSpace(target))
+            {
+                Diagnostics.Logger.Warn($"[Translation] MyMemory 配置无效 provider={providerName} providerId={providerId} reason=target_language_unsupported target={request.TargetLanguage}");
                 return TranslationResult.Fail(TranslationErrorKind.Configuration, "Target language is not supported.", providerId, providerName);
+            }
 
             var endpoint = string.IsNullOrWhiteSpace(config.BaseUrl)
                 ? "https://api.mymemory.translated.net/get"
                 : config.BaseUrl.Trim();
             var chunks = SplitChunks(request.Text ?? "", MaxChunkRunes);
-            if (chunks.Count == 0) return TranslationResult.Ok("", providerId, providerName, 0, source);
+            if (chunks.Count == 0)
+            {
+                Diagnostics.Logger.Debug($"[Translation] MyMemory 跳过原因=空文本 provider={providerName} providerId={providerId}");
+                return TranslationResult.Ok("", providerId, providerName, 0, source);
+            }
 
             var sw = Stopwatch.StartNew();
             var translated = new StringBuilder();
+            Diagnostics.Logger.Debug($"[Translation] MyMemory 翻译请求开始 provider={providerName} providerId={providerId} endpoint={endpoint} source={source} target={target} chars={(request.Text ?? "").Length} chunks={chunks.Count}");
             try
             {
                 for (var i = 0; i < chunks.Count; i++)
@@ -64,6 +75,7 @@ namespace LibmpvIptvClient.Services.Translation
                         if (failed.ErrorKind == TranslationErrorKind.Quota && failed.RetryAfterSeconds <= 0)
                             failed.RetryAfterSeconds = 3600; // Anonymous quota resets daily.
                         failed.LatencyMs = (int)sw.ElapsedMilliseconds;
+                        Diagnostics.Logger.Warn($"[Translation] MyMemory 翻译失败 provider={providerName} providerId={providerId} status={(int)response.StatusCode} kind={failed.ErrorKind} chunk={i + 1}/{chunks.Count} elapsed={sw.ElapsedMilliseconds}ms error={failed.ErrorMessage}");
                         return failed;
                     }
 
@@ -82,6 +94,7 @@ namespace LibmpvIptvClient.Services.Translation
                         var quota = TranslationResult.Fail(TranslationErrorKind.Quota, "MyMemory daily quota exceeded.", providerId, providerName);
                         quota.RetryAfterSeconds = 3600;
                         quota.LatencyMs = (int)sw.ElapsedMilliseconds;
+                        Diagnostics.Logger.Debug($"[Translation] MyMemory 配额耗尽 provider={providerName} providerId={providerId} chunk={i + 1}/{chunks.Count} quotaFinished=true");
                         return quota;
                     }
                     if (status != 200)
@@ -98,6 +111,7 @@ namespace LibmpvIptvClient.Services.Translation
                         var errorText = kind == TranslationErrorKind.Quota
                             ? "MyMemory daily quota exceeded: " + message
                             : message;
+                        Diagnostics.Logger.Debug($"[Translation] MyMemory 返回失败 provider={providerName} providerId={providerId} status={status} kind={kind} chunk={i + 1}/{chunks.Count} message={message}");
                         return new TranslationResult
                         {
                             Success = false,
@@ -117,6 +131,7 @@ namespace LibmpvIptvClient.Services.Translation
                         translatedEl.ValueKind != JsonValueKind.String)
                     {
                         sw.Stop();
+                        Diagnostics.Logger.Debug($"[Translation] MyMemory 响应解析失败 provider={providerName} providerId={providerId} reason=unexpected_shape chunk={i + 1}/{chunks.Count}");
                         return TranslationResult.Fail(TranslationErrorKind.InvalidResponse, "Unexpected MyMemory response.", providerId, providerName);
                     }
 
@@ -128,6 +143,7 @@ namespace LibmpvIptvClient.Services.Translation
                         var quota = TranslationResult.Fail(TranslationErrorKind.Quota, "MyMemory daily quota exceeded.", providerId, providerName);
                         quota.RetryAfterSeconds = 3600;
                         quota.LatencyMs = (int)sw.ElapsedMilliseconds;
+                        Diagnostics.Logger.Debug($"[Translation] MyMemory 配额耗尽 provider={providerName} providerId={providerId} chunk={i + 1}/{chunks.Count} quotaMessage=true");
                         return quota;
                     }
                     if (i > 0 && translated.Length > 0 && piece.Length > 0)
@@ -136,6 +152,7 @@ namespace LibmpvIptvClient.Services.Translation
                 }
 
                 sw.Stop();
+                Diagnostics.Logger.Debug($"[Translation] MyMemory 翻译成功 provider={providerName} providerId={providerId} chunks={chunks.Count} chars={translated.Length} elapsed={sw.ElapsedMilliseconds}ms");
                 return TranslationResult.Ok(translated.ToString(), providerId, providerName, (int)sw.ElapsedMilliseconds, source);
             }
             catch (Exception ex)
@@ -143,6 +160,7 @@ namespace LibmpvIptvClient.Services.Translation
                 sw.Stop();
                 var failed = TranslationHttpHelper.ClassifyException(ex, cancellationToken, providerId, providerName);
                 failed.LatencyMs = (int)sw.ElapsedMilliseconds;
+                Diagnostics.Logger.Warn($"[Translation] MyMemory 翻译异常 provider={providerName} providerId={providerId} kind={failed.ErrorKind} elapsed={sw.ElapsedMilliseconds}ms error={ex.GetType().Name}: {ex.Message}");
                 return failed;
             }
         }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Collections.Generic;
@@ -76,6 +76,7 @@ namespace LibmpvIptvClient.Helpers
             {
                 try
                 {
+                    LibmpvIptvClient.Diagnostics.Logger.Info("[App] 菜单动作 action=manage-m3u");
                     LibmpvIptvClient.Helpers.M3uWindowManager.OpenOrActivate();
                 }
                 catch { }
@@ -375,6 +376,7 @@ namespace LibmpvIptvClient.Helpers
             {
                 try
                 {
+                    LibmpvIptvClient.Diagnostics.Logger.Info("[App] 菜单动作 action=recordings-window");
                     var win = new LibmpvIptvClient.ScheduledRecordingListWindow();
                     win.Owner = System.Windows.Application.Current.MainWindow;
                     win.Show();
@@ -407,6 +409,7 @@ namespace LibmpvIptvClient.Helpers
             {
                 try
                 {
+                    LibmpvIptvClient.Diagnostics.Logger.Info("[App] 菜单动作 action=reminders-window");
                     LibmpvIptvClient.Helpers.ReminderWindowManager.OpenOrActivate();
                 }
                 catch { }
@@ -445,6 +448,7 @@ namespace LibmpvIptvClient.Helpers
                 var miClearCloseMode = new MenuItem { Header = Localizer.S("Menu_ClearCloseMode", "清除关闭记忆") };
                 miClearCloseMode.Click += (s, args) =>
                 {
+                    LibmpvIptvClient.Diagnostics.Logger.Info("[App] 菜单清除关闭记忆");
                     AppSettings.Current.CloseMode = "";
                     AppSettings.Current.Save();
                     clearCloseMode?.Invoke();
@@ -459,6 +463,7 @@ namespace LibmpvIptvClient.Helpers
             Wire(miExit, exitApp);
             cm.Items.Add(miExit);
 
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[App] 主菜单构建完成 items={cm.Items.Count}");
             return cm;
         }
 
@@ -539,7 +544,12 @@ namespace LibmpvIptvClient.Helpers
                 _subtitleTracks = _subtitleTrackProvider?.Invoke()?.Where(t => t != null).ToList()
                                  ?? new List<Models.SubtitleTrackInfo>();
             }
-            catch { _subtitleTracks = new List<Models.SubtitleTrackInfo>(); }
+            catch (Exception ex)
+            {
+                _subtitleTracks = new List<Models.SubtitleTrackInfo>();
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Playback] 读取内嵌字幕轨失败 error={ex.GetType().Name} message={ex.Message}");
+            }
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playback] 刷新内嵌字幕菜单 tracks={_subtitleTracks.Count}");
 
             parent.Items.Clear();
 
@@ -549,13 +559,18 @@ namespace LibmpvIptvClient.Helpers
                 IsCheckable = true,
                 IsChecked = _subtitleTracks.All(t => !t.Selected)
             };
-            miOff.Click += (s, args) => { try { _subtitleSelectCallback?.Invoke(null); } catch { } };
+            miOff.Click += (s, args) =>
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Info("[Playback] 关闭内嵌字幕");
+                try { _subtitleSelectCallback?.Invoke(null); } catch { }
+            };
             parent.Items.Add(miOff);
 
             parent.Items.Add(new Separator());
 
             if (_subtitleTracks.Count == 0)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Debug("[Playback] 未检测到内嵌字幕轨");
                 parent.Items.Add(new MenuItem
                 {
                     Header = Localizer.S("Subtitle_None", "未检测到内嵌字幕"),
@@ -574,7 +589,11 @@ namespace LibmpvIptvClient.Helpers
                     IsChecked = track.Selected,
                     Tag = id
                 };
-                miTrack.Click += (s, args) => { try { _subtitleSelectCallback?.Invoke(id); } catch { } };
+                miTrack.Click += (s, args) =>
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Playback] 选择内嵌字幕轨 id={id} title={Services.SubtitleTrackService.Describe(track)}");
+                    try { _subtitleSelectCallback?.Invoke(id); } catch { }
+                };
                 parent.Items.Add(miTrack);
             }
         }
@@ -598,12 +617,11 @@ namespace LibmpvIptvClient.Helpers
         public static void RefreshAllRatioChecks(string currentRatio)
         {
             _currentAspectRatio = currentRatio;
-            System.Diagnostics.Debug.WriteLine($"[MenuBuilder] RefreshAllRatioChecks: {currentRatio}, _ratioMenuItems: {_ratioMenuItems.Count}, _ratioMenus: {_ratioMenus.Count}");
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playback] 刷新画面比例勾选 ratio={currentRatio} items={_ratioMenuItems.Count} menus={_ratioMenus.Count}");
             foreach (var mi in _ratioMenuItems)
             {
                 var val = mi.Tag as string;
                 mi.IsChecked = !string.IsNullOrEmpty(val) && string.Equals(val, currentRatio, StringComparison.OrdinalIgnoreCase);
-                System.Diagnostics.Debug.WriteLine($"[MenuBuilder] _ratioMenuItems: Header={mi.Header}, Tag={val}, IsChecked={mi.IsChecked}");
             }
             var knownRatios = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "default", "16:9", "4:3", "stretch", "fill", "crop" };
             foreach (var menu in _ratioMenus.ToList())
@@ -625,7 +643,10 @@ namespace LibmpvIptvClient.Helpers
                         }
                     }
                 }
-                catch (System.Exception ex) { System.Diagnostics.Debug.WriteLine($"[MenuBuilder] Exception: {ex.Message}"); }
+                catch (System.Exception ex)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playback] 刷新画面比例勾选失败 ratio={currentRatio} error={ex.GetType().Name} message={ex.Message}");
+                }
             }
             try
             {
@@ -654,7 +675,6 @@ namespace LibmpvIptvClient.Helpers
                     if (mi.IsCheckable && mi.Tag is string tag && knownRatios.Contains(tag))
                     {
                         mi.IsChecked = string.Equals(tag, currentRatio, StringComparison.OrdinalIgnoreCase);
-                        System.Diagnostics.Debug.WriteLine($"[MenuBuilder] Recursive update: Header={mi.Header}, Tag={tag}, IsChecked={mi.IsChecked}");
                     }
                     if (mi.HasItems)
                     {

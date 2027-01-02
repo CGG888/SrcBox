@@ -68,9 +68,16 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
 
         public string Issue(string? upstreamUrl)
         {
-            if (!IsHttpUrl(upstreamUrl)) return "";
+            if (!IsHttpUrl(upstreamUrl))
+            {
+                Diagnostics.Logger.Debug($"[WebRemote] 封面票据创建失败 reason=invalid_url url={upstreamUrl ?? ""}");
+                return "";
+            }
             if (_images.TryGetValue(upstreamUrl!, out var existing) && existing.ExpiresUtc > DateTime.UtcNow)
+            {
+                Diagnostics.Logger.Debug($"[WebRemote] 封面票据复用 ticket={existing.Id} url={upstreamUrl}");
                 return "/vod/poster/" + existing.Id;
+            }
             Prune();
             var id = NewId();
             var expires = DateTime.UtcNow + ImageLifetime;
@@ -81,6 +88,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             }
             _images[upstreamUrl!] = (id, expires);
             _tickets[id] = (upstreamUrl!, expires);
+            Diagnostics.Logger.Debug($"[WebRemote] 封面票据已创建 ticket={id} url={upstreamUrl}");
             return "/vod/poster/" + id;
         }
 
@@ -98,6 +106,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             if (string.IsNullOrWhiteSpace(ticketId) || ticketId.Length > 64 || !_tickets.TryGetValue(ticketId, out var ticket)
                 || ticket.ExpiresUtc <= DateTime.UtcNow || !IsHttpUrl(ticket.Url))
             {
+                Diagnostics.Logger.Debug($"[WebRemote] 封面代理拒绝请求 reason=ticket_invalid ticket={ticketId} head={headOnly}");
                 await WriteTextAsync(output, 404, "Not Found", "Not found", ct, headOnly).ConfigureAwait(false);
                 return;
             }
@@ -107,6 +116,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 var poster = await GetPosterAsync(ticket.Url, ct).ConfigureAwait(false);
                 if (poster == null)
                 {
+                    Diagnostics.Logger.Debug($"[WebRemote] 封面代理失败 reason=poster_unavailable ticket={ticketId} url={ticket.Url}");
                     await WriteTextAsync(output, 404, "Not Found", "Poster unavailable", ct, headOnly).ConfigureAwait(false);
                     return;
                 }
@@ -127,11 +137,12 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                 }
                 await output.WriteAsync(poster.Bytes, ct).ConfigureAwait(false);
                 await output.FlushAsync(ct).ConfigureAwait(false);
+                Diagnostics.Logger.Debug($"[WebRemote] 封面代理成功 ticket={ticketId} bytes={poster.Bytes.Length} contentType={poster.ContentType} url={ticket.Url}");
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Warn($"[VodWeb] Poster proxy failed: {ex.GetType().Name}: {ex.Message}");
+                Diagnostics.Logger.Warn($"[WebRemote] 封面代理失败 ticket={ticketId} url={ticket.Url} error={ex.GetType().Name}: {ex.Message}");
                 try { await WriteTextAsync(output, 502, "Bad Gateway", "Poster unavailable", ct, headOnly).ConfigureAwait(false); }
                 catch { }
             }
@@ -142,6 +153,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             if (_cache.TryGetValue(url, out var cached))
             {
                 cached.LastUsedUtc = DateTime.UtcNow;
+                Diagnostics.Logger.Debug($"[WebRemote] 封面命中内存缓存 url={url}");
                 return cached;
             }
 
@@ -149,12 +161,17 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             {
                 var poster = new CachedPoster(disk, VodPosterDiskCache.SniffContentType(disk) ?? "image/jpeg");
                 Store(url, poster);
+                Diagnostics.Logger.Debug($"[WebRemote] 封面命中磁盘缓存 bytes={poster.Bytes.Length} url={url}");
                 return poster;
             }
 
             if (_failures.TryGetValue(url, out var retryAfter))
             {
-                if (retryAfter > DateTime.UtcNow) return null;
+                if (retryAfter > DateTime.UtcNow)
+                {
+                    Diagnostics.Logger.Debug($"[WebRemote] 封面获取跳过 reason=recent_failure retryIn={(int)Math.Max(0, (retryAfter - DateTime.UtcNow).TotalSeconds)}s url={url}");
+                    return null;
+                }
                 _failures.TryRemove(url, out _);
             }
 
@@ -171,6 +188,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             }
             catch
             {
+                Diagnostics.Logger.Debug($"[WebRemote] 封面等待并发获取失败 url={url}");
                 return null;
             }
         }
@@ -195,7 +213,7 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Warn($"[VodWeb] Poster fetch failed: {ex.GetType().Name}: {ex.Message}");
+                Diagnostics.Logger.Warn($"[WebRemote] 封面获取异常 url={url} error={ex.GetType().Name}: {ex.Message}");
                 _failures[url] = DateTime.UtcNow + FailureTtl;
                 return null;
             }
@@ -226,17 +244,31 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                     {
                         if (attempt < FetchAttempts && IsTransient(upstream.StatusCode))
                         {
+                            Diagnostics.Logger.Debug($"[WebRemote] 封面获取重试 url={url} attempt={attempt} status={status}");
                             await Task.Delay(150).ConfigureAwait(false);
                             continue;
                         }
+                        Diagnostics.Logger.Warn($"[WebRemote] 封面获取失败 url={url} status={status} attempt={attempt}");
                         return null;
                     }
-                    if (IsRejectedMediaType(declared)) return null;
+                    if (IsRejectedMediaType(declared))
+                    {
+                        Diagnostics.Logger.Debug($"[WebRemote] 封面获取失败 reason=unsupported_media_type url={url} contentType={declared}");
+                        return null;
+                    }
                     var length = upstream.Content.Headers.ContentLength ?? 0;
-                    if (length > MaxBytes) return null;
+                    if (length > MaxBytes)
+                    {
+                        Diagnostics.Logger.Debug($"[WebRemote] 封面获取失败 reason=too_large url={url} contentLength={length}");
+                        return null;
+                    }
 
                     var bytes = await ReadBodyAsync(upstream.Content, timeout.Token).ConfigureAwait(false);
-                    if (bytes == null || bytes.Length == 0 || bytes.Length > MaxBytes) return null;
+                    if (bytes == null || bytes.Length == 0 || bytes.Length > MaxBytes)
+                    {
+                        Diagnostics.Logger.Debug($"[WebRemote] 封面获取失败 reason=empty_or_oversize url={url} bytes={bytes?.Length ?? 0}");
+                        return null;
+                    }
 
                     // Cheap collection-site CDNs often label images as application/octet-stream or
                     // send no content type at all. Trust the magic bytes there instead of rejecting
@@ -246,15 +278,17 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
                     if (declared.StartsWith("image/", StringComparison.OrdinalIgnoreCase)) contentType = declared;
                     else if (sniffed != null) contentType = sniffed;
                     else return null;
+                    Diagnostics.Logger.Debug($"[WebRemote] 封面下载成功 url={url} attempt={attempt} bytes={bytes.Length} contentType={contentType}");
                     return new CachedPoster(bytes, contentType);
                 }
                 catch (OperationCanceledException)
                 {
+                    Diagnostics.Logger.Debug($"[WebRemote] 封面获取超时 url={url} attempt={attempt}");
                     if (attempt < FetchAttempts) await Task.Delay(150).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
-                    Diagnostics.Logger.Warn($"[VodWeb] Poster proxy failed: {ex.GetType().Name}: {ex.Message}");
+                    Diagnostics.Logger.Warn($"[WebRemote] 封面获取异常 url={url} attempt={attempt} error={ex.GetType().Name}: {ex.Message}");
                     if (attempt < FetchAttempts) await Task.Delay(150).ConfigureAwait(false);
                 }
             }
@@ -328,6 +362,10 @@ namespace LibmpvIptvClient.Services.WebRemote.VodWeb
             await output.FlushAsync(ct).ConfigureAwait(false);
         }
 
-        public void Dispose() => _http.Dispose();
+        public void Dispose()
+        {
+            Diagnostics.Logger.Debug("[WebRemote] 封面代理已释放");
+            _http.Dispose();
+        }
     }
 }

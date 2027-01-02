@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
+using LibmpvIptvClient.Diagnostics;
 using LibmpvIptvClient.Helpers;
 using Button = System.Windows.Controls.Button;
 using Image = System.Windows.Controls.Image;
@@ -138,6 +139,7 @@ namespace LibmpvIptvClient.Controls.Components
                 ApplyState(tile);
             }
             RefreshChrome();
+            Logger.Debug($"[Browse] 构建浏览网格 grid={gridSize} channels={_playlistCount} mode={playbackMode} dwell={_dwellSeconds}s videoOutput={videoOutput} fallback={fallbackNotice}");
         }
 
         /// <summary>Channel currently displayed by a tile; used so a click plays exactly what the user saw.</summary>
@@ -371,6 +373,7 @@ namespace LibmpvIptvClient.Controls.Components
                 tile.Button.ToolTip = F("Browse_TooltipPlay", "播放 {0}", update.Channel.Name);
                 tile.UnavailableText.Text = L("Browse_UnavailableFrame", "暂时无法预览");
                 tile.StatusMessage = null;
+                Logger.Debug($"[Browse] 格子绑定频道 slot={tile.Index + 1} channel='{update.Channel.Name}' position={update.PlaylistIndex + 1}/{update.PlaylistCount}");
             }
             else if (update.PlaylistIndex >= 0 && tile.PlaylistIndex < 0)
             {
@@ -400,12 +403,16 @@ namespace LibmpvIptvClient.Controls.Components
                 }
                 catch (Exception ex)
                 {
-                    Diagnostics.Logger.Debug($"[Browse] thumbnail conversion failed: {ex.Message}");
+                    Logger.Debug($"[Browse] 缩略图转换失败 slot={tile.Index + 1} error={ex.GetType().Name} message={ex.Message}");
                 }
             }
             bool stateChanged = tile.State != update.State;
             tile.State = update.State;
             tile.StatusMessage = update.State == BrowseSlotState.Unavailable ? update.Message : null;
+            if (stateChanged)
+            {
+                Logger.Debug($"[Browse] 格子状态变化 slot={tile.Index + 1} channel='{tile.Channel?.Name}' state={update.State} message='{update.Message ?? ""}'");
+            }
             if (tile.IsVideoTile)
             {
                 // Video tiles present frames straight from libmpv; only the slot state matters here.
@@ -427,6 +434,7 @@ namespace LibmpvIptvClient.Controls.Components
         public void SetActiveSlot(int index)
         {
             _activeIndex = index;
+            Logger.Debug($"[Browse] 活动格切换 slot={(index >= 0 ? index + 1 : 0)}");
             foreach (var tile in _tiles) ApplyActive(tile);
             UpdateSummary();
         }

@@ -131,15 +131,24 @@ public sealed class MainWindowShortcutActionsViewModel : ViewModelBase
                 {
                     _shell.IsPaused = next;
                 }
+                else
+                {
+                    Diagnostics.Logger.Warn($"[Playback] 快捷键播放/暂停被忽略 reason=no_player mode={_shell.PlaybackMode}");
+                }
                 break;
             case MainWindowShortcutAction.Stop:
                 if (_shell.PlaybackActions.TryStop(_shell.PlayerEngine))
                 {
+                    Diagnostics.Logger.Info($"[Playback] 快捷键停止播放 mode={_shell.PlaybackMode} channel={_shell.CurrentChannel?.Name ?? ""}");
                     _shell.IsPaused = false;
                     // VOD keeps its dock/history state until the playback mode leaves VOD; stopping
                     // the engine directly must still end the session and flush its resume position.
                     if (_shell.PlaybackMode == PlaybackMode.Vod)
                         _shell.DispatchPlaybackEvent(new StopPlayback(false));
+                }
+                else
+                {
+                    Diagnostics.Logger.Warn($"[Playback] 快捷键停止播放被忽略 reason=no_player mode={_shell.PlaybackMode}");
                 }
                 break;
             case MainWindowShortcutAction.SeekBackward:
@@ -182,6 +191,7 @@ public sealed class MainWindowShortcutActionsViewModel : ViewModelBase
                 break;
             case MainWindowShortcutAction.ToggleMediaInfo:
                 _shell.ToggleMediaInfoPanel();
+                Diagnostics.Logger.Info($"[Playback] 快捷键切换媒体信息面板 visible={_shell.MediaInfoPanelVisible} mode={_shell.PlaybackMode} channel={_shell.CurrentChannel?.Name ?? ""}");
                 break;
             case MainWindowShortcutAction.OpenDebug:
                 RequestDebugWindow?.Invoke();
@@ -199,6 +209,7 @@ public sealed class MainWindowShortcutActionsViewModel : ViewModelBase
                 RequestAddM3uUrl?.Invoke();
                 break;
             case MainWindowShortcutAction.ManageM3u:
+                Diagnostics.Logger.Info("[App] 快捷键打开频道管理 action=manage-m3u");
                 RequestManageM3u?.Invoke();
                 break;
             case MainWindowShortcutAction.RefreshChannels:
@@ -206,17 +217,21 @@ public sealed class MainWindowShortcutActionsViewModel : ViewModelBase
                 break;
             case MainWindowShortcutAction.VolumeUp:
                 RequestVolumeUp?.Invoke();
+                Diagnostics.Logger.Info($"[Playback] 快捷键音量+ volume={_shell.Volume:0.#} muted={_shell.IsMuted}");
                 break;
             case MainWindowShortcutAction.VolumeDown:
                 RequestVolumeDown?.Invoke();
+                Diagnostics.Logger.Info($"[Playback] 快捷键音量- volume={_shell.Volume:0.#} muted={_shell.IsMuted}");
                 break;
             case MainWindowShortcutAction.ToggleMinimalMode:
                 RequestToggleMinimalMode?.Invoke(!_shell.IsMinimalMode);
                 break;
             case MainWindowShortcutAction.OpenSettings:
+                Diagnostics.Logger.Info("[App] 快捷键打开设置 action=open-settings");
                 RequestOpenSettings?.Invoke();
                 break;
             case MainWindowShortcutAction.ShowShortcuts:
+                Diagnostics.Logger.Info("[App] 快捷键打开快捷键说明 action=show-shortcuts");
                 RequestShowShortcuts?.Invoke();
                 break;
             case MainWindowShortcutAction.StartRecording:
@@ -242,7 +257,11 @@ public sealed class MainWindowShortcutActionsViewModel : ViewModelBase
     void TrySwitchChannel(bool next)
     {
         var list = _shell.FilteredChannels;
-        if (list == null || list.Count == 0) return;
+        if (list == null || list.Count == 0)
+        {
+            Diagnostics.Logger.Warn($"[Channel] 快捷键切换频道跳过 reason=no_channels direction={(next ? "next" : "prev")}");
+            return;
+        }
         var current = _shell.CurrentChannel;
         if (current == null)
         {
@@ -274,6 +293,7 @@ public sealed class MainWindowShortcutActionsViewModel : ViewModelBase
         }
         // Fast zap: uses mpv playlist prefetch when the neighbor was preloaded, and debounces
         // burst key presses so rapid ↑/↓ do not thrash the network.
+        Diagnostics.Logger.Debug($"[Channel] 快捷键切换频道 direction={(next ? "next" : "prev")} current={current.Name} target={list[targetIdx].Name} index={targetIdx + 1}/{list.Count}");
         _shell.ChannelPlaybackActions.RequestZapSwitch(list[targetIdx]);
     }
 
@@ -281,30 +301,30 @@ public sealed class MainWindowShortcutActionsViewModel : ViewModelBase
     {
         if (_shell.CurrentChannel == null || _shell.PlayerEngine == null)
         {
-            Diagnostics.Logger.Warn("[Program] CurrentChannel or PlayerEngine is null");
+            Diagnostics.Logger.Warn($"[Timeshift] 切换节目跳过 reason=no_channel_or_player direction={(next ? "next" : "prev")}");
             return;
         }
 
         if (!_shell.IsTimeshiftActive)
         {
-            Diagnostics.Logger.Info("[Program] Not in timeshift mode, ignored");
+            Diagnostics.Logger.Info($"[Timeshift] 切换节目跳过 reason=not_timeshift_mode direction={(next ? "next" : "prev")} mode={_shell.PlaybackMode}");
             return;
         }
 
-        Diagnostics.Logger.Info("[Program] Switching programs in timeshift mode is disabled - program follows playback position automatically");
+        Diagnostics.Logger.Info($"[Timeshift] 切换节目跳过 reason=auto_follow_position direction={(next ? "next" : "prev")} channel={_shell.CurrentChannel.Name}");
         return;
 
         var currentProgram = _shell.CurrentPlayingProgram;
         if (currentProgram == null)
         {
-            Diagnostics.Logger.Warn("[Program] CurrentPlayingProgram is null");
+            Diagnostics.Logger.Warn("[Timeshift] 切换节目跳过 reason=no_current_program");
             return;
         }
 
         var programs = _shell.EpgService?.GetPrograms(_shell.CurrentChannel.TvgId, _shell.CurrentChannel.TvgName, _shell.CurrentChannel.Name);
         if (programs == null || programs.Count == 0)
         {
-            Diagnostics.Logger.Warn("[Program] No programs found");
+            Diagnostics.Logger.Warn($"[Timeshift] 切换节目跳过 reason=no_programs channel={_shell.CurrentChannel.Name}");
             return;
         }
 
@@ -315,7 +335,7 @@ public sealed class MainWindowShortcutActionsViewModel : ViewModelBase
             targetProgram = nextPrograms.FirstOrDefault();
             if (targetProgram != null)
             {
-                Diagnostics.Logger.Info($"[Program] Switching to next: {targetProgram.Title} [{targetProgram.Start:HH:mm:ss}-{targetProgram.End:HH:mm:ss}]");
+                Diagnostics.Logger.Info($"[Timeshift] 切换节目 target=next program={targetProgram.Title} start={targetProgram.Start:HH:mm:ss} end={targetProgram.End:HH:mm:ss} channel={_shell.CurrentChannel.Name}");
             }
         }
         else
@@ -324,7 +344,7 @@ public sealed class MainWindowShortcutActionsViewModel : ViewModelBase
             targetProgram = prevPrograms.FirstOrDefault();
             if (targetProgram != null)
             {
-                Diagnostics.Logger.Info($"[Program] Switching to previous: {targetProgram.Title} [{targetProgram.Start:HH:mm:ss}-{targetProgram.End:HH:mm:ss}]");
+                Diagnostics.Logger.Info($"[Timeshift] 切换节目 target=prev program={targetProgram.Title} start={targetProgram.Start:HH:mm:ss} end={targetProgram.End:HH:mm:ss} channel={_shell.CurrentChannel.Name}");
             }
         }
 
@@ -336,7 +356,7 @@ public sealed class MainWindowShortcutActionsViewModel : ViewModelBase
         }
         else
         {
-            Diagnostics.Logger.Info($"[Program] No {(next ? "next" : "previous")} program found");
+            Diagnostics.Logger.Info($"[Timeshift] 切换节目跳过 reason=no_target direction={(next ? "next" : "prev")} channel={_shell.CurrentChannel.Name}");
         }
     }
 
@@ -358,8 +378,8 @@ public sealed class MainWindowShortcutActionsViewModel : ViewModelBase
         try
         {
             Diagnostics.Logger.Info(
-                $"[Seek] request {seconds}s mode={_shell.PlaybackMode} timeshift={_shell.IsTimeshiftActive} " +
-                $"pos={_shell.CurrentTimePos:0.#} anchor={_shell.PlaybackFocusTime:HH:mm:ss} " +
+                $"[Playback] 定位请求 seconds={seconds} mode={_shell.PlaybackMode} timeshift={_shell.IsTimeshiftActive} " +
+                $"position={_shell.CurrentTimePos:0.#} anchor={_shell.PlaybackFocusTime:HH:mm:ss} " +
                 $"program={_shell.CurrentPlayingProgram?.Start:HH:mm:ss} channel={_shell.CurrentChannel?.Name ?? "-"}");
         }
         catch { }
@@ -396,7 +416,7 @@ public sealed class MainWindowShortcutActionsViewModel : ViewModelBase
         var newSec = Math.Max(0, Math.Min(totalSec, shell.TimeshiftCursorSec + seconds));
         var targetTime = min.AddSeconds(newSec);
 
-        Diagnostics.Logger.Info($"[Seek] Timeshift seek: seconds={seconds}, target={targetTime:HH:mm:ss}");
+        Diagnostics.Logger.Info($"[Playback] 时移定位请求 seconds={seconds} target={targetTime:HH:mm:ss} channel={shell.CurrentChannel.Name}");
         shell.PlayerEngine.EnsureReadyForLoad();
         shell.ChannelPlaybackActions.PlayCatchupAt(shell.CurrentChannel, targetTime, keepTimeshiftMode: true);
         shell.TimeshiftStart = targetTime;
@@ -417,7 +437,7 @@ public sealed class MainWindowShortcutActionsViewModel : ViewModelBase
         if (anchor == null)
         {
             // Unknown archive start (e.g. a replay started from history): let the player try.
-            Diagnostics.Logger.Warn("[Seek] Replay seek: no anchor time, falling back to player relative seek");
+            Diagnostics.Logger.Warn($"[Playback] 回放定位回退到播放器相对定位 reason=no_anchor seconds={seconds} channel={ch.Name}");
             shell.PlaybackActions.TrySeekRelative(shell.PlayerEngine, seconds);
             return;
         }
@@ -430,7 +450,7 @@ public sealed class MainWindowShortcutActionsViewModel : ViewModelBase
             if (target >= prog.End) target = prog.End.AddSeconds(-1);
         }
 
-        Diagnostics.Logger.Info($"[Seek] Replay seek: seconds={seconds}, target={target:HH:mm:ss}");
+        Diagnostics.Logger.Info($"[Playback] 回放定位请求 seconds={seconds} target={target:HH:mm:ss} channel={ch.Name}");
         shell.PlayerEngine.EnsureReadyForLoad();
         shell.ChannelPlaybackActions.PlayCatchupAt(ch, target);
     }

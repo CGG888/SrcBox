@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -200,24 +201,35 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
         async Task TestSourceAsync(VodDetailSource source)
         {
-            if (source == null || source.IsTesting) return;
+            if (source == null || source.IsTesting)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 来源测速跳过 title={Item.Title} site={source?.Ref.SiteName} reason={(source == null ? "null-source" : "already-testing")}");
+                return;
+            }
             source.MarkTesting();
             var settings = _settingsProvider();
             var currentSiteId = SelectedSource?.Ref.SiteId ?? Item.SiteId;
             var episodeUrl = CurrentEpisodeUrl();
             // The selected source can be probed through its real playback path (m3u8 + first
             // segment); other sources only expose their metadata API until their detail is loaded.
-            var result = string.Equals(source.Ref.SiteId, currentSiteId, StringComparison.Ordinal)
-                         && !string.IsNullOrWhiteSpace(episodeUrl)
+            var viaMedia = string.Equals(source.Ref.SiteId, currentSiteId, StringComparison.Ordinal)
+                           && !string.IsNullOrWhiteSpace(episodeUrl);
+            var result = viaMedia
                 ? await VodSourceTester.TestMediaAsync(settings, source.Ref, episodeUrl, CancellationToken.None).ConfigureAwait(true)
                 : await VodSourceTester.TestAsync(settings, source.Ref, CancellationToken.None).ConfigureAwait(true);
             source.ApplyResult(result);
+            if (result.Ok)
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 来源测速完成 title={Item.Title} site={source.Ref.SiteName} siteId={source.Ref.SiteId} kind={(viaMedia ? "media" : "api")} ok=true latencyMs={result.LatencyMs} bytes={result.Bytes} speedBps={result.BytesPerSecond:0}");
+            else
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 来源测速完成 title={Item.Title} site={source.Ref.SiteName} siteId={source.Ref.SiteId} kind={(viaMedia ? "media" : "api")} ok=false reason={result.Error}");
         }
 
         async Task TestAllSourcesAsync()
         {
             if (IsTestingAll || Sources.Count == 0) return;
             IsTestingAll = true;
+            var watch = Stopwatch.StartNew();
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 开始全部来源测速 title={Item.Title} count={Sources.Count}");
             try
             {
                 // Probe up to three sources at once: fast enough to feel instant without saturating
@@ -234,6 +246,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             finally
             {
                 IsTestingAll = false;
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 全部来源测速完成 title={Item.Title} count={Sources.Count} elapsed={watch.ElapsedMilliseconds}ms");
             }
         }
 
@@ -290,11 +303,16 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 // Some sites leave vod_pic empty in both list and detail payloads, and others point at
                 // a dead CDN while another site of the same title still has the poster. Pay for a
                 // couple of parallel detail calls instead of leaving the dialog on the letter tile.
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 详情海报加载失败，尝试其他来源 title={Item.Title} url={url}");
                 var fallback = await FindPosterFromOtherSourcesAsync(url).ConfigureAwait(true);
                 if (!string.IsNullOrWhiteSpace(fallback) && !string.Equals(fallback, url, StringComparison.Ordinal))
                     bitmap = await LoadPosterBitmapAsync(fallback, generation).ConfigureAwait(true);
             }
-            if (bitmap == null || generation != _posterGeneration) return;
+            if (bitmap == null || generation != _posterGeneration)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 详情海报最终不可用 title={Item.Title} url={url} reason={(bitmap == null ? "no-poster" : "stale-generation")}");
+                return;
+            }
             PosterImage = bitmap;
         }
 
@@ -331,9 +349,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                     if (!string.IsNullOrWhiteSpace(excludeUrl) && string.Equals(pic, excludeUrl, StringComparison.Ordinal)) return null;
                     return pic;
                 }
-                catch
+                catch (Exception ex)
                 {
                     // A source that cannot be reached simply does not offer a poster.
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 其他来源详情加载失败 title={Item.Title} site={source.Ref.SiteName} siteId={source.Ref.SiteId} error={ex.Message}");
                     return null;
                 }
             }).ToList();
@@ -408,6 +427,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             set
             {
                 if (!SetProperty(ref _selectedLineIndex, value)) return;
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 切换播放线路 title={Item.Title} line={value + 1} lineIndex={value} lines={_groups.Count}");
                 RebuildEpisodes();
             }
         }
@@ -438,6 +458,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         {
             // The item already carries the play url of its own site, so it doubles as the first detail.
             _detail = Item;
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 打开点播详情 title={Item.Title} site={Item.SiteName} siteId={Item.SiteId} sources={Math.Max(1, Item.Sources.Count)} preferredSiteId={_preferredSiteId}");
             var sources = Item.Sources.Count > 0
                 ? Item.Sources
                 : new List<VodSourceRef>
@@ -481,6 +502,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 // The dialog was opened while this title plays from another site: start on that site
                 // instead of the primary one, so the user sees the source they are actually watching.
                 StatusText = ResxLocalizer.Get("Vod_Detail_Loading", "正在加载来源…");
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 详情按当前播放来源加载 title={Item.Title} site={_selectedSource.Ref.SiteName} siteId={_selectedSource.Ref.SiteId}");
                 _ = SwitchSourceAsync(_selectedSource);
                 return;
             }
@@ -493,11 +515,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                     // History entries only remember which site was played, not its play url: fetch the
                     // detail from that site so the dialog still opens with sources and episodes.
                     StatusText = ResxLocalizer.Get("Vod_Detail_Loading", "正在加载来源…");
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 详情初始无剧集，重新加载来源 title={Item.Title} site={Item.SiteName} siteId={Item.SiteId} detailApiUrl={Item.DetailApiUrl}");
                     _ = ReloadCurrentSourceAsync();
                 }
                 else
                 {
                     StatusText = ResxLocalizer.Get("Vod_Detail_NoEpisodes", "该来源暂无可用剧集");
+                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 详情无可用剧集 title={Item.Title} site={Item.SiteName} siteId={Item.SiteId} reason=empty-play-url");
                 }
                 return;
             }
@@ -550,6 +574,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
             var entry = _resume.Find(Item.Title);
             if (entry == null) return;
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 应用续播进度 title={Item.Title} line={entry.LineIndex + 1} episode={entry.EpisodeIndex + 1} seconds={entry.Seconds:0.0}");
 
             if (entry.LineIndex >= 0 && entry.LineIndex < _groups.Count)
             {
@@ -585,6 +610,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
 
             _load?.Cancel();
             var cts = _load = new CancellationTokenSource();
+            var watch = Stopwatch.StartNew();
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 切换详情来源 title={Item.Title} site={source.Ref.SiteName} siteId={source.Ref.SiteId} vodId={source.Ref.VodId} detailApiUrl={source.Ref.DetailApiUrl}");
             try
             {
                 IsBusy = true;
@@ -595,6 +622,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                     !string.IsNullOrWhiteSpace(Item.PlayUrl))
                 {
                     detail = Item;
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 详情直接使用列表数据 title={Item.Title} site={source.Ref.SiteName} siteId={source.Ref.SiteId}");
                 }
                 else
                 {
@@ -602,13 +630,18 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                     detail = await _aggregator.LoadDetailAsync(settings, source.Ref, cts.Token).ConfigureAwait(true);
                 }
 
-                if (cts.IsCancellationRequested) return;
+                if (cts.IsCancellationRequested)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 详情加载结果已过期，忽略 title={Item.Title} site={source.Ref.SiteName} siteId={source.Ref.SiteId} elapsed={watch.ElapsedMilliseconds}ms");
+                    return;
+                }
 
                 if (detail == null || string.IsNullOrWhiteSpace(detail.PlayUrl))
                 {
                     _groups.Clear();
                     RebuildLines();
                     StatusText = ResxLocalizer.Get("Vod_Detail_NoEpisodes", "该来源暂无可用剧集");
+                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 来源无可用剧集 title={Item.Title} site={source.Ref.SiteName} siteId={source.Ref.SiteId} reason={(detail == null ? "detail-unavailable" : "empty-play-url")} elapsed={watch.ElapsedMilliseconds}ms");
                     return;
                 }
 
@@ -621,6 +654,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 RebuildLines();
                 ApplyResume();
                 StatusText = string.Empty;
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 详情加载成功 title={detail.Title} site={source.Ref.SiteName} siteId={source.Ref.SiteId} lines={_groups.Count} episodes={_groups.Sum(g => g.Episodes.Count)} elapsed={watch.ElapsedMilliseconds}ms");
                 OnPropertyChanged(nameof(Description));
                 OnPropertyChanged(nameof(PosterUrl));
                 OnPropertyChanged(nameof(InfoLine));
@@ -628,10 +662,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             catch (OperationCanceledException)
             {
                 // A newer source was picked; its own request owns the dialog now.
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 详情来源加载已取消 title={Item.Title} site={source.Ref.SiteName} siteId={source.Ref.SiteId} elapsed={watch.ElapsedMilliseconds}ms");
             }
             catch (Exception ex)
             {
                 StatusText = string.Format(ResxLocalizer.Get("Vod_Detail_LoadFailed", "来源加载失败：{0}"), ex.Message);
+                LibmpvIptvClient.Diagnostics.Logger.Error($"[Vod] 详情加载失败 title={Item.Title} site={source.Ref.SiteName} siteId={source.Ref.SiteId} elapsed={watch.ElapsedMilliseconds}ms error={ex.Message}");
             }
             finally
             {
@@ -647,6 +683,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             if (source == null) return Task.CompletedTask;
 
             // Force a network reload even when the current item already carried a play url.
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 刷新当前详情来源 title={Item.Title} site={source.Ref.SiteName} siteId={source.Ref.SiteId}");
             var temp = new VodDetailSource(source.Ref, true);
             return SwitchSourceAsync(temp);
         }
@@ -655,8 +692,16 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         {
             var source = SelectedSource;
             var episode = SelectedEpisode;
-            if (_detail == null || source == null || episode == null) return;
-            if (_selectedLineIndex < 0 || _selectedLineIndex >= _groups.Count) return;
+            if (_detail == null || source == null || episode == null)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 无法发起播放 title={Item.Title} reason={(source == null ? "no-source" : episode == null ? "no-episode" : "no-detail")}");
+                return;
+            }
+            if (_selectedLineIndex < 0 || _selectedLineIndex >= _groups.Count)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 无法发起播放 title={Item.Title} reason=invalid-line lineIndex={_selectedLineIndex} lines={_groups.Count}");
+                return;
+            }
 
             // The detail item only describes one site. Carry the merged source list forward so the
             // now-playing strip can reopen this dialog with every source as a switchable chip
@@ -665,6 +710,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 ? _detail.WithMerge(Item.SourceCount, Item.GroupIndex, Item.MatchScore, Item.Sources)
                 : _detail;
 
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 请求播放剧集 title={detail.Title} site={source.Ref.SiteName} siteId={source.Ref.SiteId} line={_selectedLineIndex + 1} episode={episode.Index + 1} openInBrowser={openInBrowser}");
             PlayRequested?.Invoke(new VodPlaybackRequest(
                 detail,
                 source.Ref,

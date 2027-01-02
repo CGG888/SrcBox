@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm;
@@ -39,6 +39,8 @@ public sealed class MainWindowChannelListActionsViewModel : ViewModelBase
         var countText = string.IsNullOrEmpty(safeSearch)
             ? string.Format(LibmpvIptvClient.Helpers.ResxLocalizer.Get("Drawer_CountAll", "共 {0} 个频道"), totalCount)
             : string.Format(LibmpvIptvClient.Helpers.ResxLocalizer.Get("Drawer_FilteredCount", "筛选到 {0} / {1}"), distinct.Count, totalCount);
+        LibmpvIptvClient.Diagnostics.Logger.Debug(
+            $"[Channel] 频道列表过滤 search=\"{safeSearch}\" group=\"{selectedGroup ?? "*"}\" result={distinct.Count} total={totalCount}");
         return new ChannelFilterResult(distinct, countText);
     }
 
@@ -72,6 +74,8 @@ public sealed class MainWindowChannelListActionsViewModel : ViewModelBase
             if (indexB >= 0) return 1;
             return string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
         });
+        LibmpvIptvClient.Diagnostics.Logger.Debug(
+            $"[Channel] 频道分组构建 groups={groups.Count} channels={(channels?.Count ?? 0)} source={sourceUrl ?? ""}");
         return groups;
     }
 

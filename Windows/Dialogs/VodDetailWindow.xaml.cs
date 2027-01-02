@@ -17,6 +17,7 @@ namespace LibmpvIptvClient.Windows.Dialogs
             ThemeHelper.ApplyTitleBarByTheme(this);
             viewModel.PlayRequested += OnPlayRequested;
             PreviewKeyDown += OnPreviewKeyDown;
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 打开详情窗口 title={viewModel.Item.Title} site={viewModel.Item.SiteName} siteId={viewModel.Item.SiteId}");
         }
 
         public VodDetailViewModel ViewModel { get; }
@@ -26,6 +27,7 @@ namespace LibmpvIptvClient.Windows.Dialogs
 
         void OnPlayRequested(VodPlaybackRequest request)
         {
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 详情窗口确认播放 title={request.Detail.Title} site={request.Source.SiteName} line={request.LineIndex + 1} episode={request.EpisodeIndex + 1} openInBrowser={request.OpenInBrowser}");
             Result = request;
             DialogResult = true;
         }
@@ -35,6 +37,7 @@ namespace LibmpvIptvClient.Windows.Dialogs
             if (e.Key == Key.Escape)
             {
                 e.Handled = true;
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 详情窗口关闭 title={ViewModel.Item.Title} reason=escape");
                 DialogResult = false;
             }
         }
@@ -43,7 +46,11 @@ namespace LibmpvIptvClient.Windows.Dialogs
 
         void OnOpenBrowserClick(object sender, RoutedEventArgs e) => ViewModel.OpenInBrowserCommand.Execute(null);
 
-        void OnRefreshClick(object sender, RoutedEventArgs e) => ViewModel.RefreshCommand.Execute(null);
+        void OnRefreshClick(object sender, RoutedEventArgs e)
+        {
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 详情窗口点击刷新 title={ViewModel.Item.Title}");
+            ViewModel.RefreshCommand.Execute(null);
+        }
 
         /// <summary>Single click on an episode starts playback immediately (no extra button press).</summary>
         void OnEpisodeClick(object sender, MouseButtonEventArgs e)
@@ -53,12 +60,17 @@ namespace LibmpvIptvClient.Windows.Dialogs
             if (!(System.Windows.Controls.ItemsControl.ContainerFromElement(list, source) is System.Windows.Controls.ListBoxItem row)) return;
             if (!(row.DataContext is VodDetailEpisode episode)) return;
 
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 详情窗口单击剧集 title={ViewModel.Item.Title} episode={episode.Index + 1}");
             ViewModel.SelectedEpisode = episode;
             if (ViewModel.PlayCommand.CanExecute(null))
                 ViewModel.PlayCommand.Execute(null);
             e.Handled = true;
         }
 
-        void OnCloseClick(object sender, RoutedEventArgs e) => DialogResult = false;
+        void OnCloseClick(object sender, RoutedEventArgs e)
+        {
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 详情窗口关闭 title={ViewModel.Item.Title} reason=close-button");
+            DialogResult = false;
+        }
     }
 }

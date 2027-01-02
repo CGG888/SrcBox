@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using LibmpvIptvClient.Architecture.Application.Player;
+using LibmpvIptvClient.Diagnostics;
 using LibmpvIptvClient.Models;
 
 namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
@@ -105,7 +106,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
         public Task RunAsync(CancellationToken cancellationToken)
         {
-            if (ChannelCount == 0 || ActiveEngineCount == 0) return Task.CompletedTask;
+            if (ChannelCount == 0 || ActiveEngineCount == 0)
+            {
+                Logger.Debug($"[Browse] 实时墙会话跳过 action=run reason=no-channels channels={ChannelCount} engines={ActiveEngineCount}");
+                return Task.CompletedTask;
+            }
+            Logger.Debug($"[Browse] 实时墙会话启动 grid={SlotCount} engines={ActiveEngineCount} channels={ChannelCount} dwell={_dwellMs}ms stride={_stride} startTimeout={_startTimeoutMs}ms cooldown={_failureCooldownMs}ms");
             var workers = new Task[ActiveEngineCount];
             for (int i = 0; i < ActiveEngineCount; i++)
             {
@@ -129,13 +135,15 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     Publish(slot, BrowseSlotState.Loading, null, null);
 
                     string? url = null;
-                    try { url = _resolveUrl(channel); } catch (Exception ex) { Diagnostics.Logger.Debug($"[BrowseWall] resolve {channel.Name}: {ex.Message}"); }
+                    try { url = _resolveUrl(channel); } catch (Exception ex) { Logger.Debug($"[Browse] 解析实时墙地址异常 slot={slot + 1} channel='{channel.Name}' error={ex.GetType().Name} message={ex.Message}"); }
                     if (string.IsNullOrWhiteSpace(url))
                     {
+                        Logger.Warn($"[Browse] 实时墙频道没有可用地址 slot={slot + 1} channel='{channel.Name}' action=skip");
                         MarkUnavailable(slot, playlistIndex, null);
                         playlistIndex = (playlistIndex + _stride) % ChannelCount;
                         continue;
                     }
+                    Logger.Debug($"[Browse] 实时墙加载 slot={slot + 1} channel='{channel.Name}' position={playlistIndex + 1}/{ChannelCount} url={url}");
 
                     bool started = false;
                     try
@@ -146,7 +154,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     }
                     catch (Exception ex)
                     {
-                        Diagnostics.Logger.Debug($"[BrowseWall] load {channel.Name}: {ex.Message}");
+                        Logger.Debug($"[Browse] 加载实时墙预览异常 slot={slot + 1} channel='{channel.Name}' error={ex.GetType().Name} message={ex.Message}");
                     }
 
                     var clock = Stopwatch.StartNew();
@@ -163,10 +171,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     }
                     if (!started)
                     {
+                        Logger.Warn($"[Browse] 实时墙频道启动超时 slot={slot + 1} channel='{channel.Name}' timeout={_startTimeoutMs}ms action=unavailable");
                         MarkUnavailable(slot, playlistIndex, null);
                         playlistIndex = (playlistIndex + _stride) % ChannelCount;
                         continue;
                     }
+                    Logger.Debug($"[Browse] 实时墙格子就绪 slot={slot + 1} channel='{channel.Name}' elapsed={clock.ElapsedMilliseconds}ms");
 
                     var dwellClock = Stopwatch.StartNew();
                     while (!cancellationToken.IsCancellationRequested && dwellClock.ElapsedMilliseconds < _dwellMs)
@@ -187,6 +197,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             finally
             {
                 try { engine.Stop(); } catch { }
+                Logger.Debug($"[Browse] 实时墙槽位结束 slot={slot + 1}");
             }
         }
 
@@ -227,7 +238,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             try { frame = null; if (!engine.TryCaptureFrame(out frame) || frame == null || frame.Pixels.Length == 0) return false; }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Debug($"[BrowseWall] capture {channel.Name}: {ex.Message}");
+                Logger.Debug($"[Browse] 抓取实时墙帧异常 slot={slot + 1} channel='{channel.Name}' error={ex.GetType().Name} message={ex.Message}");
                 return false;
             }
             if (frame.Width <= 0 || frame.Height <= 0 || frame.Pixels.Length < frame.Width * frame.Height * 4) return false;
@@ -294,6 +305,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             {
                 try { engine.Dispose(); } catch { }
             }
+            Logger.Debug($"[Browse] 实时墙会话已释放 engines={_engines.Count}");
         }
     }
 }

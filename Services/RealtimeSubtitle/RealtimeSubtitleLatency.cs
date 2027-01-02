@@ -47,6 +47,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
         {
             lock (_gate)
             {
+                Diagnostics.Logger.Debug($"[RealtimeSubtitle] 字幕延迟统计已重置 previewSamples={_preview.Count} finalSamples={_final.Count} translationSamples={_translation.Count}");
                 _preview.Clear();
                 _final.Clear();
                 _translation.Clear();
@@ -60,7 +61,7 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                 var preview = Sorted(_preview);
                 var final = Sorted(_final);
                 var translation = Sorted(_translation);
-                return new RealtimeSubtitleLatencySnapshot
+                var snapshot = new RealtimeSubtitleLatencySnapshot
                 {
                     PreviewSamples = preview.Length,
                     FinalSamples = final.Length,
@@ -72,6 +73,8 @@ namespace LibmpvIptvClient.Services.RealtimeSubtitle
                     TranslationP50Ms = Percentile(translation, 0.50),
                     TranslationP95Ms = Percentile(translation, 0.95)
                 };
+                Diagnostics.Logger.Debug($"[RealtimeSubtitle] 字幕延迟统计 snapshot= previewP50={snapshot.PreviewP50Ms:0.0}ms previewP95={snapshot.PreviewP95Ms:0.0}ms finalP50={snapshot.FinalP50Ms:0.0}ms finalP95={snapshot.FinalP95Ms:0.0}ms samples={snapshot.PreviewSamples}/{snapshot.FinalSamples}");
+                return snapshot;
             }
         }
 

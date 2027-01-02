@@ -28,6 +28,8 @@ namespace LibmpvIptvClient.Controls
                 CatchupFormatPresetUi.SelectMatching(CbPreset, config.UrlFormat);
             }
             finally { _suppressPresetChange = false; }
+            LibmpvIptvClient.Diagnostics.Logger.Debug(
+                $"[Timeshift] 载入时移设置 enabled={config.Enabled} urlFormat={config.UrlFormat} durationHours={config.DurationHours}");
         }
 
         private void Preset_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -41,6 +43,8 @@ namespace LibmpvIptvClient.Controls
             config.Enabled = CbEnabled.IsChecked == true;
             config.UrlFormat = TbUrlFormat.Text;
             config.DurationHours = (int)SldDuration.Value;
+            LibmpvIptvClient.Diagnostics.Logger.Info(
+                $"[Timeshift] 保存时移设置 enabled={config.Enabled} urlFormat={config.UrlFormat} durationHours={config.DurationHours}");
         }
 
         public bool HasChanges(TimeshiftConfig original)
@@ -60,9 +64,13 @@ namespace LibmpvIptvClient.Controls
                     FileName = e.Uri.AbsoluteUri,
                     UseShellExecute = true
                 });
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Timeshift] 打开时移帮助链接 url={e.Uri.AbsoluteUri}");
                 e.Handled = true;
             }
-            catch { }
+            catch (Exception ex)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Timeshift] 打开时移帮助链接失败 url={e.Uri.AbsoluteUri} error={ex.GetType().Name} message={ex.Message}");
+            }
         }
     }
 }

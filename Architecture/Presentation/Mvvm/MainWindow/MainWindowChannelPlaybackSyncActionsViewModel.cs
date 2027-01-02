@@ -29,6 +29,8 @@ public sealed class MainWindowChannelPlaybackSyncActionsViewModel : ViewModelBas
             return new ChannelPlaybackSyncResult(currentPlayingProgram, false);
         }
         var result = clearEpg(currentPlayingProgram, epgItems);
+        LibmpvIptvClient.Diagnostics.Logger.Debug(
+            $"[Channel] 同步频道播放标记 active={activeChannel?.Name ?? ""} channels={channels?.Count ?? 0} program={result.CurrentPlayingProgram?.Title ?? ""} refreshEpg={result.ShouldRefresh}");
         return new ChannelPlaybackSyncResult(result.CurrentPlayingProgram, result.ShouldRefresh);
     }
 
@@ -47,6 +49,8 @@ public sealed class MainWindowChannelPlaybackSyncActionsViewModel : ViewModelBas
             return new ChannelPlaybackSyncResult(currentPlayingProgram, false);
         }
         var result = clearEpg(currentPlayingProgram, epgItems);
+        LibmpvIptvClient.Diagnostics.Logger.Debug(
+            $"[Channel] 清除直播播放标记 channels={channels?.Count ?? 0} program={result.CurrentPlayingProgram?.Title ?? ""} refreshEpg={result.ShouldRefresh}");
         return new ChannelPlaybackSyncResult(result.CurrentPlayingProgram, result.ShouldRefresh);
     }
 }

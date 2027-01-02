@@ -19,11 +19,19 @@ namespace LibmpvIptvClient.Services
         public static List<SubtitleTrackInfo> Read(IPlayerEngine? engine)
         {
             var tracks = new List<SubtitleTrackInfo>();
-            if (engine == null) return tracks;
+            if (engine == null)
+            {
+                Diagnostics.Logger.Debug("[Subtitle] 读取字幕轨列表跳过 reason=engine_missing");
+                return tracks;
+            }
 
             long count;
             try { count = engine.GetPropertyLong("track-list/count") ?? 0; }
-            catch { return tracks; }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Warn($"[Subtitle] 读取字幕轨数量失败 error={ex.GetType().Name}: {ex.Message}");
+                return tracks;
+            }
 
             for (var i = 0L; i < count && i < MaxTracks; i++)
             {
@@ -45,23 +53,35 @@ namespace LibmpvIptvClient.Services
                         engine.GetPropertyBool($"track-list/{i}/selected") ?? false,
                         engine.GetPropertyBool($"track-list/{i}/external") ?? false));
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    Diagnostics.Logger.Debug($"[Subtitle] 读取字幕轨失败 index={i} error={ex.GetType().Name}: {ex.Message}");
+                }
             }
 
+            Diagnostics.Logger.Debug($"[Subtitle] 字幕轨列表读取完成 count={tracks.Count} selected={tracks.Count(t => t.Selected)} external={tracks.Count(t => t.External)}");
             return tracks;
         }
 
         /// <summary>Selects an embedded subtitle track; a null id turns subtitles off ("no").</summary>
         public static void Select(IPlayerEngine? engine, int? trackId)
         {
-            if (engine == null) return;
+            if (engine == null)
+            {
+                Diagnostics.Logger.Debug($"[Subtitle] 切换字幕轨跳过 reason=engine_missing trackId={trackId?.ToString() ?? "off"}");
+                return;
+            }
             try
             {
                 engine.SetPropertyString("sid", trackId.HasValue
                     ? trackId.Value.ToString(CultureInfo.InvariantCulture)
                     : "no");
+                Diagnostics.Logger.Debug($"[Subtitle] 字幕轨切换请求已发送 trackId={trackId?.ToString() ?? "off"}");
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Diagnostics.Logger.Warn($"[Subtitle] 切换字幕轨失败 trackId={trackId?.ToString() ?? "off"} error={ex.GetType().Name}: {ex.Message}");
+            }
         }
 
         /// <summary>Menu label for a track: title, language and codec, skipping the empty parts.</summary>

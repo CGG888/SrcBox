@@ -71,13 +71,17 @@ namespace LibmpvIptvClient.Services
             // stream-record must be in place before loadfile: attaching it after a stream has
             // started misses the initial demuxer packets and can leave an empty capture.
             if (!mpv.SetStreamRecordPath(outputPath))
+            {
+                try { Logger.Error($"[Recording] 后台录制无法附加 stream-record url={url} file={outputPath} reason=set_stream_record_failed"); } catch { }
                 throw new IOException("Background recorder could not attach stream-record");
+            }
 
             var sessionClock = Stopwatch.StartNew();
             var lastReportAt = TimeSpan.MinValue;
             long totalBytes = 0;
             bool receivedData = false;
             string terminalReason = "ended";
+            try { Logger.Info($"[Recording] 后台录制捕获开始 url={url} file={outputPath} duration={durationSeconds}s"); } catch { }
 
             try
             {
@@ -150,17 +154,20 @@ namespace LibmpvIptvClient.Services
 
                 Logger.Info(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"[BackRecord] capture finished ({terminalReason}): bytes={totalBytes}, elapsed={sessionClock.Elapsed.TotalSeconds:F1}s"));
+                    $"[Recording] 后台录制捕获结束 reason={terminalReason} url={url} file={outputPath} bytes={totalBytes} elapsed={sessionClock.Elapsed.TotalSeconds:F1}s"));
                 return totalBytes;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 // Let the finally block detach stream-record before the partial file is removed.
+                try { Logger.Debug(string.Create(CultureInfo.InvariantCulture, $"[Recording] 后台录制捕获被取消 url={url} file={outputPath} bytes={totalBytes} elapsed={sessionClock.Elapsed.TotalSeconds:F1}s")); } catch { }
                 throw;
             }
             catch (Exception ex)
             {
-                Logger.Warn($"[BackRecord] capture failed: {ex.Message}");
+                Logger.Warn(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"[Recording] 后台录制捕获异常 reason={terminalReason} url={url} file={outputPath} bytes={totalBytes} elapsed={sessionClock.Elapsed.TotalSeconds:F1}s error={ex.GetType().Name} message={ex.Message}"));
                 throw;
             }
             finally

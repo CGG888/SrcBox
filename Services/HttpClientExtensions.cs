@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Threading.Tasks;
+using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient.Services
 {
@@ -26,13 +28,19 @@ namespace LibmpvIptvClient.Services
             CancellationToken cancellationToken = default,
             HttpCompletionOption completionOption = HttpCompletionOption.ResponseContentRead)
         {
+            var sw = Stopwatch.StartNew();
+            var method = request.Method.Method;
+            var url = request.RequestUri?.ToString() ?? "";
+            Logger.Debug($"[App] HTTP 请求开始 method={method} url={url} completion={completionOption}");
             try
             {
-                return await client.SendAsync(request, completionOption, cancellationToken);
+                var response = await client.SendAsync(request, completionOption, cancellationToken);
+                Logger.Debug($"[App] HTTP 请求成功 method={method} url={url} status={(int)response.StatusCode} via=default elapsed={sw.ElapsedMilliseconds}ms");
+                return response;
             }
             catch (Exception ex) when (ex is HttpRequestException || ex is TaskCanceledException)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Trace($"[HttpClientExtensions] Request via Proxy failed ({ex.Message}). Trying DIRECT connection...");
+                Logger.Debug($"[App] HTTP 请求失败，尝试直连回退 method={method} url={url} elapsed={sw.ElapsedMilliseconds}ms reason={ex.GetType().Name}: {ex.Message}");
 
                 // Fallback Strategy: Use shared DIRECT (No Proxy) handler (OPT-7)
                 // Create the client with disposeHandler: false: HttpClient owns its handler by default, so
@@ -49,11 +57,13 @@ namespace LibmpvIptvClient.Services
                 {
                     var response = await directClient.SendAsync(newRequest, completionOption, cancellationToken);
                     HttpClientService.Instance.InvalidateClient();
+                    Logger.Warn($"[App] 直连回退成功 method={method} url={url} status={(int)response.StatusCode} elapsed={sw.ElapsedMilliseconds}ms firstError={ex.GetType().Name}");
                     return response;
                 }
                 catch (Exception ex2)
                 {
                     // NEW-20: Throw AggregateException so caller sees BOTH failures
+                    Logger.Error($"[App] HTTP 请求与直连回退均失败 method={method} url={url} elapsed={sw.ElapsedMilliseconds}ms firstError={ex.GetType().Name}: {ex.Message} directError={ex2.GetType().Name}: {ex2.Message}");
                     throw new AggregateException($"Proxy failed ({ex.Message}), then DIRECT also failed ({ex2.Message})", ex, ex2);
                 }
             }
@@ -67,11 +77,14 @@ namespace LibmpvIptvClient.Services
         
         public static async Task<byte[]> GetByteArrayAsyncWithRetry(this HttpClient client, string url, long maxBytes = MaxDownloadBytes)
         {
+            var sw = Stopwatch.StartNew();
             using (var request = new HttpRequestMessage(HttpMethod.Get, url))
             using (var response = await client.SendAsyncWithRetry(request, completionOption: HttpCompletionOption.ResponseHeadersRead))
             {
                 response.EnsureSuccessStatusCode();
-                return await ReadBoundedAsync(response, maxBytes);
+                var bytes = await ReadBoundedAsync(response, maxBytes);
+                Logger.Debug($"[App] HTTP 响应体读取完成 url={url} bytes={bytes.Length} maxBytes={maxBytes} elapsed={sw.ElapsedMilliseconds}ms");
+                return bytes;
             }
         }
 
@@ -82,6 +95,7 @@ namespace LibmpvIptvClient.Services
             var declared = response.Content.Headers.ContentLength;
             if (declared.HasValue && declared.Value > maxBytes)
             {
+                Logger.Warn($"[App] HTTP 响应体超限，已拒绝 url={response.RequestMessage?.RequestUri} declaredBytes={declared.Value} maxBytes={maxBytes} outcome=reject");
                 throw new InvalidOperationException($"响应体过大（{declared.Value} 字节，上限 {maxBytes} 字节）");
             }
 
@@ -93,6 +107,7 @@ namespace LibmpvIptvClient.Services
             {
                 if (buffer.Length + read > maxBytes)
                 {
+                    Logger.Warn($"[App] HTTP 响应体读取超限，已拒绝 url={response.RequestMessage?.RequestUri} readBytes={buffer.Length + read} maxBytes={maxBytes} outcome=reject");
                     throw new InvalidOperationException($"响应体超过上限 {maxBytes} 字节");
                 }
                 buffer.Write(chunk, 0, read);

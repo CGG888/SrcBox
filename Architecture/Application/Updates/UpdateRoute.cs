@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using LibmpvIptvClient.Architecture.Application.Settings;
+using LibmpvIptvClient.Diagnostics;
 using LibmpvIptvClient.Helpers;
 
 namespace LibmpvIptvClient.Architecture.Application.Updates;
@@ -62,13 +63,18 @@ public static class UpdateRouteBuilder
         };
 
         var lane = 0;
+        var seen = 0;
         foreach (var raw in mirrors ?? Enumerable.Empty<string>())
         {
+            seen++;
             var prefix = (raw ?? "").Trim().TrimEnd('/');
             if (prefix.Length == 0) continue;
             if (!Uri.TryCreate(prefix, UriKind.Absolute, out var uri) ||
                 (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            {
+                Logger.Warn($"[Update] 忽略无效的 CDN 快速通道: url={raw} reason=not_http_url outcome=ignored");
                 continue;
+            }
             lane++;
             routes.Add(new UpdateRoute
             {
@@ -81,6 +87,7 @@ public static class UpdateRouteBuilder
             });
         }
 
+        Logger.Debug($"[Update] 下载线路列表已构建: official_url={officialUrl} mirrors={seen} quick_lanes={lane} routes={routes.Count}");
         return routes;
     }
 
@@ -92,7 +99,11 @@ public static class UpdateRouteBuilder
     {
         var sources = new List<UpdateDownloadSource>();
         var official = (officialUrl ?? "").Trim();
-        if (official.Length == 0) return sources;
+        if (official.Length == 0)
+        {
+            Logger.Warn($"[Update] 无法构建下载线路: reason=empty_official_url route={selected?.Kind} outcome=failed");
+            return sources;
+        }
 
         selected ??= routes?.FirstOrDefault() ?? new UpdateRoute { Kind = UpdateRouteKind.Auto };
 
@@ -105,6 +116,8 @@ public static class UpdateRouteBuilder
             case UpdateRouteKind.QuickLane:
                 if (!string.IsNullOrWhiteSpace(selected.Prefix))
                     sources.Add(new UpdateDownloadSource { Url = selected.Prefix.TrimEnd('/') + "/" + official, Label = selected.DisplayName });
+                else
+                    Logger.Warn($"[Update] 选中的快速通道缺少前缀: route={selected.DisplayName} outcome=no_source");
                 break;
 
             case UpdateRouteKind.Auto:
@@ -131,6 +144,8 @@ public static class UpdateRouteBuilder
                 break;
         }
 
+        var attempts = string.Join(" | ", sources.Select(s => (s.Direct ? "direct" : "proxy") + ":" + s.Url));
+        Logger.Info($"[Update] 下载线路已解析: route={selected.Kind} label={selected.DisplayName} prefix={selected.Prefix} sources={sources.Count} attempts={attempts} outcome=ok");
         return sources;
     }
 }
@@ -154,11 +169,13 @@ public static class UpdateMirrorCatalog
                     AppSettings.Current.UpdateCdnMirrors = list;
                     AppSettings.Current.Save();
                 }
+                Logger.Debug($"[Update] 设置中无 CDN 镜像列表，已加载默认列表: count={list.Count} outcome=loaded");
             }
             return list.ToList();
         }
-        catch
+        catch (Exception ex)
         {
+            Logger.Warn($"[Update] 读取 CDN 镜像列表失败: reason={ex.Message} outcome=fallback");
             return Array.Empty<string>();
         }
     }

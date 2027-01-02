@@ -48,13 +48,16 @@ namespace LibmpvIptvClient.Services.WebRemote
             catch
             {
                 // Network enumeration can fail on exotic adapters; fall back to "no address".
+                Diagnostics.Logger.Warn("[WebRemote] 枚举本机网络地址失败，回退为无可用地址");
             }
 
-            return candidates
+            var result = candidates
                 .OrderByDescending(c => c.Score)
                 .Select(c => c.Address)
                 .Distinct()
                 .ToList();
+            Diagnostics.Logger.Debug($"[WebRemote] 本机可用地址 count={result.Count} addresses={string.Join(",", result)}");
+            return result;
         }
 
         /// <summary>
@@ -63,7 +66,9 @@ namespace LibmpvIptvClient.Services.WebRemote
         public static string? GetPreferredLocalIPv4()
         {
             var all = GetLocalIPv4Addresses();
-            return all.Count > 0 ? all[0] : null;
+            var preferred = all.Count > 0 ? all[0] : null;
+            Diagnostics.Logger.Debug($"[WebRemote] 首选本机地址 address={preferred ?? ""}");
+            return preferred;
         }
 
         /// <summary>
@@ -71,8 +76,14 @@ namespace LibmpvIptvClient.Services.WebRemote
         /// </summary>
         public static string BuildUrl(string? host, int port, string scheme = DefaultScheme)
         {
-            if (string.IsNullOrWhiteSpace(host) || port <= 0) return "";
-            return $"{scheme}://{host}:{port}/";
+            if (string.IsNullOrWhiteSpace(host) || port <= 0)
+            {
+                Diagnostics.Logger.Debug($"[WebRemote] 访问地址生成失败 reason=invalid_host_or_port host={host ?? ""} port={port}");
+                return "";
+            }
+            var url = $"{scheme}://{host}:{port}/";
+            Diagnostics.Logger.Debug($"[WebRemote] 访问地址已生成 url={url}");
+            return url;
         }
 
         internal static bool IsUsable(string? ip)

@@ -38,8 +38,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             var file = _shell.DialogActions.PromptOpenFile();
             if (!string.IsNullOrWhiteSpace(file))
             {
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[App] 打开文件 action=open-file file={file}");
                 _shell.SourceLoader.UpdateLastSource(file, null);
                 RequestLoadChannels?.Invoke(file!);
+            }
+            else
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug("[App] 打开文件已取消 action=open-file");
             }
         }
 
@@ -49,6 +54,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             var url = _shell.DialogActions.PromptOpenUrl(owner);
             if (!string.IsNullOrWhiteSpace(url))
             {
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[App] 打开链接 action=open-url url={url}");
                 if (AppSettings.Current.SavedSources != null)
                 {
                     foreach (var s in AppSettings.Current.SavedSources) s.IsSelected = false;
@@ -59,10 +65,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 var (isM3U, errorMsg) = await DetectUrlTypeAsync(url!);
                 if (!string.IsNullOrEmpty(errorMsg))
                 {
+                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Playlist] 打开链接类型检测失败 url={url} error={errorMsg}");
                     ShowError(errorMsg);
                     return;
                 }
 
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Playlist] 链接类型判定 url={url} type={(isM3U ? "m3u" : "stream")}");
                 if (isM3U)
                 {
                     // M3U 列表：加载频道列表（会自动播放第一个频道）
@@ -73,6 +81,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     // 单个播放源
                     RequestLoadSingleStream?.Invoke(url!);
                 }
+            }
+            else
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug("[App] 打开链接已取消 action=open-url");
             }
         }
 
@@ -101,7 +113,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
             // 检测是否为 TXT 格式（根据 URL 扩展名）
             bool isTxt = IsTxtUrl(url);
-            LibmpvIptvClient.Diagnostics.Logger.Info($"[TxtDetect] URL={url}, IsTxt={isTxt}");
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playlist] 链接扩展名检测 url={url} isTxt={isTxt}");
             if (isTxt)
             {
                 return (true, null);
@@ -144,7 +156,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             catch (Exception ex)
             {
                 // 检测失败，当作单个播放源处理
-                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Playlist] URL 类型检测失败: {ex.Message}");
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Playlist] 链接类型检测失败按单流处理 url={url} error={ex.GetType().Name} message={ex.Message}");
                 return (false, null);
             }
         }
@@ -166,22 +178,22 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                         }
                         var ext = System.IO.Path.GetExtension(path).ToLowerInvariant();
                         var extWithoutDot = ext.TrimStart('.');
-                        LibmpvIptvClient.Diagnostics.Logger.Info($"[TxtDetect] path={path}, ext={ext}, extWithoutDot={extWithoutDot}");
+                        LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playlist] 链接路径扩展名 path={path} ext={ext} extWithoutDot={extWithoutDot}");
                         return extWithoutDot == "txt" || extWithoutDot == "text";
                     }
                     else
                     {
-                        LibmpvIptvClient.Diagnostics.Logger.Info($"[TxtDetect] path is null or empty for URL={url}");
+                        LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playlist] 链接路径为空 url={url}");
                     }
                 }
                 else
                 {
-                    LibmpvIptvClient.Diagnostics.Logger.Info($"[TxtDetect] Uri.TryCreate failed for URL={url}");
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playlist] 链接地址解析失败 url={url}");
                 }
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Info($"[TxtDetect] Exception: {ex.Message}");
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playlist] 链接扩展名检测异常 url={url} error={ex.GetType().Name} message={ex.Message}");
             }
             return false;
         }
@@ -214,7 +226,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 AppSettings.Current.Save();
                 RequestRefreshM3uList?.Invoke();
 
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Playlist] 添加本地 M3U 文件 count={files.Count} files={string.Join(";", files)}");
                 if (lastSrc != null) LoadM3u(lastSrc);
+            }
+            else
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug("[Playlist] 添加本地 M3U 文件已取消");
             }
         }
 
@@ -227,6 +244,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             if (AppSettings.Current.SavedSources == null) AppSettings.Current.SavedSources = new List<M3uSource>();
             AppSettings.Current.SavedSources.Add(src);
             AppSettings.Current.Save();
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Playlist] 添加 M3U 链接 name={src.Name} url={src.Url} epgUrl={src.EpgUrl}");
             RequestRefreshM3uList?.Invoke();
             LoadM3u(src);
         }
@@ -240,6 +258,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             {
                 if (result.IsDelete)
                 {
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Playlist] 删除 M3U 源 name={source.Name} url={source.Url}");
                     if (AppSettings.Current.SavedSources != null)
                     {
                         var target = AppSettings.Current.SavedSources.FirstOrDefault(s => ReferenceEquals(s, source));
@@ -260,7 +279,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                     // source inherit that binding or its sealed token.
                     if (urlChanged) source.Gateway = null;
                     AppSettings.Current.Save();
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Playlist] 更新 M3U 源 name={source.Name} url={source.Url} epgUrl={source.EpgUrl} urlChanged={urlChanged}");
                 }
+            }
+            else
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playlist] 编辑 M3U 源已取消 name={source.Name}");
             }
         }
 
@@ -269,6 +293,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
         public void LoadM3u(M3uSource src, bool restoreChannel = true)
         {
             if (src == null) return;
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Playlist] 切换 M3U 源 name={src.Name} url={src.Url} restoreChannel={restoreChannel}");
             _shell.SourceLoader.UpdateLastSource("", src);
             if (restoreChannel) _shell.SourceLoader.ArmChannelRestore(src);
             RequestLoadChannels?.Invoke(src.Url);
@@ -277,11 +302,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
         public void ExitApp()
         {
+            LibmpvIptvClient.Diagnostics.Logger.Info("[App] 退出应用 action=exit");
             _shell.CloseWindow();
         }
 
         public void ToggleFcc(bool on)
         {
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[App] 切换 FCC 快速切台 enabled={on} prefetchCount={(on ? 2 : 0)}");
             AppSettings.Current.FccPrefetchCount = on ? 2 : 0;
             AppSettings.Current.Save();
             RequestFccUpdate?.Invoke(on);
@@ -289,6 +316,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
         public void ToggleUdp(bool on)
         {
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[App] 切换 UDP 组播优化 enabled={on}");
             AppSettings.Current.EnableUdpOptimization = on;
             AppSettings.Current.Save();
             RequestUdpUpdate?.Invoke(on);
@@ -308,7 +336,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             RequestDeinterlaceUpdate?.Invoke(on);
             try
             {
-                LibmpvIptvClient.Diagnostics.Logger.Info($"[Deinterlace] 切换: {(on ? "auto" : "no")}");
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Player] 反交错已切换 setting={(on ? "auto" : "no")} enabled={on}");
             }
             catch { }
         }
@@ -328,20 +356,28 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             }
             catch (Exception ex)
             {
-                try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Deinterlace] 应用失败: {ex.Message}"); } catch { }
+                try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Player] 应用反交错失败 setting={AppSettings.Current.Deinterlace} error={ex.GetType().Name} message={ex.Message}"); } catch { }
             }
         }
 
         public void ToggleEpg(bool on)
         {
             // Minimal mode shows the playback area only: the panels cannot be opened there.
-            if (on && !LibmpvIptvClient.Helpers.PanelWindowLayout.CanOpenPanels(_shell.IsMinimalMode)) return;
+            if (on && !LibmpvIptvClient.Helpers.PanelWindowLayout.CanOpenPanels(_shell.IsMinimalMode))
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[EPG] 切换节目指南被忽略 reason=minimal_mode requested={on}");
+                return;
+            }
             RequestEpgToggle?.Invoke(on);
         }
 
         public void ToggleDrawer(bool on)
         {
-            if (on && !LibmpvIptvClient.Helpers.PanelWindowLayout.CanOpenPanels(_shell.IsMinimalMode)) return;
+            if (on && !LibmpvIptvClient.Helpers.PanelWindowLayout.CanOpenPanels(_shell.IsMinimalMode))
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Channel] 切换频道列表被忽略 reason=minimal_mode requested={on}");
+                return;
+            }
             _shell.IsDrawerCollapsed = !on;
         }
 
@@ -372,6 +408,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             }
 
             var list = new List<MenuItemViewModel>();
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Source] 构建播放源菜单 channel={_shell.CurrentChannel.Name} sources={_shell.CurrentSources.Count} current={currentPlayingUrl}");
             foreach (var s in _shell.CurrentSources)
             {
                 var isChecked = _shell.SourceLoader.SanitizeUrl(s.Url) == currentPlayingUrl;
@@ -396,13 +433,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             var resolved = GatewayPlaybackPolicy.ResolveForChannel(_shell.CurrentChannel, u);
             if (resolved.IsBlocked)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Source] Switch blocked: protected gateway credential unavailable for {_shell.CurrentChannel.Name}");
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Source] 切换播放源被拦截 reason=protected_gateway_credential channel={_shell.CurrentChannel.Name} url={u}");
                 return;
             }
             _shell.CurrentChannel.Tag = newSrc;
             // User picked this variant on purpose: remember it for the next playback / session.
             _shell.RememberChannelSource(_shell.CurrentChannel, newSrc);
-            LibmpvIptvClient.Diagnostics.Logger.Info($"[Source] 切换播放源 channel={_shell.CurrentChannel.Name} url={u}");
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Source] 切换播放源 channel={_shell.CurrentChannel.Name} source={newSrc.Name ?? ""} url={u}");
             _shell.CurrentUrl = u;
             // Route through the normal live-play path instead of calling the engine directly:
             // this resets PlaybackMode to Live, clears the timeshift flag and archive window, and
@@ -449,7 +486,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
                 nextIndex = (currentIndex - 1 + sources.Count) % sources.Count;
             }
             var nextSource = sources[nextIndex];
-            LibmpvIptvClient.Diagnostics.Logger.Log($"[Remote] SwitchSource cycle {currentIndex + 1}→{nextIndex + 1}/{sources.Count}");
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Source] 循环切换播放源 direction={(next ? "next" : "prev")} current={currentIndex + 1} target={nextIndex + 1} total={sources.Count} channel={_shell.CurrentChannel.Name}");
             SwitchSource(nextSource);
         }
 
@@ -482,6 +519,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
 
         private void SwitchRatio(string val)
         {
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Playback] 切换画面比例 ratio={val} channel={_shell.CurrentChannel?.Name ?? ""} mode={_shell.PlaybackMode}");
             _shell.CurrentAspect = val;
             _shell.PlayerEngine?.SetAspectRatio(val);
         }

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Windows;
+using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Settings;
 
@@ -25,15 +26,32 @@ public sealed class SettingsShellActionsViewModel : ViewModelBase
 
     public void RaiseDebug(Action? debugRequested)
     {
-        try { debugRequested?.Invoke(); } catch { }
+        try
+        {
+            debugRequested?.Invoke();
+            Logger.Debug($"[Settings] 已请求打开调试窗口: has_handler={debugRequested != null} outcome=ok");
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"[Settings] 打开调试窗口失败: reason={ex.Message} outcome=failed");
+        }
     }
 
     private static void OpenUrlInternal(string url)
     {
-        Process.Start(new ProcessStartInfo
+        Logger.Info($"[Settings] 打开外部链接: url={url}");
+        try
         {
-            FileName = url,
-            UseShellExecute = true
-        });
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = url,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            Logger.Error($"[Settings] 打开外部链接失败: url={url} reason={ex.Message} outcome=failed");
+            throw;
+        }
     }
 }

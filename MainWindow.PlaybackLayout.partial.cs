@@ -107,6 +107,7 @@ namespace LibmpvIptvClient
             try
             {
                 _videoInfoHideTimer.Interval = TimeSpan.FromSeconds(GetConfiguredOverlayHideSeconds());
+                Diagnostics.Logger.Debug($"[Overlay] 视频信息浮层设置已应用 mode={NormalizeOverlayDisplayMode(AppSettings.Current?.OverlayDisplay ?? OverlayDisplayMode.Timed)} hideSeconds={GetConfiguredOverlayHideSeconds()}");
                 UpdateVideoInfoOverlayVisibility();
             }
             catch { }
@@ -174,8 +175,13 @@ namespace LibmpvIptvClient
         {
             try
             {
+                var wasOpen = VideoInfoOverlayPopup.IsOpen;
                 VideoInfoOverlayPopup.Width = Math.Max(0, VideoArea.ActualWidth);
                 if (!VideoInfoOverlayPopup.IsOpen) VideoInfoOverlayPopup.IsOpen = true;
+                if (!wasOpen)
+                {
+                    Diagnostics.Logger.Debug($"[Overlay] 视频信息浮层显示 mode={NormalizeOverlayDisplayMode(AppSettings.Current?.OverlayDisplay ?? OverlayDisplayMode.Timed)}");
+                }
             }
             catch { }
         }
@@ -184,7 +190,11 @@ namespace LibmpvIptvClient
         {
             try
             {
-                if (VideoInfoOverlayPopup.IsOpen) VideoInfoOverlayPopup.IsOpen = false;
+                if (VideoInfoOverlayPopup.IsOpen)
+                {
+                    VideoInfoOverlayPopup.IsOpen = false;
+                    Diagnostics.Logger.Debug("[Overlay] 视频信息浮层隐藏");
+                }
             }
             catch { }
         }
@@ -226,17 +236,24 @@ namespace LibmpvIptvClient
             {
                 if (_shell.PlaybackMode == PlaybackMode.Vod)
                 {
+                    Diagnostics.Logger.Info($"[Playback] 信息浮层返回直播 mode=Vod title={_shell.VodDock.NowTitle} action=back-to-live");
                     _shell.VodDock.BackToLiveCommand.Execute(null);
                     return;
                 }
                 if (_shell.PlaybackMode == PlaybackMode.Timeshift)
                 {
+                    Diagnostics.Logger.Info($"[Playback] 信息浮层返回直播 mode=Timeshift channel={_shell.CurrentChannel?.Name ?? ""} action=back-to-live");
                     _shell.IsTimeshiftActive = false;
                     return;
                 }
                 if (_shell.CurrentChannel != null)
                 {
+                    Diagnostics.Logger.Info($"[Playback] 信息浮层返回直播 mode={_shell.PlaybackMode} channel={_shell.CurrentChannel.Name} action=back-to-live");
                     _shell.ChannelPlaybackActions.PlayChannel(_shell.CurrentChannel);
+                }
+                else
+                {
+                    Diagnostics.Logger.Warn($"[Playback] 信息浮层返回直播跳过 reason=no_channel mode={_shell.PlaybackMode}");
                 }
             }
             catch { }
@@ -247,6 +264,7 @@ namespace LibmpvIptvClient
             try
             {
                 CbEpg.IsChecked = !(CbEpg.IsChecked == true);
+                Diagnostics.Logger.Info($"[EPG] 信息浮层切换节目指南 visible={CbEpg.IsChecked == true}");
                 CbEpg_Click(CbEpg, new RoutedEventArgs());
             }
             catch { }
@@ -256,6 +274,7 @@ namespace LibmpvIptvClient
         {
             try
             {
+                Diagnostics.Logger.Info($"[Channel] 信息浮层切换频道列表 visible={!_shell.IsDrawerCollapsed}");
                 SetDrawerCollapsed(!_shell.IsDrawerCollapsed);
             }
             catch { }
@@ -292,9 +311,11 @@ namespace LibmpvIptvClient
 
                     settings.LegalConsentVersion = VodSettings.CurrentLegalConsentVersion;
                     AppSettings.Current.Save();
+                    Diagnostics.Logger.Info($"[App] 已确认点播风险须知 version={VodSettings.CurrentLegalConsentVersion}");
                     _shell.VodDock.OnSettingsChanged();
                 }
 
+                Diagnostics.Logger.Info("[App] 打开点播资源 action=open-vod-sites");
                 _shell.VodDock.ResourceCommand.Execute(null);
             }
             catch { }
@@ -359,6 +380,7 @@ namespace LibmpvIptvClient
                         _savedEpgOpenBeforeVod = CbEpg.IsChecked == true;
                         _savedDrawerOpenBeforeVod = !_shell.IsDrawerCollapsed;
                         _vodPanelsAutoCollapsed = true;
+                        Diagnostics.Logger.Info($"[App] 点播播放自动收起侧栏 epg={_savedEpgOpenBeforeVod} drawer={_savedDrawerOpenBeforeVod}");
                     }
 
                     var prev = SuppressPanelLayoutPersistence;
@@ -380,6 +402,7 @@ namespace LibmpvIptvClient
                 else if (_vodPanelsAutoCollapsed)
                 {
                     _vodPanelsAutoCollapsed = false;
+                    Diagnostics.Logger.Info($"[App] 退出点播恢复侧栏 epg={_savedEpgOpenBeforeVod} drawer={_savedDrawerOpenBeforeVod}");
                     var prev = SuppressPanelLayoutPersistence;
                     SuppressPanelLayoutPersistence = true;
                     try
@@ -441,6 +464,7 @@ namespace LibmpvIptvClient
                 }
                 var enabled = isNewEntry ? true : entry.Enabled;
                 _vodSkipStore.Save(entry.Key, entry.Title, entry.IntroSeconds, entry.OutroSeconds, enabled);
+                Diagnostics.Logger.Info($"[Playback] 设置点播{(intro ? "片头" : "片尾")}标记 title={entry.Title} marker={marker}s text={FormatVodMarker(marker)} enabled={enabled}");
                 _vodIntroSeekApplied = false;
                 _vodEndHandled = false;
                 _vodPrevTickPos = -1;
@@ -469,6 +493,7 @@ namespace LibmpvIptvClient
                     intro ? 0 : entry.IntroSeconds,
                     intro ? entry.OutroSeconds : 0,
                     entry.Enabled);
+                Diagnostics.Logger.Info($"[Playback] 清除点播{(intro ? "片头" : "片尾")}标记 title={entry.Title}");
                 _vodIntroSeekApplied = false;
                 _vodEndHandled = false;
                 _vodPrevTickPos = -1;
@@ -484,6 +509,7 @@ namespace LibmpvIptvClient
                 if (entry == null || (entry.IntroSeconds <= 0 && entry.OutroSeconds <= 0)) return false;
                 var on = !entry.Enabled;
                 _vodSkipStore.Save(entry.Key, entry.Title, entry.IntroSeconds, entry.OutroSeconds, on);
+                Diagnostics.Logger.Info($"[Playback] 点播跳过片头片尾开关 title={entry.Title} enabled={on}");
                 _vodIntroSeekApplied = false;
                 _vodEndHandled = false;
                 _vodPrevTickPos = -1;

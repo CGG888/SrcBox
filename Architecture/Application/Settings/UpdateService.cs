@@ -106,6 +106,7 @@ public class GithubUpdateService : IUpdateService
         }
         catch
         {
+            Logger.Debug("[Update] 读取当前程序版本失败，使用回退版本: version=0.0.0 outcome=fallback");
             return "0.0.0";
         }
     }
@@ -118,6 +119,7 @@ public class GithubUpdateService : IUpdateService
             var attempts = new List<string>();
             var apiUrl = channel == UpdateChannel.Preview ? ReleasesListApiUrl : LatestReleaseApiUrl;
             var channelName = channel == UpdateChannel.Preview ? "preview" : "stable";
+            Logger.Info($"[Update] 开始检查更新: channel={channelName} current={currentVersion} api_url={apiUrl} use_mirrors={useMirrors} outcome=start");
 
             var outcome = await FetchReleaseAsync(_httpClient, apiUrl, channel, useMirrors, cancellationToken, attempts);
 
@@ -126,36 +128,37 @@ public class GithubUpdateService : IUpdateService
             // is therefore retried once without a proxy before the check is called failed.
             if (!outcome.Answered)
             {
+                Logger.Debug($"[Update] 代理请求全部失败，改用直连重试: channel={channelName} api_url={apiUrl}");
                 using var direct = _directClientFactory();
                 outcome = await FetchReleaseAsync(direct, apiUrl, channel, useMirrors, cancellationToken, attempts);
             }
 
             if (!outcome.Answered)
             {
-                Logger.Info("[Update] 检查失败: " + string.Join("; ", attempts));
+                Logger.Warn($"[Update] 检查更新失败: channel={channelName} current={currentVersion} attempts={string.Join("; ", attempts)} outcome=failed");
                 return new UpdateCheckResult(false, currentVersion, null, "Failed to fetch release info");
             }
 
             if (attempts.Count > 0)
-                Logger.Debug("[Update] 已回退到镜像: " + string.Join("; ", attempts));
+                Logger.Debug($"[Update] 更新接口已回退到可用线路: channel={channelName} attempts={string.Join("; ", attempts)} outcome=fallback");
 
             var latest = outcome.Release;
             if (latest == null)
             {
-                Logger.Info($"[Update] {channelName} 通道暂无可用的{(channel == UpdateChannel.Preview ? "预览" : "正式")}版本");
+                Logger.Info($"[Update] {channelName} 通道暂无可用的{(channel == UpdateChannel.Preview ? "预览" : "正式")}版本: channel={channelName} current={currentVersion} outcome=no_release");
                 return new UpdateCheckResult(false, currentVersion, null, string.Empty);
             }
 
             latest.Channel = UpdateChannelOptions.ToTag(channel);
             var isNewer = IsNewerVersion(latest.Version, currentVersion);
             Logger.Info(isNewer
-                ? $"[Update] 发现新版本 {latest.Version}（当前 {currentVersion}，通道 {channelName}）"
-                : $"[Update] 已是最新版本 {currentVersion}（通道 {channelName}）");
+                ? $"[Update] 发现新版本: version={latest.Version} current={currentVersion} channel={channelName} download_url={latest.DownloadUrl} html_url={latest.HtmlUrl} is_prerelease={latest.IsPrerelease} sha256={latest.Sha256} outcome=new_version"
+                : $"[Update] 已是最新版本: current={currentVersion} latest={latest.Version} channel={channelName} outcome=up_to_date");
             return new UpdateCheckResult(isNewer, currentVersion, latest, string.Empty);
         }
         catch (Exception ex)
         {
-            Logger.Info("[Update] 检查异常: " + ex.Message);
+            Logger.Error($"[Update] 检查更新异常: channel={UpdateChannelOptions.ToTag(channel)} current={GetCurrentVersion()} reason={ex.Message} outcome=failed");
             return new UpdateCheckResult(false, GetCurrentVersion(), null, ex.Message);
         }
     }
@@ -177,6 +180,7 @@ public class GithubUpdateService : IUpdateService
         foreach (var url in urls)
         {
             var host = HostOf(url);
+            Logger.Debug($"[Update] 请求更新接口: url={url} host={host} channel={UpdateChannelOptions.ToTag(channel)}");
             try
             {
                 // Create a separate CTS for each request so a slow mirror cannot hold the whole check.
@@ -192,6 +196,7 @@ public class GithubUpdateService : IUpdateService
                 {
                     // A blocked or rate limited source is worth reporting when the whole check fails.
                     attempts.Add($"{host}={(int)resp.StatusCode}");
+                    Logger.Debug($"[Update] 更新接口返回异常状态: url={url} host={host} status={(int)resp.StatusCode} outcome=failed");
                     continue;
                 }
 
@@ -203,16 +208,22 @@ public class GithubUpdateService : IUpdateService
                     // A preview track answer with an empty list is authoritative: there is simply no
                     // pre-release to offer. A stable answer without a parsable release is a broken source.
                     if (channel == UpdateChannel.Preview && doc.RootElement.ValueKind == JsonValueKind.Array)
+                    {
+                        Logger.Debug($"[Update] 更新接口返回空发布列表: url={url} host={host} channel=preview outcome=no_release");
                         return new FetchOutcome(true, null);
+                    }
                     attempts.Add($"{host}=no-release");
+                    Logger.Debug($"[Update] 更新接口响应无法解析发布信息: url={url} host={host} channel={UpdateChannelOptions.ToTag(channel)} outcome=failed");
                     continue;
                 }
 
+                Logger.Debug($"[Update] 更新接口请求成功: url={url} host={host} channel={UpdateChannelOptions.ToTag(channel)} version={release.Version}");
                 return new FetchOutcome(true, release);
             }
             catch (Exception ex)
             {
                 attempts.Add($"{host}={Shorten(ex)}");
+                Logger.Debug($"[Update] 更新接口请求异常: url={url} host={host} reason={Shorten(ex)} outcome=failed");
             }
         }
         return new FetchOutcome(false, null);
@@ -231,11 +242,13 @@ public class GithubUpdateService : IUpdateService
                     AppSettings.Current.UpdateCdnMirrors = mirrors;
                     AppSettings.Current.Save();
                 }
+                Logger.Debug($"[Update] 设置中无 CDN 镜像列表，已加载默认列表: count={mirrors.Count} outcome=loaded");
             }
             return mirrors;
         }
-        catch
+        catch (Exception ex)
         {
+            Logger.Debug($"[Update] 读取 CDN 镜像列表失败，本次仅使用官方线路: reason={ex.Message} outcome=fallback");
             return new List<string>();
         }
     }
@@ -279,30 +292,63 @@ public class GithubUpdateService : IUpdateService
     {
         if (channel == UpdateChannel.Preview)
         {
-            if (root.ValueKind != JsonValueKind.Array) return null;
+            if (root.ValueKind != JsonValueKind.Array)
+            {
+                Logger.Debug("[Update] 预览通道响应不是发布列表，无法解析发布信息: channel=preview outcome=ignored");
+                return null;
+            }
             ReleaseInfo? best = null;
             SemanticVersion bestVersion = default;
             var hasBest = false;
             foreach (var item in root.EnumerateArray())
             {
                 if (item.ValueKind != JsonValueKind.Object) continue;
-                if (GetBool(item, "draft")) continue;
-                if (!GetBool(item, "prerelease")) continue;
+                var itemVersion = GetString(item, "tag_name").Trim().TrimStart('v', 'V');
+                if (GetBool(item, "draft"))
+                {
+                    Logger.Debug($"[Update] 忽略草稿发布: channel=preview version={itemVersion} outcome=ignored");
+                    continue;
+                }
+                if (!GetBool(item, "prerelease"))
+                {
+                    Logger.Debug($"[Update] 忽略正式版本（预览通道只取预发布）: channel=preview version={itemVersion} outcome=ignored");
+                    continue;
+                }
                 var info = ParseReleaseObject(item, isPrerelease: true);
-                if (info == null) continue;
-                if (!SemanticVersion.TryParse(info.Version, out var parsed)) continue;
+                if (info == null)
+                {
+                    Logger.Debug($"[Update] 忽略缺少版本号的预发布: channel=preview version={itemVersion} outcome=ignored");
+                    continue;
+                }
+                if (!SemanticVersion.TryParse(info.Version, out var parsed))
+                {
+                    Logger.Debug($"[Update] 忽略无法比较的版本号: channel=preview version={info.Version} outcome=ignored");
+                    continue;
+                }
                 if (!hasBest || parsed.CompareTo(bestVersion) > 0)
                 {
                     best = info;
                     bestVersion = parsed;
                     hasBest = true;
                 }
+                else
+                {
+                    Logger.Debug($"[Update] 忽略非最新的预发布: channel=preview version={info.Version} best={bestVersion} outcome=ignored");
+                }
             }
             return best;
         }
 
-        if (root.ValueKind != JsonValueKind.Object) return null;
-        if (GetBool(root, "draft") || GetBool(root, "prerelease")) return null;
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            Logger.Debug("[Update] 稳定通道响应不是发布对象，无法解析发布信息: channel=stable outcome=ignored");
+            return null;
+        }
+        if (GetBool(root, "draft") || GetBool(root, "prerelease"))
+        {
+            Logger.Debug($"[Update] 忽略非正式版本: channel=stable version={GetString(root, "tag_name")} draft={GetBool(root, "draft")} prerelease={GetBool(root, "prerelease")} outcome=ignored");
+            return null;
+        }
         return ParseReleaseObject(root, isPrerelease: false);
     }
 
@@ -310,7 +356,11 @@ public class GithubUpdateService : IUpdateService
     {
         var version = GetString(root, "tag_name").Trim().TrimStart('v', 'V');
         if (version.Length == 0) version = GetString(root, "name").Trim().TrimStart('v', 'V');
-        if (version.Length == 0) return null;
+        if (version.Length == 0)
+        {
+            Logger.Debug("[Update] 忽略缺少版本号的发布信息: outcome=ignored");
+            return null;
+        }
 
         string assetUrl = "";
         string assetName = "";
@@ -327,13 +377,26 @@ public class GithubUpdateService : IUpdateService
                     break;
                 }
             }
-            if (chosen == null) chosen = assets[0];
+            if (chosen == null)
+            {
+                chosen = assets[0];
+                Logger.Debug($"[Update] 未找到 .exe 附件，使用首个附件: version={version} name={GetString(chosen.Value, "name")} outcome=fallback");
+            }
             assetUrl = GetString(chosen.Value, "browser_download_url");
             assetName = GetString(chosen.Value, "name");
             var digest = GetString(chosen.Value, "digest");
             if (digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
                 sha256 = digest.Substring("sha256:".Length).Trim();
-            if (sha256.Length != 64) sha256 = "";
+            if (sha256.Length != 64)
+            {
+                if (sha256.Length > 0)
+                    Logger.Debug($"[Update] 忽略无效的 SHA-256 摘要长度: version={version} digest={digest} outcome=ignored");
+                sha256 = "";
+            }
+        }
+        else
+        {
+            Logger.Debug($"[Update] 发布信息未包含附件: version={version} outcome=no_asset");
         }
 
         var info = new ReleaseInfo
@@ -351,6 +414,8 @@ public class GithubUpdateService : IUpdateService
         if (DateTimeOffset.TryParse(published, CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var when))
             info.PublishedAt = when;
+        else if (!string.IsNullOrWhiteSpace(published))
+            Logger.Debug($"[Update] 无法解析发布时间: version={version} published={published} outcome=ignored");
 
         return info;
     }

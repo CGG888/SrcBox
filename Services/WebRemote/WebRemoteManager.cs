@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -142,11 +142,11 @@ namespace LibmpvIptvClient.Services.WebRemote
 
                 // The HTTPS listener always comes up with the HTTP one: it is what makes PWA install work on a phone.
                 _server.Start(config.HttpPort, config.RequirePassword, config.Password);
-                Logger.Debug($"[WebRemote] Manager initialized on port {config.HttpPort}{(IsTlsAvailable ? " (http + https)" : " (http only)")}");
+                Logger.Info($"[WebRemote] WebRemote 管理器已初始化 port={config.HttpPort} tls={IsTlsAvailable}");
             }
             catch (Exception ex)
             {
-                Logger.Error($"[WebRemote] Failed to initialize: {ex.Message}");
+                Logger.Error($"[WebRemote] WebRemote 管理器初始化失败 error={ex.GetType().Name}: {ex.Message}");
             }
         }
 
@@ -155,7 +155,7 @@ namespace LibmpvIptvClient.Services.WebRemote
             _server?.Stop();
             _server?.Dispose();
             _server = null;
-            Logger.Debug("[WebRemote] Manager shutdown");
+            Logger.Info("[WebRemote] WebRemote 管理器已关闭");
         }
 
         public static void RestartIfNeeded()
@@ -973,14 +973,14 @@ namespace LibmpvIptvClient.Services.WebRemote
             var voice = AppSettings.Current?.WebRemote?.Voice;
             if (voice == null || !voice.OfflineEnabled)
             {
-                Logger.Debug("[WebRemote] voiceAudio ignored: offline speech is switched off");
+                Logger.Debug("[WebRemote] 语音音频识别跳过 reason=offline_disabled");
                 return null;
             }
 
             var directory = VoiceModelStore.Resolve(null);
             if (!VoiceModelStore.IsInstalled(directory))
             {
-                Logger.Info($"[WebRemote] voiceAudio ignored: model missing in {directory}");
+                Logger.Warn($"[WebRemote] 语音音频识别跳过 reason=model_missing directory={directory}");
                 return null;
             }
 
@@ -991,12 +991,12 @@ namespace LibmpvIptvClient.Services.WebRemote
                     .For(directory)
                     .TranscribeAsync(clip)
                     .ConfigureAwait(false);
-                Logger.Info($"[WebRemote] voiceAudio recognised in {Environment.TickCount64 - started}ms: \"{text}\"");
+                Logger.Info($"[WebRemote] 语音音频识别完成 elapsed={Environment.TickCount64 - started}ms chars={text.Length} text=\"{text}\"");
                 return string.IsNullOrWhiteSpace(text) ? null : text;
             }
             catch (Exception ex)
             {
-                Logger.Error($"[WebRemote] voiceAudio failed: {ex.Message}");
+                Logger.Error($"[WebRemote] 语音音频识别失败 error={ex.GetType().Name}: {ex.Message}");
                 return null;
             }
         }
@@ -1204,14 +1204,23 @@ namespace LibmpvIptvClient.Services.WebRemote
         {
             var config = AppSettings.Current.WebRemote;
             if (config == null) return "";
-            if (!string.IsNullOrEmpty(config.Voice?.Token)) return config.Voice!.Token!;
-            if (config.RequirePassword && !string.IsNullOrEmpty(config.Password)) return config.Password;
+            if (!string.IsNullOrEmpty(config.Voice?.Token))
+            {
+                Logger.Debug("[WebRemote] 语音 API 访问令牌复用 reason=stored_token");
+                return config.Voice!.Token!;
+            }
+            if (config.RequirePassword && !string.IsNullOrEmpty(config.Password))
+            {
+                Logger.Debug("[WebRemote] 语音 API 访问令牌复用 reason=web_remote_password");
+                return config.Password;
+            }
 
             var token = Guid.NewGuid().ToString("N")[..12];
             config.Voice ??= new VoiceConfig();
             config.Voice.Token = token;
+            Logger.Info("[WebRemote] 语音 API 访问令牌已生成 reason=first_use");
             try { AppSettings.Current.Save(); }
-            catch (Exception ex) { Logger.Debug($"[WebRemote] voice token save failed: {ex.Message}"); }
+            catch (Exception ex) { Logger.Warn($"[WebRemote] 语音 API 访问令牌保存失败 error={ex.GetType().Name}: {ex.Message}"); }
             return token;
         }
 

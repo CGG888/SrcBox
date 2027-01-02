@@ -1,4 +1,5 @@
 using LibmpvIptvClient.Architecture.Application.Player;
+using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient.Architecture.Platform.Player
 {
@@ -35,13 +36,14 @@ namespace LibmpvIptvClient.Architecture.Platform.Player
                 if (_audioEnabled)
                     mpv.SetVolume(_volume);
                 _mpv = mpv;
-                Diagnostics.Logger.Info($"[Browse] preview decoder created ({_logTag}, audio={_audioEnabled}, audioOnly={_audioOnly}, volume={(_audioEnabled ? _volume : 0)})");
+                Logger.Debug($"[Browse] 预览解码器已创建 tag={_logTag} audio={_audioEnabled} audioOnly={_audioOnly} volume={(_audioEnabled ? _volume : 0)}");
                 return mpv;
             }
         }
 
         public void Load(string url)
         {
+            Logger.Debug($"[Browse] 预览解码器加载 tag={_logTag} url={url}");
             EnsureCreated().LoadFile(url);
         }
 
@@ -59,6 +61,7 @@ namespace LibmpvIptvClient.Architecture.Platform.Player
         {
             if (_disposed || _mpv == null) return;
             try { _mpv.Command("stop"); } catch { }
+            Logger.Debug($"[Browse] 预览解码器已停止 tag={_logTag}");
         }
 
         private static int ClampVolume(int volume) => System.Math.Max(0, System.Math.Min(100, volume));
@@ -75,6 +78,7 @@ namespace LibmpvIptvClient.Architecture.Platform.Player
             }
             try { mpv?.Command("stop"); } catch { }
             try { mpv?.Dispose(); } catch { }
+            Logger.Debug($"[Browse] 预览解码器已释放 tag={_logTag} audio={_audioEnabled} audioOnly={_audioOnly}");
         }
     }
 }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -67,6 +68,7 @@ namespace LibmpvIptvClient
                 ? F("Gateway_RangeHintFormat", "本机网段：{0} · 优先本机与默认网关及默认端口，再探测常见非默认端口", string.Join(" · ", _ranges.Select(r => r.Network).Distinct()))
                 : T("Gateway_RangeNone", "没有可扫描的私有网段，请切换到手动输入。");
             _ready = true;
+            Diagnostics.Logger.Info($"[Gateway] 发现窗口已打开 ranges={_ranges.Count} networks={string.Join(",", _ranges.Select(r => r.Network).Distinct())} manualMode={RbManual.IsChecked == true}");
             if (RbManual.IsChecked == true) EnterManualMode();
             else StartAutoScan();
         }
@@ -88,11 +90,13 @@ namespace LibmpvIptvClient
             _ignoredKeys.Clear();
             _items.Clear();
             UpdateScanView();
+            Diagnostics.Logger.Info($"[Gateway] 自动扫描开始 ranges={_ranges.Count} generation={generation} concurrency={GatewayDiscoveryService.DefaultScanConcurrency}");
             _ = RunAutoScanAsync(generation, _ranges, _scanCts.Token);
         }
 
         private async Task RunAutoScanAsync(int generation, IReadOnlyList<GatewayScanRange> ranges, CancellationToken cancellationToken)
         {
+            var clock = Stopwatch.StartNew();
             try
             {
                 await _discovery.ScanAsync(ranges, probe => Dispatcher.InvokeAsync(() =>
@@ -108,6 +112,7 @@ namespace LibmpvIptvClient
                 _scanStopped = cancellationToken.IsCancellationRequested;
                 _scanCts = null;
                 UpdateScanView();
+                Diagnostics.Logger.Info($"[Gateway] 自动扫描完成 elapsed={clock.ElapsedMilliseconds}ms candidates={_items.Count} stopped={_scanStopped}");
             }
             catch (OperationCanceledException)
             {
@@ -117,10 +122,11 @@ namespace LibmpvIptvClient
                 _scanStopped = true;
                 _scanCts = null;
                 UpdateScanView();
+                Diagnostics.Logger.Info($"[Gateway] 自动扫描已停止 elapsed={clock.ElapsedMilliseconds}ms candidates={_items.Count}");
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Warn("[GatewayDiscovery] Scan interrupted: " + ex.GetType().Name);
+                Diagnostics.Logger.Error($"[Gateway] 自动扫描异常 elapsed={clock.ElapsedMilliseconds}ms error={ex.GetType().Name} message={ex.Message}");
                 if (_closed || generation != _scanGeneration) return;
                 _isScanning = false;
                 _scanFinished = true;
@@ -145,16 +151,22 @@ namespace LibmpvIptvClient
         private void AddOrUpdateProbe(GatewayProbe probe)
         {
             var key = probe.Type + "|" + probe.Origin.ToLowerInvariant();
-            if (_ignoredKeys.Contains(key)) return;
+            if (_ignoredKeys.Contains(key))
+            {
+                Diagnostics.Logger.Debug($"[Gateway] 候选已忽略 url={probe.Origin} type={probe.Type} action=skip");
+                return;
+            }
             var existing = _items.FirstOrDefault(item => string.Equals(item.Key, key, StringComparison.OrdinalIgnoreCase));
             _everHadResult = true;
             if (existing != null)
             {
                 if (existing.IsImported || existing.IsBusy) return;
                 existing.ApplyProbe(probe);
+                Diagnostics.Logger.Debug($"[Gateway] 候选更新 type={probe.Type} url={probe.Origin} verified={probe.IsVerified} auth={probe.AuthState} issue={probe.Issue} channels={probe.ChannelCount ?? 0}");
                 return;
             }
             _items.Add(new GatewayDiscoveryItem(probe));
+            Diagnostics.Logger.Debug($"[Gateway] 候选新增 type={probe.Type} url={probe.Origin} verified={probe.IsVerified} auth={probe.AuthState} issue={probe.Issue} channels={probe.ChannelCount ?? 0}");
         }
 
         private void BtnStopScan_Click(object sender, RoutedEventArgs e)
@@ -167,11 +179,13 @@ namespace LibmpvIptvClient
             _scanFinished = true;
             _scanStopped = true;
             UpdateScanView();
+            Diagnostics.Logger.Info($"[Gateway] 用户停止扫描 candidates={_items.Count}");
         }
 
         private void BtnRescan_Click(object sender, RoutedEventArgs e)
         {
             if (_isManualMode || _activeImports > 0) return;
+            Diagnostics.Logger.Info("[Gateway] 用户请求重新扫描 action=rescan");
             StartAutoScan();
         }
 
@@ -200,6 +214,7 @@ namespace LibmpvIptvClient
         {
             if (_closed) return;
             _isManualMode = true;
+            Diagnostics.Logger.Info("[Gateway] 切换到手动探测 mode=manual");
             _scanGeneration++;
             try { _scanCts?.Cancel(); } catch { }
             _scanCts = null;
@@ -230,6 +245,7 @@ namespace LibmpvIptvClient
         {
             if (_closed) return;
             _isManualMode = false;
+            Diagnostics.Logger.Info("[Gateway] 切换到自动扫描 mode=auto");
             CancelManualProbe();
             _manualError = null;
             TxtManualError.Text = "";
@@ -278,6 +294,7 @@ namespace LibmpvIptvClient
             var input = TxtManualHost.Text;
             if (!GatewayDiscoveryService.TryParseManualHost(input, out var origin))
             {
+                Diagnostics.Logger.Warn($"[Gateway] 手动探测校验失败 reason=invalid-host input='{input}'");
                 ShowManualError(T("Gateway_ManualInvalid", "请输入网关地址与端口，例如 192.168.1.10:8080。"));
                 return;
             }
@@ -291,6 +308,7 @@ namespace LibmpvIptvClient
             ManualErrorPanel.Visibility = Visibility.Collapsed;
             BtnManualProbe.IsEnabled = false;
             UpdateScanView();
+            Diagnostics.Logger.Info($"[Gateway] 手动探测开始 origin={origin.AbsoluteUri}");
             try
             {
                 var token = _manualCts.Token;
@@ -302,14 +320,23 @@ namespace LibmpvIptvClient
                 _manualCts = null;
                 BtnManualProbe.IsEnabled = true;
                 var matched = false;
+                var matchedCount = 0;
                 foreach (var probe in probes)
                 {
                     if (!ShouldDisplay(probe, manual: true)) continue;
                     AddOrUpdateProbe(probe);
                     matched = true;
+                    matchedCount++;
                 }
                 if (!matched)
+                {
+                    Diagnostics.Logger.Warn($"[Gateway] 手动探测未发现可用网关 origin={origin.Authority} probed={probes.Length}");
                     _manualError = F("Gateway_ManualNotFound", "在 {0} 上未检测到可用的 rtp2httpd 或 OmniIPTV 网关。", origin.Authority);
+                }
+                else
+                {
+                    Diagnostics.Logger.Info($"[Gateway] 手动探测完成 origin={origin.Authority} matched={matchedCount} probed={probes.Length}");
+                }
                 TxtManualError.Text = _manualError ?? "";
                 ManualErrorPanel.Visibility = _manualError == null ? Visibility.Collapsed : Visibility.Visible;
                 UpdateScanView();
@@ -321,10 +348,11 @@ namespace LibmpvIptvClient
                 _manualCts = null;
                 BtnManualProbe.IsEnabled = true;
                 UpdateScanView();
+                Diagnostics.Logger.Info($"[Gateway] 手动探测已取消 origin={origin.Authority}");
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Warn("[GatewayDiscovery] Manual probe failed: " + ex.GetType().Name);
+                Diagnostics.Logger.Error($"[Gateway] 手动探测异常 origin={origin.Authority} error={ex.GetType().Name} message={ex.Message}");
                 if (_closed || generation != _manualGeneration) return;
                 _isManualProbing = false;
                 _manualCts = null;
@@ -376,6 +404,7 @@ namespace LibmpvIptvClient
         {
             if ((sender as FrameworkElement)?.Tag is not GatewayDiscoveryItem item || item.IsImported || item.IsBusy)
                 return;
+            Diagnostics.Logger.Info($"[Gateway] 重新验证候选开始 type={item.Type} url={item.PlaylistUri.AbsoluteUri} hasToken={!string.IsNullOrEmpty(item.RtpToken)}");
             item.SetBusy(true);
             item.SetError("");
             try
@@ -395,14 +424,16 @@ namespace LibmpvIptvClient
                         item.SetError(MapProbeIssue(probe.Issue));
                 }
                 UpdateScanView();
+                Diagnostics.Logger.Debug($"[Gateway] 重新验证候选结束 type={item.Type} url={item.PlaylistUri.AbsoluteUri} verified={probe.IsVerified} auth={probe.AuthState} issue={probe.Issue} channels={probe.ChannelCount ?? 0}");
             }
             catch (OperationCanceledException)
             {
+                Diagnostics.Logger.Debug($"[Gateway] 重新验证候选已取消 type={item.Type} url={item.PlaylistUri.AbsoluteUri}");
                 if (!_closed) item.SetBusy(false);
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Warn("[GatewayDiscovery] Verification failed: " + ex.GetType().Name);
+                Diagnostics.Logger.Error($"[Gateway] 重新验证候选异常 type={item.Type} url={item.PlaylistUri.AbsoluteUri} error={ex.GetType().Name} message={ex.Message}");
                 if (!_closed)
                 {
                     item.SetBusy(false);
@@ -418,6 +449,7 @@ namespace LibmpvIptvClient
             item.ClearTransientCredential();
             _items.Remove(item);
             UpdateScanView();
+            Diagnostics.Logger.Info($"[Gateway] 已忽略候选 type={item.Type} url={item.PlaylistUri.AbsoluteUri}");
         }
 
         // ---- Import: fresh validation -> save -> standard load -> commit or rollback -----
@@ -426,6 +458,7 @@ namespace LibmpvIptvClient
         {
             if ((sender as FrameworkElement)?.Tag is not GatewayDiscoveryItem item || !item.CanImport) return;
             var previousSourceUrl = _shell.CurrentSourceUrl;
+            Diagnostics.Logger.Info($"[Gateway] 用户请求导入 type={item.Type} url={item.PlaylistUri.AbsoluteUri} name='{item.EditableName}' hasToken={!string.IsNullOrEmpty(item.RtpToken)}");
             _activeImports++;
             item.SetBusy(true);
             item.SetError("");
@@ -444,13 +477,14 @@ namespace LibmpvIptvClient
                 }
                 catch (Exception ex)
                 {
-                    Diagnostics.Logger.Warn("[GatewayDiscovery] Import failed: " + ex.GetType().Name);
+                    Diagnostics.Logger.Error($"[Gateway] 导入异常 type={item.Type} url={item.PlaylistUri.AbsoluteUri} error={ex.GetType().Name} message={ex.Message}");
                     if (!_closed) item.SetError(T("Gateway_Err_Unexpected", "操作未完成，请稍后重试。"));
                     return;
                 }
                 if (_closed) return;
                 if (result.Outcome == GatewayImportOutcome.AlreadyImported)
                 {
+                    Diagnostics.Logger.Info($"[Gateway] 候选已导入，跳过重复导入 type={item.Type} url={item.PlaylistUri.AbsoluteUri} source='{result.Source?.Name}'");
                     item.MarkImported(existing: true);
                     UpdateScanView();
                     return;
@@ -465,6 +499,7 @@ namespace LibmpvIptvClient
                     }
                     item.SetBusy(false);
                     item.SetError(MapOutcome(result.Outcome));
+                    Diagnostics.Logger.Warn($"[Gateway] 导入失败 type={item.Type} url={item.PlaylistUri.AbsoluteUri} outcome={result.Outcome} name='{item.EditableName}'");
                     return;
                 }
 
@@ -478,7 +513,7 @@ namespace LibmpvIptvClient
                 }
                 catch (Exception ex)
                 {
-                    Diagnostics.Logger.Warn("[GatewayDiscovery] Standard load failed: " + ex.GetType().Name);
+                    Diagnostics.Logger.Warn($"[Gateway] 导入后标准加载异常 source='{source.Name}' url={source.Url} error={ex.GetType().Name} message={ex.Message}");
                     loaded = false;
                 }
                 if (loaded)
@@ -488,6 +523,7 @@ namespace LibmpvIptvClient
                     _shell.MenuActions.NotifySourcesChanged();
                     item.MarkImported();
                     UpdateScanView();
+                    Diagnostics.Logger.Info($"[Gateway] 导入后频道加载成功 name='{source.Name}' url={source.Url} channels={result.ChannelCount}");
                     return;
                 }
 
@@ -508,6 +544,10 @@ namespace LibmpvIptvClient
                 item.SetBusy(false);
                 item.SetError(rolledBack ? MapStandardLoadFailure(failure) : T("Gateway_Err_RollbackFailed", "频道加载失败，且无法撤销源配置写入。请检查源列表与网络后重试。"));
                 UpdateScanView();
+                if (rolledBack)
+                    Diagnostics.Logger.Warn($"[Gateway] 导入后频道加载失败，已回滚源配置 source='{source.Name}' url={source.Url} failure={failure} rolledBack=true");
+                else
+                    Diagnostics.Logger.Error($"[Gateway] 导入后频道加载失败且回滚失败 source='{source.Name}' url={source.Url} failure={failure} rolledBack=false");
             }
             finally
             {
@@ -621,12 +661,22 @@ namespace LibmpvIptvClient
 
         private void BtnOpenChannels_Click(object sender, RoutedEventArgs e)
         {
-            if (_activeImports == 0) Close();
+            if (_activeImports == 0)
+            {
+                Diagnostics.Logger.Info("[Gateway] 用户打开频道列表并关闭发现窗口 action=open-channels");
+                Close();
+            }
+            else Diagnostics.Logger.Debug($"[Gateway] 忽略关闭请求 reason=import-in-progress imports={_activeImports}");
         }
 
         private void BtnClose_Click(object sender, RoutedEventArgs e)
         {
-            if (_activeImports == 0) Close();
+            if (_activeImports == 0)
+            {
+                Diagnostics.Logger.Info("[Gateway] 用户关闭发现窗口 action=close");
+                Close();
+            }
+            else Diagnostics.Logger.Debug($"[Gateway] 忽略关闭请求 reason=import-in-progress imports={_activeImports}");
         }
 
         private void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
@@ -634,6 +684,7 @@ namespace LibmpvIptvClient
             if (e.Key == Key.Escape && _activeImports == 0)
             {
                 e.Handled = true;
+                Diagnostics.Logger.Info("[Gateway] 用户按 Esc 关闭发现窗口 action=escape");
                 Close();
             }
         }
@@ -641,12 +692,17 @@ namespace LibmpvIptvClient
         private void Window_Closing(object? sender, CancelEventArgs e)
         {
             // Never tear down the credential owner while the standard loader is still using it.
-            if (_activeImports > 0) e.Cancel = true;
+            if (_activeImports > 0)
+            {
+                Diagnostics.Logger.Warn($"[Gateway] 关闭被阻止 reason=import-in-progress imports={_activeImports}");
+                e.Cancel = true;
+            }
         }
 
         private void Window_Closed(object? sender, EventArgs e)
         {
             _closed = true;
+            Diagnostics.Logger.Info($"[Gateway] 发现窗口已关闭 candidates={_items.Count} scanned={_everHadResult}");
             _scanGeneration++;
             _manualGeneration++;
             _pulseTimer.Stop();

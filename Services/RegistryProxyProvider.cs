@@ -1,5 +1,6 @@
 using System;
 using System.Net;
+using LibmpvIptvClient.Diagnostics;
 using Microsoft.Win32;
 
 namespace LibmpvIptvClient.Services
@@ -29,7 +30,11 @@ namespace LibmpvIptvClient.Services
             {
                 using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings"))
                 {
-                    if (key != null)
+                    if (key == null)
+                    {
+                        Logger.Debug("[App] 系统代理注册表键不存在，回退直连");
+                    }
+                    else
                     {
                         var proxyEnable = key.GetValue("ProxyEnable") as int?;
                         if (proxyEnable == 1)
@@ -41,13 +46,19 @@ namespace LibmpvIptvClient.Services
                             {
                                 overrides = proxyOverride.Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries);
                             }
+                            Logger.Debug($"[App] 系统代理读取完成 enabled=True proxyServer={proxyServer ?? ""} proxy={proxy?.ToString() ?? "direct"} overrides=[{string.Join(",", overrides)}]");
+                        }
+                        else
+                        {
+                            Logger.Debug($"[App] 系统代理未启用，使用直连 proxyEnable={(proxyEnable.HasValue ? proxyEnable.Value.ToString() : "null")}");
                         }
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
                 // Fallback: ignore
+                Logger.Warn($"[App] 读取系统代理失败，回退直连: {ex.GetType().Name}: {ex.Message}");
             }
 
             _cachedProxy = (proxy, overrides, DateTime.Now);
@@ -68,7 +79,11 @@ namespace LibmpvIptvClient.Services
         /// </summary>
         public static Uri? ParseProxyServer(string? proxyServer)
         {
-            if (string.IsNullOrWhiteSpace(proxyServer)) return null;
+            if (string.IsNullOrWhiteSpace(proxyServer))
+            {
+                Logger.Debug($"[App] 系统代理地址为空，回退直连 value={proxyServer ?? ""}");
+                return null;
+            }
 
             var value = proxyServer.Trim();
 
@@ -91,12 +106,23 @@ namespace LibmpvIptvClient.Services
                 }
 
                 value = httpEntry ?? firstEntry ?? "";
+                Logger.Debug($"[App] 系统代理按协议解析 raw={proxyServer} selected={value} source={(httpEntry != null ? "http" : firstEntry != null ? "first" : "none")}");
             }
 
-            if (value.Length == 0) return null;
+            if (value.Length == 0)
+            {
+                Logger.Warn($"[App] 系统代理地址无有效主机，回退直连 raw={proxyServer}");
+                return null;
+            }
             if (!value.Contains("://")) value = "http://" + value;
 
-            return Uri.TryCreate(value, UriKind.Absolute, out var uri) ? uri : null;
+            if (!Uri.TryCreate(value, UriKind.Absolute, out var uri))
+            {
+                Logger.Warn($"[App] 系统代理地址解析失败，回退直连 raw={proxyServer} parsed={value}");
+                return null;
+            }
+            Logger.Debug($"[App] 系统代理地址解析完成 proxy={uri}");
+            return uri;
         }
 
         public bool IsBypassed(Uri host)

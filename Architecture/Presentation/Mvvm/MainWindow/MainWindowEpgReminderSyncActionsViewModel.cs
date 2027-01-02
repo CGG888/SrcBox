@@ -38,6 +38,10 @@ public sealed class MainWindowEpgReminderSyncActionsViewModel : ViewModelBase
             }
         }
 
+        if (changed)
+        {
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[EPG] 同步节目预约标记 channel={channelKey} changed={changed}");
+        }
         return changed;
     }
 }

@@ -15,9 +15,10 @@ namespace LibmpvIptvClient.Services.Vod
             if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)) return trimmed;
 
             var mode = settings?.DoubanDataProxy ?? DoubanDataProxy.Direct;
-            return mode == DoubanDataProxy.Custom
-                ? WrapCustom(trimmed, settings?.DoubanDataProxyUrl)
-                : trimmed;
+            if (mode != DoubanDataProxy.Custom) return trimmed;
+            var resolved = WrapCustom(trimmed, settings?.DoubanDataProxyUrl);
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 豆瓣资料代理已应用 url={trimmed} proxyUrl={resolved}");
+            return resolved;
         }
 
         public static string ResolveImageUrl(string url, VodSettings? settings)
@@ -31,9 +32,10 @@ namespace LibmpvIptvClient.Services.Vod
             if (!IsDoubanImageHost(uri.Host)) return trimmed;
 
             var mode = settings?.DoubanImageProxy ?? DoubanImageProxy.Direct;
-            return mode == DoubanImageProxy.Custom
-                ? WrapCustom(trimmed, settings?.DoubanImageProxyUrl)
-                : trimmed;
+            if (mode != DoubanImageProxy.Custom) return trimmed;
+            var resolved = WrapCustom(trimmed, settings?.DoubanImageProxyUrl);
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 豆瓣图片代理已应用 url={trimmed} proxyUrl={resolved}");
+            return resolved;
         }
 
         public static bool IsValidCustomProxyUrl(string? value)

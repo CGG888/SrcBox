@@ -1,3 +1,5 @@
+using LibmpvIptvClient.Diagnostics;
+
 namespace LibmpvIptvClient.Architecture.Application.Player
 {
     public enum PlaybackResumeAction
@@ -31,7 +33,14 @@ namespace LibmpvIptvClient.Architecture.Application.Player
 
         /// <summary>True when the pause is long enough to be worth watching after resume.</summary>
         public static bool ShouldArmGuard(double pausedSeconds)
-            => pausedSeconds >= MinPausedSecondsForGuard;
+        {
+            var arm = pausedSeconds >= MinPausedSecondsForGuard;
+            if (arm)
+            {
+                Logger.Debug($"[Playback] 续播守卫判定 arm=True pausedSec={pausedSeconds:0.#} thresholdSec={MinPausedSecondsForGuard:0.#}");
+            }
+            return arm;
+        }
 
         /// <summary>
         /// True when the paused stream should be rebuilt outright instead of probed. A stream that
@@ -39,7 +48,14 @@ namespace LibmpvIptvClient.Architecture.Application.Player
         /// eagerly; the guard decides once it actually stalls.
         /// </summary>
         public static bool ShouldRebuildImmediately(double pausedSeconds, bool bufferedWhilePaused = false)
-            => pausedSeconds >= DirectRebuildSeconds && !bufferedWhilePaused;
+        {
+            var rebuild = pausedSeconds >= DirectRebuildSeconds && !bufferedWhilePaused;
+            if (rebuild)
+            {
+                Logger.Debug($"[Playback] 暂停恢复判定 action=RebuildImmediately pausedSec={pausedSeconds:0.#} bufferedWhilePaused={bufferedWhilePaused} thresholdSec={DirectRebuildSeconds:0.#}");
+            }
+            return rebuild;
+        }
 
         public static PlaybackResumeAction Decide(
             double elapsedSinceResume,
@@ -52,12 +68,20 @@ namespace LibmpvIptvClient.Architecture.Application.Player
             bool idleActive)
         {
             if (userPaused || !sameStream || alreadyRebuilt) return PlaybackResumeAction.None;
-            if (eofReached || idleActive) return PlaybackResumeAction.Rebuild;
+            var rate = inputRateBytesPerSec ?? 0;
+            if (eofReached || idleActive)
+            {
+                Logger.Debug($"[Playback] 续播守卫判定 action=Rebuild reason={(eofReached ? "eof" : "idle_active")} elapsed={elapsedSinceResume:0.#}s positionAdvanced={positionAdvanced} rate={rate:0}");
+                return PlaybackResumeAction.Rebuild;
+            }
             if (positionAdvanced) return PlaybackResumeAction.None;
-            if ((inputRateBytesPerSec ?? 0) > 0) return PlaybackResumeAction.None;
-            return elapsedSinceResume >= GuardDetectSeconds
-                ? PlaybackResumeAction.Rebuild
-                : PlaybackResumeAction.Wait;
+            if (rate > 0) return PlaybackResumeAction.None;
+            if (elapsedSinceResume >= GuardDetectSeconds)
+            {
+                Logger.Debug($"[Playback] 续播守卫判定 action=Rebuild reason=no_progress_no_data elapsed={elapsedSinceResume:0.#}s positionAdvanced={positionAdvanced} rate={rate:0}");
+                return PlaybackResumeAction.Rebuild;
+            }
+            return PlaybackResumeAction.Wait;
         }
     }
 }

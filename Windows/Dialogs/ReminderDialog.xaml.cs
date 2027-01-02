@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Windows;
+using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient
 {
@@ -39,6 +40,7 @@ namespace LibmpvIptvClient
             TxtTitle.Text = _channel + " - " + _programTitle;
             TxtTime.Text = _startLocal.ToString("yyyy-MM-dd HH:mm") + " - " + _endLocal.ToString("HH:mm");
             TbPreAlert.Text = PreAlertSeconds.ToString(CultureInfo.InvariantCulture);
+            try { Logger.Debug($"[Reminder] 预约编辑对话框打开 ch={_channel} program={_programTitle} start={_startLocal:yyyy-MM-dd HH:mm:ss} end={_endLocal:yyyy-MM-dd HH:mm:ss} preAlertSeconds={PreAlertSeconds} action={Action} playMode={PlayMode} recordMode={RecordMode ?? ""} recordDurationMin={RecordDurationMin}"); } catch { }
         }
 
         protected override void OnSourceInitialized(EventArgs e)
@@ -60,6 +62,7 @@ namespace LibmpvIptvClient
             PlayMode = "default";
             RecordMode = null;
             RecordDurationMin = null;
+            try { Logger.Info($"[Reminder] 预约方式选择 ch={_channel} program={_programTitle} action=notify preAlertSeconds={PreAlertSeconds}"); } catch { }
             DialogResult = true;
         }
 
@@ -73,7 +76,12 @@ namespace LibmpvIptvClient
                 PlayMode = dlg.Mode;
                 RecordMode = null;
                 RecordDurationMin = null;
+                try { Logger.Info($"[Reminder] 预约方式选择 ch={_channel} program={_programTitle} action=play playMode={PlayMode} preAlertSeconds={PreAlertSeconds} start={_startLocal:yyyy-MM-dd HH:mm:ss}"); } catch { }
                 DialogResult = true;
+            }
+            else
+            {
+                try { Logger.Debug($"[Reminder] 用户取消选择自动播放方式 ch={_channel}"); } catch { }
             }
         }
 
@@ -95,7 +103,12 @@ namespace LibmpvIptvClient
                 Action = dlg.RecordingType == "back" ? "record_back" : "record_front";
                 RecordDurationMin = dlg.UseCustomDuration ? dlg.CustomDurationMin : null;
                 PlayMode = "default";
+                try { Logger.Info($"[Reminder] 预约方式选择 ch={_channel} program={_programTitle} action={Action} recordMode={RecordMode ?? ""} customDuration={dlg.UseCustomDuration} durationMin={RecordDurationMin} preAlertSeconds={PreAlertSeconds} start={_startLocal:yyyy-MM-dd HH:mm:ss} end={_endLocal:yyyy-MM-dd HH:mm:ss}"); } catch { }
                 DialogResult = true;
+            }
+            else
+            {
+                try { Logger.Debug($"[Reminder] 用户取消选择录制方式 ch={_channel}"); } catch { }
             }
         }
     }

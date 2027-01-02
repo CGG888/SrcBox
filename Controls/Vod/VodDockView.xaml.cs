@@ -194,6 +194,7 @@ namespace LibmpvIptvClient.Controls.Vod
             {
                 if (!vm.IsVisible) return;
                 vm.IsExpanded = true;
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 聚焦搜索输入框 keyword={vm.SearchText}");
             }
 
             try

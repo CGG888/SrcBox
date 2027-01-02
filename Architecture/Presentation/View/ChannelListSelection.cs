@@ -37,11 +37,17 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
 
                 if (match != null)
                 {
-                    if (!ReferenceEquals(list.SelectedItem, match)) list.SelectedItem = match;
+                    if (!ReferenceEquals(list.SelectedItem, match))
+                    {
+                        list.SelectedItem = match;
+                        LibmpvIptvClient.Diagnostics.Logger.Debug($"[Channel] 同步频道列表选中 channel={match.Name} matched=true");
+                    }
                 }
                 else if (list.SelectedItem is Channel)
                 {
+                    var previous = ((Channel)list.SelectedItem).Name;
                     list.SelectedItem = null;
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Channel] 清除频道列表选中 previous={previous} matched=false");
                 }
             }
             catch { }

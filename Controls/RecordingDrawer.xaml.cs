@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
+using LibmpvIptvClient.Diagnostics;
 using UserControl = System.Windows.Controls.UserControl;
 
 namespace LibmpvIptvClient.Controls
@@ -32,6 +33,7 @@ namespace LibmpvIptvClient.Controls
             try { CbFinalize.IsChecked = _config.RealtimeFinalizeEnabled; } catch { }
             try { TbFinalizeDelay.Text = Math.Max(0, _config.RealtimeFinalizeDelaySec).ToString(); } catch { }
             try { TbFinalizeKbps.Text = Math.Max(0, _config.RealtimeFinalizeMaxKBps).ToString(); } catch { }
+            try { Logger.Debug($"[Recording] 录制设置已载入 enabled={_config.Enabled} saveMode={_config.SaveMode} playChoice={_config.DefaultPlayChoice} dirTemplate={_config.DirTemplate} fileTemplate={_config.FileTemplate} verifyDir={_config.VerifyDirReady} growthTimeout={_config.GrowthTimeoutSec}s retry={_config.RetryCount} uploadConcurrency={_config.UploadMaxConcurrency} uploadRetry={_config.UploadRetry} uploadKBps={_config.UploadMaxKBps} resumeUpload={_config.ResumeUpload} realtimeInterval={_config.RealtimeUploadIntervalSec}s tempSuffix={_config.RemoteTempSuffix} finalize={_config.RealtimeFinalizeEnabled} finalizeDelay={_config.RealtimeFinalizeDelaySec}s finalizeKBps={_config.RealtimeFinalizeMaxKBps}"); } catch { }
         }
         public void Save(RecordingConfig config)
         {
@@ -52,17 +54,22 @@ namespace LibmpvIptvClient.Controls
             config.RealtimeFinalizeEnabled = CbFinalize.IsChecked == true;
             if (int.TryParse(TbFinalizeDelay.Text, out var fd)) config.RealtimeFinalizeDelaySec = Math.Max(0, fd);
             if (int.TryParse(TbFinalizeKbps.Text, out var fk)) config.RealtimeFinalizeMaxKBps = Math.Max(0, fk);
+            try { Logger.Info($"[Recording] 录制设置已应用 enabled={config.Enabled} saveMode={config.SaveMode} playChoice={config.DefaultPlayChoice} dirTemplate={config.DirTemplate} fileTemplate={config.FileTemplate} verifyDir={config.VerifyDirReady} growthTimeout={config.GrowthTimeoutSec}s retry={config.RetryCount} uploadConcurrency={config.UploadMaxConcurrency} uploadRetry={config.UploadRetry} uploadKBps={config.UploadMaxKBps} resumeUpload={config.ResumeUpload} realtimeInterval={config.RealtimeUploadIntervalSec}s tempSuffix={config.RemoteTempSuffix} finalize={config.RealtimeFinalizeEnabled} finalizeDelay={config.RealtimeFinalizeDelaySec}s finalizeKBps={config.RealtimeFinalizeMaxKBps}"); } catch { }
         }
         void BtnOpenUploadQueue_Click(object sender, RoutedEventArgs e)
         {
             try
             {
+                try { Logger.Info("[WebDAV] 用户从录制设置打开发送队列窗口"); } catch { }
                 var win = new UploadQueueWindow();
                 win.Owner = Window.GetWindow(this);
                 win.WindowStartupLocation = WindowStartupLocation.CenterOwner;
                 win.Show();
             }
-            catch { }
+            catch (Exception ex)
+            {
+                try { Logger.Warn($"[WebDAV] 打开上传队列窗口失败 error={ex.GetType().Name} message={ex.Message}"); } catch { }
+            }
         }
         void SelectByTag(System.Windows.Controls.ComboBox cb, string tag)
         {

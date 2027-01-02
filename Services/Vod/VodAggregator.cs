@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -115,12 +115,17 @@ namespace LibmpvIptvClient.Services.Vod
             var needle = VodText.Normalize(keyword);
             var sites = ResolveSites(settings, primaryOnly, siteIds);
             if (needle.Length == 0 || sites.Count == 0)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 聚合搜索跳过 keyword={keyword} page={page} sites={sites.Count} reason={(needle.Length == 0 ? "empty-keyword" : "no-sites")}");
                 return new VodSearchResult { Keyword = keyword ?? string.Empty };
+            }
 
             var currentPage = Math.Max(1, page);
             var signature = ComputeQuerySignature(settings, keyword, sites, yearToken, regionToken, genreToken, currentPage);
             var key = BuildCacheKey(settings, needle, sites, primaryOnly, yearToken, regionToken, genreToken, currentPage);
             if (_cache.TryGetValue(key, out var cached) && !cached.Expired)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 搜索完成（内存缓存） keyword={keyword} page={currentPage} sites={sites.Count} items={cached.Items.Count} fromCache=true");
                 return new VodSearchResult
                 {
                     Keyword = keyword,
@@ -130,9 +135,11 @@ namespace LibmpvIptvClient.Services.Vod
                     HasMore = cached.HasMore,
                     QuerySignature = signature
                 };
+            }
 
             if (VodListDiskCache.TryRead(key, out var snapshot) && snapshot != null)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 搜索完成（磁盘缓存，后台刷新） keyword={keyword} page={currentPage} sites={sites.Count} items={snapshot.Items.Count} stale=true");
                 ScheduleListRefresh(key, async () =>
                 {
                     await RunSearchAsync(settings!, keyword ?? string.Empty, needle, sites, yearToken, regionToken, genreToken, currentPage, key, null).ConfigureAwait(false);
@@ -151,6 +158,7 @@ namespace LibmpvIptvClient.Services.Vod
 
             // Lazy defers starting the shared task until after the dictionary entry exists, so a
             // synchronously completed search can remove its own entry without racing the insert.
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 发起聚合搜索 keyword={keyword} page={currentPage} sites={sites.Count} siteIds={string.Join(",", sites.Select(s => s.Id))} primaryOnly={primaryOnly} filters=year:{yearToken}|region:{regionToken}|genre:{genreToken}");
             var lazy = _inflightSearch.GetOrAdd(key, _ => new Lazy<Task<VodSearchResult>>(
                 () => RunSearchAsync(settings!, keyword ?? string.Empty, needle, sites, yearToken, regionToken, genreToken, currentPage, key, softDeadline),
                 LazyThreadSafetyMode.ExecutionAndPublication));
@@ -169,12 +177,14 @@ namespace LibmpvIptvClient.Services.Vod
             string key,
             TimeSpan? softDeadline)
         {
+            var watch = Stopwatch.StartNew();
             try
             {
                 // Another caller may have finished the same search between the cache check and registration.
                 if (_cache.TryGetValue(key, out var cached) && !cached.Expired)
                 {
                     _inflightSearch.TryRemove(key, out _);
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 聚合搜索命中并发缓存 keyword={keyword} page={currentPage} items={cached.Items.Count} elapsed={watch.ElapsedMilliseconds}ms");
                     return new VodSearchResult
                     {
                         Keyword = keyword,
@@ -208,6 +218,8 @@ namespace LibmpvIptvClient.Services.Vod
                             else pending.Add(sites[i].Id);
                         }
                         var partial = BuildSearchResult(settings, keyword, needle, sites, yearToken, regionToken, genreToken, currentPage, partialOutcomes);
+                        LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 搜索达到软截止，先返回部分结果 keyword={keyword} page={currentPage} sites={sites.Count} completed={partialOutcomes.Count} pending={pending.Count} pendingSites={string.Join(",", pending)} deadlineMs={softDeadline.Value.TotalMilliseconds:0} elapsed={watch.ElapsedMilliseconds}ms");
+                        LogSiteStatuses("搜索", keyword, currentPage, partial.Statuses);
                         partial = new VodSearchResult
                         {
                             Keyword = partial.Keyword,
@@ -229,11 +241,14 @@ namespace LibmpvIptvClient.Services.Vod
                 var result = BuildSearchResult(settings, keyword, needle, sites, yearToken, regionToken, genreToken, currentPage, outcomes);
                 StoreSearch(key, result);
                 _inflightSearch.TryRemove(key, out _);
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 搜索完成 keyword={keyword} page={currentPage} sites={sites.Count} items={result.Items.Count} okSites={result.Statuses.Count(s => s.Ok)} failedSites={result.Statuses.Count(s => !s.Ok)} elapsed={watch.ElapsedMilliseconds}ms");
+                LogSiteStatuses("搜索", keyword, currentPage, result.Statuses);
                 return result;
             }
-            catch
+            catch (Exception ex)
             {
                 _inflightSearch.TryRemove(key, out _);
+                LibmpvIptvClient.Diagnostics.Logger.Error($"[Vod] 聚合搜索异常 keyword={keyword} page={currentPage} sites={sites.Count} elapsed={watch.ElapsedMilliseconds}ms error={ex.Message}");
                 throw;
             }
         }
@@ -250,18 +265,22 @@ namespace LibmpvIptvClient.Services.Vod
             string? genreToken,
             int currentPage)
         {
+            var watch = Stopwatch.StartNew();
             try
             {
                 var outcomes = await allTask.ConfigureAwait(false);
                 var result = BuildSearchResult(settings, keyword, needle, sites, yearToken, regionToken, genreToken, currentPage, outcomes);
                 StoreSearch(key, result);
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 后台补全搜索完成 keyword={keyword} page={currentPage} sites={sites.Count} items={result.Items.Count} okSites={result.Statuses.Count(s => s.Ok)} failedSites={result.Statuses.Count(s => !s.Ok)} elapsed={watch.ElapsedMilliseconds}ms");
+                LogSiteStatuses("搜索", keyword, currentPage, result.Statuses);
                 var signature = ComputeQuerySignature(settings, keyword, sites, yearToken, regionToken, genreToken, currentPage);
                 try { SearchPatched?.Invoke(new VodSearchPatch(signature, keyword, result)); }
                 catch { /* A subscriber failure must not break the fan-out completion. */ }
             }
-            catch
+            catch (Exception ex)
             {
                 // Best effort: the partial result already reached the caller.
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 后台补全搜索失败 keyword={keyword} page={currentPage} elapsed={watch.ElapsedMilliseconds}ms error={ex.Message}");
             }
             finally
             {
@@ -341,13 +360,18 @@ namespace LibmpvIptvClient.Services.Vod
             if (!string.IsNullOrEmpty(siteId))
                 sites = sites.Where(s => string.Equals(s.Id, siteId, StringComparison.Ordinal)).ToList();
             var site = sites.FirstOrDefault(s => s.Primary) ?? sites.FirstOrDefault();
-            if (site == null) return new VodSearchResult();
+            if (site == null)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 载入主源最新跳过 siteId={siteId} page={page} reason=no-enabled-site");
+                return new VodSearchResult();
+            }
 
             var currentPage = Math.Max(1, page);
             var latestKey = "latest|" + BuildCacheKey(settings!, string.Empty, new[] { site }, false, yearToken, regionToken, genreToken, currentPage)
                             + "|" + (VodAdultProtection.IsActive(settings) ? "a" : "n");
             if (_listCache.TryGetValue(latestKey, out var cachedLatest) && !cachedLatest.Expired)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 载入主源最新完成（内存缓存） site={site.Name} siteId={site.Id} page={currentPage} items={cachedLatest.Items.Count} hasMore={cachedLatest.HasMore}");
                 return new VodSearchResult
                 {
                     Items = VodAdultContentFilter.Filter(cachedLatest.Items, settings),
@@ -359,6 +383,7 @@ namespace LibmpvIptvClient.Services.Vod
 
             if (VodListDiskCache.TryRead(latestKey, out var snapshot) && snapshot != null)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 载入主源最新完成（磁盘缓存，后台刷新） site={site.Name} siteId={site.Id} page={currentPage} items={snapshot.Items.Count} stale=true");
                 ScheduleListRefresh(latestKey, () => RefreshLatestAsync(
                     settings!, site, currentPage, yearToken, regionToken, genreToken, latestKey, CancellationToken.None));
                 return new VodSearchResult
@@ -390,6 +415,7 @@ namespace LibmpvIptvClient.Services.Vod
             var provider = _providerFactory(site.Format);
             if (provider == null)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 载入主源最新失败 site={site.Name} siteId={site.Id} page={currentPage} reason=unsupported-format format={site.Format}");
                 return new VodSearchResult
                 {
                     Statuses = new List<VodSearchStatus>
@@ -404,6 +430,7 @@ namespace LibmpvIptvClient.Services.Vod
             {
                 if (IsCoolingDown(site))
                 {
+                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 载入主源最新跳过 site={site.Name} siteId={site.Id} page={currentPage} reason=cooling-down elapsed={watch.ElapsedMilliseconds}ms");
                     return new VodSearchResult
                     {
                         Statuses = new List<VodSearchStatus>
@@ -429,6 +456,7 @@ namespace LibmpvIptvClient.Services.Vod
                     Statuses = statuses,
                     HasMore = hasMore
                 });
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 载入主源最新完成 site={site.Name} siteId={site.Id} page={currentPage} items={limited.Count} hasMore={hasMore} elapsed={watch.ElapsedMilliseconds}ms");
                 return new VodSearchResult
                 {
                     Items = limited,
@@ -444,6 +472,7 @@ namespace LibmpvIptvClient.Services.Vod
             {
                 if (ex is TimeoutException or OperationCanceledException or System.Net.Http.HttpRequestException)
                     RecordSiteFailure(site);
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 载入主源最新失败 site={site.Name} siteId={site.Id} page={currentPage} elapsed={watch.ElapsedMilliseconds}ms error={ex.Message}");
                 return new VodSearchResult
                 {
                     Statuses = new List<VodSearchStatus>
@@ -474,7 +503,11 @@ namespace LibmpvIptvClient.Services.Vod
             }
         }
 
-        void RecordSiteSuccess(VodSite site) => _siteHealth.TryRemove(SiteHealthKey(site), out _);
+        void RecordSiteSuccess(VodSite site)
+        {
+            if (_siteHealth.TryRemove(SiteHealthKey(site), out _))
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 站点恢复正常 site={site.Name} siteId={site.Id}");
+        }
 
         void RecordSiteFailure(VodSite site)
         {
@@ -486,6 +519,7 @@ namespace LibmpvIptvClient.Services.Vod
                 {
                     health.RetryAfterUtc = DateTime.UtcNow + SiteCooldown;
                     health.Failures = 0;
+                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 站点连续失败进入冷却 site={site.Name} siteId={site.Id} failures={SiteFailureThreshold} cooldown={SiteCooldown.TotalSeconds:0}s api={site.Api}");
                 }
             }
         }
@@ -569,6 +603,7 @@ namespace LibmpvIptvClient.Services.Vod
                                    + "|" + (VodAdultProtection.IsActive(settings) ? "a" : "n");
             if (_listCache.TryGetValue(categoryKeyCache, out var cachedCategory) && !cachedCategory.Expired)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 分类加载完成（内存缓存） category={canonical.Key} secondary={secondaryKey} page={currentPage} items={cachedCategory.Items.Count} hasMore={cachedCategory.HasMore}");
                 return new VodCategoryResult
                 {
                     Items = VodAdultContentFilter.Filter(cachedCategory.Items, settings),
@@ -580,6 +615,7 @@ namespace LibmpvIptvClient.Services.Vod
 
             if (VodListDiskCache.TryRead(categoryKeyCache, out var snapshot) && snapshot != null)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 分类加载完成（磁盘缓存，后台刷新） category={canonical.Key} secondary={secondaryKey} page={currentPage} items={snapshot.Items.Count} stale=true");
                 ScheduleListRefresh(categoryKeyCache, () => RefreshCategoryAsync(
                     settings!, canonical, sites, currentPage, secondaryKey, yearToken, regionToken, genreToken,
                     categoryKeyCache, VodAdultProtection.IsActive(settings), CancellationToken.None));
@@ -614,6 +650,7 @@ namespace LibmpvIptvClient.Services.Vod
             bool filterAdult,
             CancellationToken cancellationToken)
         {
+            var watch = Stopwatch.StartNew();
             using var gate = new SemaphoreSlim(MaxConcurrency, MaxConcurrency);
             var timeout = Math.Clamp(settings.TimeoutSeconds, 3, 30);
             var tasks = sites.Select(site =>
@@ -657,6 +694,10 @@ namespace LibmpvIptvClient.Services.Vod
                     HasMore = hasMore
                 });
             }
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 分类加载完成 category={canonical.Key} secondary={secondaryKey} page={currentPage} sites={sites.Count} items={sorted.Count} okSites={statuses.Count(s => s.Ok)} failedSites={statuses.Count(s => !s.Ok)} subCategories={subCategories.Count} hasMore={hasMore} elapsed={watch.ElapsedMilliseconds}ms");
+            LogSiteStatuses("分类", string.Empty, currentPage, statuses);
+            if (!statuses.Any(s => s.Ok))
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 分类加载无可用站点结果 category={canonical.Key} secondary={secondaryKey} page={currentPage} sites={sites.Count} elapsed={watch.ElapsedMilliseconds}ms");
             return new VodCategoryResult
             {
                 Items = sorted,
@@ -941,25 +982,48 @@ namespace LibmpvIptvClient.Services.Vod
         /// </summary>
         public async Task<VodItem?> LoadDetailAsync(VodSettings? settings, VodSourceRef source, CancellationToken cancellationToken)
         {
-            if (settings == null || source == null || string.IsNullOrWhiteSpace(source.VodId)) return null;
+            if (settings == null || source == null || string.IsNullOrWhiteSpace(source.VodId))
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 详情加载跳过 site={source?.SiteName} siteId={source?.SiteId} vodId={source?.VodId} reason=missing-arguments");
+                return null;
+            }
             var site = settings.Sites?.FirstOrDefault(s => string.Equals(s.Id, source.SiteId, StringComparison.Ordinal));
-            if (site == null || !site.Enabled) return null;
+            if (site == null || !site.Enabled)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 详情加载跳过 site={source.SiteName} siteId={source.SiteId} vodId={source.VodId} reason={(site == null ? "site-missing" : "site-disabled")}");
+                return null;
+            }
             var provider = _providerFactory(site.Format);
-            if (provider == null) return null;
+            if (provider == null)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 详情加载跳过 site={site.Name} siteId={site.Id} vodId={source.VodId} reason=unsupported-format format={site.Format}");
+                return null;
+            }
 
             var timeout = Math.Clamp(settings.TimeoutSeconds, VodSettings.MinTimeoutSeconds, VodSettings.MaxTimeoutSeconds);
+            var watch = Stopwatch.StartNew();
             try
             {
                 var detail = await provider.LoadDetailAsync(site, source.VodId, timeout, cancellationToken).ConfigureAwait(false);
-                return VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(detail) ? null : detail;
+                if (VodAdultProtection.IsActive(settings) && VodAdultContentFilter.IsAdult(detail))
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 详情因成人保护被拦截 site={site.Name} siteId={site.Id} vodId={source.VodId} title={detail?.Title} elapsed={watch.ElapsedMilliseconds}ms");
+                    return null;
+                }
+                if (detail == null)
+                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 详情加载无结果 site={site.Name} siteId={site.Id} vodId={source.VodId} elapsed={watch.ElapsedMilliseconds}ms");
+                else
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 详情加载成功 site={site.Name} siteId={site.Id} vodId={source.VodId} title={detail.Title} elapsed={watch.ElapsedMilliseconds}ms");
+                return detail;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 详情加载超时 site={site.Name} siteId={site.Id} vodId={source.VodId} elapsed={watch.ElapsedMilliseconds}ms");
                 return null;
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] detail load failed ({site.Name}): {ex.Message}");
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 详情加载失败 site={site.Name} siteId={site.Id} vodId={source.VodId} elapsed={watch.ElapsedMilliseconds}ms error={ex.Message}");
                 return null;
             }
         }
@@ -969,9 +1033,10 @@ namespace LibmpvIptvClient.Services.Vod
             _ = Task.Run(async () =>
             {
                 try { await refresh().ConfigureAwait(false); }
-                catch
+                catch (Exception ex)
                 {
                     // Background refresh failures keep the old snapshot intact; the next visit retries.
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 列表后台刷新失败 key={key} error={ex.Message}");
                 }
                 finally { _refreshingLists.TryRemove(key, out _); }
             });
@@ -1000,6 +1065,13 @@ namespace LibmpvIptvClient.Services.Vod
             // Disk snapshots are keyed by signature, so stale entries would already miss; still drop
             // them so protected/removed site content does not linger on disk.
             _ = Task.Run(() => VodListDiskCache.Clear());
+            LibmpvIptvClient.Diagnostics.Logger.Info("[Vod] 聚合缓存已清空 action=clear-cache");
+        }
+
+        static void LogSiteStatuses(string action, string keyword, int page, IReadOnlyList<VodSearchStatus> statuses)
+        {
+            foreach (var status in statuses)
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 站点{action} site={status.SiteName} siteId={status.SiteId} keyword={keyword} page={page} ok={status.Ok} count={status.Count} elapsed={status.ElapsedMs}ms message={status.Message}");
         }
 
         sealed class ListCacheEntry

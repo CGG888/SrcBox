@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Windows;
 using System.Windows.Threading;
+using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient.Helpers
 {
@@ -33,10 +34,14 @@ namespace LibmpvIptvClient.Helpers
                     CenterOverMain();
                     _instance.Topmost = true;
                     _instance.Activate();
+                    try { Logger.Debug("[Reminder] 激活已打开的预约列表窗口"); } catch { }
                     return;
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                try { Logger.Warn($"[Reminder] 激活预约列表窗口失败 error={ex.GetType().Name} message={ex.Message}"); } catch { }
+            }
             try
             {
                 _instance = new ReminderListWindow();
@@ -79,8 +84,12 @@ namespace LibmpvIptvClient.Helpers
                 _timer.Tick += Timer_Tick;
                 _autoFollow = true;
                 _timer.Start();
+                try { Logger.Info($"[Reminder] 预约列表窗口已打开 fullscreenTopmost={isFs} owner={(_instance.Owner != null)} topmost={_instance.Topmost}"); } catch { }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                try { Logger.Error($"[Reminder] 打开预约列表窗口失败 error={ex.GetType().Name} message={ex.Message}"); } catch { }
+            }
         }
         private static void Timer_Tick(object? sender, System.EventArgs e)
         {

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
@@ -143,10 +143,11 @@ namespace LibmpvIptvClient.Services.Vod
                     });
                     if (entries.Count > MaxEntries) entries.RemoveRange(MaxEntries, entries.Count - MaxEntries);
                     _entries = entries;
-                    if (Persist(entries))
+                    if (Persist(entries, title))
                     {
                         RememberFileStampLocked();
                         savedKey = key;
+                        LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 保存观看进度 title={title} site={siteName} siteId={siteId} line={lineIndex} episode={episodeIndex} seconds={seconds:0.0} path={_path}");
                     }
                 }
                 finally
@@ -167,7 +168,8 @@ namespace LibmpvIptvClient.Services.Vod
             {
                 var entries = Entries();
                 if (entries.RemoveAll(e => string.Equals(e.Key, key, StringComparison.Ordinal)) == 0) return;
-                Persist(entries);
+                if (Persist(entries, title))
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 已删除观看进度 title={title} key={key} path={_path}");
             }
         }
 
@@ -232,7 +234,7 @@ namespace LibmpvIptvClient.Services.Vod
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] resume store unreadable: {ex.Message}");
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 观看进度文件读取失败 path={_path} error={ex.Message}");
                 return null;
             }
         }
@@ -305,7 +307,7 @@ namespace LibmpvIptvClient.Services.Vod
             }
         }
 
-        bool Persist(List<VodResumeEntry> entries)
+        bool Persist(List<VodResumeEntry> entries, string? title = null)
         {
             string? temp = null;
             try
@@ -321,7 +323,7 @@ namespace LibmpvIptvClient.Services.Vod
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] resume store not writable: {ex.Message}");
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 观看进度保存失败 title={title} path={_path} error={ex.Message}");
                 return false;
             }
             finally

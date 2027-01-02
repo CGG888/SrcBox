@@ -80,13 +80,22 @@ namespace LibmpvIptvClient.Services
             {
                 var owner = ResolveOwner(channel);
                 // The channel claims a gateway owner that cannot be resolved: never play it bare.
-                if (owner == null) return GatewayPlaybackUrl.Blocked();
+                if (owner == null)
+                {
+                    Diagnostics.Logger.Warn($"[Gateway] 播放地址被阻止 reason=owner-unresolved channel='{channel.Name}' ownerSourceId={channel.OwnerSourceId} url={raw}");
+                    return GatewayPlaybackUrl.Blocked();
+                }
                 return Resolve(owner, raw);
             }
             // No owner marker: either an ordinary channel or a URL without channel context.
             // Ordinary sources stay exactly as they were; a URL aimed at a protected gateway
             // origin cannot be played without owner-aware signing.
-            if (IsProtectedOriginUrl(raw)) return GatewayPlaybackUrl.Blocked();
+            if (IsProtectedOriginUrl(raw))
+            {
+                Diagnostics.Logger.Warn($"[Gateway] 播放地址被阻止 reason=protected-origin-without-owner channel='{channel?.Name}' url={raw}");
+                return GatewayPlaybackUrl.Blocked();
+            }
+            Diagnostics.Logger.Debug($"[Gateway] 播放地址无需签名 channel='{channel?.Name}' url={raw}");
             return GatewayPlaybackUrl.Allowed(raw);
         }
 
@@ -97,24 +106,43 @@ namespace LibmpvIptvClient.Services
         {
             var raw = rawUrl ?? "";
             if (source?.Gateway == null || source.Gateway.Type != GatewayType.Rtp2Httpd)
+            {
+                Diagnostics.Logger.Debug($"[Gateway] 播放地址无需签名 source='{source?.Name}' type={source?.Gateway?.Type.ToString() ?? "none"} url={raw}");
                 return GatewayPlaybackUrl.Allowed(raw);
+            }
             if (!IsProtectedRtp(source))
+            {
+                Diagnostics.Logger.Debug($"[Gateway] 播放地址无需签名 source='{source.Name}' type=Rtp2Httpd reason=not-protected url={raw}");
                 return GatewayPlaybackUrl.Allowed(raw);
+            }
 
             // A protected source is only allowed to talk to its bound origin with its own token.
             if (!GatewayUrlPolicy.IsSameOriginUrl(raw, source.Gateway.Origin))
+            {
+                Diagnostics.Logger.Warn($"[Gateway] 播放地址被阻止 reason=origin-mismatch source='{source.Name}' origin={source.Gateway.Origin} url={raw}");
                 return GatewayPlaybackUrl.Blocked();
+            }
             var secret = GatewayCredentialCodec.Unprotect(source.Gateway.ProtectedToken);
             if (secret.State != GatewaySecretState.Valid || string.IsNullOrEmpty(secret.Token))
+            {
+                Diagnostics.Logger.Warn($"[Gateway] 播放地址被阻止 reason=credential-{secret.State} source='{source.Name}' url={raw}");
                 return GatewayPlaybackUrl.Blocked();
+            }
             var issued = GatewayUrlPolicy.IssueUrl(source.Gateway, secret.Token, raw);
             if (!GatewayUrlPolicy.IsSameOriginUrl(issued, source.Gateway.Origin))
+            {
+                Diagnostics.Logger.Warn($"[Gateway] 播放地址被阻止 reason=issued-origin-mismatch source='{source.Name}' url={issued}");
                 return GatewayPlaybackUrl.Blocked();
+            }
             // Verify that a token parameter really made it into the final URL (IssueUrl may
             // have returned the raw value when it could not parse it).
             var stripped = GatewayUrlPolicy.StripRtpToken(issued, source.Gateway.Origin);
             if (string.Equals(stripped, issued, StringComparison.Ordinal))
+            {
+                Diagnostics.Logger.Warn($"[Gateway] 播放地址被阻止 reason=token-not-attached source='{source.Name}' url={issued}");
                 return GatewayPlaybackUrl.Blocked();
+            }
+            Diagnostics.Logger.Debug($"[Gateway] 播放地址已签名 source='{source.Name}' url={issued}");
             return GatewayPlaybackUrl.Allowed(issued);
         }
 

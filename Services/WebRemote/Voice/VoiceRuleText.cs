@@ -61,6 +61,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                 rules.Add(new VoiceRule { Kind = kind, Phrases = phrases, Action = action, Target = target });
             }
 
+            Diagnostics.Logger.Debug($"[Voice] 自定义语音规则解析完成 count={rules.Count}");
             return rules;
         }
 

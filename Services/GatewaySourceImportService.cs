@@ -76,13 +76,21 @@ namespace LibmpvIptvClient.Services
             CancellationToken cancellationToken)
         {
             var name = (displayName ?? "").Trim();
-            if (name.Length == 0) return new GatewayImportResult { Outcome = GatewayImportOutcome.NameRequired };
+            if (name.Length == 0)
+            {
+                Diagnostics.Logger.Warn($"[Gateway] 导入校验失败 reason=name-required type={type} url={canonicalPlaylistUri?.AbsoluteUri}");
+                return new GatewayImportResult { Outcome = GatewayImportOutcome.NameRequired };
+            }
             if (name.Length > 120) name = name.Substring(0, 120);
             var expectedPath = type == GatewayType.Rtp2Httpd ? "/playlist.m3u" : "/iptv.m3u";
             if (!GatewayUrlPolicy.TryGetHttpUri(canonicalPlaylistUri?.AbsoluteUri, out var canonical) ||
                 !string.IsNullOrEmpty(canonical.Query) || !string.IsNullOrEmpty(canonical.Fragment) ||
                 !string.Equals(canonical.AbsolutePath, expectedPath, StringComparison.Ordinal))
+            {
+                Diagnostics.Logger.Warn($"[Gateway] 导入校验失败 reason=invalid-request type={type} url={canonicalPlaylistUri?.AbsoluteUri} expectedPath={expectedPath}");
                 return new GatewayImportResult { Outcome = GatewayImportOutcome.InvalidRequest };
+            }
+            Diagnostics.Logger.Info($"[Gateway] 开始导入 type={type} url={canonical.AbsoluteUri} name='{name}' hasToken={!string.IsNullOrEmpty(transientToken)}");
 
             await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
@@ -91,7 +99,10 @@ namespace LibmpvIptvClient.Services
                 var key = CanonicalSourceKey(canonical.AbsoluteUri);
                 var existing = FindExisting(key);
                 if (existing?.Gateway != null)
+                {
+                    Diagnostics.Logger.Info($"[Gateway] 导入跳过 reason=already-imported type={type} url={canonical.AbsoluteUri} name='{existing.Name}'");
                     return new GatewayImportResult { Outcome = GatewayImportOutcome.AlreadyImported, Source = existing };
+                }
 
                 GatewayBinding? binding = null;
                 if (type == GatewayType.Rtp2Httpd)
@@ -101,7 +112,11 @@ namespace LibmpvIptvClient.Services
                     if (!string.IsNullOrEmpty(transientToken))
                     {
                         try { protectedToken = GatewayCredentialCodec.Protect(transientToken); }
-                        catch { return new GatewayImportResult { Outcome = GatewayImportOutcome.CredentialInvalid }; }
+                        catch (Exception ex)
+                        {
+                            Diagnostics.Logger.Warn($"[Gateway] 导入失败 reason=credential-protect-failed type={type} url={canonical.AbsoluteUri} error={ex.GetType().Name} message={ex.Message}");
+                            return new GatewayImportResult { Outcome = GatewayImportOutcome.CredentialInvalid };
+                        }
                     }
                     binding = new GatewayBinding
                     {
@@ -117,19 +132,29 @@ namespace LibmpvIptvClient.Services
                     // source, its cache, EPG requests or playback URLs.
                     binding = new GatewayBinding { Type = type, Origin = origin };
                 }
-                else return new GatewayImportResult { Outcome = GatewayImportOutcome.InvalidRequest };
+                else
+                {
+                    Diagnostics.Logger.Warn($"[Gateway] 导入校验失败 reason=unsupported-type type={type} url={canonical.AbsoluteUri}");
+                    return new GatewayImportResult { Outcome = GatewayImportOutcome.InvalidRequest };
+                }
 
                 var fetch = type == GatewayType.Rtp2Httpd
                     ? await _playlists.FetchAsync(binding, canonical, cancellationToken).ConfigureAwait(false)
                     : await _playlists.FetchOmniAsync(canonical, cancellationToken).ConfigureAwait(false);
                 if (!fetch.Success)
+                {
+                    Diagnostics.Logger.Warn($"[Gateway] 导入失败 reason=playlist-fetch type={type} url={canonical.AbsoluteUri} failure={fetch.Failure}");
                     return new GatewayImportResult { Outcome = MapFailure(fetch.Failure) };
+                }
 
                 // Re-check after the network await: another import can only enter the gate after us,
                 // but settings may have been edited elsewhere while validation was in flight.
                 existing = FindExisting(key);
                 if (existing?.Gateway != null)
+                {
+                    Diagnostics.Logger.Info($"[Gateway] 导入跳过 reason=already-imported-after-fetch type={type} url={canonical.AbsoluteUri} name='{existing.Name}'");
                     return new GatewayImportResult { Outcome = GatewayImportOutcome.AlreadyImported, Source = existing };
+                }
 
                 var declaredEpg = ResolveImportedEpgUrl(fetch.SafeTvgUrl);
                 var upgradingManual = existing != null;
@@ -162,12 +187,14 @@ namespace LibmpvIptvClient.Services
                         source.Gateway = backup.Gateway;
                     }
                     else savedSources.Remove(source);
+                    Diagnostics.Logger.Warn($"[Gateway] 导入失败 reason=save-failed type={type} url={canonical.AbsoluteUri} name='{name}' upgradingManual={upgradingManual}");
                     return new GatewayImportResult { Outcome = GatewayImportOutcome.SaveFailed };
                 }
                 if (backup != null) _upgradeBackups[source.Id] = backup;
                 if (privateRtp)
                 {
                     M3UCacheService.Instance.RemoveCache(source.Url);
+                    Diagnostics.Logger.Debug($"[Gateway] 受保护源已清除旧缓存 url={source.Url}");
                 }
                 else
                 {
@@ -176,11 +203,13 @@ namespace LibmpvIptvClient.Services
                         await M3UCacheService.Instance.SaveToCacheAsync(
                             source.Url, fetch.Channels, null, null, fetch.SafeTvgUrl).ConfigureAwait(false);
                     }
-                    catch
+                    catch (Exception ex)
                     {
                         // The source is already committed; the standard loader can refetch it.
+                        Diagnostics.Logger.Warn($"[Gateway] 导入源缓存写入失败 url={source.Url} error={ex.GetType().Name} message={ex.Message}");
                     }
                 }
+                Diagnostics.Logger.Info($"[Gateway] 导入成功 type={type} url={source.Url} name='{source.Name}' channels={fetch.Channels.Count} upgradingManual={upgradingManual} credentialProtected={privateRtp} epg={(string.IsNullOrEmpty(source.EpgUrl) ? "none" : source.EpgUrl)}");
                 return new GatewayImportResult
                 {
                     Outcome = GatewayImportOutcome.Imported,
@@ -218,13 +247,18 @@ namespace LibmpvIptvClient.Services
             M3UCacheService.Instance.RemoveCache(source.Url);
             var savedOk = AppSettings.Current?.TrySave() ?? false;
             if (savedOk) _upgradeBackups.Remove(source.Id);
+            Diagnostics.Logger.Info($"[Gateway] 导入回滚 outcome={(savedOk ? "ok" : "save-failed")} name='{source.Name}' url={source.Url} upgraded={wasUpgrade}");
             return savedOk;
         }
 
         /// <summary>Drop the remembered pre-upgrade manual source after the standard loader succeeds.</summary>
         public void CommitImported(M3uSource? source)
         {
-            if (source != null) _upgradeBackups.Remove(source.Id);
+            if (source != null)
+            {
+                var upgraded = _upgradeBackups.Remove(source.Id);
+                Diagnostics.Logger.Debug($"[Gateway] 导入已提交 name='{source.Name}' url={source.Url} upgraded={upgraded}");
+            }
         }
 
         private static string ResolveImportedEpgUrl(string? declaredSafeEpgUrl)

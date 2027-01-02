@@ -25,6 +25,8 @@ namespace LibmpvIptvClient.Controls
             TbUrl.Text = string.Join(Environment.NewLine, config.GetEffectiveUrls());
             TbRefresh.Text = config.RefreshIntervalHours.ToString(CultureInfo.InvariantCulture);
             CbSmartMatch.IsChecked = config.EnableSmartMatch;
+            LibmpvIptvClient.Diagnostics.Logger.Debug(
+                $"[EPG] 载入 EPG 设置 enabled={config.Enabled} urls={string.Join(";", config.GetEffectiveUrls())} intervalHours={config.RefreshIntervalHours} smartMatch={config.EnableSmartMatch}");
         }
 
         public void Save(EpgConfig config)
@@ -38,6 +40,8 @@ namespace LibmpvIptvClient.Controls
                 config.RefreshIntervalHours = Math.Max(0.1, val);
             }
             config.EnableSmartMatch = CbSmartMatch.IsChecked == true;
+            LibmpvIptvClient.Diagnostics.Logger.Info(
+                $"[EPG] 保存 EPG 设置 enabled={config.Enabled} url={config.Url} extraUrls={string.Join(";", config.Urls)} urls={string.Join(";", config.GetEffectiveUrls())} intervalHours={config.RefreshIntervalHours} smartMatch={config.EnableSmartMatch}");
         }
 
         public bool HasChanges(EpgConfig original)
@@ -78,9 +82,13 @@ namespace LibmpvIptvClient.Controls
                     FileName = e.Uri.AbsoluteUri,
                     UseShellExecute = true
                 });
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[EPG] 打开 EPG 帮助链接 url={e.Uri.AbsoluteUri}");
                 e.Handled = true;
             }
-            catch { }
+            catch (Exception ex)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[EPG] 打开 EPG 帮助链接失败 url={e.Uri.AbsoluteUri} error={ex.GetType().Name} message={ex.Message}");
+            }
         }
     }
 }

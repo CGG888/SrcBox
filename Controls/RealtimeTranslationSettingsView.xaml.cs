@@ -24,6 +24,7 @@ namespace LibmpvIptvClient.Controls
         {
             InitializeComponent();
             DataContext = _viewModel;
+            Diagnostics.Logger.Debug("[RealtimeSubtitle] 实时字幕设置视图已创建");
             _viewModel.StyleChanged += (_, _) => UpdatePreview();
             _viewModel.SelectedProviderChanged += (_, _) =>
             {
@@ -43,6 +44,7 @@ namespace LibmpvIptvClient.Controls
 
         public void LoadSettings(RealtimeTranslationConfig? settings)
         {
+            Diagnostics.Logger.Debug($"[RealtimeSubtitle] 实时字幕设置视图加载配置 enabled={settings?.Enabled ?? false} source={settings?.SourceLanguage ?? ""} target={settings?.TargetLanguage ?? ""} providers={settings?.Providers.Count ?? 0}");
             _viewModel.LoadFrom(settings);
             SyncSecretBoxes();
             UpdatePreview();
@@ -104,6 +106,7 @@ namespace LibmpvIptvClient.Controls
             catch (Exception ex)
             {
                 TxtAsrModelStatus.Text = ex.Message;
+                Diagnostics.Logger.Warn($"[RealtimeSubtitle] 语音模型状态刷新失败 error={ex.GetType().Name}: {ex.Message}");
             }
         }
 
@@ -136,6 +139,7 @@ namespace LibmpvIptvClient.Controls
 
         private void BtnAddPreset_Click(object sender, RoutedEventArgs e)
         {
+            Diagnostics.Logger.Debug("[Translation] 打开翻译提供方预设菜单");
             var menu = new ContextMenu();
             AddPresetGroup(menu, "free", Localizer.S("RealtimeTranslation_GroupFree", "Free / Trial"));
             AddPresetGroup(menu, "local", Localizer.S("RealtimeTranslation_GroupLocal", "Local"));
@@ -179,13 +183,13 @@ namespace LibmpvIptvClient.Controls
         private async void BtnTestProvider_Click(object sender, RoutedEventArgs e)
         {
             try { await _viewModel.TestSelectedAsync(); }
-            catch { }
+            catch (Exception ex) { Diagnostics.Logger.Warn($"[Translation] 翻译提供方测试按钮异常 error={ex.GetType().Name}: {ex.Message}"); }
         }
 
         private async void BtnDiscoverModels_Click(object sender, RoutedEventArgs e)
         {
             try { await _viewModel.DiscoverModelsAsync(); }
-            catch { }
+            catch (Exception ex) { Diagnostics.Logger.Warn($"[Translation] 翻译模型发现按钮异常 error={ex.GetType().Name}: {ex.Message}"); }
         }
 
         private void BtnResetUsage_Click(object sender, RoutedEventArgs e) => _viewModel.ResetSelectedUsage();
@@ -196,6 +200,7 @@ namespace LibmpvIptvClient.Controls
         {
             if (VoiceModelStore.IsInstalled(null))
             {
+                Diagnostics.Logger.Info($"[Voice] 语音模型已安装，跳过下载 directory={VoiceModelStore.Resolve(null)}");
                 try
                 {
                     ModernMessageBox.Show(Window.GetWindow(this),
@@ -209,17 +214,20 @@ namespace LibmpvIptvClient.Controls
 
             try
             {
+                Diagnostics.Logger.Info($"[Voice] 用户打开语音模型下载窗口 directory={VoiceModelStore.Resolve(null)} totalMegabytes={VoiceModelStore.TotalMegabytes}");
                 var dialog = new VoiceModelDownloadWindow { Owner = Window.GetWindow(this) };
                 dialog.ShowDialog();
                 UpdateAsrStatus();
                 if (dialog.Failure != null)
                 {
+                    Diagnostics.Logger.Warn($"[Voice] 语音模型下载窗口返回失败 error={dialog.Failure}");
                     ModernMessageBox.Show(Window.GetWindow(this), dialog.Failure,
                         Localizer.S("Common_Tips", "Tips"), MessageBoxButton.OK);
                 }
             }
             catch (Exception ex)
             {
+                Diagnostics.Logger.Warn($"[Voice] 语音模型下载窗口异常 error={ex.GetType().Name}: {ex.Message}");
                 try
                 {
                     ModernMessageBox.Show(Window.GetWindow(this), ex.Message,

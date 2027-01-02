@@ -140,6 +140,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             // relay does not archive: the seek then produced a one second window and playback stopped.
             var hours = Math.Max(1, Math.Min(LibmpvIptvClient.Services.ArchiveWindow.MaxHours, durationHours));
             var min = max.AddHours(-hours);
+            if (durationHours > hours || durationHours < 1)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug(
+                    $"[Timeshift] 时移时长已收敛 configuredHours={durationHours} effectiveHours={hours} maxHours={LibmpvIptvClient.Services.ArchiveWindow.MaxHours}");
+            }
 
             var start = max;
             var cursor = Math.Max(0, (max - min).TotalSeconds);

@@ -49,11 +49,19 @@ namespace LibmpvIptvClient.Services.Vod
         {
             if (string.IsNullOrWhiteSpace(url)) return Task.FromResult<BitmapImage?>(null);
             var absolute = Normalize(url);
-            if (absolute == null) return Task.FromResult<BitmapImage?>(null);
+            if (absolute == null)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 海报地址无效，跳过加载 url={url}");
+                return Task.FromResult<BitmapImage?>(null);
+            }
 
             var resolved = DoubanProxyResolver.ResolveImageUrl(absolute, AppSettings.Current?.Vod);
             var width = Math.Clamp(decodePixelWidth, 64, 960);
-            if (IsRecentFailure(resolved)) return Task.FromResult<BitmapImage?>(null);
+            if (IsRecentFailure(resolved))
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 海报命中失败缓存，跳过加载 url={resolved}");
+                return Task.FromResult<BitmapImage?>(null);
+            }
             if (Cache.Count > MaxEntries) TrimCache();
 
             var key = resolved + "|" + width;
@@ -80,7 +88,7 @@ namespace LibmpvIptvClient.Services.Vod
             {
                 Cache.TryRemove(key, out _);
                 Failures[url] = DateTime.UtcNow + FailureTtl;
-                Diagnostics.Logger.Debug($"[Vod] poster unavailable ({url})");
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 海报加载失败，记录短期失败缓存 url={url} ttlSeconds={FailureTtl.TotalSeconds:0}");
             }
             return bitmap;
         }
@@ -114,7 +122,7 @@ namespace LibmpvIptvClient.Services.Vod
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Debug($"[Vod] poster load failed ({resolvedUrl}): {ex.Message}");
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 海报加载异常 url={resolvedUrl} error={ex.Message}");
                 return null;
             }
         }
@@ -135,6 +143,10 @@ namespace LibmpvIptvClient.Services.Vod
                 {
                     var payload = bytes;
                     _ = Task.Run(() => VodPosterDiskCache.Write(resolvedUrl, payload));
+                }
+                else
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 海报下载无可用候选 url={resolvedUrl} originalUrl={originalUrl}");
                 }
                 return bytes;
             }
@@ -202,7 +214,7 @@ namespace LibmpvIptvClient.Services.Vod
                             .ConfigureAwait(false);
                         if (!response.IsSuccessStatusCode)
                         {
-                            Diagnostics.Logger.Debug($"[Vod] poster http {(int)response.StatusCode} ({url})");
+                            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 海报下载失败 url={url} status={(int)response.StatusCode} attempt={attempt}");
                             if (attempt < DownloadAttempts && IsTransient(response.StatusCode))
                             {
                                 await Task.Delay(150).ConfigureAwait(false);
@@ -214,7 +226,7 @@ namespace LibmpvIptvClient.Services.Vod
                         var mediaType = response.Content.Headers.ContentType?.MediaType ?? string.Empty;
                         if (IsRejectedMediaType(mediaType))
                         {
-                            Diagnostics.Logger.Debug($"[Vod] poster non-image content ({mediaType}) ({url})");
+                            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 海报内容非图片 url={url} mediaType={mediaType}");
                             return null;
                         }
 
@@ -228,15 +240,16 @@ namespace LibmpvIptvClient.Services.Vod
                         // fail later inside the decoder.
                         if (mediaType.Length == 0 && VodPosterDiskCache.SniffContentType(bytes) == null)
                         {
-                            Diagnostics.Logger.Debug($"[Vod] poster payload is not an image ({url})");
+                            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 海报内容非图片 url={url} reason=magic-bytes mediaType=empty");
                             return null;
                         }
                         if (!mediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
                             && VodPosterDiskCache.SniffContentType(bytes) == null)
                         {
-                            Diagnostics.Logger.Debug($"[Vod] poster payload is not an image ({url})");
+                            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 海报内容非图片 url={url} reason=magic-bytes mediaType={mediaType}");
                             return null;
                         }
+                        LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 海报下载成功 url={url} bytes={bytes.Length} attempt={attempt}");
                         return bytes;
                     }
                     finally
@@ -246,12 +259,12 @@ namespace LibmpvIptvClient.Services.Vod
                 }
                 catch (OperationCanceledException)
                 {
-                    Diagnostics.Logger.Debug($"[Vod] poster timeout ({url})");
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 海报下载超时 url={url} attempt={attempt} attemptTimeoutSeconds={AttemptTimeout.TotalSeconds:0}");
                     if (attempt < DownloadAttempts) await Task.Delay(150).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
-                    Diagnostics.Logger.Debug($"[Vod] poster load failed ({url}): {ex.Message}");
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 海报下载异常 url={url} attempt={attempt} error={ex.Message}");
                     if (attempt < DownloadAttempts) await Task.Delay(150).ConfigureAwait(false);
                 }
             }
@@ -306,7 +319,7 @@ namespace LibmpvIptvClient.Services.Vod
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Debug($"[Vod] poster decode failed: {ex.Message}");
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 海报解码失败 type=image error={ex.Message}");
                 return null;
             }
         }
@@ -351,7 +364,7 @@ namespace LibmpvIptvClient.Services.Vod
             }
             catch (Exception ex)
             {
-                Diagnostics.Logger.Debug($"[Vod] webp poster decode failed: {ex.Message}");
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 海报解码失败 type=webp error={ex.Message}");
                 return null;
             }
         }
@@ -427,6 +440,7 @@ namespace LibmpvIptvClient.Services.Vod
                 if (pair.Value.IsCompleted) Cache.TryRemove(pair.Key, out _);
             Failures.Clear();
             _ = Task.Run(() => VodPosterDiskCache.Clear());
+            LibmpvIptvClient.Diagnostics.Logger.Info("[Vod] 点播海报缓存已清空 action=clear-cache");
         }
     }
 }

@@ -17,6 +17,8 @@ namespace LibmpvIptvClient
         private readonly CancellationTokenSource _cancellation = new();
         private bool _finished;
         private bool _closed;
+        private VoiceModelPhase _lastLoggedPhase = (VoiceModelPhase)(-1);
+        private int _lastMilestonePercent = -1;
 
         public VoiceModelDownloadWindow()
         {
@@ -45,6 +47,7 @@ namespace LibmpvIptvClient
         private async void Start()
         {
             var progress = new Progress<VoiceModelProgress>(UpdateProgress);
+            Diagnostics.Logger.Info($"[Voice] 语音模型下载窗口开始下载 directory={VoiceModelStore.Resolve(null)} totalMegabytes={VoiceModelStore.TotalMegabytes}");
             try
             {
                 await VoiceModelStore.DownloadAsync(null, progress, _cancellation.Token);
@@ -53,10 +56,12 @@ namespace LibmpvIptvClient
             catch (OperationCanceledException)
             {
                 WasCancelled = true;
+                Diagnostics.Logger.Warn($"[Voice] 语音模型下载已取消 directory={VoiceModelStore.Resolve(null)}");
             }
             catch (Exception ex)
             {
                 Failure = ex.Message;
+                Diagnostics.Logger.Error($"[Voice] 语音模型下载失败 error={ex.GetType().Name}: {ex.Message}");
             }
 
             Finish();
@@ -65,6 +70,20 @@ namespace LibmpvIptvClient
         private void UpdateProgress(VoiceModelProgress progress)
         {
             if (_closed) return;
+            if (progress.Phase != _lastLoggedPhase)
+            {
+                _lastLoggedPhase = progress.Phase;
+                Diagnostics.Logger.Info($"[Voice] 语音模型下载阶段变更 phase={progress.Phase} file={progress.FileName} fileIndex={progress.FileIndex}/{progress.FileCount} percent={progress.Percent}");
+            }
+            else if (progress.Phase == VoiceModelPhase.Downloading)
+            {
+                var milestone = progress.Percent / 25 * 25;
+                if (milestone > _lastMilestonePercent)
+                {
+                    _lastMilestonePercent = milestone;
+                    Diagnostics.Logger.Info($"[Voice] 语音模型下载进度 percent={progress.Percent} bytesDone={progress.BytesDone} bytesTotal={progress.BytesTotal} bytesPerSecond={progress.BytesPerSecond:0}");
+                }
+            }
 
             PbProgress.Value = progress.Percent;
             TxtStage.Text = progress.Phase switch
@@ -113,12 +132,17 @@ namespace LibmpvIptvClient
 
             if (Succeeded)
             {
+                Diagnostics.Logger.Info($"[Voice] 语音模型下载成功 percent={PbProgress.Value}");
                 PbProgress.Value = 100;
                 TxtStage.Text = Helpers.Localizer.S("UI_WebRemote_VoiceModelDialog_Completed", "Download finished.");
                 TxtRate.Text = string.Empty;
                 return;
             }
 
+            if (WasCancelled)
+                Diagnostics.Logger.Warn("[Voice] 语音模型下载窗口已取消，保留已下载数据以便续传");
+            else
+                Diagnostics.Logger.Error($"[Voice] 语音模型下载窗口显示失败 error={Failure ?? ""}");
             TxtStage.Text = Helpers.Localizer.S("UI_WebRemote_VoiceModelDialog_Failed", "Download failed");
             TxtDetail.Text = Failure ?? string.Empty;
             TxtRate.Text = WasCancelled
@@ -128,19 +152,28 @@ namespace LibmpvIptvClient
                 : string.Empty;
         }
 
-        private void BtnCancel_Click(object sender, RoutedEventArgs e) => _cancellation.Cancel();
+        private void BtnCancel_Click(object sender, RoutedEventArgs e)
+        {
+            Diagnostics.Logger.Info("[Voice] 用户请求取消语音模型下载");
+            _cancellation.Cancel();
+        }
 
         private void BtnClose_Click(object sender, RoutedEventArgs e) => Close();
 
         protected override void OnClosing(CancelEventArgs e)
         {
             // Closing the window stops the download; whatever arrived stays as a .part file to resume from.
-            if (!_finished) _cancellation.Cancel();
+            if (!_finished)
+            {
+                Diagnostics.Logger.Info("[Voice] 用户关闭语音模型下载窗口，下载将取消并保留续传数据");
+                _cancellation.Cancel();
+            }
             base.OnClosing(e);
         }
 
         protected override void OnClosed(EventArgs e)
         {
+            Diagnostics.Logger.Debug($"[Voice] 语音模型下载窗口已关闭 succeeded={Succeeded} cancelled={WasCancelled}");
             _closed = true;
             _cancellation.Dispose();
             base.OnClosed(e);

@@ -117,7 +117,7 @@ namespace LibmpvIptvClient
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Debug($"[SeekBar] SetTime failed: {ex.Message}");
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playback] 标准进度条更新时间失败 error={ex.GetType().Name} message={ex.Message}");
             }
         }
 
@@ -165,12 +165,14 @@ namespace LibmpvIptvClient
         {
             _seeking = true;
             try { SeekValue = ValueFromMouse(e.GetPosition(SliderSeek), SliderSeek.ActualWidth); } catch { }
+            LibmpvIptvClient.Diagnostics.Logger.Debug("[Playback] 标准进度条开始拖动");
             SeekStart?.Invoke();
         }
 
         void SliderSeek_PreviewMouseUp(object sender, MouseButtonEventArgs e)
         {
             _seeking = false;
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playback] 标准进度条结束拖动 value={SliderSeek.Value:0.###}s max={SliderSeek.Maximum:0.###}s");
             SeekEnd?.Invoke(SliderSeek.Value);
         }
 
@@ -213,6 +215,7 @@ namespace LibmpvIptvClient
         void BtnMute_Click(object sender, RoutedEventArgs e)
         {
             SetMuted(!_muted);
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playback] 标准进度条静音按钮 muted={_muted}");
             VolumeChanged?.Invoke(SliderVolume.Volume);
             MuteChanged?.Invoke(_muted);
         }

@@ -39,17 +39,22 @@ namespace LibmpvIptvClient.Services.WebRemote
 
             lock (Gate)
             {
-                if (Cache.TryGetValue(name, out var cached)) return cached;
+                if (Cache.TryGetValue(name, out var cached))
+                {
+                    Logger.Debug($"[WebRemote] PWA 图标命中缓存 name={name} bytes={cached.Length}");
+                    return cached;
+                }
             }
 
             var bytes = ReadEmbedded(name) ?? ReadFromDisk(name);
             if (bytes == null)
             {
-                Logger.Warn($"[WebRemote] PWA icon not found: {name}");
+                Logger.Warn($"[WebRemote] PWA 图标未找到 name={name}");
                 return null;
             }
 
             lock (Gate) Cache[name] = bytes;
+            Logger.Debug($"[WebRemote] PWA 图标已加载 name={name} bytes={bytes.Length}");
             return bytes;
         }
 
@@ -86,15 +91,16 @@ namespace LibmpvIptvClient.Services.WebRemote
         {
             foreach (var root in AssetRoots())
             {
+                var path = root;
                 try
                 {
-                    var path = root;
                     foreach (var part in relativeParts) path = Path.Combine(path, part);
                     if (File.Exists(path)) return File.ReadAllBytes(path);
                 }
-                catch
+                catch (Exception ex)
                 {
                     // Ignore unreadable candidates and keep looking.
+                    Logger.Debug($"[WebRemote] PWA 图标候选路径读取失败 path={path} error={ex.GetType().Name}: {ex.Message}");
                 }
             }
             return null;
@@ -114,7 +120,7 @@ namespace LibmpvIptvClient.Services.WebRemote
             }
             catch (Exception ex)
             {
-                Logger.Error($"[WebRemote] Failed to read embedded icon {name}: {ex.Message}");
+                Logger.Error($"[WebRemote] 读取内嵌 PWA 图标失败 name={name} error={ex.GetType().Name}: {ex.Message}");
                 return null;
             }
         }

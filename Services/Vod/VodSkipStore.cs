@@ -68,7 +68,11 @@ namespace LibmpvIptvClient.Services.Vod
 
         public void Save(string key, string title, int introSeconds, int outroSeconds, bool enabled)
         {
-            if (string.IsNullOrWhiteSpace(key)) return;
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 片头片尾设置跳过 title={title} reason=empty-key");
+                return;
+            }
             string? savedKey = null;
             lock (_gate)
             {
@@ -84,7 +88,7 @@ namespace LibmpvIptvClient.Services.Vod
                     if (intro == 0 && outro == 0)
                     {
                         _entries = entries;
-                        if (Persist(entries)) { RememberFileStampLocked(); savedKey = key; }
+                        if (Persist(entries, title)) { RememberFileStampLocked(); savedKey = key; }
                     }
                     else
                     {
@@ -99,7 +103,7 @@ namespace LibmpvIptvClient.Services.Vod
                         });
                         if (entries.Count > MaxEntries) entries.RemoveRange(MaxEntries, entries.Count - MaxEntries);
                         _entries = entries;
-                        if (Persist(entries)) { RememberFileStampLocked(); savedKey = key; }
+                        if (Persist(entries, title)) { RememberFileStampLocked(); savedKey = key; }
                     }
                 }
                 finally
@@ -109,6 +113,7 @@ namespace LibmpvIptvClient.Services.Vod
             }
             if (savedKey != null)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 片头片尾设置已保存 title={title} key={key} intro={introSeconds}s outro={outroSeconds}s enabled={enabled} action={(introSeconds <= 0 && outroSeconds <= 0 ? "clear" : "save")}");
                 try { Saved?.Invoke(savedKey); } catch { }
             }
         }
@@ -136,6 +141,7 @@ namespace LibmpvIptvClient.Services.Vod
                     _entries = loaded;
                     _loadedWriteUtc = info.LastWriteTimeUtc;
                     _loadedLength = info.Length;
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 片头片尾文件已加载 path={_path} count={loaded.Count}");
                 }
             }
             catch
@@ -169,7 +175,7 @@ namespace LibmpvIptvClient.Services.Vod
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] skip store unreadable: {ex.Message}");
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 片头片尾文件读取失败 path={_path} error={ex.Message}");
                 return null;
             }
         }
@@ -204,7 +210,7 @@ namespace LibmpvIptvClient.Services.Vod
             return null;
         }
 
-        bool Persist(List<VodSkipEntry> entries)
+        bool Persist(List<VodSkipEntry> entries, string? title = null)
         {
             string? temp = null;
             try
@@ -219,7 +225,7 @@ namespace LibmpvIptvClient.Services.Vod
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] skip store save failed: {ex.Message}");
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 片头片尾设置保存失败 title={title} path={_path} error={ex.Message}");
                 return false;
             }
             finally

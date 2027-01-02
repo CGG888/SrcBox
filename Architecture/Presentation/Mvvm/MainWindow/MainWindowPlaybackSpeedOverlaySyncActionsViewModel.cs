@@ -48,6 +48,7 @@ public sealed class MainWindowPlaybackSpeedOverlaySyncActionsViewModel : ViewMod
         var safe = speed;
         if (double.IsNaN(safe) || double.IsInfinity(safe) || safe <= 0)
         {
+            LibmpvIptvClient.Diagnostics.Logger.Warn($"[Playback] 播放速度无效，回退为 1.0x speed={speed}");
             safe = 1.0;
         }
         var label = $"{safe:0.##}x";

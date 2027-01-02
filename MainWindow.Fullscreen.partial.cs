@@ -53,6 +53,7 @@ namespace LibmpvIptvClient
                         topOverlay.Owner = this;
                         topOverlay.Topmost = Topmost;
                         _shell.WindowStateActions.TopOverlay = topOverlay;
+                        LibmpvIptvClient.Diagnostics.Logger.Info("[Overlay] 创建全屏顶部栏");
 
                         _shell.OverlayBindingActions.BindTopOverlay(topOverlay, new TopOverlayBindingContext(
                             Minimize: () => BtnMin_Click(this, new RoutedEventArgs()),
@@ -84,9 +85,26 @@ namespace LibmpvIptvClient
                             IsDrawerVisible: () => !_shell.IsDrawerCollapsed,
                             IsMinimalMode: () => _shell.IsMinimalMode,
                             GetCurrentAspectRatio: () => _shell.CurrentAspect,
-                            RatioChanged: (val) => { _shell.CurrentAspect = val; LibmpvIptvClient.Helpers.MenuBuilder.SetCurrentAspectRatio(val); LibmpvIptvClient.Helpers.MenuBuilder.RefreshAllRatioChecks(val); _shell.PlayerEngine?.SetAspectRatio(val); _overlayManager.SetOverlayAspectRatio(val); },
+                            RatioChanged: (val) => {
+                                LibmpvIptvClient.Diagnostics.Logger.Info($"[Playback] 全屏顶部栏切换画面比例 ratio={val} channel={_shell.CurrentChannel?.Name ?? ""}");
+                                _shell.CurrentAspect = val;
+                                LibmpvIptvClient.Helpers.MenuBuilder.SetCurrentAspectRatio(val);
+                                LibmpvIptvClient.Helpers.MenuBuilder.RefreshAllRatioChecks(val);
+                                _shell.PlayerEngine?.SetAspectRatio(val);
+                                _overlayManager.SetOverlayAspectRatio(val);
+                            },
                             GetCurrentSpeed: () => _shell.PlaybackSpeed,
-                            SpeedChanged: (sp) => { if (!MainWindowPlaybackSpeedOverlaySyncActionsViewModel.IsSpeedMode(_shell.PlaybackMode)) return; _shell.PlaybackSpeed = sp; LibmpvIptvClient.Helpers.MenuBuilder.SetCurrentSpeed(sp); LibmpvIptvClient.Helpers.MenuBuilder.RefreshAllSpeedChecks(sp); try { _overlayManager.OverlayWpf?.SetSpeed(sp); } catch { } },
+                            SpeedChanged: (sp) => {
+                                if (!MainWindowPlaybackSpeedOverlaySyncActionsViewModel.IsSpeedMode(_shell.PlaybackMode))
+                                {
+                                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Playback] 全屏顶部栏切换播放速度被忽略 reason=unsupported_mode mode={_shell.PlaybackMode} speed={sp}");
+                                    return;
+                                }
+                                _shell.PlaybackSpeed = sp;
+                                LibmpvIptvClient.Helpers.MenuBuilder.SetCurrentSpeed(sp);
+                                LibmpvIptvClient.Helpers.MenuBuilder.RefreshAllSpeedChecks(sp);
+                                try { _overlayManager.OverlayWpf?.SetSpeed(sp); } catch { }
+                            },
                             ShortcutKeyPressed: (key, modifiers) => {
                                 var action = _shell.ShortcutActions.ResolveAction(key, modifiers);
                                 if (action != MainWindowShortcutAction.None)
@@ -156,9 +174,9 @@ namespace LibmpvIptvClient
                 {
                     if (!_shell.WindowStateActions.IsFullscreen) return;
                     try { if (CbEpg.IsChecked == true) ShowFullscreenEpg(); }
-                    catch (Exception ex) { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Fullscreen] EPG 浮层失败: {ex.Message}"); }
+                    catch (Exception ex) { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Overlay] 全屏节目指南浮层打开失败 error={ex.GetType().Name} message={ex.Message}"); }
                     try { if (!_shell.IsDrawerCollapsed) ShowFullscreenDrawer(); }
-                    catch (Exception ex) { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Fullscreen] 抽屉浮层失败: {ex.Message}"); }
+                    catch (Exception ex) { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Overlay] 全屏频道列表浮层打开失败 error={ex.GetType().Name} message={ex.Message}"); }
                 }), System.Windows.Threading.DispatcherPriority.Loaded);
             }
 
@@ -287,12 +305,14 @@ namespace LibmpvIptvClient
             {
                 if (_debug != null && _debug.IsVisible)
                 {
+                    LibmpvIptvClient.Diagnostics.Logger.Info("[App] 关闭调试窗口 action=toggle-debug");
                     _debug.Close();
                     return;
                 }
                 _debug = new DebugWindow();
                 _debug.Owner = this;
                 _debug.Show();
+                LibmpvIptvClient.Diagnostics.Logger.Info("[App] 打开调试窗口 action=toggle-debug");
             }
             catch { }
         }

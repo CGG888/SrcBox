@@ -24,6 +24,8 @@ public sealed class MainWindowViewToggleActionsViewModel : ViewModelBase
 
     public EpgRefreshPlan BuildEpgRefreshPlan(bool show, bool hasChannel, bool strictMatchByPlaybackTime, bool hasPlaybackContext, DateTime? playbackTime)
     {
+        LibmpvIptvClient.Diagnostics.Logger.Info(
+            $"[EPG] 切换节目指南面板 visible={show} hasChannel={hasChannel} strictMatch={strictMatchByPlaybackTime} playbackContext={hasPlaybackContext} preferredTime={playbackTime:yyyy-MM-dd HH:mm:ss}");
         if (!show || !hasChannel)
         {
             return new EpgRefreshPlan(false, null);

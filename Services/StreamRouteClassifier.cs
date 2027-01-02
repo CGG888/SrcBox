@@ -1,6 +1,7 @@
 using System;
 using System.Net;
 using System.Net.Sockets;
+using LibmpvIptvClient.Diagnostics;
 
 namespace LibmpvIptvClient.Services
 {
@@ -59,6 +60,13 @@ namespace LibmpvIptvClient.Services
         }
 
         public static StreamRouteInfo Classify(string? url)
+        {
+            var info = ClassifyCore(url);
+            Logger.Debug($"[Source] 路由分类 url={url ?? ""} kind={info.Kind} protocol={info.Protocol} multicastAddress={info.IsMulticastAddress} multicastRoute={info.IsMulticastRoute} reason={info.Reason}");
+            return info;
+        }
+
+        static StreamRouteInfo ClassifyCore(string? url)
         {
             if (string.IsNullOrWhiteSpace(url))
                 return new StreamRouteInfo(StreamRouteKind.Unknown, "", false, false, "empty-url");

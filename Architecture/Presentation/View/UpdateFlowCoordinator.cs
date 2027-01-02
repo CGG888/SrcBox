@@ -45,6 +45,7 @@ public sealed class UpdateFlowCoordinator
     public void OpenFromBadge()
     {
         var channel = UpdateChannelOptions.Parse(AppSettings.Current.UpdateChannel);
+        Logger.Info($"[Update] 标题栏红点打开更新窗口: channel={UpdateChannelOptions.ToTag(channel)} current={_service.GetCurrentVersion()} outcome=start");
         var cached = FindCachedRelease(channel);
         ShowWindow(_window, cached, SafeFullscreen(), channel);
     }
@@ -56,6 +57,7 @@ public sealed class UpdateFlowCoordinator
     public void OpenFromSettings(Window settingsOwner, string? selectedChannelTag = null)
     {
         var tag = UpdateChannelOptions.Normalize(selectedChannelTag ?? AppSettings.Current.UpdateChannel);
+        Logger.Info($"[Update] 设置页打开更新流程: selected_channel={tag} saved_channel={UpdateChannelOptions.Normalize(AppSettings.Current.UpdateChannel)} topmost={SafeTopmost(settingsOwner)} outcome=start");
         if (!string.Equals(tag, UpdateChannelOptions.Normalize(AppSettings.Current.UpdateChannel), StringComparison.Ordinal))
             ApplyChannelChange(tag, startBackgroundRecheck: false);
 
@@ -76,10 +78,11 @@ public sealed class UpdateFlowCoordinator
             AppSettings.Current.UpdateChannel = UpdateChannelOptions.Normalize(AppSettings.Current.UpdateChannel);
             UpdateCheckState.ClearKnown(_badge);
             AppSettings.Current.Save();
+            Logger.Info($"[Update] 设置保存后检测到更新通道变更，已清理旧通道缓存: channel={AppSettings.Current.UpdateChannel} outcome=ok");
         }
         catch (Exception ex)
         {
-            try { Logger.Debug("[Update] 保存通道后清理缓存失败: " + ex.Message); } catch { }
+            try { Logger.Debug($"[Update] 保存通道后清理缓存失败: channel={AppSettings.Current.UpdateChannel} reason={ex.Message} outcome=failed"); } catch { }
         }
         try { _startup?.RecheckForChannelChange(); } catch { }
     }
@@ -89,13 +92,17 @@ public sealed class UpdateFlowCoordinator
         var normalized = UpdateChannelOptions.Normalize(tag);
         if (string.Equals(normalized, UpdateChannelOptions.Normalize(AppSettings.Current.UpdateChannel), StringComparison.Ordinal)) return;
 
+        Logger.Info($"[Update] 更新通道已切换: old={UpdateChannelOptions.Normalize(AppSettings.Current.UpdateChannel)} new={normalized} background_recheck={startBackgroundRecheck} outcome=ok");
         AppSettings.Current.UpdateChannel = normalized;
         try
         {
             UpdateCheckState.ClearKnown(_badge);
             AppSettings.Current.Save();
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Logger.Warn($"[Update] 更新通道切换后保存/清理缓存失败: channel={normalized} reason={ex.Message} outcome=failed");
+        }
 
         if (startBackgroundRecheck)
         {
@@ -127,9 +134,19 @@ public sealed class UpdateFlowCoordinator
         try { Consider(AppSettings.Current.KnownNewerRelease); } catch { }
         try { Consider(_store.FindLatestCompleted(channel, current)?.Release); } catch { }
 
-        return candidates
+        var best = candidates
             .OrderByDescending(r => r.Version, Comparer<string>.Create(SemanticVersion.Compare))
             .FirstOrDefault();
+        if (best != null)
+            Logger.Info($"[Update] 找到可用的缓存发布: channel={channelTag} version={best.Version} current={current} candidates={candidates.Count} outcome=ok");
+        else
+            Logger.Debug($"[Update] 没有可直接使用的缓存发布，将重新检查: channel={channelTag} current={current} outcome=recheck");
+        return best;
+    }
+
+    private static bool SafeTopmost(Window? owner)
+    {
+        try { return owner?.Topmost == true; } catch { return false; }
     }
 
     private bool SafeFullscreen()
@@ -141,10 +158,12 @@ public sealed class UpdateFlowCoordinator
     {
         if (_openWindow != null)
         {
+            Logger.Info($"[Update] 更新窗口已存在，激活现有窗口: channel={UpdateChannelOptions.ToTag(channel)} outcome=reuse");
             try { if (_openWindow.IsLoaded) _openWindow.Activate(); } catch { }
             return;
         }
 
+        Logger.Info($"[Update] 打开升级窗口: channel={UpdateChannelOptions.ToTag(channel)} initial_release={initialRelease?.Version ?? "none"} topmost={topmost} outcome=start");
         ResumableUpdateDownloader? downloader = null;
         try
         {
@@ -166,9 +185,11 @@ public sealed class UpdateFlowCoordinator
             _openWindow = dialog;
             try { dialog.ShowDialog(); }
             finally { _openWindow = null; }
+            Logger.Info($"[Update] 升级窗口已关闭: channel={UpdateChannelOptions.ToTag(channel)} manage_routes={dialog.ManageRoutesRequested} outcome=closed");
 
             if (dialog.ManageRoutesRequested)
             {
+                Logger.Info($"[Update] 用户请求管理下载线路，转到网络设置页: channel={UpdateChannelOptions.ToTag(channel)} outcome=open_settings");
                 try
                 {
                     if (owner is SettingsWindow settings)
@@ -181,12 +202,15 @@ public sealed class UpdateFlowCoordinator
                         _window.OpenSettings(SettingsWindow.NetworkTabIndex);
                     }
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    Logger.Warn($"[Update] 打开网络设置页失败: channel={UpdateChannelOptions.ToTag(channel)} reason={ex.Message} outcome=failed");
+                }
             }
         }
         catch (Exception ex)
         {
-            try { Logger.Error("[Update] 打开升级窗口失败: " + ex); } catch { }
+            try { Logger.Error($"[Update] 打开升级窗口失败: channel={UpdateChannelOptions.ToTag(channel)} reason={ex.Message} outcome=failed exception={ex}"); } catch { }
         }
         finally
         {

@@ -22,6 +22,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
 
         public void OpenSettings(int tabIndex = 0)
         {
+            Logger.Info($"[Settings] 请求打开设置窗口: tab_index={tabIndex}");
             // Fullscreen is applied to the main window itself, so the settings window is always owned by it.
             var owner = (Window)_window;
             try
@@ -33,16 +34,20 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                         // The window snapshots the settings when it is constructed but stays open after
                         // saving, so without reloading it would write stale control values back over
                         // anything changed in the meantime (e.g. the decoder picked from the menu).
-                        try { existing.ReloadFromSettings(AppSettings.Current); } catch { }
-                        try { existing.SetUpdateCoordinator(_window.UpdateCoordinator); } catch { }
-                        try { existing.Owner = owner; } catch { }
-                        try { existing.SelectTab(tabIndex); } catch { }
-                        try { existing.Activate(); existing.Topmost = existing.Topmost; } catch { }
+                        try { existing.ReloadFromSettings(AppSettings.Current); } catch (Exception ex) { Logger.Warn($"[Settings] 复用窗口时重新加载设置失败: reason={ex.Message} outcome=failed"); }
+                        try { existing.SetUpdateCoordinator(_window.UpdateCoordinator); } catch (Exception ex) { Logger.Warn($"[Settings] 复用窗口时更新协调器注入失败: reason={ex.Message} outcome=failed"); }
+                        try { existing.Owner = owner; } catch (Exception ex) { Logger.Warn($"[Settings] 复用窗口时设置 Owner 失败: reason={ex.Message} outcome=failed"); }
+                        try { existing.SelectTab(tabIndex); } catch (Exception ex) { Logger.Warn($"[Settings] 复用窗口时切换页签失败: reason={ex.Message} outcome=failed"); }
+                        try { existing.Activate(); existing.Topmost = existing.Topmost; } catch (Exception ex) { Logger.Warn($"[Settings] 复用窗口时激活失败: reason={ex.Message} outcome=failed"); }
+                        Logger.Info($"[Settings] 已复用现有设置窗口: tab_index={tabIndex} outcome=ok");
                         return;
                     }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 查找/复用设置窗口失败: reason={ex.Message} outcome=failed");
+            }
             var browseGroups = _shell.ChannelGroups.Select(g => g.Name).ToList();
             var dlg = new SettingsWindow(AppSettings.Current, browseGroups) { Owner = owner };
             try { dlg.SetUpdateCoordinator(_window.UpdateCoordinator); } catch { }
@@ -55,6 +60,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             dlg.ApplySettingsRequested += ApplySettings;
             try { dlg.SelectTab(tabIndex); } catch { }
             dlg.Show();
+            Logger.Info($"[Settings] 设置窗口已显示: tab_index={tabIndex} outcome=ok");
         }
 
         /// <summary>
@@ -77,6 +83,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             bool wasTimeshift = _shell.IsTimeshiftActive;
             bool wasReplay = _shell.CurrentPlayingProgram != null;
             var old = AppSettings.Current;
+            var oldLanguage = old.Language;
+            var oldTheme = old.ThemeMode;
             bool mpvWillChange =
                 !string.Equals(old.Decoder, settings.Decoder, StringComparison.OrdinalIgnoreCase)
                 || old.CacheSecs != settings.CacheSecs
@@ -91,6 +99,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 || !string.Equals(old.Deinterlace, settings.Deinterlace, StringComparison.OrdinalIgnoreCase)
                 || !string.Equals(old.DeinterlaceFieldParity, settings.DeinterlaceFieldParity, StringComparison.OrdinalIgnoreCase)
                 || !string.Equals(old.DeinterlaceAlgorithm, settings.DeinterlaceAlgorithm, StringComparison.OrdinalIgnoreCase);
+            Logger.Info($"[Settings] 主窗口开始应用设置: language={oldLanguage} theme={oldTheme} update_channel={UpdateChannelOptions.Normalize(old.UpdateChannel)} new_language={settings.Language} new_theme={settings.ThemeMode} new_update_channel={UpdateChannelOptions.Normalize(settings.UpdateChannel)} decoder={settings.Decoder} mpv_reinit={mpvWillChange} outcome=start");
             try
             {
                 if (_window.PlayerInterop != null)
@@ -99,7 +108,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     resumeUrl = _shell.CurrentUrl;
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 读取当前播放进度失败: reason={ex.Message} outcome=ignored");
+            }
             AppSettings.Current.Decoder = settings.Decoder;
             AppSettings.Current.CacheSecs = settings.CacheSecs;
             AppSettings.Current.SeekBar = settings.SeekBar;
@@ -151,7 +163,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 if (!settings.EnableSourceHealthScan)
                     LibmpvIptvClient.Services.SourceHealthService.Instance.Stop();
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 停止源健康扫描失败: reason={ex.Message} outcome=failed");
+            }
             AppSettings.Current.Deinterlace = settings.Deinterlace;
             AppSettings.Current.DeinterlaceFieldParity = settings.DeinterlaceFieldParity;
             AppSettings.Current.DeinterlaceAlgorithm = settings.DeinterlaceAlgorithm;
@@ -193,7 +208,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             try { LibmpvIptvClient.Services.Vod.VodPosterLoader.Clear(); } catch { }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 应用回看/时移/EPG/台标/点播设置失败: reason={ex.Message} outcome=failed");
+            }
             AppSettings.Current.Language = settings.Language;
             AppSettings.Current.ThemeMode = settings.ThemeMode;
             try
@@ -211,7 +229,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     AppSettings.Current.WebDav.UserDataPath = settings.WebDav.UserDataPath ?? "/srcbox/user-data/";
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 应用 WebDAV 设置失败: reason={ex.Message} outcome=failed");
+            }
             // Web Remote settings
             try
             {
@@ -228,7 +249,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 // Restart Web Remote server if settings changed
                 LibmpvIptvClient.Services.WebRemote.WebRemoteManager.RestartIfNeeded();
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 应用 Web Remote 设置失败: reason={ex.Message} outcome=failed");
+            }
             // Real-time translation subtitles: keep a detached copy and let the window apply the
             // new style/provider list live (start/stop follows the Enabled switch).
             try
@@ -237,10 +261,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 {
                     AppSettings.Current.RealtimeTranslation = settings.RealtimeTranslation.Clone();
                     AppSettings.Current.RealtimeTranslation.Normalize();
-                    try { _window.ApplyRealtimeTranslationSettings(); } catch { }
+                    try { _window.ApplyRealtimeTranslationSettings(); } catch (Exception ex) { Logger.Warn($"[Settings] 立即应用实时翻译字幕设置失败: section=realtime_translation reason={ex.Message} outcome=failed"); }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 应用实时翻译字幕设置失败: reason={ex.Message} outcome=failed");
+            }
             // HTTP/RTSP Header settings
             try
             {
@@ -264,7 +291,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 应用 HTTP/RTSP 头设置失败: reason={ex.Message} outcome=failed");
+            }
             // Recording settings
             try
             {
@@ -291,7 +321,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     AppSettings.Current.Recording.RealtimeFinalizeMaxKBps = settings.Recording.RealtimeFinalizeMaxKBps;
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 应用录制设置失败: reason={ex.Message} outcome=failed");
+            }
             try
             {
                 if (settings.TimeOverride != null)
@@ -309,26 +342,36 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     AppSettings.Current.TimeOverride.UrlEncode = settings.TimeOverride.UrlEncode;
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 应用时间覆盖设置失败: reason={ex.Message} outcome=failed");
+            }
             try
             {
                 Logger.Debug($"[Settings] apply decoder={settings.Decoder} cache={settings.CacheSecs} max={settings.DemuxerMaxBytesMiB} back={settings.DemuxerMaxBackBytesMiB} fcc={settings.FccPrefetchCount} src_to={settings.SourceTimeoutSec} adaptive={settings.EnableProtocolAdaptive} hls_live={settings.HlsStartAtLiveEdge} hls_ra={settings.HlsReadaheadSecs} alang={settings.Alang} slang={settings.Slang} mpv_to={settings.MpvNetworkTimeoutSec}");
             }
             catch { }
             AppSettings.Current.Save();
+            Logger.Debug($"[Settings] 主窗口设置已写入磁盘: language={AppSettings.Current.Language} theme={AppSettings.Current.ThemeMode} update_channel={AppSettings.Current.UpdateChannel} outcome=ok");
             if (!string.Equals(oldUpdateChannel, newUpdateChannel, StringComparison.Ordinal))
             {
                 // Channel changed: drop the cached release/dot of the old track and check the new one.
-                try { _window.HandleUpdateChannelChanged(); } catch { }
+                Logger.Info($"[Settings] 更新通道变更已应用: old={oldUpdateChannel} new={newUpdateChannel} outcome=ok");
+                try { _window.HandleUpdateChannelChanged(); } catch (Exception ex) { Logger.Warn($"[Settings] 更新通道变更后重新检查失败: old={oldUpdateChannel} new={newUpdateChannel} reason={ex.Message} outcome=failed"); }
             }
             // Seek bar style takes effect at once: both bars read the same setting and repaint.
-            try { _window.ApplySeekBarStyle(); } catch { }
+            try { _window.ApplySeekBarStyle(); } catch (Exception ex) { Logger.Warn($"[Settings] 立即应用进度条样式失败: reason={ex.Message} outcome=failed"); }
             // Video-top overlay visibility/delay takes effect immediately as well.
-            try { _window.ApplyVideoOverlaySettings(); } catch { }
+            try { _window.ApplyVideoOverlaySettings(); } catch (Exception ex) { Logger.Warn($"[Settings] 立即应用视频顶部浮层设置失败: reason={ex.Message} outcome=failed"); }
             if (_window.PlayerInterop != null && mpvWillChange)
             {
+                Logger.Info($"[Settings] 应用播放参数并重新初始化播放器: decoder={AppSettings.Current.Decoder} cache_secs={AppSettings.Current.CacheSecs} max_mib={AppSettings.Current.DemuxerMaxBytesMiB} back_mib={AppSettings.Current.DemuxerMaxBackBytesMiB} adaptive={AppSettings.Current.EnableProtocolAdaptive} outcome=reinit");
                 _window.PlayerInterop.SetSettings(AppSettings.Current);
                 _window.PlayerInterop.Initialize();
+            }
+            else if (_window.PlayerInterop != null)
+            {
+                Logger.Debug($"[Settings] 播放参数无变化，无需重新初始化播放器: decoder={AppSettings.Current.Decoder} outcome=noop");
             }
 
             // 反交错 (Deinterlace) 立即应用：即使 mpv 不重 init，也需更新 deinterlace/vf
@@ -339,19 +382,32 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     AppSettings.Current.DeinterlaceFieldParity,
                     AppSettings.Current.DeinterlaceAlgorithm);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 立即应用反交错设置失败: mode={AppSettings.Current.Deinterlace} algo={AppSettings.Current.DeinterlaceAlgorithm} reason={ex.Message} outcome=failed");
+            }
             // 音频设置立即应用（volume-gain / volume-max / audio-delay）
             try
             {
                 _window.PlayerInterop?.ApplyAudioSettings();
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 立即应用音频设置失败: reason={ex.Message} outcome=failed");
+            }
             try
             {
                 App.ApplyLanguage(AppSettings.Current.Language);
                 App.ApplyTheme(AppSettings.Current.ThemeMode);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 立即应用界面语言/主题失败: language={AppSettings.Current.Language} theme={AppSettings.Current.ThemeMode} reason={ex.Message} outcome=failed");
+            }
+            if (!string.Equals(oldLanguage ?? "", AppSettings.Current.Language ?? "", StringComparison.OrdinalIgnoreCase))
+                Logger.Info($"[Settings] 界面语言已应用: section=appearance old={oldLanguage} new={AppSettings.Current.Language} outcome=ok");
+            if (!string.Equals(oldTheme ?? "System", AppSettings.Current.ThemeMode ?? "System", StringComparison.OrdinalIgnoreCase))
+                Logger.Info($"[Settings] 主题模式已应用: section=appearance old={oldTheme} new={AppSettings.Current.ThemeMode} outcome=ok");
             try
             {
                 if (_window.PlayerInterop != null && mpvWillChange && !string.IsNullOrWhiteSpace(resumeUrl) && (wasTimeshift || wasReplay)
@@ -384,12 +440,16 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     catch { }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logger.Warn($"[Settings] 播放器重初始化后恢复回看/时移播放失败: reason={ex.Message} outcome=failed");
+            }
 
             // VOD dock reads its settings lazily; refresh its chips/visibility and re-run the current
             // keyword so enabling a site takes effect without restarting the app.
-            try { _shell.VodDock.OnSettingsChanged(); } catch { }
+            try { _shell.VodDock.OnSettingsChanged(); } catch (Exception ex) { Logger.Warn($"[Settings] 刷新点播停靠面板失败: reason={ex.Message} outcome=failed"); }
             try { _window.ApplyVodAdultProtectionChange(); } catch (Exception ex) { Diagnostics.Logger.Warn("[Vod] applying adult protection failed: " + ex.Message); }
+            Logger.Info($"[Settings] 主窗口设置应用完成: language={AppSettings.Current.Language} theme={AppSettings.Current.ThemeMode} update_channel={UpdateChannelOptions.Normalize(AppSettings.Current.UpdateChannel)} decoder={AppSettings.Current.Decoder} cache_secs={AppSettings.Current.CacheSecs} seekbar={AppSettings.Current.SeekBar} overlay={AppSettings.Current.OverlayDisplay} mpv_reinit={mpvWillChange} outcome=ok");
         }
     }
 }

@@ -218,7 +218,9 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
             LastError = "";
             using var client = handler == null ? null : new HttpClient(handler, false);
             var http = handler == null ? VoiceModelStore.SharedHttpClient : client!;
-            foreach (var url in urls ?? ManifestUrls())
+            var candidates = urls ?? ManifestUrls();
+            Diagnostics.Logger.Debug($"[Voice] 语法包清单获取开始 candidates={candidates.Count}");
+            foreach (var url in candidates)
             {
                 try
                 {
@@ -228,19 +230,31 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                     if (!response.IsSuccessStatusCode)
                     {
                         LastError = $"the manifest is not there ({(int)response.StatusCode})";
+                        Diagnostics.Logger.Debug($"[Voice] 语法包清单地址失败 url={url} status={(int)response.StatusCode}");
                         continue;
                     }
 
                     var json = await response.Content.ReadAsStringAsync(linked.Token);
                     var manifest = VoiceGrammarManifest.Parse(json, out var error);
-                    if (manifest == null) { LastError = error; continue; }
+                    if (manifest == null)
+                    {
+                        LastError = error;
+                        Diagnostics.Logger.Debug($"[Voice] 语法包清单解析失败 url={url} error={error}");
+                        continue;
+                    }
+                    Diagnostics.Logger.Debug($"[Voice] 语法包清单获取成功 url={url} packs={manifest.Packs.Count}");
                     return manifest;
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-                catch (Exception ex) { LastError = ex.Message; }
+                catch (Exception ex)
+                {
+                    LastError = ex.Message;
+                    Diagnostics.Logger.Debug($"[Voice] 语法包清单地址异常 url={url} error={ex.GetType().Name}: {ex.Message}");
+                }
             }
 
             if (LastError.Length == 0) LastError = "the manifest could not be read";
+            Diagnostics.Logger.Warn($"[Voice] 语法包清单获取失败 candidates={candidates.Count} error={LastError}");
             return null;
         }
 
@@ -250,13 +264,25 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
         public static VoiceGrammarPackEntry? Update(VoiceGrammarManifest? manifest, string? lang)
         {
             var entry = manifest?.For(lang);
-            if (entry == null) { LastError = "the manifest lists no pack"; return null; }
-            if (string.IsNullOrWhiteSpace(entry.Version)) { LastError = "the listed pack has no version"; return null; }
+            if (entry == null)
+            {
+                LastError = "the manifest lists no pack";
+                Diagnostics.Logger.Warn($"[Voice] 语法包更新检查失败 reason=no_pack_in_manifest lang={lang ?? ""}");
+                return null;
+            }
+            if (string.IsNullOrWhiteSpace(entry.Version))
+            {
+                LastError = "the listed pack has no version";
+                Diagnostics.Logger.Warn($"[Voice] 语法包更新检查失败 reason=missing_version lang={lang ?? ""}");
+                return null;
+            }
             if (!IsNewer(entry.Version, VoiceGrammar.InstalledVersion))
             {
                 LastError = "";
+                Diagnostics.Logger.Debug($"[Voice] 语法包已是最新 installed={VoiceGrammar.InstalledVersion} available={entry.Version} lang={lang ?? ""}");
                 return null;
             }
+            Diagnostics.Logger.Debug($"[Voice] 语法包有可用更新 installed={VoiceGrammar.InstalledVersion} available={entry.Version} lang={lang ?? ""}");
             return entry;
         }
 
@@ -276,7 +302,12 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
             HttpMessageHandler? handler)
         {
             LastError = "";
-            if (entry == null) { LastError = "no pack to install"; return false; }
+            if (entry == null)
+            {
+                LastError = "no pack to install";
+                Diagnostics.Logger.Warn("[Voice] 语法包安装失败 reason=no_pack");
+                return false;
+            }
 
             using var owned = handler == null ? null : new HttpClient(handler, false) { Timeout = TimeSpan.FromSeconds(60) };
             var http = handler == null ? VoiceModelStore.SharedHttpClient : owned!;
@@ -289,14 +320,21 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
             catch (Exception ex)
             {
                 LastError = ex.Message;
+                Diagnostics.Logger.Warn($"[Voice] 语法包安装失败 reason=directory_create directory={dir} error={ex.Message}");
                 return false;
             }
 
+            Diagnostics.Logger.Info($"[Voice] 语法包安装开始 version={entry.Version} lang={entry.Lang} bytes={entry.Bytes}");
             progress?.Report(new VoiceGrammarPackProgress(
                 VoiceGrammarPackPhase.Checking, entry.Version, 0, entry.Bytes, 0));
 
             var urls = PackUrls(entry, mirrors);
-            if (urls.Count == 0) { LastError = "the pack has no URL"; return false; }
+            if (urls.Count == 0)
+            {
+                LastError = "the pack has no URL";
+                Diagnostics.Logger.Warn($"[Voice] 语法包安装失败 reason=no_url version={entry.Version}");
+                return false;
+            }
 
             var temp = Path.Combine(dir, "pack.tmp");
             foreach (var url in urls)
@@ -310,6 +348,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                     if (!response.IsSuccessStatusCode)
                     {
                         LastError = $"the pack is not there ({(int)response.StatusCode})";
+                        Diagnostics.Logger.Debug($"[Voice] 语法包下载地址失败 url={url} status={(int)response.StatusCode}");
                         continue;
                     }
 
@@ -332,21 +371,32 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                     }
 
                     var problem = Validate(temp, entry);
-                    if (problem.Length > 0) { LastError = problem; continue; }
+                    if (problem.Length > 0)
+                    {
+                        LastError = problem;
+                        Diagnostics.Logger.Warn($"[Voice] 语法包校验失败 url={url} version={entry.Version} error={problem}");
+                        continue;
+                    }
                     progress?.Report(new VoiceGrammarPackProgress(
                         VoiceGrammarPackPhase.Verifying, entry.Version, entry.Bytes, entry.Bytes, 100));
 
                     Install(temp, entry);
                     progress?.Report(new VoiceGrammarPackProgress(
                         VoiceGrammarPackPhase.Completed, entry.Version, entry.Bytes, entry.Bytes, 100));
+                    Diagnostics.Logger.Info($"[Voice] 语法包安装成功 version={entry.Version} lang={entry.Lang} url={url}");
                     return true;
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-                catch (Exception ex) { LastError = ex.Message; }
+                catch (Exception ex)
+                {
+                    LastError = ex.Message;
+                    Diagnostics.Logger.Debug($"[Voice] 语法包下载地址异常 url={url} error={ex.GetType().Name}: {ex.Message}");
+                }
             }
 
             TryDelete(temp);
             if (LastError.Length == 0) LastError = "the pack could not be downloaded";
+            Diagnostics.Logger.Warn($"[Voice] 语法包安装失败 version={entry.Version} error={LastError}");
             return false;
         }
 
@@ -357,15 +407,26 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
         public static bool InstallFromFile(string path)
         {
             LastError = "";
+            Diagnostics.Logger.Debug($"[Voice] 从文件安装语法包开始 path={path}");
             try
             {
                 var dir = DefaultDirectory;
                 System.IO.Directory.CreateDirectory(dir);
                 var text = File.ReadAllText(path);
                 var pack = VoiceGrammarPack.Parse(text, out var error);
-                if (pack == null) { LastError = error; return false; }
+                if (pack == null)
+                {
+                    LastError = error;
+                    Diagnostics.Logger.Warn($"[Voice] 从文件安装语法包失败 reason=parse path={path} error={error}");
+                    return false;
+                }
                 var problems = pack.Validate();
-                if (problems.Count > 0) { LastError = string.Join("; ", problems); return false; }
+                if (problems.Count > 0)
+                {
+                    LastError = string.Join("; ", problems);
+                    Diagnostics.Logger.Warn($"[Voice] 从文件安装语法包失败 reason=validation path={path} error={LastError}");
+                    return false;
+                }
 
                 var temp = Path.Combine(dir, "pack.tmp");
                 File.WriteAllText(temp, text);
@@ -377,11 +438,13 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                     Bytes = new FileInfo(temp).Length
                 };
                 Install(temp, entry);
+                Diagnostics.Logger.Info($"[Voice] 从文件安装语法包成功 path={path} version={pack.Version} lang={pack.Lang}");
                 return true;
             }
             catch (Exception ex)
             {
                 LastError = ex.Message;
+                Diagnostics.Logger.Warn($"[Voice] 从文件安装语法包失败 path={path} error={ex.GetType().Name}: {ex.Message}");
                 return false;
             }
         }
@@ -401,11 +464,13 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                         TryDelete(file);
                 }
                 VoiceGrammar.Reload();
+                Diagnostics.Logger.Info($"[Voice] 已移除语法包 directory={dir}");
                 return true;
             }
             catch (Exception ex)
             {
                 LastError = ex.Message;
+                Diagnostics.Logger.Warn($"[Voice] 移除语法包失败 error={ex.GetType().Name}: {ex.Message}");
                 return false;
             }
         }
@@ -418,14 +483,25 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
             try
             {
                 var pack = VoiceGrammarPack.Parse(File.ReadAllText(path), out error);
-                if (pack == null) return null;
+                if (pack == null)
+                {
+                    Diagnostics.Logger.Warn($"[Voice] 检查语法包失败 reason=parse path={path} error={error}");
+                    return null;
+                }
                 var problems = pack.Validate();
-                if (problems.Count > 0) { error = string.Join("; ", problems); return null; }
+                if (problems.Count > 0)
+                {
+                    error = string.Join("; ", problems);
+                    Diagnostics.Logger.Warn($"[Voice] 检查语法包失败 reason=validation path={path} error={error}");
+                    return null;
+                }
+                Diagnostics.Logger.Debug($"[Voice] 检查语法包成功 path={path} version={pack.Version} lang={pack.Lang}");
                 return pack;
             }
             catch (Exception ex)
             {
                 error = ex.Message;
+                Diagnostics.Logger.Warn($"[Voice] 检查语法包失败 path={path} error={ex.GetType().Name}: {ex.Message}");
                 return null;
             }
         }
@@ -438,6 +514,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
             }
             catch (Exception)
             {
+                Diagnostics.Logger.Debug("[Voice] 读取语法包镜像配置失败，使用默认地址");
                 return Array.Empty<string>();
             }
         }
@@ -496,6 +573,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
             var staging = pointerPath + ".tmp";
             File.WriteAllText(staging, json);
             File.Move(staging, pointerPath, true);
+            Diagnostics.Logger.Debug($"[Voice] 语法包文件已就位 target={target} pointer={pointerPath} version={entry.Version} lang={entry.Lang}");
             VoiceGrammar.Reload();
         }
 
@@ -511,9 +589,10 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
             {
                 if (File.Exists(path)) File.Delete(path);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
                 // A leftover temp file is harmless; the next run overwrites it.
+                Diagnostics.Logger.Debug($"[Voice] 删除语法包临时文件失败 path={path} error={ex.GetType().Name}: {ex.Message}");
             }
         }
     }

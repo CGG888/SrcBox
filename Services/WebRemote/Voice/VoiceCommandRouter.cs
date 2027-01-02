@@ -39,13 +39,18 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
 
         public static VoiceCommandReply Route(VoiceCommandContext? context)
         {
-            if (context == null) return Fail("", "unknown", "voice_not_understood");
+            if (context == null)
+            {
+                Diagnostics.Logger.Warn("[Voice] 语音指令识别失败 reason=missing_context");
+                return Fail("", "unknown", "voice_not_understood");
+            }
             var text = context.Text ?? "";
             var reply = new VoiceCommandReply { Verb = "unknown", Text = text };
             var normalized = VoiceText.Normalize(text);
             if (string.IsNullOrEmpty(normalized))
             {
                 reply.Spoken = VoiceAnswer.NotUnderstood(VoiceAnswer.Strings(context.Lang), context.Lang);
+                Diagnostics.Logger.Warn($"[Voice] 语音指令识别失败 reason=empty_text lang={context.Lang}");
                 return reply;
             }
 
@@ -54,6 +59,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
             if (command == null)
             {
                 reply.Spoken = VoiceAnswer.NotUnderstood(VoiceAnswer.Strings(context.Lang), context.Lang);
+                Diagnostics.Logger.Warn($"[Voice] 语音指令未匹配 text=\"{text}\" lang={context.Lang} reason=no_match");
                 return reply;
             }
 
@@ -61,7 +67,9 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
             reply.Confidence = command.Confidence;
             reply.Rule = command.Rule;
             reply.Options = command.Options;
-            return Dispatch(command, context, reply);
+            var result = Dispatch(command, context, reply);
+            Diagnostics.Logger.Info($"[Voice] 语音指令识别 text=\"{text}\" lang={context.Lang} verb={result.Verb} rule={result.Rule} success={result.Success} executed={result.Executed} options={result.Options?.Count ?? 0} confidence={result.Confidence:0.00}");
+            return result;
         }
 
         /// <summary>
@@ -70,10 +78,17 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
         /// </summary>
         public static VoiceCommandReply Execute(VoiceCommandContext? context, string? action, string? target)
         {
-            if (context == null) return new VoiceCommandReply { Spoken = "no context" };
+            if (context == null)
+            {
+                Diagnostics.Logger.Warn($"[Voice] 语音指令执行失败 reason=missing_context action={action ?? ""}");
+                return new VoiceCommandReply { Spoken = "no context" };
+            }
             var verb = VerbFromAction(action);
             if (verb == VoiceVerb.Unknown)
+            {
+                Diagnostics.Logger.Warn($"[Voice] 语音指令执行失败 reason=unknown_action action={action ?? ""} target={target ?? ""} lang={context.Lang}");
                 return Fail(context.Text, "unknown", "voice_not_understood");
+            }
             var command = new VoiceCommand
             {
                 Verb = verb,
@@ -83,7 +98,10 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
                 Options = ResolveOptions(verb, target ?? "", context)
             };
             var reply = new VoiceCommandReply { Verb = VerbName(verb), Text = context.Text ?? "" };
-            return Dispatch(command, context, reply);
+            Diagnostics.Logger.Debug($"[Voice] 语音指令执行开始 action={action ?? ""} target=\"{target ?? ""}\" lang={context.Lang} dryRun={context.DryRun} verb={VerbName(verb)}");
+            var result = Dispatch(command, context, reply);
+            Diagnostics.Logger.Info($"[Voice] 语音指令执行 action={action ?? ""} target=\"{target ?? ""}\" lang={context.Lang} verb={result.Verb} rule={result.Rule} success={result.Success} executed={result.Executed} options={result.Options?.Count ?? 0}");
+            return result;
         }
 
         // ---------------------------------------------------------------- matching
@@ -265,6 +283,7 @@ namespace LibmpvIptvClient.Services.WebRemote.Voice
 
         private static VoiceCommandReply Dispatch(VoiceCommand command, VoiceCommandContext context, VoiceCommandReply reply)
         {
+            Diagnostics.Logger.Debug($"[Voice] 语音指令分发 verb={VerbName(command.Verb)} arg=\"{command.Arg}\" rule={command.Rule} confidence={command.Confidence:0.00} options={command.Options?.Count ?? 0} lang={context.Lang} dryRun={context.DryRun}");
             switch (command.Verb)
             {
                 case VoiceVerb.SwitchChannel: return HandleChannel(command, context, reply);

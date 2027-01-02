@@ -17,7 +17,11 @@ namespace LibmpvIptvClient.Services.Translation
 
         public ITranslationService? Create(TranslationProviderKind kind)
         {
-            if (!TranslationProviderPresets.IsKindSupported(kind)) return null;
+            if (!TranslationProviderPresets.IsKindSupported(kind))
+            {
+                Diagnostics.Logger.Debug($"[Translation] 翻译提供方适配器不可用 kind={kind} reason=unsupported_provider");
+                return null;
+            }
             if (_instances.TryGetValue(kind, out var existing)) return existing;
 
             ITranslationService service = kind switch
@@ -29,6 +33,7 @@ namespace LibmpvIptvClient.Services.Translation
                 _ => throw new NotSupportedException(kind.ToString())
             };
             _instances[kind] = service;
+            Diagnostics.Logger.Debug($"[Translation] 翻译提供方适配器已创建 kind={kind}");
             return service;
         }
 

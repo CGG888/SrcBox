@@ -12,6 +12,8 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         private readonly MainWindow _window;
         private readonly MainShellViewModel _shell;
         private readonly MainWindowOverlayManager _overlayManager;
+        private System.Windows.Threading.DispatcherTimer? _volumeLogTimer;
+        private System.Windows.Threading.DispatcherTimer? _searchLogTimer;
 
         public MainWindowShellSyncManager(MainWindow window, MainShellViewModel shell, MainWindowOverlayManager overlayManager)
         {
@@ -40,12 +42,15 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             }
             else if (e.PropertyName == nameof(MainShellViewModel.Volume))
             {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Playback] 音量变更 volume={_shell.Volume:0.#} muted={_shell.IsMuted} mode={_shell.PlaybackMode}");
+                ScheduleVolumeInfoLog();
                 try { _overlayManager.OverlayWpf?.SetVolume(_shell.Volume); } catch { }
                 // The windowed bottom bar hosts the same timeline control, so it mirrors the shell too.
                 try { _window.SetWindowedTimelineVolume(_shell.Volume); } catch { }
             }
             else if (e.PropertyName == nameof(MainShellViewModel.IsMuted))
             {
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Playback] 静音状态变更 muted={_shell.IsMuted} volume={_shell.Volume:0.#} mode={_shell.PlaybackMode} channel={_shell.CurrentChannel?.Name ?? ""}");
                 try { _overlayManager.OverlayWpf?.SetMuted(_shell.IsMuted); } catch { }
                 try { _window.UpdateMuteIcon(_shell.IsMuted); } catch { }
             }
@@ -87,6 +92,20 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     if (_shell.WindowStateActions.FullscreenDrawer != null) _shell.WindowStateActions.FullscreenDrawer.Visibility = Visibility.Visible;
                     if (_shell.WindowStateActions.IsFullscreen && _shell.WindowStateActions.FullscreenDrawer == null) _window.ShowFullscreenDrawer();
                 }
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Channel] 频道列表折叠状态变更 collapsed={collapsed} fullscreen={_shell.WindowStateActions.IsFullscreen} minimal={_shell.IsMinimalMode}");
+            }
+            else if (e.PropertyName == nameof(MainShellViewModel.IsMinimalMode))
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[App] 精简模式切换 enabled={_shell.IsMinimalMode} windowState={_window.WindowState}");
+            }
+            else if (e.PropertyName == nameof(MainShellViewModel.SelectedGroup))
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Channel] 切换频道分组 group={_shell.SelectedGroup ?? "*"} search={_shell.SearchText}");
+            }
+            else if (e.PropertyName == nameof(MainShellViewModel.SearchText))
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Channel] 频道搜索输入 keyword=\"{_shell.SearchText}\"");
+                ScheduleSearchInfoLog();
             }
             else if (e.PropertyName == nameof(MainShellViewModel.IsTimeshiftActive))
             {
@@ -144,6 +163,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             }
             else if (e.PropertyName == nameof(MainShellViewModel.PlaybackWindowForm))
             {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Overlay] 播放窗口形态变更 form={_shell.PlaybackWindowForm}");
                 try
                 {
                     if (_window.EpgPanel.Visibility == Visibility.Visible && _shell.CurrentChannel != null)
@@ -156,6 +176,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             }
             else if (e.PropertyName == nameof(MainShellViewModel.IsPaused))
             {
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Playback] 暂停状态变更 paused={_shell.IsPaused} mode={_shell.PlaybackMode} channel={_shell.CurrentChannel?.Name ?? ""} position={_shell.CurrentTimePos:0.#}s");
                 _window.UpdatePlayPauseIconFromManager();
                 _window.UpdateVideoInfoOverlayVisibility();
             }
@@ -165,6 +186,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             }
             else if (e.PropertyName == nameof(MainShellViewModel.PlaybackSpeed))
             {
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Playback] 播放速度变更 speed={_shell.PlaybackSpeed:0.##} mode={_shell.PlaybackMode} channel={_shell.CurrentChannel?.Name ?? ""}");
                 try { _overlayManager.OverlayWpf?.SetSpeed(_shell.PlaybackSpeed); } catch { }
             }
             else if (e.PropertyName == nameof(MainShellViewModel.PlaybackStatusText) || e.PropertyName == nameof(MainShellViewModel.PlaybackStatusBrush))
@@ -187,6 +209,59 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 RefreshTrayTooltip();
                 _shell.RefreshPlaybackInfo();
             }
+        }
+
+        /// <summary>
+        /// Volume changes arrive once per slider drag frame, so the user-visible result is logged once the
+        /// burst settles instead of flooding Info. Every intermediate value is still written at Debug.
+        /// </summary>
+        private void ScheduleVolumeInfoLog()
+        {
+            try
+            {
+                if (_volumeLogTimer == null)
+                {
+                    _volumeLogTimer = new System.Windows.Threading.DispatcherTimer(
+                        System.Windows.Threading.DispatcherPriority.Background, _window.Dispatcher)
+                    {
+                        Interval = TimeSpan.FromMilliseconds(350)
+                    };
+                    _volumeLogTimer.Tick += (_, _) =>
+                    {
+                        _volumeLogTimer?.Stop();
+                        LibmpvIptvClient.Diagnostics.Logger.Info(
+                            $"[Playback] 音量调整完成 volume={_shell.Volume:0.#} muted={_shell.IsMuted} mode={_shell.PlaybackMode} channel={_shell.CurrentChannel?.Name ?? ""}");
+                    };
+                }
+                _volumeLogTimer.Stop();
+                _volumeLogTimer.Start();
+            }
+            catch { }
+        }
+
+        /// <summary>One search keystroke refilters the list; the settled keyword and result count are logged once.</summary>
+        private void ScheduleSearchInfoLog()
+        {
+            try
+            {
+                if (_searchLogTimer == null)
+                {
+                    _searchLogTimer = new System.Windows.Threading.DispatcherTimer(
+                        System.Windows.Threading.DispatcherPriority.Background, _window.Dispatcher)
+                    {
+                        Interval = TimeSpan.FromMilliseconds(350)
+                    };
+                    _searchLogTimer.Tick += (_, _) =>
+                    {
+                        _searchLogTimer?.Stop();
+                        LibmpvIptvClient.Diagnostics.Logger.Info(
+                            $"[Channel] 频道搜索完成 keyword=\"{_shell.SearchText}\" group={_shell.SelectedGroup ?? "*"} results={_shell.FilteredChannels?.Count ?? 0} total={_shell.Channels?.Count ?? 0}");
+                    };
+                }
+                _searchLogTimer.Stop();
+                _searchLogTimer.Start();
+            }
+            catch { }
         }
 
         private void RefreshTrayTooltip()

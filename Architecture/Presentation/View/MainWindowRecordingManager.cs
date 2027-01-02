@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -10,6 +10,7 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow;
 using LibmpvIptvClient.Controls;
+using LibmpvIptvClient.Diagnostics;
 using LibmpvIptvClient.Helpers;
 using LibmpvIptvClient.Models;
 using LibmpvIptvClient.Services;
@@ -92,6 +93,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             // Initialize front recording duration timer
             _frontRecordingTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             _frontRecordingTimer.Tick += OnFrontRecordingTimerTick;
+            try { Logger.Info($"[Recording] 录制管理器已初始化 scanRoot={RecordingIndexService.ResolveLocalScanRoot()}"); } catch { }
         }
 
         private void OnFrontRecordingTimerTick(object? sender, EventArgs e)
@@ -99,7 +101,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             try
             {
                 var now = DateTime.Now;
-                LibmpvIptvClient.Diagnostics.Logger.Debug($"[ScheduledRecord] timer tick at {now:HH:mm:ss.fff}, recordingNow={_recordingNow}, endTime={_frontRecordingEndTime?.ToString("HH:mm:ss.fff") ?? "null"}");
+                Logger.Debug($"[Recording] 预约录制截止定时器 tick now={now:HH:mm:ss.fff} recordingNow={_recordingNow} endTime={_frontRecordingEndTime?.ToString("HH:mm:ss.fff") ?? "null"} activeId={_activeRecordingId ?? ""}");
 
                 if (!_recordingNow || !_frontRecordingEndTime.HasValue)
                 {
@@ -110,7 +112,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 // Check if we've reached the scheduled end time
                 if (now >= _frontRecordingEndTime.Value)
                 {
-                    LibmpvIptvClient.Diagnostics.Logger.Info($"[ScheduledRecord] custom duration reached! now={now:HH:mm:ss} >= endTime={_frontRecordingEndTime.Value:HH:mm:ss}, stopping recording");
+                    Logger.Info($"[Recording] 前台录制到达结束时间，正在停止 id={_activeRecordingId ?? ""} ch={_shell.CurrentChannel?.Name ?? ""} program={_recordProgramTitle} now={now:HH:mm:ss} endTime={_frontRecordingEndTime.Value:HH:mm:ss} file={_recordFilePath}");
                     _ = StopRecording();
                     _frontRecordingTimer?.Stop();
                     _frontRecordingEndTime = null;
@@ -120,13 +122,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     var remaining = (_frontRecordingEndTime.Value - now).TotalSeconds;
                     if (remaining <= 10 || remaining % 30 < 1)
                     {
-                        LibmpvIptvClient.Diagnostics.Logger.Debug($"[ScheduledRecord] still waiting: {remaining:F0}s remaining until stop");
+                        Logger.Debug($"[Recording] 前台录制等待到达结束时间 id={_activeRecordingId ?? ""} file={_recordFilePath} remaining={remaining:F0}s endTime={_frontRecordingEndTime.Value:HH:mm:ss}");
                     }
                 }
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Error($"[ScheduledRecord] timer tick error: {ex.Message}");
+                Logger.Error($"[Recording] 预约录制截止定时器异常 id={_activeRecordingId ?? ""} file={_recordFilePath} error={ex.GetType().Name} message={ex.Message}");
             }
         }
 
@@ -148,7 +150,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 Services.ScheduledRecordingManager.Instance.UpdateProgress(
                     _activeRecordingId!, new FileInfo(path).Length, elapsed);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                try { Logger.Debug($"[Recording] 录制大小定时更新失败 id={_activeRecordingId ?? ""} file={_recordFilePath} error={ex.GetType().Name} message={ex.Message}"); } catch { }
+            }
         }
 
         public void Close()
@@ -167,6 +172,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             try { _captureCts?.Cancel(); } catch { }
             _recordingAttempt++;
             _recordingNow = false;
+            try { Logger.Info($"[Recording] 录制管理器已关闭 activeId={_activeRecordingId ?? ""} file={_recordFilePath}"); } catch { }
         }
 
         private void FinalizeRecordingForClose()
@@ -197,6 +203,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 try { WriteRecordingMeta(path, startUtc, DateTime.UtcNow, true); } catch { }
                 try { TryUploadRecording(path, _shell.CurrentChannel?.Logo); } catch { }
             }
+            try { Logger.Info($"[Recording] 窗口关闭时结束录制 activeId={activeId ?? ""} file={path} size={sizeBytes} ch={_shell.CurrentChannel?.Name ?? ""}"); } catch { }
             if (!string.IsNullOrEmpty(activeId))
             {
                 try
@@ -207,7 +214,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                         if (sizeBytes > 0)
                             ScheduledRecordingManager.Instance.CompleteForegroundRecording(activeId, sizeBytes);
                         else
+                        {
+                            try { Logger.Warn($"[Recording] 窗口关闭时录制未写入任何媒体 activeId={activeId} file={path}"); } catch { }
                             ScheduledRecordingManager.Instance.UpdateStatus(activeId, ScheduledRecordingStatus.Failed, "Recording stopped before any media was written");
+                        }
                     }
                 }
                 catch { }
@@ -244,7 +254,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                         _channelScheduleLast[k] = now;
                     }
                 }
-                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Recordings] ScheduleRefresh key={channelKey ?? "null"} pending={_recordingsRefreshPending}");
+                Logger.Debug($"[Recording] 调度录制列表刷新 key={channelKey ?? "null"} pending={_recordingsRefreshPending} force={force}");
                 if (channelKey != null) _recordingsRefreshChannelKey = channelKey;
                 _recordingsRefreshPending = true;
                 _recordingsRefreshTimer?.Stop();
@@ -253,7 +263,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 if (_recordingsRefreshTimer == null)
                 {
                     // The watcher could not be created (see StartRecordingsWatcher): nothing to schedule on.
-                    LibmpvIptvClient.Diagnostics.Logger.Warn("[Recordings] 刷新定时器不可用，跳过刷新调度");
+                    Logger.Warn($"[Recording] 录制列表刷新定时器不可用，跳过刷新调度 key={channelKey ?? "null"}");
                     return;
                 }
                 _recordingsRefreshTimer.Interval = TimeSpan.FromMilliseconds(intervalMs);
@@ -261,7 +271,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Error($"[Recordings] ScheduleRefresh Error: {ex}");
+                Logger.Error($"[Recording] 调度录制列表刷新异常 key={channelKey ?? "null"} error={ex.GetType().Name} message={ex.Message}");
             }
         }
 
@@ -281,12 +291,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     try 
                     { 
                         if (!RecordingIndexService.IsSupportedVideoPath(e.FullPath)) return;
-                        LibmpvIptvClient.Diagnostics.Logger.Debug($"[Recordings] 文件监控: {e.ChangeType} {Path.GetFileName(e.FullPath)}");
+                        Logger.Debug($"[Recording] 录制文件监控事件 change={e.ChangeType} file={e.FullPath}");
                         var ch = ChannelFromFullPath(e.FullPath); 
                         if (!string.IsNullOrWhiteSpace(ch)) ScheduleRecordingsRefresh(ch); 
                         else ScheduleRecordingsRefresh(); 
                     } 
-                    catch (Exception ex) { LibmpvIptvClient.Diagnostics.Logger.Error($"[Recordings] Watcher Error: {ex}"); ScheduleRecordingsRefresh(); } 
+                    catch (Exception ex) { Logger.Error($"[Recording] 录制文件监控处理异常 error={ex.GetType().Name} message={ex.Message}"); ScheduleRecordingsRefresh(); }
                 };
                 
                 _recordingsWatcher.Created += handler;
@@ -300,7 +310,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     _recordingsRefreshPending = false;
                     try
                     {
-                        LibmpvIptvClient.Diagnostics.Logger.Debug("[Recordings] Timer Tick - Refreshing");
+                        Logger.Debug($"[Recording] 录制列表刷新定时器触发 key={_recordingsRefreshChannelKey ?? "null"}");
                         var key = _recordingsRefreshChannelKey;
                         _recordingsRefreshChannelKey = null;
                         if (!string.IsNullOrWhiteSpace(key))
@@ -312,10 +322,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                             _ = LoadRecordingsLocalGrouped();
                         }
                     }
-                    catch (Exception ex) { LibmpvIptvClient.Diagnostics.Logger.Error($"[Recordings] Timer Tick Error: {ex}"); }
+                    catch (Exception ex) { Logger.Error($"[Recording] 录制列表刷新定时器异常 error={ex.GetType().Name} message={ex.Message}"); }
                 };
+                Logger.Info($"[Recording] 录制文件监控已启动 root={recRoot} includeSubdirectories=true");
             }
-            catch { }
+            catch (Exception ex)
+            {
+                try { Logger.Warn($"[Recording] 启动录制文件监控失败 error={ex.GetType().Name} message={ex.Message}"); } catch { }
+            }
         }
 
         private string ChannelFromFullPath(string fullPath)
@@ -341,8 +355,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 }
                 _recordingsGroupsAll = groups;
                 ApplyRecordingsFilter();
+                try { Logger.Debug($"[Recording] 录制列表已加载 groups={groups.Count} entries={_recordingsFlatAll.Count} remoteEnabled={(wd != null && wd.Enabled && !string.IsNullOrWhiteSpace(wd.BaseUrl))}"); } catch { }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                try { Logger.Warn($"[Recording] 加载录制列表失败 error={ex.GetType().Name} message={ex.Message}"); } catch { }
+            }
         }
 
         private async Task LoadRecordingsForChannel(string key, bool force = false)
@@ -356,8 +374,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 _recordingsFlatAll = _recordingsGroupsAll.SelectMany(g => g.Items ?? new List<RecordingEntry>()).ToList();
                 ApplyRecordingsFilter();
                 _channelRefreshLast[key ?? ""] = DateTime.UtcNow;
+                try { Logger.Debug($"[Recording] 频道录制列表已刷新 channel={key} total={_recordingsFlatAll.Count}"); } catch { }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                try { Logger.Warn($"[Recording] 刷新频道录制列表失败 channel={key} error={ex.GetType().Name} message={ex.Message}"); } catch { }
+            }
         }
 
         public void ApplyRecordingsFilter()
@@ -383,6 +405,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
 
         public void BtnRecordingsSearchClear_Click(object sender, RoutedEventArgs e)
         {
+            try { Logger.Debug("[Recording] 用户清空录制搜索条件"); } catch { }
             try { _window.TxtRecordingsSearch.Text = ""; } catch { }
         }
 
@@ -390,7 +413,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         {
             try
             {
-                try { LibmpvIptvClient.Diagnostics.Logger.Debug("[Recording] 刷新录制列表"); } catch { }
+                try { Logger.Info("[Recording] 用户手动刷新录制列表"); } catch { }
                 await LoadRecordingsLocalGrouped();
             }
             catch { }
@@ -404,7 +427,12 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
         {
             try
             {
-                if (_shell.PlayerEngine == null || _shell.CurrentChannel == null) return;
+                if (_shell.PlayerEngine == null || _shell.CurrentChannel == null)
+                {
+                    try { Logger.Debug($"[Recording] 录制按钮被忽略 reason={(_shell.PlayerEngine == null ? "player_not_ready" : "channel_empty")}"); } catch { }
+                    return;
+                }
+                try { Logger.Info($"[Recording] 用户点击录制按钮 recordingNow={_recordingNow} ch={_shell.CurrentChannel.Name} activeId={_activeRecordingId ?? ""}"); } catch { }
 
                 if (!_recordingNow)
                 {
@@ -421,7 +449,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     await StopRecording(userInitiated: true);
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                try { Logger.Error($"[Recording] 切换录制状态异常 ch={_shell.CurrentChannel?.Name ?? ""} recordingNow={_recordingNow} error={ex.GetType().Name} message={ex.Message}"); } catch { }
+            }
         }
 
         public async void StartScheduledFrontRecording(
@@ -434,8 +465,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             var token = CancellationToken.None;
             try
             {
+                try { Logger.Debug($"[Recording] 预约前台录制启动 id={info.Id} ch={channel.Name} program={info.ProgramTitle} start={info.ScheduledStart:yyyy-MM-dd HH:mm:ss} end={info.ScheduledEnd:yyyy-MM-dd HH:mm:ss} file={info.FilePath ?? ""}"); } catch { }
                 // A cancelled or already settled reservation must never start a late capture.
-                if (info.Status != ScheduledRecordingStatus.Waiting) return;
+                if (info.Status != ScheduledRecordingStatus.Waiting)
+                {
+                    try { Logger.Debug($"[Recording] 预约前台录制启动被忽略：任务不在等待中 id={info.Id} status={info.Status}"); } catch { }
+                    return;
+                }
                 if (_closed)
                 {
                     ScheduledRecordingManager.Instance.UpdateStatus(info.Id, Models.ScheduledRecordingStatus.Failed, "Application is closing");
@@ -480,6 +516,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     var startStr = info.ScheduledStart.ToString("yyyyMMdd_HHmmss");
                     var safeTitle = (info.ProgramTitle ?? "rec").Replace(":", "_").Replace("/", "_").Replace("\\", "_").Trim();
                     info.FilePath = Path.Combine(dir, $"{startStr}_{safeTitle}.ts").Replace("\\", "/");
+                    try { Logger.Debug($"[Recording] 预约前台录制路径已解析 id={info.Id} ch={channel.Name} dir={dir} file={info.FilePath} verifyDir={verify} dirReady={dirReady}"); } catch { }
                 }
 
                 // Keep the scheduled end as an absolute deadline. The time spent switching channels or
@@ -517,7 +554,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 // Every finite scheduled recording needs the deadline timer, including short programmes.
                 _frontRecordingEndTime = info.ScheduledEnd;
                 _frontRecordingTimer?.Start();
-                LibmpvIptvClient.Diagnostics.Logger.Info($"[ScheduledRecord] capture submitted: scheduledEnd={info.ScheduledEnd:HH:mm:ss}, remaining={RecordingTiming.Remaining(nowSetup, info.ScheduledEnd).TotalSeconds:F0}s");
+                Logger.Info($"[Recording] 预约前台录制已提交 id={info.Id} ch={channel.Name} program={info.ProgramTitle} file={info.FilePath} start={info.ScheduledStart:yyyy-MM-dd HH:mm:ss} scheduledEnd={info.ScheduledEnd:HH:mm:ss} remaining={RecordingTiming.Remaining(nowSetup, info.ScheduledEnd).TotalSeconds:F0}s");
 
                 UpdateRecordButtonState(true);
 
@@ -541,11 +578,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 var grew = await TryStartStreamRecord(_recordFilePath, attempt, token);
                 if (!grew || !IsCaptureCurrent(attempt, token)) return;
 
-                LibmpvIptvClient.Diagnostics.Logger.Info($"[ScheduledRecord] front recording confirmed: {info.ProgramTitle}");
+                Logger.Info($"[Recording] 预约前台录制已确认写入 id={info.Id} ch={channel.Name} program={info.ProgramTitle} file={_recordFilePath}");
             }
             catch (Exception ex)
             {
-                try { LibmpvIptvClient.Diagnostics.Logger.Error($"[ScheduledRecord] front recording error: {ex.Message}"); } catch { }
+                try { Logger.Error($"[Recording] 预约前台录制启动异常 id={info.Id} ch={channel.Name} program={info.ProgramTitle} file={info.FilePath ?? ""} attempt={attempt} error={ex.GetType().Name} message={ex.Message}"); } catch { }
                 if (attempt > 0 && RecordingTiming.IsAttemptCurrent(attempt, _recordingAttempt, token))
                     FailCurrentRecording(attempt, ex.Message);
                 else
@@ -585,7 +622,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                         if (RecordingTiming.IsPlaybackReadyForScheduledCapture(
                                 previousPlaybackPath, path, timePos, requirePlaybackPathChange))
                         {
-                            LibmpvIptvClient.Diagnostics.Logger.Info($"[ScheduledRecord] target playback ready: {expected.Name}, time-pos={timePos:0.##}");
+                            Logger.Info($"[Recording] 预约录制目标频道播放就绪 id={info.Id} ch={expected.Name} timePos={timePos:0.##} path={path}");
                             return true;
                         }
                     }
@@ -595,6 +632,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 try { await Task.Delay(150, token); }
                 catch (OperationCanceledException) { return false; }
             }
+            try { Logger.Warn($"[Recording] 等待预约录制目标频道播放就绪超时或取消 id={info.Id} ch={expected.Name} timeout={timeoutSeconds}s scheduledEnd={info.ScheduledEnd:yyyy-MM-dd HH:mm:ss} recordingNow={_recordingNow} currentCh={_shell.CurrentChannel?.Name ?? ""}"); } catch { }
             return false;
         }
 
@@ -604,18 +642,30 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             {
                 if (!string.IsNullOrEmpty(recordingId)
                     && !string.Equals(recordingId, _activeRecordingId, StringComparison.Ordinal))
+                {
+                    try { Logger.Debug($"[Recording] 停止自有录制请求被忽略 id={recordingId} activeId={_activeRecordingId ?? ""}"); } catch { }
                     return;
+                }
+                try { Logger.Debug($"[Recording] 收到停止自有录制请求 id={recordingId}"); } catch { }
                 await StopRecording(userInitiated: true);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                try { Logger.Error($"[Recording] 停止自有录制异常 id={recordingId} error={ex.GetType().Name} message={ex.Message}"); } catch { }
+            }
         }
 
         private async Task StartRecording()
         {
-            if (_closed || _recordingNow || _stopInProgress) return;
+            if (_closed || _recordingNow || _stopInProgress)
+            {
+                try { Logger.Debug($"[Recording] 实时录制启动被跳过 closed={_closed} recordingNow={_recordingNow} stopInProgress={_stopInProgress}"); } catch { }
+                return;
+            }
             var recEnabled = _shell.RecordingActions.ResolveRecordingEnabled(AppSettings.Current?.Recording?.Enabled);
             if (!recEnabled)
             {
+                try { Logger.Info("[Recording] 实时录制未启动：录制功能已关闭"); } catch { }
                 UpdateRecordButtonState(false);
                 try { NotificationService.Instance.Show(ResxLocalizer.Get("Overlay_RecordNow", "实时录播"), ResxLocalizer.Get("Msg_Record_Disabled", "已关闭录播"), 4000); } catch { }
                 return;
@@ -627,11 +677,15 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             var dir = ResolveRecordingDir(safe);
             var verify = AppSettings.Current?.Recording?.VerifyDirReady ?? true;
             var dirReady = verify ? await EnsureRecordingDirReady(dir) : true;
-            if (!RecordingTiming.IsAttemptCurrent(attempt, _recordingAttempt, token)) return;
+            if (!RecordingTiming.IsAttemptCurrent(attempt, _recordingAttempt, token))
+            {
+                try { Logger.Debug($"[Recording] 实时录制启动被取消：尝试已过期 attempt={attempt} ch={_shell.CurrentChannel?.Name ?? ""}"); } catch { }
+                return;
+            }
 
             if (!dirReady || _recordingNow)
             {
-                try { LibmpvIptvClient.Diagnostics.Logger.Warn("[Record] dir not ready " + dir); } catch { }
+                try { Logger.Warn($"[Recording] 实时录制未启动：录制目录未就绪或录制已开始 ch={_shell.CurrentChannel?.Name ?? ""} dir={dir} dirReady={dirReady} recordingNow={_recordingNow} verifyDir={verify}"); } catch { }
                 return;
             }
 
@@ -667,14 +721,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 _recordingAttempt++;
                 try { _captureCts?.Cancel(); } catch { }
                 UpdateRecordButtonState(false);
-                try { LibmpvIptvClient.Diagnostics.Logger.Warn("[Record] realtime capture was not registered"); } catch { }
+                try { Logger.Warn($"[Recording] 实时录制未启动：任务未注册成功 ch={_shell.CurrentChannel?.Name ?? ""} file={_recordFilePath}"); } catch { }
                 return;
             }
             _activeRecordingId = realtimeInfo.Id;
             _recordingSizeTimer?.Start();
             try { WriteRecordingMeta(_recordFilePath, _recordStartUtc, null, false); } catch { }
 
-            try { LibmpvIptvClient.Diagnostics.Logger.Info("[Recording] 开始录制 file=" + Path.GetFileName(_recordFilePath)); } catch { }
+            try { Logger.Info($"[Recording] 实时录制已开始 id={realtimeInfo.Id} ch={_shell.CurrentChannel?.Name ?? ""} program={realtimeInfo.ProgramTitle} file={_recordFilePath} start={startedAt:yyyy-MM-dd HH:mm:ss}"); } catch { }
 
             // Enable recording mode for larger cache
             _shell.PlayerEngine?.SetRecordingMode(true);
@@ -721,6 +775,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             var scheduledId = _activeRecordingId;
             var path = _recordFilePath;
             var startUtc = _recordStartUtc;
+            try { Logger.Debug($"[Recording] 开始停止录制 userInitiated={userInitiated} activeId={scheduledId ?? ""} file={path} ch={_shell.CurrentChannel?.Name ?? ""}"); } catch { }
 
             // Invalidate the capture attempt before the first await so monitor continuations and timer
             // ticks cannot resurrect the old session or finalize it a second time.
@@ -748,6 +803,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             if (_closed)
             {
                 _stopInProgress = false;
+                try { Logger.Debug($"[Recording] 停止录制中断：窗口已关闭 activeId={scheduledId ?? ""} file={path}"); } catch { }
                 return;
             }
 
@@ -758,7 +814,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
 
             UpdateRecordButtonState(false);
             
-            try { LibmpvIptvClient.Diagnostics.Logger.Info("[Recording] 停止录制"); } catch { }
+            try { Logger.Info($"[Recording] 停止录制 activeId={scheduledId ?? ""} userInitiated={userInitiated} ch={_shell.CurrentChannel?.Name ?? ""} program={_recordProgramTitle} file={path}"); } catch { }
             
             string? logoPathStop = _shell.CurrentChannel?.Logo;
             try
@@ -790,6 +846,10 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             {
                 try { WriteRecordingMeta(path, startUtc, DateTime.UtcNow, true); } catch { }
                 TryUploadRecording(path, logoPathStop);
+            }
+            else
+            {
+                try { Logger.Warn($"[Recording] 停止录制时未写入媒体 activeId={scheduledId ?? ""} file={path} userInitiated={userInitiated}"); } catch { }
             }
 
             try 
@@ -831,7 +891,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 }
                 catch (Exception ex)
                 {
-                    try { LibmpvIptvClient.Diagnostics.Logger.Error($"[StopRecording] failed to update scheduled recording status: {ex.Message}"); } catch { }
+                    try { Logger.Error($"[Recording] 停止录制后更新任务状态失败 activeId={scheduledId} error={ex.GetType().Name} message={ex.Message}"); } catch { }
                 }
                 _activeRecordingId = null;
             }
@@ -854,6 +914,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             _recordProgramTitle = "";
             _activeRecordingId = null;
             _stopInProgress = false;
+            try { Logger.Debug($"[Recording] 停止录制流程结束 activeId={scheduledId ?? ""} size={sizeBytes} file={path}"); } catch { }
         }
 
         private void FailCurrentRecording(int attempt, string error)
@@ -880,7 +941,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
 
             if (!string.IsNullOrEmpty(scheduledId))
                 ScheduledRecordingManager.Instance.UpdateStatus(scheduledId, ScheduledRecordingStatus.Failed, error);
-            try { LibmpvIptvClient.Diagnostics.Logger.Error($"[Record] capture failed: {error}"); } catch { }
+            try { Logger.Error($"[Recording] 录制捕获失败 activeId={scheduledId ?? ""} ch={_shell.CurrentChannel?.Name ?? ""} attempt={attempt} error={error}"); } catch { }
         }
 
         private void UpdateRecordButtonState(bool isRecording)
@@ -997,7 +1058,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             {
                 if (string.IsNullOrWhiteSpace(activePath) || !IsCaptureCurrent(attempt, token)) return false;
                 activePath = activePath.Replace("\\", "/");
-                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Record] 正在启动录制: {activePath}");
+                Logger.Debug($"[Recording] 正在附加录制器 file={activePath} attempt={attempt} ch={_shell.CurrentChannel?.Name ?? ""}");
                 try
                 {
                     var pd = Path.GetDirectoryName(activePath) ?? "";
@@ -1016,11 +1077,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     _shell.PlayerEngine?.SetPropertyString("force-seekable", "yes");
 
                     _shell.PlayerEngine?.SetPropertyString("stream-record", activePath);
-                    LibmpvIptvClient.Diagnostics.Logger.Debug("[Record] 设置 stream-record 属性");
+                    Logger.Debug($"[Recording] 已设置 stream-record 属性 file={activePath} attempt={attempt}");
                 }
                 catch (Exception ex)
                 {
-                    LibmpvIptvClient.Diagnostics.Logger.Error($"[Record] Failed to set stream-record: {ex.Message}");
+                    Logger.Warn($"[Recording] 设置 stream-record 属性失败 file={activePath} attempt={attempt} error={ex.GetType().Name} message={ex.Message}");
                 }
 
                 try { await Task.Delay(1000, token); } catch (OperationCanceledException) { return false; }
@@ -1029,17 +1090,17 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 // 验证文件是否创建，若未创建则尝试方案B: dump-cache
                 if (!File.Exists(activePath))
                 {
-                    LibmpvIptvClient.Diagnostics.Logger.Warn("[Record] File not created via stream-record, trying dump-cache...");
+                    Logger.Warn($"[Recording] stream-record 未创建文件，重试设置录制路径 file={activePath} attempt={attempt}");
                     try
                     {
                         _shell.PlayerEngine?.SetPropertyString("ab-loop-a", "no");
                         _shell.PlayerEngine?.SetPropertyString("ab-loop-b", "no");
                         _shell.PlayerEngine?.SetPropertyString("stream-record", activePath);
-                        LibmpvIptvClient.Diagnostics.Logger.Debug("[Record] 设置 stream-record 属性");
+                        Logger.Debug($"[Recording] 重试设置 stream-record 属性 file={activePath} attempt={attempt}");
                     }
                     catch (Exception ex)
                     {
-                        LibmpvIptvClient.Diagnostics.Logger.Error($"[Record] Retry failed: {ex.Message}");
+                        Logger.Warn($"[Recording] 重试设置 stream-record 失败 file={activePath} attempt={attempt} error={ex.GetType().Name} message={ex.Message}");
                     }
                 }
 
@@ -1050,7 +1111,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     var retries = Math.Max(0, AppSettings.Current?.Recording?.RetryCount ?? 1);
                     for (int retry = 1; retry <= retries && IsCaptureCurrent(attempt, token); retry++)
                     {
-                        LibmpvIptvClient.Diagnostics.Logger.Warn("[Record] auto-retry begin");
+                        Logger.Warn($"[Recording] 录制文件未增长，开始自动重试 file={activePath} retry={retry}/{retries} attempt={attempt}");
                         try { _shell.PlayerEngine?.SetPropertyString("stream-record", ""); } catch { }
                         try { _shell.PlayerEngine?.SetPropertyString("stream-record", "no"); } catch { }
                         try { await Task.Delay(200, token); } catch (OperationCanceledException) { return false; }
@@ -1080,10 +1141,15 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                             try { WriteRecordingMeta(activePath, _recordStartUtc, null, false); } catch { }
                             try { _shell.PlayerEngine?.SetPropertyString("stream-record", activePath); } catch { }
                             var grew2 = await MonitorRecordingGrowth(activePath, attempt, token);
-                            if (grew2) return true;
+                            if (grew2)
+                            {
+                                try { Logger.Info($"[Recording] 录制自动重试成功 file={activePath} retry={retry}/{retries}"); } catch { }
+                                return true;
+                            }
                         }
                         else
                         {
+                            try { Logger.Warn($"[Recording] 录制自动重试终止：目录未就绪 file={activePath} retry={retry}/{retries} dir={dir2}"); } catch { }
                             break;
                         }
                     }
@@ -1097,7 +1163,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             catch (OperationCanceledException) { return false; }
             catch (Exception ex)
             {
-                LibmpvIptvClient.Diagnostics.Logger.Error($"[Record] TryStartStreamRecord Exception: {ex}");
+                Logger.Error($"[Recording] 启动录制捕获异常 file={activePath} attempt={attempt} error={ex.GetType().Name} message={ex.Message}");
                 if (RecordingTiming.IsAttemptCurrent(attempt, _recordingAttempt, token))
                     FailCurrentRecording(attempt, ex.Message);
                 return false;
@@ -1110,6 +1176,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             {
                 var secs = Math.Max(1, AppSettings.Current?.Recording?.GrowthTimeoutSec ?? 20);
                 var loops = Math.Max(1, (int)Math.Ceiling(secs * 1000.0 / 500.0));
+                try { Logger.Debug($"[Recording] 开始监控录制文件增长 file={path} timeout={secs}s attempt={attempt}"); } catch { }
                 for (int i = 0; i < loops; i++)
                 {
                     if (!IsCaptureCurrent(attempt, token)) return false;
@@ -1123,12 +1190,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                             if (info.Length > 0)
                             {
                                 if (!_recordFirstWriteUtc.HasValue) _recordFirstWriteUtc = DateTime.UtcNow;
+                                try { Logger.Debug($"[Recording] 录制文件已开始增长 file={path} size={info.Length} elapsed={((i + 1) * 0.5):F1}s attempt={attempt}"); } catch { }
                                 return true;
                             }
                         }
                     }
                     catch { }
                 }
+                try { Logger.Warn($"[Recording] 录制文件在超时时间内未增长 file={path} timeout={secs}s attempt={attempt}"); } catch { }
                 return false;
             }
             catch (OperationCanceledException) { return false; }
@@ -1142,7 +1211,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 var recCfg = AppSettings.Current?.Recording ?? new RecordingConfig();
                 if (!string.Equals(recCfg.SaveMode ?? "", "dual_realtime", StringComparison.OrdinalIgnoreCase)) return;
                 var wd = AppSettings.Current.WebDav;
-                if (wd == null || !wd.Enabled || string.IsNullOrWhiteSpace(wd.BaseUrl)) return;
+                if (wd == null || !wd.Enabled || string.IsNullOrWhiteSpace(wd.BaseUrl))
+                {
+                    try { Logger.Warn($"[Recording] 实时上传未启动：WebDAV 未配置或未启用 saveMode={recCfg.SaveMode} file={localPath}"); } catch { }
+                    return;
+                }
                 
                 _recordCts = new CancellationTokenSource();
                 var ct = _recordCts.Token;
@@ -1150,30 +1223,56 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 var tempSuffix = string.IsNullOrWhiteSpace(recCfg.RemoteTempSuffix) ? ".part" : recCfg.RemoteTempSuffix;
                 var remoteDir = (wd.RecordingsPath ?? "/srcbox/recordings/").TrimEnd('/') + "/" + safeChannel + "/";
                 var cli = new WebDavClient(wd);
+                try { Logger.Info($"[WebDAV] 实时上传已启动 file={localPath} remoteDir={remoteDir} baseUrl={wd.BaseUrl} interval={interval}s tempSuffix={tempSuffix} maxKBps={recCfg.UploadMaxKBps}"); } catch { }
                 
                 _recordTask = Task.Run(async () =>
                 {
                     try
                     {
-                        await cli.EnsureCollectionAsync(remoteDir);
+                        var dirOk = await cli.EnsureCollectionAsync(remoteDir);
+                        if (!dirOk)
+                            try { Logger.Warn($"[WebDAV] 实时上传创建远程目录失败 remoteDir={remoteDir} file={fileName}"); } catch { }
                         var tempUrl = cli.Combine(remoteDir + fileName + tempSuffix);
+                        int rounds = 0;
+                        int failedRounds = 0;
                         while (!ct.IsCancellationRequested && _recordingNow)
                         {
                             try
                             {
-                                await cli.PutFileAsync(tempUrl, localPath, "video/MP2T", Math.Max(0, recCfg.UploadMaxKBps), ct);
+                                var putOk = await cli.PutFileAsync(tempUrl, localPath, "video/MP2T", Math.Max(0, recCfg.UploadMaxKBps), ct);
+                                rounds++;
+                                if (!putOk)
+                                {
+                                    failedRounds++;
+                                    try { Logger.Debug($"[WebDAV] 实时上传分片失败 url={tempUrl} local={localPath} round={rounds} failedRounds={failedRounds}"); } catch { }
+                                }
                             }
-                            catch { }
+                            catch (Exception pex)
+                            {
+                                failedRounds++;
+                                try { Logger.Warn($"[WebDAV] 实时上传分片异常 url={tempUrl} local={localPath} round={rounds} failedRounds={failedRounds} error={pex.GetType().Name} message={pex.Message}"); } catch { }
+                            }
                             for (int i = 0; i < interval * 10 && !ct.IsCancellationRequested && _recordingNow; i++)
                             {
                                 await Task.Delay(100, ct);
                             }
                         }
+                        try { Logger.Info($"[WebDAV] 实时上传结束 url={tempUrl} local={localPath} rounds={rounds} failedRounds={failedRounds} canceled={ct.IsCancellationRequested} recordingNow={_recordingNow}"); } catch { }
                     }
-                    catch { }
+                    catch (OperationCanceledException)
+                    {
+                        try { Logger.Debug($"[WebDAV] 实时上传已取消 file={localPath} remoteDir={remoteDir}"); } catch { }
+                    }
+                    catch (Exception tex)
+                    {
+                        try { Logger.Error($"[WebDAV] 实时上传后台任务异常 file={localPath} remoteDir={remoteDir} error={tex.GetType().Name} message={tex.Message}"); } catch { }
+                    }
                 }, ct);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                try { Logger.Warn($"[Recording] 启动实时上传失败 file={localPath} error={ex.GetType().Name} message={ex.Message}"); } catch { }
+            }
         }
 
         private bool WriteRecordingMeta(string path, DateTime? startUtc, DateTime? endUtc, bool requireMediaExists)
@@ -1224,16 +1323,18 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     File.WriteAllText(sidecar, json);
                     written = File.Exists(sidecar);
                     if (!written)
-                        LibmpvIptvClient.Diagnostics.Logger.Error($"[Recording] Metadata sidecar was not written: {sidecar}");
+                        Logger.Error($"[Recording] 录制元数据 sidecar 未写入 sidecar={sidecar} media={path}");
+                    else
+                        try { Logger.Debug($"[Recording] 录制元数据 sidecar 已写入 sidecar={sidecar} media={path} ch={ch} title={title} startUtc={start:o} endUtc={end:o}"); } catch { }
                 }
                 catch (Exception ex)
                 {
-                    LibmpvIptvClient.Diagnostics.Logger.Error($"[Recording] Failed to write metadata sidecar for {Path.GetFileName(path)}: {ex.Message}");
+                    Logger.Error($"[Recording] 写入录制元数据 sidecar 失败 file={path} error={ex.GetType().Name} message={ex.Message}");
                 }
             }
             catch (Exception ex)
             {
-                try { LibmpvIptvClient.Diagnostics.Logger.Error($"[Recording] Failed to build metadata for {(string.IsNullOrWhiteSpace(path) ? "<empty>" : Path.GetFileName(path))}: {ex.Message}"); } catch { }
+                try { Logger.Error($"[Recording] 构建录制元数据失败 file={(string.IsNullOrWhiteSpace(path) ? "<empty>" : path)} error={ex.GetType().Name} message={ex.Message}"); } catch { }
             }
             try
             {
@@ -1255,16 +1356,21 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             {
                 if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
                 {
+                    try { Logger.Warn($"[WebDAV] 录制上传被跳过：文件不存在 file={path ?? ""} channel={channelLabel}"); } catch { }
                     TryShowOperationToast(ToastKind.UploadFailed, channelLabel, Path.GetFileName(path ?? ""), logoForToast);
                     return;
                 }
                 var recCfg = AppSettings.Current?.Recording ?? new RecordingConfig();
                 var mode = recCfg.SaveMode ?? "local_then_upload";
-                if (string.Equals(mode, "local_only", StringComparison.OrdinalIgnoreCase)) return;
+                if (string.Equals(mode, "local_only", StringComparison.OrdinalIgnoreCase))
+                {
+                    try { Logger.Debug($"[WebDAV] 当前为仅本地保存模式，不上传 file={path}"); } catch { }
+                    return;
+                }
                 var wd = AppSettings.Current.WebDav;
                 if (wd == null || !wd.Enabled || string.IsNullOrWhiteSpace(wd.BaseUrl))
                 {
-                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Upload] SaveMode={mode} requires WebDAV, but it is not configured");
+                    Logger.Warn($"[WebDAV] 录制上传被跳过：保存模式需要 WebDAV 但未配置 saveMode={mode} file={path} channel={channelLabel}");
                     TryShowOperationToast(ToastKind.UploadFailed, channelLabel, Path.GetFileName(path), logoForToast);
                     return;
                 }
@@ -1272,6 +1378,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 var safe = SanName(channelLabel);
                 var remoteDir = (wd.RecordingsPath ?? "/srcbox/recordings/").TrimEnd('/') + "/" + safe + "/";
                 var fileName = Path.GetFileName(path);
+                try { Logger.Info($"[WebDAV] 录制完成准备上传 file={fileName} local={path} remoteDir={remoteDir} baseUrl={wd.BaseUrl} saveMode={mode}"); } catch { }
 
                 // Use UploadQueueService directly for standard uploads
                 if (!string.Equals(mode, "dual_realtime", StringComparison.OrdinalIgnoreCase))
@@ -1284,19 +1391,25 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     );
                     var deleteLocal = string.Equals(mode, "remote_only", StringComparison.OrdinalIgnoreCase);
                     if (!UploadQueueService.Instance.Enqueue(path, remoteDir, fileName, wd, deleteLocal, null, logoForToast))
+                    {
+                        try { Logger.Warn($"[WebDAV] 录制上传入队失败 file={path} remoteDir={remoteDir} saveMode={mode}"); } catch { }
                         TryShowOperationToast(ToastKind.UploadFailed, channelLabel, fileName, logoForToast);
+                    }
                     return;
                 }
 
                 _ = Task.Run(() =>
                 {
                     if (!UploadQueueService.Instance.Enqueue(path, remoteDir, fileName, wd, false, null, logoForToast))
+                    {
+                        try { Logger.Warn($"[WebDAV] 录制上传入队失败（后台入队） file={path} remoteDir={remoteDir} saveMode={mode}"); } catch { }
                         TryShowOperationToast(ToastKind.UploadFailed, channelLabel, fileName, logoForToast);
+                    }
                 });
             }
             catch (Exception ex)
             {
-                try { LibmpvIptvClient.Diagnostics.Logger.Error($"[Upload] Failed to queue recording: {ex.Message}"); } catch { }
+                try { Logger.Error($"[WebDAV] 录制上传入队异常 file={path} channel={channelLabel} error={ex.GetType().Name} message={ex.Message}"); } catch { }
                 TryShowOperationToast(ToastKind.UploadFailed, channelLabel, Path.GetFileName(path ?? ""), logoForToast);
             }
         }
@@ -1341,12 +1454,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             {
                 if (!string.Equals(item.Source ?? "", "Remote", StringComparison.OrdinalIgnoreCase))
                 {
+                    try { Logger.Debug($"[Recording] 下载录制被跳过：条目不是远程录制 title={item.Title} source={item.Source} path={item.PathOrUrl ?? ""}"); } catch { }
                     TryShowOperationToast(ToastKind.DownloadFailed, channelLabel, item.Title);
                     return;
                 }
                 var wd = AppSettings.Current.WebDav;
                 if (wd == null || !wd.Enabled || string.IsNullOrWhiteSpace(wd.BaseUrl))
                 {
+                    try { Logger.Warn($"[Recording] 下载录制被跳过：WebDAV 未配置或未启用 title={item.Title}"); } catch { }
                     TryShowOperationToast(ToastKind.DownloadFailed, channelLabel, item.Title);
                     return;
                 }
@@ -1355,6 +1470,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 var jsonUrl = BuildRemoteUrlForRecording(wd, item, true);
                 if (string.IsNullOrWhiteSpace(tsUrl))
                 {
+                    try { Logger.Warn($"[Recording] 下载录制被跳过：无法解析远程录制地址 title={item.Title} path={item.PathOrUrl ?? ""}"); } catch { }
                     TryShowOperationToast(ToastKind.DownloadFailed, channelLabel, item.Title);
                     return;
                 }
@@ -1382,11 +1498,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 var tempPath = path + ".part";
                 logoForToast = TryResolveChannelLogo(safe) ?? _shell.CurrentChannel?.Logo;
 
-                try { LibmpvIptvClient.Diagnostics.Logger.Info("[Recording] 正在下载录制文件"); } catch { }
+                try { Logger.Info($"[Recording] 开始下载录制文件 title={item.Title} file={fileName} url={tsUrl} local={path}"); } catch { }
                 var res = await cli.GetBytesAsync(tsUrl);
                 if (!res.ok || res.bytes == null || res.bytes.Length == 0)
                 {
-                    try { LibmpvIptvClient.Diagnostics.Logger.Error($"[Download] Failed to download recording: {fileName}"); } catch { }
+                    try { Logger.Error($"[Recording] 下载录制文件失败 title={item.Title} file={fileName} url={tsUrl} bytes={res.bytes?.Length ?? 0}"); } catch { }
                     TryShowOperationToast(ToastKind.DownloadFailed, channelLabel, item.Title, logoForToast);
                     return;
                 }
@@ -1396,13 +1512,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     File.Move(tempPath, path, true);
                     if (!File.Exists(path))
                     {
+                        try { Logger.Error($"[Recording] 下载录制文件保存后不存在 file={path} url={tsUrl} bytes={res.bytes.Length}"); } catch { }
                         TryShowOperationToast(ToastKind.DownloadFailed, channelLabel, item.Title, logoForToast);
                         return;
                     }
                 }
                 catch (Exception ex)
                 {
-                    try { LibmpvIptvClient.Diagnostics.Logger.Error($"[Download] Failed to save recording: {ex.Message}"); } catch { }
+                    try { Logger.Error($"[Recording] 保存下载的录制文件失败 file={path} url={tsUrl} error={ex.GetType().Name} message={ex.Message}"); } catch { }
                     try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
                     TryShowOperationToast(ToastKind.DownloadFailed, channelLabel, item.Title, logoForToast);
                     return;
@@ -1412,25 +1529,31 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 {
                     try
                     {
-                        try { LibmpvIptvClient.Diagnostics.Logger.Info("[Recording] 正在下载录制元数据"); } catch { }
+                        try { Logger.Debug($"[Recording] 开始下载录制元数据 file={fileName} url={jsonUrl}"); } catch { }
                         var sideRes = await cli.GetBytesAsync(jsonUrl);
                         if (sideRes.ok && sideRes.bytes != null && sideRes.bytes.Length > 0)
                         {
                             var sidePath = Path.ChangeExtension(path, ".json");
                             File.WriteAllBytes(sidePath, sideRes.bytes);
+                            try { Logger.Debug($"[Recording] 录制元数据已下载 sidecar={sidePath} url={jsonUrl} bytes={sideRes.bytes.Length}"); } catch { }
+                        }
+                        else
+                        {
+                            try { Logger.Warn($"[Recording] 下载录制元数据失败或为空 url={jsonUrl} ok={sideRes.ok} bytes={sideRes.bytes?.Length ?? 0}"); } catch { }
                         }
                     }
                     catch (Exception ex)
                     {
-                        try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Download] Metadata download failed: {ex.Message}"); } catch { }
+                        try { Logger.Warn($"[Recording] 下载录制元数据异常 url={jsonUrl} error={ex.GetType().Name} message={ex.Message}"); } catch { }
                     }
                 }
+                try { Logger.Info($"[Recording] 录制文件下载完成 title={item.Title} file={path} size={res.bytes.Length} url={tsUrl}"); } catch { }
                 TryShowOperationToast(ToastKind.DownloadSuccess, channelLabel, item.Title, logoForToast, 10000);
                 try { ScheduleRecordingsRefresh(safe); } catch { }
             }
             catch (Exception ex)
             {
-                try { LibmpvIptvClient.Diagnostics.Logger.Error($"[Download] Unexpected failure: {ex.Message}"); } catch { }
+                try { Logger.Error($"[Recording] 下载录制异常 title={item.Title} path={item.PathOrUrl ?? ""} error={ex.GetType().Name} message={ex.Message}"); } catch { }
                 TryShowOperationToast(ToastKind.DownloadFailed, channelLabel, item.Title, logoForToast);
             }
         }
@@ -1444,12 +1567,14 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             {
                 if (!string.Equals(item.Source ?? "", "Local", StringComparison.OrdinalIgnoreCase))
                 {
+                    try { Logger.Debug($"[WebDAV] 上传录制被跳过：条目不是本地录制 title={item.Title} source={item.Source} path={item.PathOrUrl ?? ""}"); } catch { }
                     TryShowOperationToast(ToastKind.UploadFailed, channelLabel, item.Title);
                     return;
                 }
                 var wd = AppSettings.Current.WebDav;
                 if (wd == null || !wd.Enabled || string.IsNullOrWhiteSpace(wd.BaseUrl))
                 {
+                    try { Logger.Warn($"[WebDAV] 上传录制被跳过：WebDAV 未配置或未启用 title={item.Title}"); } catch { }
                     TryShowOperationToast(ToastKind.UploadFailed, channelLabel, item.Title);
                     return;
                 }
@@ -1460,6 +1585,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 try { var head = await cli.HeadAsync(hrefTs); existsRemote = head.ok; } catch { existsRemote = false; }
                 if (existsRemote)
                 {
+                    try { Logger.Warn($"[WebDAV] 上传录制被跳过：远程已存在同名文件 title={item.Title} url={hrefTs}"); } catch { }
                     TryShowOperationToast(ToastKind.UploadFailed, channelLabel, item.Title);
                     return;
                 }
@@ -1470,13 +1596,16 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 var fileName = Path.GetFileName(item.PathOrUrl ?? "");
                 if (string.IsNullOrWhiteSpace(fileName) || !File.Exists(item.PathOrUrl ?? ""))
                 {
+                    try { Logger.Warn($"[WebDAV] 上传录制被跳过：本地文件不存在或文件名为空 title={item.Title} file={item.PathOrUrl ?? ""}"); } catch { }
                     TryShowOperationToast(ToastKind.UploadFailed, channelLabel, item.Title);
                     return;
                 }
 
                 logoForToast = TryResolveChannelLogo(safe) ?? _shell.CurrentChannel?.Logo;
+                try { Logger.Info($"[WebDAV] 用户请求上传本地录制 title={item.Title} file={fileName} local={item.PathOrUrl} remoteDir={remoteDir} baseUrl={wd.BaseUrl}"); } catch { }
                 if (!UploadQueueService.Instance.Enqueue(item.PathOrUrl!, remoteDir, fileName, wd, false, null, logoForToast))
                 {
+                    try { Logger.Warn($"[WebDAV] 手动上传入队失败 title={item.Title} file={item.PathOrUrl} remoteDir={remoteDir}"); } catch { }
                     TryShowOperationToast(ToastKind.UploadFailed, channelLabel, item.Title, logoForToast);
                     return;
                 }
@@ -1488,7 +1617,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             }
             catch (Exception ex)
             {
-                try { LibmpvIptvClient.Diagnostics.Logger.Error($"[Upload] Unexpected failure: {ex.Message}"); } catch { }
+                try { Logger.Error($"[WebDAV] 上传录制异常 title={item.Title} path={item.PathOrUrl ?? ""} error={ex.GetType().Name} message={ex.Message}"); } catch { }
                 TryShowOperationToast(ToastKind.UploadFailed, channelLabel, item.Title, logoForToast);
             }
         }
@@ -1510,6 +1639,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                 
                 Add("Drawer_Recordings_Play", "播放", () =>
                 {
+                    try { Logger.Info($"[Recording] 用户从右键菜单播放录制 title={item.Title} source={item.Source} path={item.PathOrUrl ?? ""}"); } catch { }
                     _ = _shell.RecordingPlaybackActions.PlayRecording(item, null);
                 }, true);
                 
@@ -1536,9 +1666,17 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                             Filter = "Video|*.ts;*.mp4;*.mkv;*.*"
                         };
                         var ok = dlg.ShowDialog() == true;
-                        if (!ok) return;
+                        if (!ok)
+                        {
+                            try { Logger.Debug($"[Recording] 用户取消重命名录制 path={path}"); } catch { }
+                            return;
+                        }
                         var newPath = dlg.FileName;
-                        if (string.Equals(newPath, path, StringComparison.OrdinalIgnoreCase)) return;
+                        if (string.Equals(newPath, path, StringComparison.OrdinalIgnoreCase))
+                        {
+                            try { Logger.Debug($"[Recording] 重命名未改变路径 path={path}"); } catch { }
+                            return;
+                        }
                         File.Move(path, newPath, true);
                         try
                         {
@@ -1551,15 +1689,16 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                         }
                         catch (Exception ex)
                         {
-                            try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Recording] Failed to move metadata sidecar after rename: {ex.Message}"); } catch { }
+                            try { Logger.Warn($"[Recording] 重命名后移动录制元数据 sidecar 失败 old={path} new={newPath} error={ex.GetType().Name} message={ex.Message}"); } catch { }
                         }
                         item.PathOrUrl = newPath;
                         item.Title = Path.GetFileNameWithoutExtension(newPath);
+                        try { Logger.Info($"[Recording] 已重命名本地录制 old={path} new={newPath}"); } catch { }
                         ScheduleRecordingsRefresh(ChannelFromFullPath(newPath));
                     }
                     catch (Exception ex)
                     {
-                        try { LibmpvIptvClient.Diagnostics.Logger.Error($"[Recording] Failed to rename local recording: {ex.Message}"); } catch { }
+                        try { Logger.Error($"[Recording] 重命名本地录制失败 path={item.PathOrUrl ?? ""} title={item.Title} error={ex.GetType().Name} message={ex.Message}"); } catch { }
                         var key = ChannelFromFullPath(item.PathOrUrl ?? "");
                         if (string.IsNullOrWhiteSpace(key)) key = ResolveChannelKey() ?? "SrcBox";
                         TryShowOperationToast(ToastKind.Error, key, item.Title, _shell.CurrentChannel?.Logo);
@@ -1572,8 +1711,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     {
                         var dlg = new DeleteRecordingDialog { Owner = _window };
                         var ok = dlg.ShowDialog() == true;
-                        if (!ok) return;
+                        if (!ok)
+                        {
+                            try { Logger.Debug($"[Recording] 用户取消删除录制 title={item.Title} path={item.PathOrUrl ?? ""}"); } catch { }
+                            return;
+                        }
                         var choice = dlg.Choice;
+                        try { Logger.Info($"[Recording] 用户确认删除录制 title={item.Title} choice={choice} source={item.Source} path={item.PathOrUrl ?? ""}"); } catch { }
                         var chKeyForToast = ResolveChannelKey();
                         var itemChannel = ChannelFromFullPath(item.PathOrUrl ?? "");
                         if (!string.IsNullOrWhiteSpace(itemChannel)) chKeyForToast = itemChannel;
@@ -1585,7 +1729,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                             if (outcome != LocalRecordingDeleteOutcome.Deleted)
                             {
                                 allPartsDeleted = false;
-                                try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Recording] Local delete {outcome} for {Path.GetFileName(item.PathOrUrl ?? "")}: {deleteError}"); } catch { }
+                                try { Logger.Warn($"[Recording] 删除本地录制失败 outcome={outcome} file={item.PathOrUrl ?? ""} title={item.Title} error={deleteError ?? ""}"); } catch { }
+                            }
+                            else
+                            {
+                                try { Logger.Info($"[Recording] 已删除本地录制 file={item.PathOrUrl ?? ""} title={item.Title}"); } catch { }
                             }
                         }
                         if (choice == "remote" || choice == "both")
@@ -1601,23 +1749,29 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                                     if (!string.IsNullOrWhiteSpace(hrefTs))
                                     {
                                         var cli = new WebDavClient(wd);
-                                        try { LibmpvIptvClient.Diagnostics.Logger.Info("[Recording] 正在删除远程录制"); } catch { }
+                                        try { Logger.Info($"[Recording] 开始删除远程录制 title={item.Title} url={hrefTs}"); } catch { }
                                         var mediaDeleted = await cli.DeleteAsync(hrefTs);
                                         var metadataDeleted = true;
                                         if (mediaDeleted && !string.IsNullOrWhiteSpace(hrefJson))
                                         {
-                                            try { LibmpvIptvClient.Diagnostics.Logger.Info("[Recording] 正在删除远程元数据"); } catch { }
+                                            try { Logger.Info($"[Recording] 开始删除远程录制元数据 title={item.Title} url={hrefJson}"); } catch { }
                                             metadataDeleted = await cli.DeleteAsync(hrefJson);
                                         }
                                         remoteDeleted = mediaDeleted && metadataDeleted;
                                         if (!remoteDeleted)
-                                            try { LibmpvIptvClient.Diagnostics.Logger.Error($"[Recording] Remote delete failed for {item.Title}"); } catch { }
+                                            try { Logger.Error($"[Recording] 删除远程录制失败 title={item.Title} url={hrefTs} mediaDeleted={mediaDeleted} metadataUrl={hrefJson ?? ""} metadataDeleted={metadataDeleted}"); } catch { }
+                                        else
+                                            try { Logger.Info($"[Recording] 已删除远程录制 title={item.Title} url={hrefTs}"); } catch { }
                                     }
+                                }
+                                else
+                                {
+                                    try { Logger.Warn($"[Recording] 删除远程录制被跳过：WebDAV 未配置或未启用 title={item.Title}"); } catch { }
                                 }
                             }
                             catch (Exception ex)
                             {
-                                try { LibmpvIptvClient.Diagnostics.Logger.Error($"[Recording] Remote delete threw for {item.Title}: {ex.Message}"); } catch { }
+                                try { Logger.Error($"[Recording] 删除远程录制异常 title={item.Title} error={ex.GetType().Name} message={ex.Message}"); } catch { }
                                 remoteDeleted = false;
                             }
                             if (!remoteDeleted) allPartsDeleted = false;
@@ -1648,7 +1802,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                         var ok = Services.RecordingFileOperations.OpenContainingFolder(p, scanRoot, out var openedFolder, out var openError);
                         if (!ok)
                         {
-                            try { LibmpvIptvClient.Diagnostics.Logger.Warn($"[Recording] Open folder failed for {p}: {openError}"); } catch { }
+                            try { Logger.Warn($"[Recording] 打开录制文件夹失败 path={p} scanRoot={scanRoot} error={openError ?? ""}"); } catch { }
                             var key = ChannelFromFullPath(p);
                             if (string.IsNullOrWhiteSpace(key)) key = ResolveChannelKey() ?? "SrcBox";
                             TryShowOperationToast(ToastKind.Error, key, item.Title, _shell.CurrentChannel?.Logo);
@@ -1662,7 +1816,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                     try
                     {
                         var p = item.PathOrUrl ?? "";
-                        if (!string.IsNullOrWhiteSpace(p)) System.Windows.Clipboard.SetText(p);
+                        if (!string.IsNullOrWhiteSpace(p))
+                        {
+                            System.Windows.Clipboard.SetText(p);
+                            try { Logger.Debug($"[Recording] 已复制录制路径 path={p}"); } catch { }
+                        }
                     }
                     catch { }
                 }, true);
@@ -1704,7 +1862,11 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
                         fileName = Path.GetFileName(lp);
                     }
                 }
-                if (string.IsNullOrWhiteSpace(channel) || string.IsNullOrWhiteSpace(fileName)) return "";
+                if (string.IsNullOrWhiteSpace(channel) || string.IsNullOrWhiteSpace(fileName))
+                {
+                    try { Logger.Debug($"[Recording] 无法解析远程录制地址 title={item.Title} path={p} json={json}"); } catch { }
+                    return "";
+                }
                 if (json) fileName = Path.ChangeExtension(fileName, ".json");
                 var cli = new WebDavClient(wd);
                 return cli.Combine(recBase + "/" + SanName(channel) + "/" + fileName);

@@ -73,6 +73,8 @@ namespace LibmpvIptvClient
                 rect.Right = snapped.Right;
                 rect.Bottom = snapped.Bottom;
                 Marshal.StructureToPtr(rect, lParam, false);
+                Diagnostics.Logger.Debug(
+                    $"[App] 窗口吸附屏幕边缘 before=({proposed.Left},{proposed.Top},{proposed.Right},{proposed.Bottom}) after=({snapped.Left},{snapped.Top},{snapped.Right},{snapped.Bottom}) work=({work.Left},{work.Top},{work.Right},{work.Bottom}) thresholdPx={threshold}");
                 return true;
             }
             catch

@@ -34,11 +34,17 @@ namespace LibmpvIptvClient.Services.Vod
             var results = await SearchByNameAsync(client, site, keyword, page, needle, cancellationToken, cts.Token)
                 .ConfigureAwait(false);
 
-            if (results.Count == 0) return Array.Empty<VodItem>();
+            if (results.Count == 0)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 站点搜索无结果 site={site.Name} siteId={site.Id} keyword={keyword} page={page}");
+                return Array.Empty<VodItem>();
+            }
 
             // Same title can be hit by the keyword search and the list fallback.
             var seen = new HashSet<string>(StringComparer.Ordinal);
-            return results.Where(item => string.IsNullOrEmpty(item.VodId) || seen.Add(item.VodId)).ToList();
+            var unique = results.Where(item => string.IsNullOrEmpty(item.VodId) || seen.Add(item.VodId)).ToList();
+            LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 站点搜索响应 site={site.Name} siteId={site.Id} keyword={keyword} page={page} raw={results.Count} items={unique.Count}");
+            return unique;
         }
 
         async Task<IReadOnlyList<VodItem>> SearchByNameAsync(
@@ -58,11 +64,13 @@ namespace LibmpvIptvClient.Services.Vod
                 var url = string.IsNullOrWhiteSpace(keyword)
                     ? VodApiUrl.ListUrl(site.Api, page)
                     : VodApiUrl.SearchUrl(site.Api, keyword, page);
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 站点搜索请求 site={site.Name} siteId={site.Id} keyword={keyword} page={page} url={url}");
                 var payload = await GetStringAsync(client, url, budgetToken).ConfigureAwait(false);
                 items = Parse(payload, site);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 站点搜索超时 site={site.Name} siteId={site.Id} keyword={keyword} page={page} reason=timeout");
                 throw new TimeoutException("search timed out");
             }
 
@@ -72,11 +80,14 @@ namespace LibmpvIptvClient.Services.Vod
                 // rather than reporting "no results" for a site that actually has the title.
                 try
                 {
-                    var fallback = await GetStringAsync(client, VodApiUrl.ListUrl(site.Api, 1), budgetToken).ConfigureAwait(false);
+                    var fallbackUrl = VodApiUrl.ListUrl(site.Api, 1);
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 站点关键字搜索无结果，回退列表过滤 site={site.Name} siteId={site.Id} keyword={keyword} page=1 url={fallbackUrl}");
+                    var fallback = await GetStringAsync(client, fallbackUrl, budgetToken).ConfigureAwait(false);
                     items = FilterByKeyword(Parse(fallback, site), keyword);
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                 {
+                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 站点列表回退超时 site={site.Name} siteId={site.Id} keyword={keyword} reason=timeout");
                     throw new TimeoutException("search timed out");
                 }
             }
@@ -94,11 +105,19 @@ namespace LibmpvIptvClient.Services.Vod
 
             try
             {
-                var payload = await GetStringAsync(VodHttpClient.Instance, VodApiUrl.DetailUrl(site.Api, vodId), cts.Token).ConfigureAwait(false);
-                return Parse(payload, site).FirstOrDefault();
+                var url = VodApiUrl.DetailUrl(site.Api, vodId);
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 站点详情请求 site={site.Name} siteId={site.Id} vodId={vodId} url={url}");
+                var payload = await GetStringAsync(VodHttpClient.Instance, url, cts.Token).ConfigureAwait(false);
+                var detail = Parse(payload, site).FirstOrDefault();
+                if (detail == null)
+                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 站点详情无结果 site={site.Name} siteId={site.Id} vodId={vodId} url={url}");
+                else
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 站点详情响应 site={site.Name} siteId={site.Id} vodId={vodId} title={detail.Title} url={url}");
+                return detail;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 站点详情超时 site={site.Name} siteId={site.Id} vodId={vodId} reason=timeout");
                 throw new TimeoutException("detail timed out");
             }
         }
@@ -111,15 +130,24 @@ namespace LibmpvIptvClient.Services.Vod
             cts.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 3, 30)));
             try
             {
-                var payload = await GetStringAsync(VodHttpClient.Instance, VodApiUrl.CategoryListUrl(site.Api), cts.Token).ConfigureAwait(false);
+                var url = VodApiUrl.CategoryListUrl(site.Api);
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 站点分类请求 site={site.Name} siteId={site.Id} url={url}");
+                var payload = await GetStringAsync(VodHttpClient.Instance, url, cts.Token).ConfigureAwait(false);
                 var trimmed = payload.TrimStart('\uFEFF', ' ', '\t', '\r', '\n');
-                if (trimmed.Length == 0) return Array.Empty<VodSiteCategory>();
-                return trimmed[0] == '<'
+                if (trimmed.Length == 0)
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 站点分类无结果 site={site.Name} siteId={site.Id} url={url} reason=empty-response");
+                    return Array.Empty<VodSiteCategory>();
+                }
+                var categories = trimmed[0] == '<'
                     ? AppleCmsXmlParser.ParseCategories(payload, site)
                     : AppleCmsJsonParser.ParseCategories(payload, site);
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 站点分类响应 site={site.Name} siteId={site.Id} url={url} count={categories.Count}");
+                return categories;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 站点分类超时 site={site.Name} siteId={site.Id} reason=timeout");
                 throw new TimeoutException("category list timed out");
             }
         }
@@ -133,11 +161,16 @@ namespace LibmpvIptvClient.Services.Vod
             cts.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 3, 30)));
             try
             {
-                var payload = await GetStringAsync(VodHttpClient.Instance, VodApiUrl.CategoryUrl(site.Api, categoryId, page), cts.Token).ConfigureAwait(false);
-                return Parse(payload, site);
+                var url = VodApiUrl.CategoryUrl(site.Api, categoryId, page);
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 站点分类页请求 site={site.Name} siteId={site.Id} categoryId={categoryId} page={page} url={url}");
+                var payload = await GetStringAsync(VodHttpClient.Instance, url, cts.Token).ConfigureAwait(false);
+                var items = Parse(payload, site);
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Vod] 站点分类页响应 site={site.Name} siteId={site.Id} categoryId={categoryId} page={page} items={items.Count} url={url}");
+                return items;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 站点分类页超时 site={site.Name} siteId={site.Id} categoryId={categoryId} page={page} reason=timeout");
                 throw new TimeoutException("category page timed out");
             }
         }
@@ -146,7 +179,10 @@ namespace LibmpvIptvClient.Services.Vod
         {
             using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Warn($"[Vod] 站点请求失败 url={url} status={(int)response.StatusCode} reason=http-error");
                 throw new HttpRequestException($"HTTP {(int)response.StatusCode} ({response.StatusCode})", null, response.StatusCode);
+            }
             return await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         }
 
