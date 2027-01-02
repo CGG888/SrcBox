@@ -1129,6 +1129,42 @@ namespace LibmpvIptvClient.Architecture.Presentation.View
             }
             catch { }
         }
+
+        /// <summary>
+        /// Handles a left click that landed on the fullscreen video surface. The auto-hiding bottom overlay
+        /// sits above the video and is driven by a 120 ms poll, so a click arriving before the poll woke the
+        /// overlay used to be dropped. Wake the overlay when the cursor is in its hot zone and forward the
+        /// click to the EPG timeline under the cursor, so the first click already picks its time.
+        /// </summary>
+        public void ForwardFullscreenClickToOverlay()
+        {
+            if (!_shell.WindowStateActions.IsFullscreen || _overlayWpf == null) return;
+            try
+            {
+                var cursor = System.Windows.Forms.Cursor.Position;
+                var screenPoint = new System.Windows.Point(cursor.X, cursor.Y);
+                var rel = _window.PointFromScreen(screenPoint);
+                double bottomZone = Math.Max(160, _window.ActualHeight * 0.26);
+                bool inBottomZone = rel.Y > _window.ActualHeight - bottomZone;
+
+                if (!_overlayWpf.IsVisible)
+                {
+                    if (!inBottomZone) return;
+                    ShowFsOverlayNow();
+                    _overlayWpf.UpdateLayout();
+                    LibmpvIptvClient.Diagnostics.Logger.Debug("[Overlay] 全屏首击唤醒底部控制栏");
+                }
+
+                if (_overlayWpf.TryTapAtScreenPoint(screenPoint))
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Info($"[Overlay] 全屏首击已转发到 EPG 浮层 point={screenPoint.X:0},{screenPoint.Y:0}");
+                }
+            }
+            catch (Exception ex)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Overlay] 全屏首击转发失败 error={ex.GetType().Name} message={ex.Message}");
+            }
+        }
         
         public void StopTimers()
         {

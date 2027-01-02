@@ -145,7 +145,10 @@ namespace LibmpvIptvClient.Tests
         {
             var start = new DateTime(2026, 10, 13, 20, 30, 0);
             var end = start.AddHours(1);
-            var labels = new Services.TimelineSegmentLabels("Live", "Replay", "Timeshift", "Booked");
+            var labels = new Services.TimelineSegmentLabels("Live", "Replay", "Timeshift", "Booked")
+            {
+                Unavailable = "Unavailable"
+            };
 
             var live = Services.TimelineSegmentActions.VerdictFor(Services.TimelineSegmentMode.Live, start, end, labels);
             Assert.AreEqual(Services.TimelineSegmentAction.GoLive, live.Action);
@@ -164,8 +167,9 @@ namespace LibmpvIptvClient.Tests
 
             var future = Services.TimelineSegmentActions.VerdictFor(Services.TimelineSegmentMode.Unavailable, start, end, labels);
             Assert.AreEqual(Services.TimelineSegmentAction.None, future.Action);
-            Assert.IsFalse(future.CanAct, "a future slot has nothing to play yet");
-            Assert.AreEqual("Booked", future.Hint);
+            Assert.IsFalse(future.CanAct, "an unavailable slot has nothing to play yet");
+            Assert.AreEqual("Unavailable", future.Hint,
+                "an unavailable slot says it cannot be replayed instead of pretending to be bookable");
         }
 
         /// <summary>

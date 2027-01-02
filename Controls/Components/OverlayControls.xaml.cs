@@ -318,6 +318,21 @@ namespace LibmpvIptvClient
         /// <summary>The hosted EPG timeline; the windowed bar's peer of this window talks to the same type.</summary>
         public TimeshiftTimeline TimelineControl => Timeline;
 
+        /// <summary>
+        /// Forwards a click that landed on the video surface to the EPG band when the overlay was woken on
+        /// that same click. Only the timeline row answers; anything else in the overlay keeps its normal
+        /// hit testing so a real click there still works.
+        /// </summary>
+        public bool TryTapAtScreenPoint(System.Windows.Point screenPoint)
+        {
+            try
+            {
+                if (!IsVisible || !_showTimeline || Timeline.Visibility != Visibility.Visible) return false;
+                return Timeline.TryTapAtScreenPoint(screenPoint);
+            }
+            catch { return false; }
+        }
+
         /// <summary>Volume UI of whichever bar is visible (the wheel and the mute tooltip drive it).</summary>
         public LibmpvIptvClient.Controls.VolumeSlider VolumeSlider => ActiveMeter.VolumeSlider;
 

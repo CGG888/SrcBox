@@ -139,6 +139,11 @@ namespace LibmpvIptvClient
         private double _dragStartPercent;
         private DateTime _dragStartAnchor;
         private DateTime? _previewTime;
+        // Press-time snapshot: a tap selects the instant the user pressed, even if the viewport
+        // auto-follows or a wheel-smoothing frame renders between press and release.
+        private DateTime _pressTime;
+        private TimelineProgramme? _pressProgramme;
+        private bool _releasingCapture;
 
         private bool _meterHasProgrammeWindow;
         private DateTime _meterWindowStart;
@@ -168,7 +173,8 @@ namespace LibmpvIptvClient
         {
             InitializeComponent();
             PreviewMouseWheel += OnPreviewMouseWheel;
-            Unloaded += (_, __) => StopWheelAnimation();
+            TrackCanvas.LostMouseCapture += TrackCanvas_LostMouseCapture;
+            Unloaded += (_, __) => { StopWheelAnimation(); ResetPointerState(); };
             // BtnMute.Click is wired by XAML (Click="BtnMute_Click"); subscribing again here
             // made one click toggle mute twice (mute then immediate unmute).
             ApplyCompactMode(true);
@@ -1057,6 +1063,7 @@ namespace LibmpvIptvClient
             _hoverCursorVisible = false;
             HideHoverCursor();
             DropManualWindow("band hidden");
+            ResetPointerState();
             try { RulerCanvas.Children.Clear(); } catch { }
             try { TrackCanvas.Children.Clear(); } catch { }
             try { SliderSeek.Minimum = 0; } catch { }
@@ -1203,6 +1210,12 @@ namespace LibmpvIptvClient
             try
             {
                 if (_compactMode || _windowSpan.Ticks <= 0) return;
+                // Freeze any wheel-smoothing scroll so the click maps to the frame the user sees.
+                if (_wheelAnimating)
+                {
+                    StopWheelAnimation();
+                    _wheelTargetAnchor = _manualAnchor;
+                }
                 double width = RulerCanvas.ActualWidth;
                 if (width <= 0) return;
 
@@ -1280,6 +1293,13 @@ namespace LibmpvIptvClient
                 return;
             }
 
+            // Freeze any wheel-smoothing scroll first so the press maps to the frame the user sees.
+            if (_wheelAnimating)
+            {
+                StopWheelAnimation();
+                _wheelTargetAnchor = _manualAnchor;
+            }
+
             var p = e.GetPosition(TrackCanvas);
             _pointerDown = true;
             _dragMoved = false;
@@ -1290,9 +1310,9 @@ namespace LibmpvIptvClient
 
             int index = TimelineBandMetrics.FindProgrammeIndexAtPercent(_programmes, _windowStart, _windowSpan, _dragStartPercent);
             _dragIsSeek = index >= 0 && SeekEnabled;
-            _previewTime = _dragIsSeek
-                ? TimelineBandMetrics.TimeAtPercent(_windowStart, _windowSpan, _dragStartPercent)
-                : (DateTime?) null;
+            _pressTime = TimelineBandMetrics.TimeAtPercent(_windowStart, _windowSpan, _dragStartPercent);
+            _pressProgramme = index >= 0 && index < _programmes.Count ? _programmes[index] : null;
+            _previewTime = _dragIsSeek ? _pressTime : (DateTime?) null;
 
             try { TrackCanvas.CaptureMouse(); } catch { }
             e.Handled = true;
@@ -1324,8 +1344,14 @@ namespace LibmpvIptvClient
 
                 if (width <= 0) return;
                 double dx = p.X - _dragStartX;
-                if (!_dragMoved && Math.Abs(dx) < TimelineBandMetrics.DragThresholdPx) return;
-                _dragMoved = true;
+                if (!_dragMoved)
+                {
+                    // Seek drags arm at the small seek threshold. A band that cannot seek yet (plain live)
+                    // only starts panning after a clearly intentional drag, so a click with slight hand
+                    // jitter is still released as a tap instead of being swallowed as a tiny pan.
+                    if (Math.Abs(dx) < TimelineBandMetrics.DragThresholdFor(_dragIsSeek)) return;
+                    _dragMoved = true;
+                }
 
                 if (_dragIsSeek)
                 {
@@ -1358,6 +1384,8 @@ namespace LibmpvIptvClient
             {
                 if (!_pointerDown) return;
                 _pointerDown = false;
+                // Mark the release as deliberate so LostMouseCapture does not treat it as a lost drag.
+                _releasingCapture = true;
                 try { TrackCanvas.ReleaseMouseCapture(); } catch { }
 
                 switch (TimelineSegmentActions.ResolveRelease(_dragIsSeek, _seekStarted, _dragMoved))
@@ -1377,15 +1405,23 @@ namespace LibmpvIptvClient
                     case TimelineReleaseIntent.Select:
                         // A tap is a time pick, not a programme pick: the exact instant under the pointer is
                         // replayed (or sought in the running buffer), and only a slot that has not started
-                        // yet keeps the whole-block booking gesture.
+                        // yet keeps the whole-block booking gesture. The press-time snapshot keeps the target
+                        // identical to the instant the user saw when pressing, even if a tick or a wheel
+                        // frame shifted the viewport before release.
                         _previewTime = null;
                         UpdateMarkers();
-                        int index = TimelineBandMetrics.FindProgrammeIndexAtPercent(_programmes, _windowStart, _windowSpan, _dragStartPercent);
-                        var time = TimelineBandMetrics.TimeAtPercent(_windowStart, _windowSpan, _dragStartPercent);
-                        if (index >= 0 && _programmes[index].Start > DateTime.Now)
+                        var pressedProgramme = _pressProgramme;
+                        var time = _pressTime;
+                        if (time == default)
                         {
-                            LibmpvIptvClient.Diagnostics.Logger.Info($"[Timeshift] 时间轴点击 action=book-program time={time:yyyy-MM-dd HH:mm:ss} program={_programmes[index].Name} start={_programmes[index].Start:yyyy-MM-dd HH:mm:ss}");
-                            ProgrammeSelected?.Invoke(_programmes[index]);
+                            time = TimelineBandMetrics.TimeAtPercent(_windowStart, _windowSpan, _dragStartPercent);
+                            int index = TimelineBandMetrics.FindProgrammeIndex(_programmes, time);
+                            pressedProgramme = index >= 0 ? _programmes[index] : null;
+                        }
+                        if (pressedProgramme != null && pressedProgramme.Start > DateTime.Now)
+                        {
+                            LibmpvIptvClient.Diagnostics.Logger.Info($"[Timeshift] 时间轴点击 action=book-program time={time:yyyy-MM-dd HH:mm:ss} program={pressedProgramme.Name} start={pressedProgramme.Start:yyyy-MM-dd HH:mm:ss}");
+                            ProgrammeSelected?.Invoke(pressedProgramme);
                             break;
                         }
                         LibmpvIptvClient.Diagnostics.Logger.Info($"[Timeshift] 时间轴点击 action=seek-time time={time:yyyy-MM-dd HH:mm:ss}");
@@ -1396,11 +1432,107 @@ namespace LibmpvIptvClient
             catch { }
             finally
             {
-                _dragMoved = false;
-                _dragIsSeek = false;
-                _seekStarted = false;
-                _previewTime = null;
+                _releasingCapture = false;
+                ResetPointerState();
                 e.Handled = true;
+            }
+        }
+
+        /// <summary>Clears every piece of pointer gesture state so a lost capture can never wedge the next click.</summary>
+        void ResetPointerState()
+        {
+            _pointerDown = false;
+            _dragMoved = false;
+            _dragIsSeek = false;
+            _seekStarted = false;
+            _previewTime = null;
+            _pressTime = default;
+            _pressProgramme = null;
+        }
+
+        /// <summary>
+        /// Losing mouse capture mid-gesture (another window steals focus, a popup opens, the mouse leaves
+        /// the desktop) never delivers MouseLeftButtonUp. Clean the state up and commit the pending preview
+        /// when a seek drag had already started; otherwise the next press would inherit a stale gesture.
+        /// </summary>
+        void TrackCanvas_LostMouseCapture(object sender, System.Windows.Input.MouseEventArgs e)
+        {
+            try
+            {
+                if (_releasingCapture || !_pointerDown) return;
+                bool seekStarted = _seekStarted;
+                var preview = _previewTime;
+                ResetPointerState();
+                if (seekStarted && preview.HasValue)
+                {
+                    var target = preview.Value;
+                    SeekValue = MeterSecondsFor(target);
+                    UpdateMarkers();
+                    LibmpvIptvClient.Diagnostics.Logger.Debug($"[Timeshift] 时间轴拖动丢失捕获后提交 target={target:yyyy-MM-dd HH:mm:ss} value={SeekValue:0.###}s");
+                    try { SeekEnd?.Invoke(SeekValue); } catch { }
+                }
+                else
+                {
+                    LibmpvIptvClient.Diagnostics.Logger.Debug("[Timeshift] 时间轴鼠标捕获丢失，已复位指针状态");
+                }
+            }
+            catch { }
+        }
+
+        /// <summary>Applies the same tap semantics as a completed track click at the given horizontal ratio.</summary>
+        void TapAtPercent(double percent)
+        {
+            var time = TimelineBandMetrics.TimeAtPercent(_windowStart, _windowSpan,
+                                                        TimelineBandMetrics.ClampPercent(percent));
+            int index = TimelineBandMetrics.FindProgrammeIndex(_programmes, time);
+            var programme = index >= 0 ? _programmes[index] : null;
+            if (programme != null && programme.Start > DateTime.Now)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Info($"[Timeshift] 时间轴点击 action=book-program time={time:yyyy-MM-dd HH:mm:ss} program={programme.Name} start={programme.Start:yyyy-MM-dd HH:mm:ss}");
+                ProgrammeSelected?.Invoke(programme);
+                return;
+            }
+            LibmpvIptvClient.Diagnostics.Logger.Info($"[Timeshift] 时间轴点击 action=seek-time time={time:yyyy-MM-dd HH:mm:ss}");
+            TimeSeekRequested?.Invoke(time);
+        }
+
+        /// <summary>
+        /// Entry point for a click forwarded from the fullscreen video surface while the overlay was still
+        /// hidden. Converts the screen point into the ruler or track row and runs the same tap as a real
+        /// click, so the first click already selects its time instead of only waking the overlay.
+        /// </summary>
+        public bool TryTapAtScreenPoint(System.Windows.Point screenPoint)
+        {
+            try
+            {
+                if (_compactMode || _windowSpan.Ticks <= 0 || !IsVisible) return false;
+                if (Band.Visibility != Visibility.Visible) return false;
+
+                foreach (var canvas in new FrameworkElement[] { RulerCanvas, TrackCanvas })
+                {
+                    if (canvas == null || !canvas.IsVisible) continue;
+                    double width = canvas.ActualWidth;
+                    double height = canvas.ActualHeight;
+                    if (width <= 0 || height <= 0) continue;
+
+                    System.Windows.Point p;
+                    try { p = canvas.PointFromScreen(screenPoint); } catch { continue; }
+                    if (p.X < 0 || p.X > width || p.Y < 0 || p.Y > height) continue;
+
+                    if (_wheelAnimating)
+                    {
+                        StopWheelAnimation();
+                        _wheelTargetAnchor = _manualAnchor;
+                    }
+                    TapAtPercent(TimelineBandMetrics.ClampPercent(p.X / width));
+                    return true;
+                }
+                return false;
+            }
+            catch (Exception ex)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Debug($"[Timeshift] 全屏转发时间轴点击失败 error={ex.GetType().Name} message={ex.Message}");
+                return false;
             }
         }
 

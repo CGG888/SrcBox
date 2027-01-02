@@ -429,7 +429,17 @@ namespace LibmpvIptvClient
         }
         void VideoPanel_MouseDown(object? sender, System.Windows.Forms.MouseEventArgs e)
         {
-            if (_shell.WindowStateActions.IsFullscreen) return;
+            if (_shell.WindowStateActions.IsFullscreen)
+            {
+                // In fullscreen the left click lands on the WinForms video surface, not on the auto-hiding
+                // overlay. Show the overlay and forward the click to the EPG timeline under the cursor so
+                // the very first click selects its time instead of being swallowed while waking the bar.
+                if (e.Button == System.Windows.Forms.MouseButtons.Left)
+                {
+                    try { _overlayManager?.ForwardFullscreenClickToOverlay(); } catch { }
+                }
+                return;
+            }
             if (e.Button != System.Windows.Forms.MouseButtons.Left) return;
             if (_shell.IsMinimalMode)
             {
@@ -721,7 +731,10 @@ namespace LibmpvIptvClient
                 Pick("EPG_Status_Live", "直播"),
                 Pick("EPG_Status_Playback", "回看"),
                 Pick("EPG_Status_Timeshift", "时移"),
-                Pick("EPG_Status_Scheduled", "预约"));
+                Pick("EPG_Status_Scheduled", "预约"))
+            {
+                Unavailable = Pick("Timeline_SegmentUnavailable", "不可回看"),
+            };
         }
 
         /// <summary>

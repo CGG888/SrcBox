@@ -255,6 +255,9 @@
   <sys:String x:Key="Timeline_PrevSegment">Предыдущий интервал</sys:String>
   <sys:String x:Key="Timeline_NextSegment">Следующий интервал</sys:String>
   <sys:String x:Key="Timeline_ReplayProgramme">Повторить с начала</sys:String>
+  <sys:String x:Key="Timeline_SegmentUnavailable">Недоступно для повтора</sys:String>
+  <sys:String x:Key="Timeline_AlreadyLive">Вы уже смотрите эфир</sys:String>
+  <sys:String x:Key="Timeline_OutOfReplayRange">Это время вне доступного архива</sys:String>
   <sys:String x:Key="Overlay_SwitchSource">Сменить источник</sys:String>
   <sys:String x:Key="Overlay_AspectRatio">Соотношение</sys:String>
   <sys:String x:Key="Overlay_Timeshift">Таймшифт</sys:String>
@@ -303,6 +306,7 @@
   <sys:String x:Key="UI_Playback_LiveReconnectWait">Ожидание переподключения (сек)</sys:String>
   <sys:String x:Key="UI_Playback_LiveReconnectHint">Максимальное время, в течение которого прямой эфир сохраняет текущий канал и автоматически переподключается после потери сигнала (5–120 секунд, по умолчанию 30). Во время ожидания исходный канал быстро проверяется и переподключается; после восстановления воспроизведение продолжится, а по истечении времени появится предложение повторить вручную.</sys:String>
   <sys:String x:Key="Msg_Record_Start">Запись начата</sys:String>
+  <sys:String x:Key="Msg_Info">Информация</sys:String>
   <sys:String x:Key="Msg_Record_Stop">Запись остановлена</sys:String>
   <sys:String x:Key="Msg_Record_Uploaded">Загружено на WebDAV</sys:String>
 

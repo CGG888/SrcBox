@@ -34,6 +34,17 @@ namespace LibmpvIptvClient
         /// <summary>Pointer travel below this is a tap, above it a drag (DRAG_THRESHOLD_PX).</summary>
         public const double DragThresholdPx = 4d;
 
+        /// <summary>
+        /// Pointer travel before a press on a non-seekable (live) band turns into a window pan. Kept well
+        /// above the seek-drag threshold and the hand jitter of an ordinary click, so the first click on a
+        /// segment selects it instead of being swallowed as a tiny pan.
+        /// </summary>
+        public const double PanDragThresholdPx = 8d;
+
+        /// <summary>Pointer travel that decides whether a press becomes a seek drag or a window pan.</summary>
+        public static double DragThresholdFor(bool dragIsSeek)
+            => dragIsSeek ? DragThresholdPx : PanDragThresholdPx;
+
         /// <summary>Candidate minor-tick cadences in whole minutes, finest first; each must divide the major step.</summary>
         public static readonly int[] MinorTickMinuteOptions = { 1, 2, 5, 10, 15, 30 };
 

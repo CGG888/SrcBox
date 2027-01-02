@@ -20,7 +20,8 @@ namespace LibmpvIptvClient.Services
         UploadFailed,
         DownloadFailed,
         DeleteFailed,
-        MetadataFailed
+        MetadataFailed,
+        Info
     }
     public class ToastService
     {
@@ -130,6 +131,7 @@ namespace LibmpvIptvClient.Services
                     ToastKind.DeleteFailed => LibmpvIptvClient.Helpers.ResxLocalizer.Get("Msg_Delete_Failed", "删除失败"),
                     ToastKind.MetadataFailed => LibmpvIptvClient.Helpers.ResxLocalizer.Get("Msg_Metadata_Save_Failed", "录制信息保存失败"),
                     ToastKind.ProgramStart => LibmpvIptvClient.Helpers.ResxLocalizer.Get("Reminder_Status_Start", "节目开播"),
+                    ToastKind.Info => LibmpvIptvClient.Helpers.ResxLocalizer.Get("Msg_Info", "提示"),
                     _ => LibmpvIptvClient.Helpers.ResxLocalizer.Get("Reminder_Status_Booked", "预约成功")
                 };
                 var win = new ReminderToastWindow("", title ?? "SrcBox", subtitle ?? "", now, logoPath, false, null, status, false);
@@ -184,6 +186,9 @@ namespace LibmpvIptvClient.Services
                     case ToastKind.DeleteFailed:
                     case ToastKind.MetadataFailed:
                         w.SetAutoHide((autoHideMs ?? 8000));
+                        break;
+                    case ToastKind.Info:
+                        w.SetAutoHide((autoHideMs ?? 3000));
                         break;
                 }
             }

@@ -155,6 +155,12 @@ namespace LibmpvIptvClient
                     {
                         _shell.ChannelPlaybackActions.PlayChannel(channel);
                     }
+                    else
+                    {
+                        // Already following the live edge: nothing to seek, but tell the user so a click on
+                        // the live part of the band never looks like a dead click.
+                        ShowTimelineToast(ToastKind.Info, "Timeline_AlreadyLive", "当前已在直播");
+                    }
                     return;
                 }
 
@@ -180,6 +186,19 @@ namespace LibmpvIptvClient
                 }
 
                 Diagnostics.Logger.Info($"[Playback] 时间轴跳转被忽略 target={target:yyyy-MM-dd HH:mm:ss} reason=unsupported");
+                ShowTimelineToast(ToastKind.Error, "Timeline_OutOfReplayRange", "该时间点超出可回看范围");
+            }
+            catch { }
+        }
+
+        /// <summary>Lightweight feedback for a timeline click that cannot start playback for a known reason.</summary>
+        void ShowTimelineToast(ToastKind kind, string key, string fallback)
+        {
+            try
+            {
+                var channel = _shell.CurrentChannel;
+                var message = Helpers.ResxLocalizer.Get(key, fallback);
+                ToastService.ShowSimple(kind, channel?.Name ?? "SrcBox", message, channel?.Logo, 4000);
             }
             catch { }
         }

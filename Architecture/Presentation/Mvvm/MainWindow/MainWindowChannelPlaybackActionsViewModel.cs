@@ -1179,6 +1179,13 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.MainWindow
             if (string.IsNullOrEmpty(url))
             {
                 Logger.Warn($"{archiveTag} 无法起播：未解析到归档地址 channel={ch?.Name ?? ""} start={start:yyyy-MM-dd HH:mm:ss} keepTimeshift={keepTimeshiftMode} reason=no_archive_template");
+                try
+                {
+                    var message = LibmpvIptvClient.Helpers.ResxLocalizer.Get("UI_Replay_Error_SourceUnsupported", "当前源不支持回看");
+                    LibmpvIptvClient.Services.ToastService.ShowSimple(
+                        LibmpvIptvClient.Services.ToastKind.Error, ch?.Name ?? "SrcBox", message, ch?.Logo, 4000);
+                }
+                catch { }
                 return null;
             }
 

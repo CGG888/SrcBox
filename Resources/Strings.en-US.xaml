@@ -264,6 +264,9 @@
   <sys:String x:Key="Timeline_PrevSegment">Previous programme slot</sys:String>
   <sys:String x:Key="Timeline_NextSegment">Next programme slot</sys:String>
   <sys:String x:Key="Timeline_ReplayProgramme">Replay from start</sys:String>
+  <sys:String x:Key="Timeline_SegmentUnavailable">Not replayable</sys:String>
+  <sys:String x:Key="Timeline_AlreadyLive">Already watching live</sys:String>
+  <sys:String x:Key="Timeline_OutOfReplayRange">This time is outside the replay range</sys:String>
   <sys:String x:Key="Overlay_SwitchSource">Switch source</sys:String>
   <sys:String x:Key="Overlay_AspectRatio">Aspect ratio</sys:String>
   <sys:String x:Key="Overlay_Timeshift">Timeshift</sys:String>
@@ -311,6 +314,7 @@
   <sys:String x:Key="UI_Playback_LiveReconnectWait">Live reconnect wait (sec)</sys:String>
   <sys:String x:Key="UI_Playback_LiveReconnectHint">Longest time live playback keeps the current channel and retries automatically after the signal drops (5–120 seconds, default 30). While waiting it probes and retries the original channel quickly; playback resumes automatically on recovery, and manual retry is offered after the wait expires.</sys:String>
   <sys:String x:Key="Msg_Record_Start">Recording started</sys:String>
+  <sys:String x:Key="Msg_Info">Info</sys:String>
   <sys:String x:Key="Msg_Record_Stop">Recording stopped</sys:String>
   <sys:String x:Key="Msg_Record_Uploaded">Uploaded to WebDAV</sys:String>
 

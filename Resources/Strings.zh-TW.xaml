@@ -255,6 +255,9 @@
   <sys:String x:Key="Timeline_PrevSegment">上一節目時段</sys:String>
   <sys:String x:Key="Timeline_NextSegment">下一節目時段</sys:String>
   <sys:String x:Key="Timeline_ReplayProgramme">重播本節目</sys:String>
+  <sys:String x:Key="Timeline_SegmentUnavailable">不可回看</sys:String>
+  <sys:String x:Key="Timeline_AlreadyLive">目前已是在直播</sys:String>
+  <sys:String x:Key="Timeline_OutOfReplayRange">該時間點超出可回看範圍</sys:String>
   <sys:String x:Key="Overlay_SwitchSource">切換來源</sys:String>
   <sys:String x:Key="Overlay_AspectRatio">畫面比例</sys:String>
   <sys:String x:Key="Overlay_Timeshift">時移</sys:String>
@@ -303,6 +306,7 @@
   <sys:String x:Key="UI_Playback_LiveReconnectWait">直播斷線重連等待 (秒)</sys:String>
   <sys:String x:Key="UI_Playback_LiveReconnectHint">直播訊號中斷後保留目前頻道並自動重連的最長等待時間（5–120 秒，預設 30 秒）。等待期間會快速探測並重試原頻道；恢復後自動續播，逾時後停止自動重試並提示手動重試。</sys:String>
   <sys:String x:Key="Msg_Record_Start">開始錄播</sys:String>
+  <sys:String x:Key="Msg_Info">提示</sys:String>
   <sys:String x:Key="Msg_Record_Stop">錄播已停止</sys:String>
   <sys:String x:Key="Msg_Record_Uploaded">已上傳至 WebDAV</sys:String>
 

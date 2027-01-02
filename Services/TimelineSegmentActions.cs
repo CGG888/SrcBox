@@ -75,18 +75,22 @@ namespace LibmpvIptvClient.Services
     }
 
     /// <summary>
-    /// Localized captions of the four segment states. The classifier stays language neutral; the shell
+    /// Localized captions of the segment states. The classifier stays language neutral; the shell
     /// resolves the user facing words once per push and hands them to both hosts.
     /// </summary>
     public sealed record TimelineSegmentLabels(string Live, string Replay, string Timeshift, string Scheduled)
     {
-        public static TimelineSegmentLabels Default { get; } = new("直播", "回看", "时移", "预约");
+        /// <summary>Caption for an aired instant/slot that can no longer be replayed (too old or no archive).</summary>
+        public string Unavailable { get; init; } = "不可回看";
+
+        public static TimelineSegmentLabels Default { get; } = new("直播", "回看", "时移", "预约") { Unavailable = "不可回看" };
 
         public string ForMode(TimelineSegmentMode mode) => mode switch
         {
             TimelineSegmentMode.Live => Live,
             TimelineSegmentMode.Replay => Replay,
             TimelineSegmentMode.Timeshift => Timeshift,
+            TimelineSegmentMode.Unavailable => Unavailable,
             _ => Scheduled
         };
     }
@@ -142,7 +146,7 @@ namespace LibmpvIptvClient.Services
             _ => "[Playback]"
         };
 
-        /// <summary>Click label of a verdict ("回到直播" / "回看" / "时移" / "预约").</summary>
+        /// <summary>Click label of a verdict ("回到直播" / "回看" / "时移" / "预约" / "不可回看").</summary>
         public static string GetActionLabel(TimelineSegmentAction action, TimelineSegmentLabels? labels)
         {
             var captions = labels ?? TimelineSegmentLabels.Default;
@@ -151,7 +155,8 @@ namespace LibmpvIptvClient.Services
                 TimelineSegmentAction.GoLive => captions.Live,
                 TimelineSegmentAction.SeekTimeshift => captions.Timeshift,
                 TimelineSegmentAction.PlayReplay => captions.Replay,
-                _ => captions.Scheduled
+                TimelineSegmentAction.Book => captions.Scheduled,
+                _ => captions.Unavailable
             };
         }
 
@@ -214,7 +219,7 @@ namespace LibmpvIptvClient.Services
                 TimelineSegmentMode.Replay => new TimelineSegmentVerdict(TimelineSegmentAction.PlayReplay, start, false,
                     "点击：" + captions.Replay + " " + FormatSpan(start, end)),
                 _ => new TimelineSegmentVerdict(TimelineSegmentAction.None, start, false,
-                    captions.Scheduled)
+                    captions.Unavailable)
             };
             if (Logger.IsLevelEnabled(LogLevel.Debug))
             {
@@ -260,7 +265,7 @@ namespace LibmpvIptvClient.Services
                     "点击：" + captions.Timeshift + " " + FormatClockSeconds(time, now)),
                 TimelineSegmentMode.Replay => new TimelineSegmentVerdict(TimelineSegmentAction.PlayReplay, time, false,
                     "点击：" + captions.Replay + " " + FormatClockSeconds(time, now)),
-                _ => new TimelineSegmentVerdict(TimelineSegmentAction.None, time, false, captions.Scheduled)
+                _ => new TimelineSegmentVerdict(TimelineSegmentAction.None, time, false, captions.Unavailable)
             };
             if (Logger.IsLevelEnabled(LogLevel.Debug))
             {
