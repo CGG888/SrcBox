@@ -311,6 +311,9 @@ namespace LibmpvIptvClient
                 }
                 _debug = new DebugWindow();
                 _debug.Owner = this;
+                // Always-on-top: the VOD/fullscreen player or an external browser player must never
+                // hide the debug log while the user is troubleshooting.
+                _debug.Topmost = true;
                 _debug.Show();
                 LibmpvIptvClient.Diagnostics.Logger.Info("[App] 打开调试窗口 action=toggle-debug");
             }

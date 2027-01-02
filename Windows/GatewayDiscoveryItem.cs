@@ -62,7 +62,7 @@ namespace LibmpvIptvClient
                     _probe.AuthState == GatewayAuthState.Authenticated)
                 {
                     _requiresReverification = true;
-                    Diagnostics.Logger.Debug($"[Gateway] 凭据已修改，需要重新验证 url={_probe.PlaylistUri.AbsoluteUri}");
+                    Diagnostics.Logger.Debug($"[Gateway] 凭据已修改，需要重新验证 url={_probe.PlaylistUri?.AbsoluteUri ?? ""}");
                     RefreshAll();
                     return;
                 }
@@ -269,7 +269,7 @@ namespace LibmpvIptvClient
             _errorMessage = "";
             _isBusy = false;
             RefreshAll();
-            Diagnostics.Logger.Debug($"[Gateway] 候选已标记导入 type={_probe.Type} url={_probe.PlaylistUri.AbsoluteUri} existing={existing}");
+            Diagnostics.Logger.Debug($"[Gateway] 候选已标记导入 type={_probe.Type} url={_probe.PlaylistUri?.AbsoluteUri ?? ""} existing={existing}");
         }
 
         public void ClearTransientCredential()
@@ -284,7 +284,7 @@ namespace LibmpvIptvClient
         {
             if (Type != GatewayType.Rtp2Httpd || _isImported) return;
             _requiresReverification = true;
-            Diagnostics.Logger.Warn($"[Gateway] 凭据失效，需要重新验证 type={_probe.Type} url={_probe.PlaylistUri.AbsoluteUri}");
+            Diagnostics.Logger.Warn($"[Gateway] 凭据失效，需要重新验证 type={_probe.Type} url={_probe.PlaylistUri?.AbsoluteUri ?? ""}");
             RefreshAll();
         }
 

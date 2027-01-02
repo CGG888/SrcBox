@@ -2,12 +2,15 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using LibmpvIptvClient.Diagnostics;
 using WinDialog = System.Windows.MessageBox;
@@ -50,6 +53,16 @@ namespace LibmpvIptvClient
         private readonly DispatcherTimer _flushTimer;
         private readonly DispatcherTimer _searchTimer;
 
+        private Window? _hookedOwner;
+        private DependencyPropertyDescriptor? _ownerTopmostDescriptor;
+
+        private const uint SwpNoSize = 0x0001;
+        private const uint SwpNoMove = 0x0002;
+        private const uint SwpNoActivate = 0x0010;
+
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
+
         private bool _syncing;
         private bool _followTail = true;
         private LogLevel? _levelFilter;
@@ -69,6 +82,7 @@ namespace LibmpvIptvClient
             _syncing = false;
 
             Logger.OnEntry += OnEntry;
+            Loaded += OnDebugWindowLoaded;
             Closed += OnClosed;
             PreviewKeyDown += OnPreviewKeyDown;
 
@@ -87,6 +101,73 @@ namespace LibmpvIptvClient
 
             UpdateLevelHint();
             RebuildView();
+        }
+
+        // ---- Owner z-order -----------------------------------------------------------------
+        // The player's video surface is a WinForms child HWND inside the main window. The debug window
+        // stays in the top-most band for its whole lifetime so neither the built-in player (fullscreen /
+        // pinned) nor an external browser player can cover it; when the owner is activated, re-insert the
+        // log at the top of that band without stealing focus from the player.
+
+        void OnDebugWindowLoaded(object sender, RoutedEventArgs e)
+        {
+            Loaded -= OnDebugWindowLoaded;
+            AttachOwnerHooks();
+            SyncWithOwner();
+        }
+
+        void AttachOwnerHooks()
+        {
+            if (_hookedOwner != null || Owner == null) return;
+            _hookedOwner = Owner;
+            _hookedOwner.Activated += Owner_Activated;
+            _ownerTopmostDescriptor = DependencyPropertyDescriptor.FromProperty(Window.TopmostProperty, typeof(Window));
+            _ownerTopmostDescriptor?.AddValueChanged(_hookedOwner, Owner_TopmostChanged);
+        }
+
+        void DetachOwnerHooks()
+        {
+            var owner = _hookedOwner;
+            _hookedOwner = null;
+            if (owner != null)
+            {
+                try { owner.Activated -= Owner_Activated; } catch { }
+                try { _ownerTopmostDescriptor?.RemoveValueChanged(owner, Owner_TopmostChanged); } catch { }
+            }
+            _ownerTopmostDescriptor = null;
+        }
+
+        void Owner_Activated(object? sender, EventArgs e) => SyncWithOwner();
+
+        void Owner_TopmostChanged(object? sender, EventArgs e) => SyncWithOwner();
+
+        void SyncWithOwner()
+        {
+            var owner = _hookedOwner ?? Owner;
+            // The debug log must stay visible while the player runs: in VOD it can be either the
+            // built-in video surface (top-most in fullscreen/pinned mode) or an external browser
+            // player. Keep the log window in the top-most band for its whole lifetime, and when the
+            // owner is top-most as well, re-insert the log directly above it.
+            try
+            {
+                if (!Topmost) Topmost = true;
+            }
+            catch { }
+            EnsureAboveOwner(owner);
+        }
+
+        void EnsureAboveOwner(Window? owner)
+        {
+            try
+            {
+                if (owner == null || !IsLoaded) return;
+                var ownerHandle = new WindowInteropHelper(owner).Handle;
+                var myHandle = new WindowInteropHelper(this).Handle;
+                if (ownerHandle == IntPtr.Zero || myHandle == IntPtr.Zero) return;
+                // Keep the log in the top-most band without stealing focus from the player.
+                SetWindowPos(myHandle, new IntPtr(-1), 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
+            }
+            catch { }
         }
 
         private static string L(string key, string fallback)
@@ -435,6 +516,7 @@ namespace LibmpvIptvClient
 
         void OnClosed(object? sender, EventArgs e)
         {
+            DetachOwnerHooks();
             Logger.OnEntry -= OnEntry;
             _flushTimer.Stop();
             _searchTimer.Stop();
