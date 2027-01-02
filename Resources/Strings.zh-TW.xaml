@@ -1679,4 +1679,5 @@
   <sys:String x:Key="Update_DownloadFailedShort">下載失敗</sys:String>
   <sys:String x:Key="Update_NoDownloadUrl">找不到可用的安裝程式下載網址。</sys:String>
   <sys:String x:Key="Update_PackageMissing">安裝程式已不存在，請重新下載。</sys:String>
+  <sys:String x:Key="Update_BackgroundDownload">背景下載</sys:String>
 </ResourceDictionary>

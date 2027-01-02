@@ -35,6 +35,7 @@ public enum UpdateWindowAction
     Resume,
     Pause,
     Install,
+    Background,
 }
 
 /// <summary>
@@ -61,6 +62,7 @@ public sealed class UpdateWindowViewModel : ViewModelBase
     private bool _checking;
     private bool _downloading;
     private bool _hasPartial;
+    private bool _initialized;
 
     public UpdateWindowViewModel(
         IUpdateService service,
@@ -187,6 +189,21 @@ public sealed class UpdateWindowViewModel : ViewModelBase
         _ => "",
     };
 
+    /// <summary>
+    /// The explicit "download in background" action: it starts or resumes the transfer and lets the
+    /// window close while the download keeps running. Normal close and pause still stop the transfer.
+    /// </summary>
+    public bool CanBackgroundDownload =>
+        (State is UpdateWindowState.UpdateAvailable or UpdateWindowState.Downloading
+            or UpdateWindowState.Paused or UpdateWindowState.DownloadFailed)
+        && Release?.HasDownload == true;
+
+    public UpdateWindowAction BackgroundAction => CanBackgroundDownload ? UpdateWindowAction.Background : UpdateWindowAction.None;
+
+    public string BackgroundButtonText => BackgroundAction == UpdateWindowAction.Background
+        ? ResxLocalizer.Get("Update_BackgroundDownload", "后台下载")
+        : "";
+
     public bool CanChangeRoute => State is UpdateWindowState.UpdateAvailable or UpdateWindowState.Paused or UpdateWindowState.DownloadFailed
         && Routes.Count > 0 && Release?.HasDownload == true;
     public bool CanManageRoutes => IsReleaseState && State is not (UpdateWindowState.Downloading or UpdateWindowState.Launching);
@@ -283,6 +300,10 @@ public sealed class UpdateWindowViewModel : ViewModelBase
     /// <summary>Called once by the window after it is shown.</summary>
     public async Task InitializeAsync()
     {
+        // The same view model can be shown again after a background download finishes; only the first
+        // showing may start the check, later showings just render the current state.
+        if (_initialized) return;
+        _initialized = true;
         if (_initialRelease != null
             && !string.IsNullOrWhiteSpace(_initialRelease.Version)
             && _initialRelease.HasDownload
@@ -575,6 +596,28 @@ public sealed class UpdateWindowViewModel : ViewModelBase
         _pauseRequested = true;
         Logger.Info($"[Update] 用户暂停下载: channel={UpdateChannelOptions.ToTag(Channel)} version={Release?.Version} received_bytes={ReceivedBytes} total_bytes={TotalBytes} outcome=pausing");
         try { _downloadCts?.Cancel(); } catch (Exception ex) { Logger.Warn($"[Update] 取消下载令牌失败: reason={ex.Message} outcome=ignored"); }
+    }
+
+    /// <summary>
+    /// Starts or resumes the download for the background session. When the download is already running
+    /// this only hands it over. The window closes without calling <see cref="OnWindowClosing"/>, so the
+    /// transfer survives; the coordinator opens the window again when it finishes or fails.
+    /// </summary>
+    public bool RequestBackgroundDownload()
+    {
+        if (!CanBackgroundDownload) return false;
+        if (State != UpdateWindowState.Downloading)
+        {
+            Logger.Info($"[Update] 后台下载开始: channel={UpdateChannelOptions.ToTag(Channel)} version={Release?.Version ?? "none"} state={State} outcome=start");
+            var task = StartOrResumeDownloadAsync();
+            // Fire-and-forget: observe faults so an unexpected failure cannot become an unobserved task.
+            _ = task.ContinueWith(t => { _ = t.Exception; }, TaskScheduler.Default);
+        }
+        else
+        {
+            Logger.Info($"[Update] 下载转入后台: channel={UpdateChannelOptions.ToTag(Channel)} version={Release?.Version ?? "none"} outcome=detach");
+        }
+        return true;
     }
 
     /// <summary>Called by the window while closing; a running transfer is paused and its partial kept.</summary>

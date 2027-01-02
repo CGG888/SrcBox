@@ -279,6 +279,7 @@
                   HorizontalAlignment="Left" VerticalAlignment="Center" Click="BtnManageRoutes_Click"/>
           <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
             <Button x:Name="BtnSecondary" Style="{StaticResource UpdateSecondaryButton}" Click="BtnSecondary_Click"/>
+            <Button x:Name="BtnBackground" Style="{StaticResource UpdateSecondaryButton}" Margin="10,0,0,0" Click="BtnBackground_Click"/>
             <Button x:Name="BtnPrimary" Style="{StaticResource UpdatePrimaryButton}" Margin="10,0,0,0" Click="BtnPrimary_Click"/>
           </StackPanel>
         </Grid>

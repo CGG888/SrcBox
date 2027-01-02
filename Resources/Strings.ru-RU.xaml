@@ -1681,4 +1681,5 @@
   <sys:String x:Key="Update_DownloadFailedShort">Ошибка загрузки</sys:String>
   <sys:String x:Key="Update_NoDownloadUrl">Не найден адрес загрузки установщика.</sys:String>
   <sys:String x:Key="Update_PackageMissing">Установщик отсутствует. Загрузите его снова.</sys:String>
+  <sys:String x:Key="Update_BackgroundDownload">Скачать в фоне</sys:String>
 </ResourceDictionary>

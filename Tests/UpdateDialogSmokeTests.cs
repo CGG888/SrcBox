@@ -124,9 +124,13 @@ namespace LibmpvIptvClient.Tests
 
                     var btnPrimary = (Button)window.FindName("BtnPrimary");
                     var btnSecondary = (Button)window.FindName("BtnSecondary");
+                    var btnBackground = (Button)window.FindName("BtnBackground");
                     Assert.AreEqual(Visibility.Visible, btnPrimary.Visibility);
                     Assert.AreEqual(Visibility.Visible, btnSecondary.Visibility);
                     Assert.IsTrue(!string.IsNullOrWhiteSpace(btnPrimary.Content as string));
+                    Assert.IsNotNull(btnBackground, "the update window must offer a background-download button");
+                    Assert.AreEqual(Visibility.Visible, btnBackground.Visibility);
+                    Assert.AreEqual("后台下载", btnBackground.Content as string);
 
                     var channel = (TextBlock)window.FindName("TxtChannel");
                     Assert.AreEqual("稳定版", channel.Text);

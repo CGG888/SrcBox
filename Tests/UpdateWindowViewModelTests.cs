@@ -441,5 +441,86 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual(1, raised);
             Assert.IsTrue(vm.CanManageRoutes);
         }
+
+        [TestMethod]
+        public async Task BackgroundDownload_StartsTransfer_StaysAvailableWhileDownloading_AndSurvives()
+        {
+            using var temp = new TempStore();
+            var release = Release("1.1.0");
+            var dl = new FakeDownloader();
+            var gate = new TaskCompletionSource<UpdateDownloadResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+            dl.Handler = (request, progress, ct) =>
+            {
+                CompletePackage(temp.Store, request.Channel, request.Release, 2048);
+                return gate.Task;
+            };
+            var vm = CreateVm(temp.Store, new FakeUpdateService(), dl, initial: release);
+            await vm.InitializeAsync();
+            Assert.AreEqual(UpdateWindowAction.Background, vm.BackgroundAction);
+            Assert.IsTrue(vm.CanBackgroundDownload);
+            Assert.IsFalse(string.IsNullOrWhiteSpace(vm.BackgroundButtonText));
+
+            // Clicking "download in background" starts the transfer; the window closes without calling
+            // OnWindowClosing, so the download keeps running.
+            Assert.IsTrue(vm.RequestBackgroundDownload());
+            Assert.AreEqual(UpdateWindowState.Downloading, vm.State);
+            Assert.AreEqual(UpdateWindowAction.Background, vm.BackgroundAction);
+
+            var package = temp.Store.TryGetCompleted(UpdateChannel.Stable, release);
+            Assert.IsNotNull(package);
+            gate.SetResult(new UpdateDownloadResult { Success = true, Package = package });
+
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            while (vm.State != UpdateWindowState.Downloaded && DateTime.UtcNow < deadline) await Task.Delay(10);
+
+            Assert.AreEqual(UpdateWindowState.Downloaded, vm.State);
+            Assert.AreEqual(UpdateWindowAction.Install, vm.PrimaryAction);
+            Assert.AreEqual(UpdateWindowAction.None, vm.BackgroundAction, "already downloaded: no background button");
+            Assert.IsFalse(vm.RequestBackgroundDownload());
+        }
+
+        [TestMethod]
+        public async Task InitializeAsync_SecondCallAfterReopen_DoesNotResetState()
+        {
+            using var temp = new TempStore();
+            var dl = new FakeDownloader();
+            var vm = CreateVm(temp.Store, new FakeUpdateService(), dl, initial: Release("1.1.0"));
+            await vm.InitializeAsync();
+
+            var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            dl.Handler = async (request, progress, ct) =>
+            {
+                started.TrySetResult(true);
+                try { await Task.Delay(Timeout.Infinite, ct); }
+                catch (OperationCanceledException) { }
+                return new UpdateDownloadResult { Canceled = true };
+            };
+            var downloading = vm.StartOrResumeDownloadAsync();
+            await started.Task;
+            vm.PauseDownload();
+            await downloading;
+            Assert.AreEqual(UpdateWindowState.Paused, vm.State);
+
+            // Re-showing the window after a background hand-over must render the current state instead of
+            // starting a fresh check / resetting to "update available".
+            await vm.InitializeAsync();
+            Assert.AreEqual(UpdateWindowState.Paused, vm.State);
+            Assert.AreEqual(UpdateWindowAction.Resume, vm.PrimaryAction);
+            Assert.AreEqual(UpdateWindowAction.Background, vm.BackgroundAction, "a paused download can be continued in the background");
+        }
+
+        [TestMethod]
+        public async Task BackgroundDownload_IsUnavailableOnStatusPages()
+        {
+            using var temp = new TempStore();
+            var svc = new FakeUpdateService { Handler = _ => new UpdateCheckResult(false, "1.0.0", Release("1.0.0"), "") };
+            var vm = CreateVm(temp.Store, svc, new FakeDownloader());
+            await vm.CheckAsync();
+
+            Assert.AreEqual(UpdateWindowState.UpToDate, vm.State);
+            Assert.IsFalse(vm.CanBackgroundDownload);
+            Assert.AreEqual(UpdateWindowAction.None, vm.BackgroundAction);
+            Assert.IsFalse(vm.RequestBackgroundDownload());
+        }
     }
 }

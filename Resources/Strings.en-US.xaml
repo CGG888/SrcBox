@@ -1679,4 +1679,5 @@
   <sys:String x:Key="Update_DownloadFailedShort">Download failed</sys:String>
   <sys:String x:Key="Update_NoDownloadUrl">No installer download address is available.</sys:String>
   <sys:String x:Key="Update_PackageMissing">The installer is no longer available. Please download it again.</sys:String>
+  <sys:String x:Key="Update_BackgroundDownload">Download in background</sys:String>
 </ResourceDictionary>

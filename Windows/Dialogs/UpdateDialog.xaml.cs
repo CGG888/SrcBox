@@ -29,6 +29,12 @@ namespace LibmpvIptvClient
         /// <summary>True when the user followed the "manage CDN routes" link; the coordinator then opens settings.</summary>
         public bool ManageRoutesRequested { get; private set; }
 
+        /// <summary>True when the user explicitly chose "download in background": the transfer keeps running after close.</summary>
+        public bool BackgroundRequested { get; private set; }
+
+        /// <summary>True when the installer was launched and the application is about to shut down.</summary>
+        public bool InstallRequested { get; private set; }
+
         public UpdateDialog(UpdateWindowViewModel viewModel)
         {
             InitializeComponent();
@@ -78,14 +84,16 @@ namespace LibmpvIptvClient
 
         private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
         {
-            // Closing never asks for confirmation. A running transfer is paused and keeps its partial
-            // file so the next open (or the next launch) continues where it stopped.
+            // Closing never asks for confirmation. A normal close (X / "later") stops a running transfer
+            // and keeps its partial file so the next open (or the next launch) continues where it stopped.
+            // Only the explicit "download in background" action keeps the transfer alive after close.
             Logger.Info($"[Update] 更新对话框正在关闭: channel={UpdateChannelOptions.ToTag(_vm.Channel)} state={_vm.State} outcome=closing");
-            _vm.OnWindowClosing();
+            if (!BackgroundRequested) _vm.OnWindowClosing();
         }
 
         private void OnInstallRequested()
         {
+            InstallRequested = true;
             void CloseAndShutdown()
             {
                 Logger.Info($"[Update] 安装已启动，关闭更新窗口并退出应用: version={_vm.Release?.Version} outcome=ok");
@@ -203,6 +211,22 @@ namespace LibmpvIptvClient
             catch (Exception ex)
             {
                 Logger.Error($"[Update] 更新窗口次按钮处理失败: action={_vm.SecondaryAction} state={_vm.State} reason={ex.Message} outcome=failed");
+            }
+        }
+
+        private void BtnBackground_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                if (_vm.BackgroundAction != UpdateWindowAction.Background) return;
+                if (!_vm.RequestBackgroundDownload()) return;
+                BackgroundRequested = true;
+                Logger.Info($"[Update] 用户选择后台下载: channel={UpdateChannelOptions.ToTag(_vm.Channel)} state={_vm.State} version={_vm.Release?.Version} outcome=background");
+                Close();
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"[Update] 后台下载按钮处理失败: reason={ex.Message} outcome=failed");
             }
         }
 
@@ -413,7 +437,15 @@ namespace LibmpvIptvClient
                 BtnSecondary.IsEnabled = true;
             }
 
-            Footer.Visibility = (primaryVisible || secondaryVisible || vm.CanManageRoutes) ? Visibility.Visible : Visibility.Collapsed;
+            var backgroundVisible = vm.BackgroundAction == UpdateWindowAction.Background && !string.IsNullOrWhiteSpace(vm.BackgroundButtonText);
+            BtnBackground.Visibility = backgroundVisible ? Visibility.Visible : Visibility.Collapsed;
+            if (backgroundVisible)
+            {
+                BtnBackground.Content = vm.BackgroundButtonText;
+                BtnBackground.IsEnabled = true;
+            }
+
+            Footer.Visibility = (primaryVisible || secondaryVisible || backgroundVisible || vm.CanManageRoutes) ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private MediaBrush Brush(string key, MediaColor fallback)
