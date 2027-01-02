@@ -16,11 +16,9 @@
     <Window.Resources>
       <local:RangeToWidthConverter x:Key="RangeToWidth"/>
 
-      <!-- Playback Status Indicator Style -->
-      <Style x:Key="StatusIndicatorStyle" TargetType="Border">
+      <!-- Playback Status Indicator Style: shares the title-bar badge metrics. -->
+      <Style x:Key="StatusIndicatorStyle" TargetType="Border" BasedOn="{StaticResource PlaybackStatusBadge}">
         <Setter Property="Background" Value="{DynamicResource StatusIndicatorBackgroundBrush}"/>
-        <Setter Property="CornerRadius" Value="4"/>
-        <Setter Property="Padding" Value="8,4"/>
         <Setter Property="IsHitTestVisible" Value="False"/>
       </Style>
 
@@ -117,8 +115,8 @@
             <!-- 左侧：播放控制 -->
             <StackPanel Grid.Column="0" Orientation="Horizontal">
                 <!-- Status Indicator (Left of controls) -->
-                <Border x:Name="StatusIndicatorInner" Style="{StaticResource StatusIndicatorStyle}" VerticalAlignment="Center" Margin="0,0,16,0" Visibility="Collapsed">
-                    <TextBlock x:Name="TxtStatusInner" Text="{DynamicResource EPG_Status_Live}" Foreground="White" FontSize="14" FontWeight="Bold"/>
+                <Border x:Name="StatusIndicatorInner" Style="{StaticResource StatusIndicatorStyle}" Margin="0,0,8,0" Visibility="Collapsed">
+                    <TextBlock x:Name="TxtStatusInner" Style="{StaticResource PlaybackStatusBadgeLabel}" Text="{DynamicResource EPG_Status_Live}"/>
                 </Border>
 
                 <Button x:Name="BtnPlayPause" Style="{StaticResource OverlayIconButton}" Click="BtnPlayPause_Click">

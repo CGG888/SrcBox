@@ -109,4 +109,19 @@
       </Setter.Value>
     </Setter>
   </Style>
+
+  <!-- Shared playback status badge. The title bar, the video info overlay, the windowed control
+       bar and the fullscreen overlay controls all render the same solid status-coloured badge
+       (11 / SemiBold / Padding 6,3 / radius 3); each host supplies the Background brush. -->
+  <Style x:Key="PlaybackStatusBadge" TargetType="Border">
+    <Setter Property="CornerRadius" Value="3"/>
+    <Setter Property="Padding" Value="6,3"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style x:Key="PlaybackStatusBadgeLabel" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="11"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Foreground" Value="White"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
 </ResourceDictionary>
