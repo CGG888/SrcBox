@@ -76,6 +76,16 @@ namespace LibmpvIptvClient.Services.Vod
             }
         }
 
+        /// <summary>Forces the next read to reload the sidecar from disk (explicit refresh).</summary>
+        public void ReloadFromDisk()
+        {
+            lock (_gate)
+            {
+                _entries = null;
+                Entries();
+            }
+        }
+
         /// <summary>
         /// Adds (or replaces) the title described by <paramref name="item"/>. Returns false when the
         /// entry is unusable or the sidecar could not be written; in that case memory is unchanged so

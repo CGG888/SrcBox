@@ -14,6 +14,7 @@ namespace LibmpvIptvClient.Controls.Vod
     public partial class VodDockView : System.Windows.Controls.UserControl
     {
         VodDockViewModel? _vm;
+        readonly VodScrollAnimator _scrollAnimator = new();
 
         public VodDockView()
         {
@@ -25,6 +26,7 @@ namespace LibmpvIptvClient.Controls.Vod
         void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
         {
             if (_vm != null) _vm.ScrollResetRequested -= OnScrollResetRequested;
+            _scrollAnimator.StopAll();
             _vm = DataContext as VodDockViewModel;
             if (_vm != null) _vm.ScrollResetRequested += OnScrollResetRequested;
         }
@@ -36,6 +38,7 @@ namespace LibmpvIptvClient.Controls.Vod
 
         void ResetScrollOffsets()
         {
+            _scrollAnimator.StopAll();
             ScrollToStart(CardsScroll);
             ScrollToStart(HistoryScroll);
             ScrollToStart(FavoritesScroll);
@@ -91,31 +94,21 @@ namespace LibmpvIptvClient.Controls.Vod
         void OnFavoritesSizeChanged(object sender, SizeChangedEventArgs e) => UpdateFavoritesArrows();
 
         /// <summary>
-        /// Shows the edge handles only while the row can actually scroll in that direction. The card
-        /// row is a horizontal ScrollViewer, so the default 118px cards start overflowing once a
-        /// result set has more than the panel width worth of hits.
+        /// The arrow buttons live in their own side rails around each horizontal ScrollViewer, so
+        /// they never cover a card or a filter chip. Rails only appear while the row overflows.
         /// </summary>
-        void UpdateCardsArrows() => UpdateRowArrows(CardsScroll, CardsScrollLeft, CardsScrollRight);
+        void UpdateCardsArrows() => UpdateRowArrows(CardsScroll, CardsScrollLeft, CardsScrollRight, 28);
 
-        void UpdateHistoryArrows() => UpdateRowArrows(HistoryScroll, HistoryScrollLeft, HistoryScrollRight);
+        void UpdateHistoryArrows() => UpdateRowArrows(HistoryScroll, HistoryScrollLeft, HistoryScrollRight, 28);
 
-        void UpdateFavoritesArrows() => UpdateRowArrows(FavoritesScroll, FavoritesScrollLeft, FavoritesScrollRight);
+        void UpdateFavoritesArrows() => UpdateRowArrows(FavoritesScroll, FavoritesScrollLeft, FavoritesScrollRight, 28);
 
         static void UpdateRowArrows(
             ScrollViewer? viewport,
             System.Windows.Controls.Button? left,
-            System.Windows.Controls.Button? right)
-        {
-            try
-            {
-                if (viewport == null || left == null || right == null) return;
-                left.Visibility = viewport.HorizontalOffset > 1 ? Visibility.Visible : Visibility.Collapsed;
-                right.Visibility = viewport.HorizontalOffset < viewport.ScrollableWidth - 1
-                    ? Visibility.Visible
-                    : Visibility.Collapsed;
-            }
-            catch { }
-        }
+            System.Windows.Controls.Button? right,
+            double railWidth)
+            => VodScrollRail.Update(viewport, left, right, railWidth);
 
         void OnCardsScrollLeftClick(object sender, RoutedEventArgs e) => ScrollRow(CardsScroll, -1);
 
@@ -146,6 +139,8 @@ namespace LibmpvIptvClient.Controls.Vod
         void ChipScroller_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
         {
             if (sender is not ScrollViewer viewport || viewport.ScrollableWidth <= 0) return;
+            // Wheel input must track immediately; a running rail animation would fight it.
+            _scrollAnimator.Stop(viewport);
             var target = Math.Clamp(viewport.HorizontalOffset - e.Delta, 0, viewport.ScrollableWidth);
             viewport.ScrollToHorizontalOffset(target);
             e.Handled = true;
@@ -158,8 +153,9 @@ namespace LibmpvIptvClient.Controls.Vod
                 try
                 {
                     var step = Math.Max(120, viewport.ViewportWidth * 0.7);
-                    viewport.ScrollToHorizontalOffset(
-                        Math.Clamp(viewport.HorizontalOffset + direction * step, 0, viewport.ScrollableWidth));
+                    var target = Math.Clamp(
+                        viewport.HorizontalOffset + direction * step, 0, Math.Max(0, viewport.ScrollableWidth));
+                    _scrollAnimator.ScrollTo(viewport, target);
                 }
                 catch { }
             }
@@ -168,21 +164,31 @@ namespace LibmpvIptvClient.Controls.Vod
         void UpdateChipArrows(ScrollViewer? viewport)
         {
             if (viewport == SiteFiltersScroll)
-                UpdateRowArrows(viewport, SiteFiltersScrollLeft, SiteFiltersScrollRight);
+                UpdateRowArrows(viewport, SiteFiltersScrollLeft, SiteFiltersScrollRight, 24);
             else if (viewport == CategoryOptionsScroll)
-                UpdateRowArrows(viewport, CategoryOptionsScrollLeft, CategoryOptionsScrollRight);
+                UpdateRowArrows(viewport, CategoryOptionsScrollLeft, CategoryOptionsScrollRight, 24);
             else if (viewport == SecondaryOptionsScroll)
-                UpdateRowArrows(viewport, SecondaryOptionsScrollLeft, SecondaryOptionsScrollRight);
+                UpdateRowArrows(viewport, SecondaryOptionsScrollLeft, SecondaryOptionsScrollRight, 24);
         }
 
-        static void ScrollRow(ScrollViewer? viewport, int direction)
+        void ScrollRow(ScrollViewer? viewport, int direction)
         {
             try
             {
                 if (viewport == null) return;
-                var step = Math.Max(118, viewport.ViewportWidth - 118);
-                viewport.ScrollToHorizontalOffset(
-                    Math.Clamp(viewport.HorizontalOffset + direction * step, 0, viewport.ScrollableWidth));
+                const double pitch = 128; // 118px card + 10px margin
+                var current = viewport.HorizontalOffset;
+                var max = Math.Max(0, viewport.ScrollableWidth);
+                var cardsPerPage = Math.Max(1, (int)Math.Floor(viewport.ViewportWidth / pitch));
+                var step = cardsPerPage * pitch;
+                // Start from the nearest card boundary so a page always lands on a card edge.
+                var snapped = Math.Round(current / pitch) * pitch;
+                var baseOffset = snapped <= max + 0.5 ? snapped : Math.Floor(current / pitch) * pitch;
+                baseOffset = Math.Clamp(baseOffset, 0, max);
+                var target = Math.Clamp(baseOffset + direction * step, 0, max);
+                if (Math.Abs(target - current) < 0.5)
+                    target = Math.Clamp(current + direction * step, 0, max);
+                _scrollAnimator.ScrollTo(viewport, target);
             }
             catch { }
         }

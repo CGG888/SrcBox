@@ -198,25 +198,43 @@
                                 Tag="{Binding IsFavoritesView}" Command="{Binding ShowFavoritesCommand}"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <StackPanel.Style>
-                            <Style TargetType="StackPanel">
-                                <Setter Property="Visibility" Value="Collapsed"/>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding ShowPagination}" Value="True">
-                                        <Setter Property="Visibility" Value="Visible"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </StackPanel.Style>
-                        <Button Content="{DynamicResource Vod_Dock_FirstPage}" Style="{StaticResource VodActionButton}"
-                                Command="{Binding FirstPageCommand}" Margin="0,0,4,0" VerticalAlignment="Center"/>
-                        <Button Content="{DynamicResource Vod_Dock_PrevPage}" Style="{StaticResource VodActionButton}"
-                                Command="{Binding PrevPageCommand}" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                        <TextBlock Text="{Binding PageText}" FontSize="12" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                   VerticalAlignment="Center" Margin="2,0,6,0"/>
-                        <Button Content="{DynamicResource Vod_Dock_NextPage}" Style="{StaticResource VodActionButton}"
-                                Command="{Binding NextPageCommand}" VerticalAlignment="Center"/>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ShowPagination}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <Button Content="{DynamicResource Vod_Dock_FirstPage}" Style="{StaticResource VodActionButton}"
+                                    Command="{Binding FirstPageCommand}" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                            <Button Content="{DynamicResource Vod_Dock_PrevPage}" Style="{StaticResource VodActionButton}"
+                                    Command="{Binding PrevPageCommand}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding PageText}" FontSize="12" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       VerticalAlignment="Center" Margin="2,0,6,0"/>
+                            <Button Content="{DynamicResource Vod_Dock_NextPage}" Style="{StaticResource VodActionButton}"
+                                    Command="{Binding NextPageCommand}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Border Width="1" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"
+                                Background="{DynamicResource BorderBrushCommon}">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ShowPagination}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                        </Border>
+                        <Button x:Name="BtnRefreshVodDock" Content="&#xE72C;" Style="{StaticResource VodRefreshButton}"
+                                Command="{Binding RefreshCommand}" ToolTip="{Binding RefreshTooltip}"
+                                AutomationProperties.Name="{Binding RefreshTooltip}" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Grid>
 
@@ -238,7 +256,12 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <Grid Grid.Column="0">
-                        <ScrollViewer x:Name="SiteFiltersScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <ScrollViewer x:Name="SiteFiltersScroll" Grid.Column="1" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
                                       PreviewMouseWheel="ChipScroller_PreviewMouseWheel"
                                       ScrollChanged="OnChipScrollChanged" SizeChanged="OnChipSizeChanged">
                             <ItemsControl ItemsSource="{Binding SiteFilters}" VerticalAlignment="Center">
@@ -264,12 +287,16 @@
                             </ItemsControl>
                         </ScrollViewer>
                         <Button x:Name="SiteFiltersScrollLeft" Content="&#xE76B;" Style="{StaticResource VodChipScrollButton}"
-                                HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,4"
+                                Grid.Column="0" VerticalAlignment="Center" Margin="0,0,0,4"
                                 Visibility="Collapsed"
+                                ToolTip="{DynamicResource Vod_Dock_ScrollLeft}"
+                                AutomationProperties.Name="{DynamicResource Vod_Dock_ScrollLeft}"
                                 Tag="{Binding ElementName=SiteFiltersScroll}" Click="OnChipScrollLeftClick"/>
                         <Button x:Name="SiteFiltersScrollRight" Content="&#xE76C;" Style="{StaticResource VodChipScrollButton}"
-                                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,4"
+                                Grid.Column="2" VerticalAlignment="Center" Margin="0,0,0,4"
                                 Visibility="Collapsed"
+                                ToolTip="{DynamicResource Vod_Dock_ScrollRight}"
+                                AutomationProperties.Name="{DynamicResource Vod_Dock_ScrollRight}"
                                 Tag="{Binding ElementName=SiteFiltersScroll}" Click="OnChipScrollRightClick"/>
                     </Grid>
 
@@ -298,7 +325,12 @@
                     </Grid.Style>
                     <StackPanel VerticalAlignment="Center">
                         <Grid>
-                            <ScrollViewer x:Name="CategoryOptionsScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <ScrollViewer x:Name="CategoryOptionsScroll" Grid.Column="1" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
                                           PreviewMouseWheel="ChipScroller_PreviewMouseWheel"
                                           ScrollChanged="OnChipScrollChanged" SizeChanged="OnChipSizeChanged">
                                 <ItemsControl ItemsSource="{Binding CategoryOptions}" VerticalAlignment="Center">
@@ -318,12 +350,16 @@
                                 </ItemsControl>
                             </ScrollViewer>
                             <Button x:Name="CategoryOptionsScrollLeft" Content="&#xE76B;" Style="{StaticResource VodChipScrollButton}"
-                                    HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,4"
+                                    Grid.Column="0" VerticalAlignment="Center" Margin="0,0,0,4"
                                     Visibility="Collapsed"
+                                    ToolTip="{DynamicResource Vod_Dock_ScrollLeft}"
+                                    AutomationProperties.Name="{DynamicResource Vod_Dock_ScrollLeft}"
                                     Tag="{Binding ElementName=CategoryOptionsScroll}" Click="OnChipScrollLeftClick"/>
                             <Button x:Name="CategoryOptionsScrollRight" Content="&#xE76C;" Style="{StaticResource VodChipScrollButton}"
-                                    HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,4"
+                                    Grid.Column="2" VerticalAlignment="Center" Margin="0,0,0,4"
                                     Visibility="Collapsed"
+                                    ToolTip="{DynamicResource Vod_Dock_ScrollRight}"
+                                    AutomationProperties.Name="{DynamicResource Vod_Dock_ScrollRight}"
                                     Tag="{Binding ElementName=CategoryOptionsScroll}" Click="OnChipScrollRightClick"/>
                         </Grid>
                         <Grid Margin="0,4,0,0">
@@ -337,7 +373,12 @@
                                     </Style.Triggers>
                                 </Style>
                             </Grid.Style>
-                            <ScrollViewer x:Name="SecondaryOptionsScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <ScrollViewer x:Name="SecondaryOptionsScroll" Grid.Column="1" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
                                           PreviewMouseWheel="ChipScroller_PreviewMouseWheel"
                                           ScrollChanged="OnChipScrollChanged" SizeChanged="OnChipSizeChanged">
                                 <ItemsControl ItemsSource="{Binding SecondaryOptions}" VerticalAlignment="Center">
@@ -357,12 +398,16 @@
                                 </ItemsControl>
                             </ScrollViewer>
                             <Button x:Name="SecondaryOptionsScrollLeft" Content="&#xE76B;" Style="{StaticResource VodChipScrollButton}"
-                                    HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,4"
+                                    Grid.Column="0" VerticalAlignment="Center" Margin="0,0,0,4"
                                     Visibility="Collapsed"
+                                    ToolTip="{DynamicResource Vod_Dock_ScrollLeft}"
+                                    AutomationProperties.Name="{DynamicResource Vod_Dock_ScrollLeft}"
                                     Tag="{Binding ElementName=SecondaryOptionsScroll}" Click="OnChipScrollLeftClick"/>
                             <Button x:Name="SecondaryOptionsScrollRight" Content="&#xE76C;" Style="{StaticResource VodChipScrollButton}"
-                                    HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,4"
+                                    Grid.Column="2" VerticalAlignment="Center" Margin="0,0,0,4"
                                     Visibility="Collapsed"
+                                    ToolTip="{DynamicResource Vod_Dock_ScrollRight}"
+                                    AutomationProperties.Name="{DynamicResource Vod_Dock_ScrollRight}"
                                     Tag="{Binding ElementName=SecondaryOptionsScroll}" Click="OnChipScrollRightClick"/>
                         </Grid>
                     </StackPanel>
@@ -396,7 +441,12 @@
                                 </Style.Triggers>
                             </Style>
                         </Grid.Style>
-                    <ScrollViewer x:Name="CardsScroll" HorizontalScrollBarVisibility="Hidden"
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <ScrollViewer x:Name="CardsScroll" Grid.Column="1" HorizontalScrollBarVisibility="Hidden"
                                   VerticalScrollBarVisibility="Disabled" PanningMode="HorizontalOnly"
                                   PreviewMouseWheel="ChipScroller_PreviewMouseWheel"
                                   ScrollChanged="OnCardsScrollChanged" SizeChanged="OnCardsSizeChanged">
@@ -498,14 +548,18 @@
                         </ItemsControl>
                     </ScrollViewer>
 
-                    <!-- Edge scroll handles: only shown while the card row actually overflows. -->
+                    <!-- Rail handles: visible only while the card row overflows, disabled at each end. -->
                     <Button x:Name="CardsScrollLeft" Content="&#xE76B;" FontFamily="{StaticResource DockIconFont}" Style="{StaticResource VodCardScrollButton}"
-                            HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,4"
+                            Grid.Column="0" VerticalAlignment="Center"
                             Visibility="Collapsed"
+                            ToolTip="{DynamicResource Vod_Dock_ScrollLeft}"
+                            AutomationProperties.Name="{DynamicResource Vod_Dock_ScrollLeft}"
                             Click="OnCardsScrollLeftClick"/>
                     <Button x:Name="CardsScrollRight" Content="&#xE76C;" FontFamily="{StaticResource DockIconFont}" Style="{StaticResource VodCardScrollButton}"
-                            HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,4"
+                            Grid.Column="2" VerticalAlignment="Center"
                             Visibility="Collapsed"
+                            ToolTip="{DynamicResource Vod_Dock_ScrollRight}"
+                            AutomationProperties.Name="{DynamicResource Vod_Dock_ScrollRight}"
                             Click="OnCardsScrollRightClick"/>
                     </Grid>
 
@@ -551,7 +605,12 @@
                             </Style>
                         </Grid.Style>
 
-                        <ScrollViewer x:Name="HistoryScroll" HorizontalScrollBarVisibility="Hidden"
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <ScrollViewer x:Name="HistoryScroll" Grid.Column="1" HorizontalScrollBarVisibility="Hidden"
                                       VerticalScrollBarVisibility="Disabled" PanningMode="HorizontalOnly"
                                       PreviewMouseWheel="ChipScroller_PreviewMouseWheel"
                                       ScrollChanged="OnHistoryScrollChanged" SizeChanged="OnHistorySizeChanged">
@@ -566,12 +625,16 @@
                         </ScrollViewer>
 
                         <Button x:Name="HistoryScrollLeft" Content="&#xE76B;" FontFamily="{StaticResource DockIconFont}" Style="{StaticResource VodCardScrollButton}"
-                                HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,4"
+                                Grid.Column="0" VerticalAlignment="Center"
                                 Visibility="Collapsed"
+                                ToolTip="{DynamicResource Vod_Dock_ScrollLeft}"
+                                AutomationProperties.Name="{DynamicResource Vod_Dock_ScrollLeft}"
                                 Click="OnHistoryScrollLeftClick"/>
                         <Button x:Name="HistoryScrollRight" Content="&#xE76C;" FontFamily="{StaticResource DockIconFont}" Style="{StaticResource VodCardScrollButton}"
-                                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,4"
+                                Grid.Column="2" VerticalAlignment="Center"
                                 Visibility="Collapsed"
+                                ToolTip="{DynamicResource Vod_Dock_ScrollRight}"
+                                AutomationProperties.Name="{DynamicResource Vod_Dock_ScrollRight}"
                                 Click="OnHistoryScrollRightClick"/>
                     </Grid>
 
@@ -619,7 +682,12 @@
                             </Style>
                         </Grid.Style>
 
-                        <ScrollViewer x:Name="FavoritesScroll" HorizontalScrollBarVisibility="Hidden"
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <ScrollViewer x:Name="FavoritesScroll" Grid.Column="1" HorizontalScrollBarVisibility="Hidden"
                                       VerticalScrollBarVisibility="Disabled" PanningMode="HorizontalOnly"
                                       PreviewMouseWheel="ChipScroller_PreviewMouseWheel"
                                       ScrollChanged="OnFavoritesScrollChanged" SizeChanged="OnFavoritesSizeChanged">
@@ -634,12 +702,16 @@
                         </ScrollViewer>
 
                         <Button x:Name="FavoritesScrollLeft" Content="&#xE76B;" FontFamily="{StaticResource DockIconFont}" Style="{StaticResource VodCardScrollButton}"
-                                HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,4"
+                                Grid.Column="0" VerticalAlignment="Center"
                                 Visibility="Collapsed"
+                                ToolTip="{DynamicResource Vod_Dock_ScrollLeft}"
+                                AutomationProperties.Name="{DynamicResource Vod_Dock_ScrollLeft}"
                                 Click="OnFavoritesScrollLeftClick"/>
                         <Button x:Name="FavoritesScrollRight" Content="&#xE76C;" FontFamily="{StaticResource DockIconFont}" Style="{StaticResource VodCardScrollButton}"
-                                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,4"
+                                Grid.Column="2" VerticalAlignment="Center"
                                 Visibility="Collapsed"
+                                ToolTip="{DynamicResource Vod_Dock_ScrollRight}"
+                                AutomationProperties.Name="{DynamicResource Vod_Dock_ScrollRight}"
                                 Click="OnFavoritesScrollRightClick"/>
                     </Grid>
 

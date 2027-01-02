@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -520,6 +521,172 @@ namespace LibmpvIptvClient.Tests
             Assert.AreEqual("更新后的简介。", vm.HistoryItems[0].Synopsis);
             StringAssert.Contains(vm.HistoryItems[0].MetaLine, "第 6 集");
             StringAssert.Contains(vm.HistoryItems[0].MetaLine, "10:10");
+        }
+
+        [TestMethod]
+        public async Task Dock_RefreshCommand_HistoryViewReloadsHistoryInsteadOfSearching()
+        {
+            var settings = Settings(new[] { Site("a", primary: true) });
+            var provider = new StubProvider((_, _) => Array.Empty<VodItem>());
+            var vm = NewDock(settings, provider);
+            vm.ShowHistoryCommand.Execute(null);
+
+            var historyRefreshes = 0;
+            var scrollResets = 0;
+            vm.HistoryRefreshRequested += () => historyRefreshes++;
+            vm.ScrollResetRequested += () => scrollResets++;
+            StringAssert.Contains(vm.RefreshTooltip, "观看历史");
+
+            vm.RefreshCommand.Execute(null);
+
+            Assert.IsTrue(vm.IsRefreshing, "the shared button must enter its spinning state immediately");
+            Assert.IsFalse(vm.CanRefresh);
+            Assert.IsFalse(vm.RefreshCommand.CanExecute(null), "the command must block duplicate refreshes");
+            Assert.AreEqual(1, historyRefreshes, "history refresh must ask the host to reload the resume store");
+            Assert.IsTrue(scrollResets > 0, "history refresh must return to the top of the list");
+            await WaitUntilAsync(() => !vm.IsRefreshing);
+            Assert.IsTrue(vm.CanRefresh);
+            Assert.AreEqual(0, provider.Calls.Count, "history refresh must not fall through to a search");
+        }
+
+        [TestMethod]
+        public async Task Dock_RefreshCommand_SearchViewRunsTheSearchAgain()
+        {
+            var settings = Settings(new[] { Site("a", primary: true) });
+            var provider = new StubProvider((site, _) => new[] { Item(site, "星际穿越", "2014") });
+            var vm = NewDock(settings, provider);
+            vm.IsExpanded = true;
+            vm.SearchText = "星际";
+            await vm.SearchNowAsync();
+            await WaitUntilAsync(() => !vm.IsSearching && vm.Cards.Count == 1);
+            var before = provider.Calls.Count;
+            var scrollResets = 0;
+            vm.ScrollResetRequested += () => scrollResets++;
+
+            vm.RefreshCommand.Execute(null);
+
+            Assert.IsTrue(vm.IsRefreshing);
+            await WaitUntilAsync(() => !vm.IsRefreshing);
+            Assert.IsTrue(provider.Calls.Count > before, "search refresh must query the enabled sites again");
+            Assert.AreEqual(1, vm.Cards.Count);
+            Assert.IsTrue(scrollResets > 0, "search refresh must return to the first page at the top");
+        }
+
+        [TestMethod]
+        public async Task Dock_RefreshCommand_FavoritesReloadsFromDisk()
+        {
+            var settings = Settings(new[] { Site("a", primary: true) });
+            var path = Path.Combine(Path.GetTempPath(), "srcbox-vod-fav-refresh-" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                var site = Site("a", primary: true);
+                var store = new VodFavoriteStore(path);
+                var provider = new StubProvider((_, _) => Array.Empty<VodItem>());
+                var vm = new VodDockViewModel(() => settings, new VodAggregator(_ => provider), TimeSpan.FromMilliseconds(1), null, store);
+                vm.ShowFavoritesCommand.Execute(null);
+                Assert.AreEqual(0, vm.FavoriteCards.Count);
+
+                // Another SrcBox instance writes a favorite after this store cached its empty list.
+                var other = new VodFavoriteStore(path);
+                Assert.IsTrue(other.Add(Item(site, "星际穿越", "2014")));
+
+                vm.RefreshCommand.Execute(null);
+                Assert.IsTrue(vm.IsRefreshing);
+                await WaitUntilAsync(() => vm.FavoriteCards.Count == 1);
+                await WaitUntilAsync(() => !vm.IsRefreshing);
+                Assert.AreEqual("星际穿越", vm.FavoriteCards[0].Title);
+                Assert.IsTrue(vm.CanRefresh);
+            }
+            finally
+            {
+                try { if (File.Exists(path)) File.Delete(path); } catch { }
+            }
+        }
+
+        [TestMethod]
+        public void Dock_RefreshTooltip_FollowsActiveTab()
+        {
+            var vm = NewDock(Settings(new[] { Site("a", primary: true) }));
+            StringAssert.Contains(vm.RefreshTooltip, "搜索资源");
+
+            vm.ShowHistoryCommand.Execute(null);
+            StringAssert.Contains(vm.RefreshTooltip, "观看历史");
+
+            vm.ShowFavoritesCommand.Execute(null);
+            StringAssert.Contains(vm.RefreshTooltip, "收藏");
+
+            vm.ShowCategoryCommand.Execute(null);
+            StringAssert.Contains(vm.RefreshTooltip, "分类");
+        }
+
+        [TestMethod]
+        public void Dock_OverflowingFilterRow_ShowsRailArrowsBesideNotOverTheChips()
+        {
+            Exception? failure = null;
+            using var done = new ManualResetEventSlim();
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    var sites = Enumerable.Range(0, 12).Select(i => Site("s" + i, primary: i == 0)).ToArray();
+                    var vm = NewDock(Settings(sites));
+                    vm.IsExpanded = true;
+                    var view = new LibmpvIptvClient.Controls.Vod.VodDockView { DataContext = vm, Width = 560, Height = 410 };
+                    // Let the style triggers and item bindings settle on this bare STA thread.
+                    var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+                    dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+                    view.Measure(new System.Windows.Size(560, 410));
+                    view.Arrange(new System.Windows.Rect(0, 0, 560, 410));
+                    view.UpdateLayout();
+                    dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+                    view.UpdateLayout();
+
+                    var scroll = (System.Windows.Controls.ScrollViewer)view.FindName("SiteFiltersScroll");
+                    var left = (System.Windows.Controls.Button)view.FindName("SiteFiltersScrollLeft");
+                    var right = (System.Windows.Controls.Button)view.FindName("SiteFiltersScrollRight");
+                    var rowGrid = (System.Windows.FrameworkElement)scroll.Parent;
+                    Assert.IsTrue(scroll.ExtentWidth > scroll.ViewportWidth,
+                        $"the 13 site chips should overflow at this width: extent={scroll.ExtentWidth} viewport={scroll.ViewportWidth} " +
+                        $"scrollActual={scroll.ActualWidth} scrollVis={scroll.Visibility} viewVis={view.Visibility} " +
+                        $"rowActual={rowGrid.ActualWidth} rowVis={rowGrid.Visibility} items={(scroll.Content as System.Windows.Controls.ItemsControl)?.Items.Count ?? -1} " +
+                        $"vmVisible={vm.IsVisible} vmExpanded={vm.IsExpanded} showBottom={vm.ShowBottomDock} drawer={vm.IsDrawer} dockHeight={vm.DockHeight}");
+                    Assert.AreEqual(System.Windows.Visibility.Visible, left.Visibility, "the left rail must appear for an overflowing row");
+                    Assert.AreEqual(System.Windows.Visibility.Visible, right.Visibility, "the right rail must appear for an overflowing row");
+                    Assert.IsFalse(left.IsEnabled, "the left arrow must be disabled at the start of the row");
+                    Assert.IsTrue(right.IsEnabled, "the right arrow must be enabled while more chips are hidden");
+
+                    var leftBounds = left.TransformToAncestor(view).TransformBounds(new System.Windows.Rect(0, 0, left.ActualWidth, left.ActualHeight));
+                    var rightBounds = right.TransformToAncestor(view).TransformBounds(new System.Windows.Rect(0, 0, right.ActualWidth, right.ActualHeight));
+                    var scrollBounds = scroll.TransformToAncestor(view).TransformBounds(new System.Windows.Rect(0, 0, scroll.ActualWidth, scroll.ActualHeight));
+                    Assert.IsTrue(leftBounds.Right <= scrollBounds.Left + 0.5,
+                        $"left rail {leftBounds} must end before the scroll viewport {scrollBounds}");
+                    Assert.IsTrue(rightBounds.Left >= scrollBounds.Right - 0.5,
+                        $"right rail {rightBounds} must start after the scroll viewport {scrollBounds}");
+                }
+                catch (Exception ex)
+                {
+                    failure = ex;
+                }
+                finally
+                {
+                    done.Set();
+                }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            Assert.IsTrue(done.Wait(TimeSpan.FromSeconds(30)), "the VOD view did not lay out");
+            thread.Join();
+            Assert.IsNull(failure, failure?.ToString());
+        }
+
+        static async Task WaitUntilAsync(Func<bool> condition)
+        {
+            for (var i = 0; i < 300; i++)
+            {
+                if (condition()) return;
+                await Task.Delay(10);
+            }
+            Assert.Fail("condition was not reached in time");
         }
 
         static VodSettings Settings(IEnumerable<VodSite> sites)

@@ -15,6 +15,7 @@ namespace LibmpvIptvClient.Controls.Vod;
 public partial class VodDrawerPanel : System.Windows.Controls.UserControl
 {
     VodDockViewModel? _vm;
+    readonly VodScrollAnimator _scrollAnimator = new();
 
     public VodDrawerPanel()
     {
@@ -26,6 +27,7 @@ public partial class VodDrawerPanel : System.Windows.Controls.UserControl
     void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (_vm != null) _vm.ScrollResetRequested -= OnScrollResetRequested;
+        _scrollAnimator.StopAll();
         _vm = DataContext as VodDockViewModel;
         if (_vm != null) _vm.ScrollResetRequested += OnScrollResetRequested;
     }
@@ -44,6 +46,7 @@ public partial class VodDrawerPanel : System.Windows.Controls.UserControl
 
     void ResetScrollOffsets()
     {
+        _scrollAnimator.StopAll();
         ScrollToStart(DrawerResultsScroll);
         ScrollToStart(DrawerHistoryScroll);
         ScrollToStart(DrawerFavoritesScroll);
@@ -66,6 +69,8 @@ public partial class VodDrawerPanel : System.Windows.Controls.UserControl
     void ChipScroller_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
         if (sender is not ScrollViewer viewport || viewport.ScrollableWidth <= 0) return;
+        // Wheel input must track immediately; a running rail animation would fight it.
+        _scrollAnimator.Stop(viewport);
         var target = Math.Clamp(viewport.HorizontalOffset - e.Delta, 0, viewport.ScrollableWidth);
         viewport.ScrollToHorizontalOffset(target);
         e.Handled = true;
@@ -91,13 +96,14 @@ public partial class VodDrawerPanel : System.Windows.Controls.UserControl
             ScrollChip(viewport, direction);
     }
 
-    static void ScrollChip(ScrollViewer viewport, int direction)
+    void ScrollChip(ScrollViewer viewport, int direction)
     {
         try
         {
             var step = Math.Max(120, viewport.ViewportWidth * 0.7);
-            viewport.ScrollToHorizontalOffset(
-                Math.Clamp(viewport.HorizontalOffset + direction * step, 0, viewport.ScrollableWidth));
+            var target = Math.Clamp(
+                viewport.HorizontalOffset + direction * step, 0, Math.Max(0, viewport.ScrollableWidth));
+            _scrollAnimator.ScrollTo(viewport, target);
         }
         catch { }
     }
@@ -116,13 +122,6 @@ public partial class VodDrawerPanel : System.Windows.Controls.UserControl
                 ? DrawerCategoryScrollRight
                 : viewport == DrawerSecondaryScroll ? DrawerSecondaryScrollRight : null;
         if (left == null || right == null) return;
-        try
-        {
-            left.Visibility = viewport.HorizontalOffset > 1 ? Visibility.Visible : Visibility.Collapsed;
-            right.Visibility = viewport.HorizontalOffset < viewport.ScrollableWidth - 1
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-        }
-        catch { }
+        VodScrollRail.Update(viewport, left, right, 24);
     }
 }

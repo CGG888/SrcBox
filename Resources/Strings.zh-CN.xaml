@@ -1047,6 +1047,12 @@
     <sys:String x:Key="Vod_Dock_TabHistory">观看历史</sys:String>
     <sys:String x:Key="Vod_Dock_TabCategory">分类</sys:String>
     <sys:String x:Key="Vod_Dock_TabFavorites">我的收藏</sys:String>
+    <sys:String x:Key="Vod_Dock_RefreshSearch">刷新搜索资源</sys:String>
+    <sys:String x:Key="Vod_Dock_RefreshHistory">刷新观看历史</sys:String>
+    <sys:String x:Key="Vod_Dock_RefreshCategory">刷新分类</sys:String>
+    <sys:String x:Key="Vod_Dock_RefreshFavorites">刷新我的收藏</sys:String>
+    <sys:String x:Key="Vod_Dock_ScrollLeft">向左滚动</sys:String>
+    <sys:String x:Key="Vod_Dock_ScrollRight">向右滚动</sys:String>
     <sys:String x:Key="Vod_Menu_FavoriteAdd">收藏</sys:String>
     <sys:String x:Key="Vod_Menu_FavoriteRemove">取消收藏</sys:String>
     <sys:String x:Key="Vod_Menu_ViewDetails">查看详情</sys:String>

@@ -96,6 +96,11 @@
         </Style.Triggers>
     </Style>
 
+    <!-- The fixed 380px drawer needs slightly tighter tabs so the shared refresh button fits in every language. -->
+    <Style x:Key="VodDrawerTabButton" TargetType="Button" BasedOn="{StaticResource VodTabButton}">
+        <Setter Property="Padding" Value="10,6"/>
+    </Style>
+
     <!-- Filter chip: same surface grammar as the channel drawer's ActionChipButton. -->
     <Style x:Key="VodChipButton" TargetType="Button">
         <Setter Property="Background" Value="{DynamicResource ChipButtonBackgroundBrush}"/>
@@ -140,14 +145,15 @@
         </Style.Triggers>
     </Style>
 
-    <!-- Edge scroll arrows: same transparent icon-button treatment as the channel drawer's BarButton. -->
+    <!-- Filter/category row rail arrows: they live in their own reserved column and only ever sit beside
+         the scroll viewport, never on top of the chips. Boundary states dim instead of disappearing. -->
     <Style x:Key="VodChipScrollButton" TargetType="Button">
         <Setter Property="Width" Value="24"/>
         <Setter Property="Height" Value="24"/>
         <Setter Property="Padding" Value="0"/>
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="BorderThickness" Value="0"/>
-        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
         <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
         <Setter Property="FontSize" Value="12"/>
         <Setter Property="Cursor" Value="Hand"/>
@@ -156,15 +162,19 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="ArrowBorder" Background="{TemplateBinding Background}">
+                    <Border x:Name="ArrowBorder" Background="{TemplateBinding Background}" CornerRadius="6" SnapsToDevicePixels="True">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="ArrowBorder" Property="Background" Value="{DynamicResource ButtonHoverBackgroundBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="ArrowBorder" Property="Background" Value="{DynamicResource ButtonPressedBackgroundBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.3"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -172,13 +182,14 @@
         </Setter>
     </Style>
 
-    <!-- Poster-row edge scroll handles: dark translucent pill so arrows remain clearly visible over bright artwork. -->
+    <!-- Poster-row rail arrows: a chip-surface pill that sits in its own rail beside the cards,
+         so it never covers the first/last poster. -->
     <Style x:Key="VodCardScrollButton" TargetType="Button" BasedOn="{StaticResource VodChipScrollButton}">
         <Setter Property="Width" Value="28"/>
         <Setter Property="Height" Value="64"/>
         <Setter Property="FontSize" Value="14"/>
-        <Setter Property="Foreground" Value="#F2FFFFFF"/>
-        <Setter Property="Background" Value="#CC141820"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource ChipButtonBackgroundBrush}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushCommon}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="Template">
@@ -192,11 +203,15 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="ArrowBorder" Property="Background" Value="#E6242C3D"/>
+                            <Setter TargetName="ArrowBorder" Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
                             <Setter TargetName="ArrowBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="ArrowBorder" Property="Background" Value="#FF2E384D"/>
+                            <Setter TargetName="ArrowBorder" Property="Background" Value="{DynamicResource ChipButtonPressedBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.3"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -705,6 +720,61 @@
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.6"/>
                         </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Shared refresh button for the active VOD tab (bottom dock + right drawer). The glyph spins
+         while the view model reports a refresh in flight; a disabled state blocks duplicate clicks. -->
+    <Style x:Key="VodRefreshButton" TargetType="Button">
+        <Setter Property="Width" Value="28"/>
+        <Setter Property="Height" Value="28"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="Background" Value="{DynamicResource ChipButtonBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource ChipButtonBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="FontFamily" Value="{StaticResource VodIconFont}"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" CornerRadius="6" Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+                        <ContentPresenter x:Name="Glyph" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          RenderTransformOrigin="0.5,0.5">
+                            <ContentPresenter.RenderTransform>
+                                <RotateTransform x:Name="GlyphRotate" Angle="0"/>
+                            </ContentPresenter.RenderTransform>
+                        </ContentPresenter>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ChipButtonHoverBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ChipButtonPressedBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.6"/>
+                        </Trigger>
+                        <DataTrigger Binding="{Binding IsRefreshing}" Value="True">
+                            <DataTrigger.EnterActions>
+                                <BeginStoryboard x:Name="RefreshSpinStoryboard">
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="GlyphRotate" Storyboard.TargetProperty="Angle"
+                                                         From="0" To="360" Duration="0:0:0.8" RepeatBehavior="Forever"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </DataTrigger.EnterActions>
+                            <DataTrigger.ExitActions>
+                                <StopStoryboard BeginStoryboardName="RefreshSpinStoryboard"/>
+                            </DataTrigger.ExitActions>
+                        </DataTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>

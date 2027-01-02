@@ -1048,6 +1048,12 @@
     <sys:String x:Key="Vod_Dock_TabHistory">History</sys:String>
     <sys:String x:Key="Vod_Dock_TabCategory">Categories</sys:String>
     <sys:String x:Key="Vod_Dock_TabFavorites">Favorites</sys:String>
+    <sys:String x:Key="Vod_Dock_RefreshSearch">Refresh search</sys:String>
+    <sys:String x:Key="Vod_Dock_RefreshHistory">Refresh history</sys:String>
+    <sys:String x:Key="Vod_Dock_RefreshCategory">Refresh categories</sys:String>
+    <sys:String x:Key="Vod_Dock_RefreshFavorites">Refresh favorites</sys:String>
+    <sys:String x:Key="Vod_Dock_ScrollLeft">Scroll left</sys:String>
+    <sys:String x:Key="Vod_Dock_ScrollRight">Scroll right</sys:String>
     <sys:String x:Key="Vod_Menu_FavoriteAdd">Add to favorites</sys:String>
     <sys:String x:Key="Vod_Menu_FavoriteRemove">Remove from favorites</sys:String>
     <sys:String x:Key="Vod_Menu_ViewDetails">View details</sys:String>

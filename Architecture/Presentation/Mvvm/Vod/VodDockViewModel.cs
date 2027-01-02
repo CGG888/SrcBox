@@ -42,6 +42,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
         bool _isVisible;
         bool _isExpanded;
         bool _isSearching;
+        bool _isRefreshing;
         bool _hasSearched;
         string _statusText = string.Empty;
         string _searchStatus = string.Empty;
@@ -102,7 +103,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 PlaybackProxySettingsRequested?.Invoke();
             });
             SelectSiteCommand = new RelayCommand<string?>(SelectSite);
-            RefreshCommand = new RelayCommand(Refresh);
+            RefreshCommand = new RelayCommand(Refresh, () => !IsRefreshing);
             OpenCardCommand = new RelayCommand<VodDockCard?>(card =>
             {
                 if (card == null) return;
@@ -860,6 +861,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             OnPropertyChanged(nameof(IsHistoryView));
             OnPropertyChanged(nameof(IsCategoryView));
             OnPropertyChanged(nameof(IsFavoritesView));
+            OnPropertyChanged(nameof(RefreshTooltip));
             OnPropertyChanged(nameof(HasFavorites));
             OnPropertyChanged(nameof(ShowHistoryEmpty));
             OnPropertyChanged(nameof(ShowFavoritesEmpty));
@@ -995,6 +997,30 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
                 }
             }
         }
+
+        /// <summary>True while an explicit refresh of the active tab is in flight; the shared button spins and blocks duplicates.</summary>
+        public bool IsRefreshing
+        {
+            get => _isRefreshing;
+            private set
+            {
+                if (!SetProperty(ref _isRefreshing, value)) return;
+                OnPropertyChanged(nameof(CanRefresh));
+                (RefreshCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            }
+        }
+
+        public bool CanRefresh => !IsRefreshing;
+
+        /// <summary>Tooltip/accessible name for the shared refresh button, scoped to the active tab.</summary>
+        public string RefreshTooltip => _view switch
+        {
+            DockView.Search => Localize("Vod_Dock_RefreshSearch", "刷新搜索资源"),
+            DockView.History => Localize("Vod_Dock_RefreshHistory", "刷新观看历史"),
+            DockView.Category => Localize("Vod_Dock_RefreshCategory", "刷新分类"),
+            DockView.Favorites => Localize("Vod_Dock_RefreshFavorites", "刷新我的收藏"),
+            _ => Localize("Vod_Menu_Refresh", "刷新")
+        };
 
         public bool HasSearched
         {
@@ -1142,6 +1168,7 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             IsVisible = settings?.HasLegalConsent == true
                 && (_isVodPlaying || (settings.Enabled && enabled.Count > 0));
             OnPropertyChanged(nameof(OnlyPrimary));
+            OnPropertyChanged(nameof(RefreshTooltip));
 
             if (!IsVisible)
             {
@@ -2031,17 +2058,49 @@ namespace LibmpvIptvClient.Architecture.Presentation.Mvvm.Vod
             }
         }
 
-        void Refresh()
+        async void Refresh()
         {
+            if (IsRefreshing) return;
             LibmpvIptvClient.Diagnostics.Logger.Info($"[Vod] 刷新点播视图 view={_view}");
-            if (IsFavoritesView)
+            IsRefreshing = true;
+            try
             {
-                RefreshFavorites();
-                return;
+                if (IsHistoryView)
+                {
+                    // History rows are owned by the host's resume store. The event makes it re-read
+                    // the store and push a fresh snapshot back through SetHistory.
+                    HistoryRefreshRequested?.Invoke();
+                    RequestScrollReset();
+                    // A short acknowledgement so an instant local reload still gives visible feedback.
+                    await Task.Delay(300);
+                    return;
+                }
+                if (IsFavoritesView)
+                {
+                    // Refresh must also see edits made by another SrcBox instance, so bypass the
+                    // store's one-time load cache before rebuilding the cards.
+                    _favorites.ReloadFromDisk();
+                    RefreshFavorites();
+                    RequestScrollReset();
+                    await Task.Delay(300);
+                    return;
+                }
+                _aggregator.ClearCache();
+                if (IsCategoryView)
+                {
+                    await LoadCategoryAsync(0, true);
+                    return;
+                }
+                await SearchNowAsync();
             }
-            _aggregator.ClearCache();
-            if (IsCategoryView) _ = LoadCategoryAsync(0, true);
-            else _ = SearchNowAsync();
+            catch (Exception ex)
+            {
+                LibmpvIptvClient.Diagnostics.Logger.Error($"[Vod] 刷新点播视图失败 view={_view} error={ex.Message}");
+            }
+            finally
+            {
+                IsRefreshing = false;
+            }
         }
 
         void SelectSite(string? id)

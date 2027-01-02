@@ -833,6 +833,37 @@ namespace LibmpvIptvClient.Tests
         }
 
         [TestMethod]
+        public async Task Dock_CategoryRefreshReloadsFirstPageAndKeepsSelection()
+        {
+            var site = Site("a", "https://a.example/cat", primary: true);
+            var settings = Settings(site);
+            var provider = new CategoryProvider
+            {
+                Categories = _ => new[] { new VodSiteCategory { SiteId = site.Id, SiteName = site.Name, Id = "1", Name = "电影", Order = 0 } },
+                Items = (s, categoryId, page) => new[] { Item(s, categoryId + "-" + page, "分类片", "2023", 0) }
+            };
+            var vm = new VodDockViewModel(() => settings, new VodAggregator(_ => provider), TimeSpan.FromSeconds(5), new NullDouban());
+            vm.ShowCategoryCommand.Execute(null);
+            await WaitUntilAsync(() => provider.CategoryCalls.Count >= 1 && vm.Cards.Count == 1 && !vm.IsSearching);
+            var callsBefore = provider.CategoryCalls.Count;
+            var resets = 0;
+            vm.ScrollResetRequested += () => resets++;
+            StringAssert.Contains(vm.RefreshTooltip, "分类");
+
+            vm.RefreshCommand.Execute(null);
+
+            Assert.IsTrue(vm.IsRefreshing);
+            await WaitUntilAsync(() => !vm.IsRefreshing && provider.CategoryCalls.Count > callsBefore);
+            Assert.IsTrue(vm.IsCategoryView);
+            Assert.AreEqual(0, provider.SearchCalls, "category refresh must not fall through to a text search");
+            var last = provider.CategoryCalls.Last();
+            Assert.AreEqual(1, last.Page, "category refresh must reload from the first page");
+            Assert.AreEqual("movie", vm.SelectedCategoryKey);
+            Assert.AreEqual(1, vm.Cards.Count);
+            Assert.IsTrue(resets > 0, "category refresh must reset scroll to the top");
+        }
+
+        [TestMethod]
         public async Task Dock_AppliesDoubanMetaButKeepsSourceYearAndRemarks()
         {
             var site = Site("a", "https://a.example/cat", primary: true);

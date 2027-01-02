@@ -1050,6 +1050,12 @@
     <sys:String x:Key="Vod_Dock_TabHistory">История</sys:String>
     <sys:String x:Key="Vod_Dock_TabCategory">Категории</sys:String>
     <sys:String x:Key="Vod_Dock_TabFavorites">Избранное</sys:String>
+    <sys:String x:Key="Vod_Dock_RefreshSearch">Обновить поиск</sys:String>
+    <sys:String x:Key="Vod_Dock_RefreshHistory">Обновить историю</sys:String>
+    <sys:String x:Key="Vod_Dock_RefreshCategory">Обновить категории</sys:String>
+    <sys:String x:Key="Vod_Dock_RefreshFavorites">Обновить избранное</sys:String>
+    <sys:String x:Key="Vod_Dock_ScrollLeft">Прокрутить влево</sys:String>
+    <sys:String x:Key="Vod_Dock_ScrollRight">Прокрутить вправо</sys:String>
     <sys:String x:Key="Vod_Menu_FavoriteAdd">В избранное</sys:String>
     <sys:String x:Key="Vod_Menu_FavoriteRemove">Убрать из избранного</sys:String>
     <sys:String x:Key="Vod_Menu_ViewDetails">Подробнее</sys:String>
