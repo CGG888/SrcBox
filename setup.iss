@@ -48,10 +48,14 @@ AppPublisher={#MyAppPublisher}
 AppPublisherURL={#GitRepoURL}
 AppSupportURL={#GitIssuesURL}
 AppUpdatesURL={#GitReleasesURL}
-DefaultDirName={autopf}\{#MyAppName}
+; Keep the per-user Program Files location used by earlier releases so an elevated upgrade
+; overwrites the existing installation in place (user_settings.json and logs live next to the exe).
+DefaultDirName={userpf}\{#MyAppName}
 DisableProgramGroupPage=yes
-; Remove the following line to run in administrative install mode (install for all users.)
-PrivilegesRequired=lowest
+; Admin elevation is required: the per-user installer failed to create its temp extraction
+; directory for some users (Error 5: Access denied). Setup requests UAC elevation before
+; extracting; the install directory itself stays the per-user Program Files folder above.
+PrivilegesRequired=admin
 OutputDir=Output
 OutputBaseFilename=SrcBox_Setup_{#MyAppVersion}
 VersionInfoVersion={#MyAppProductVersion}.0
@@ -87,8 +91,8 @@ Source: "LICENSE.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
 Source: "THIRD-PARTY-NOTICES.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{userprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
+Name: "{userdesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
