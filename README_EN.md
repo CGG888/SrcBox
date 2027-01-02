@@ -109,16 +109,17 @@ https://gcore.jsdelivr.net/gh/CGG888/m3u-logos@main/tv/{name}.png
 - **Index file**: `data/logos.json` (site API <https://m3u-logos.srcbox.top/api/v1/logos.json>) provides `name`, `aliases`, `path` fields for tooling integration
 - See the [official docs · Configuration](https://srcbox.top/en/guide/configuration.html) for details.
 
-## Recent Updates (v1.1.33)
+## Recent Updates (v1.1.34)
 
-- 🎙️ **Realtime speech-to-text & translated subtitles** - WASAPI loopback capture plus a local offline SenseVoice model for realtime transcription, with SSE-streamed translations shown block by block; adaptive VAD for low volume, non-speech filtering, paginated long subtitles, glossary and context injection
-- 🌐 **Translation integrations** - Baidu Translate general text API added; DeepSeek dual endpoints (OpenAI / Anthropic); unified compatibility with OpenAI Chat, Anthropic Messages and OpenAI Responses API formats; persistent model list cache
-- 🖥️ **Multi-screen hardware decoding** - Tiles now use copy-back hardware decoding: GPU Decode is no longer 0 and CPU usage grows far more slowly; new Multi-screen decoder setting with automatic verification and frame-drop fallback, right-click a tile to see the decoder in use
-- 🔊 **Unified multi-screen volume** - Initial volume comes from the playback setting (no longer hard-coded to 60); adjusting any tile applies to all tiles; switching focus only toggles mute
-- 🔁 **Smart live reconnect** - On live EOF or unresponsiveness the channel is kept and retried within a wait budget (default 30 s, configurable 5–120 s) with fast first retry and probe-driven recovery; VOD/replay unaffected
-- ✨ **UI & interaction** - Redesigned settings dialog; Tab media info panel; magnetic window edge snapping; resize the window from video edges when side panels are closed; volume slider and mute fixes
+- 🔄 **Reworked updates** - Stable/preview update channels; a new update window with a curated summary, download routes and live progress; multi-route resumable downloads with SHA-256 verification and installer reuse
+- ⬇️ **Background downloads** - Start or resume an update download in the background, close the window without cancelling the transfer, and reopen the update window automatically when it finishes or fails
+- 🪵 **Debug log window rework** - F1 log window with exact level filtering, module/keyword search, copy/export/clear/open-folder actions, auto-pausing follow mode, and always-on-top behavior above the player
+- 📋 **Full logging coverage** - Functional logs across settings, updates, VOD, recording, Web Remote, voice/subtitles/translation, gateway and main UI; playback-mode-aware modules and complete addresses for diagnostics
+- 🎬 **VOD panel improvements** - Rail arrows no longer cover categories or posters; a shared refresh button in both the bottom dock and right drawer refreshes the active tab; poster paging aligns to whole cards
+- 🎨 **UI & playback fixes** - Video overlays stay dark in the light theme; wheel volume tracks immediately; reliable first click on the EPG timeline; unified playback status badge size; installer elevation fix for Error 5
+- 📚 **Help & docs** - Tab video info and EPG wheel shortcuts documented; official M3U Logos library documentation added
 
-[v1.1.33 release notes →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.33) | [v1.1.32 stable →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.32) | [View All Updates →](https://github.com/CGG888/SrcBox/releases)
+[v1.1.34 release notes →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.34) | [v1.1.33 stable →](https://github.com/CGG888/SrcBox/releases/tag/v1.1.33) | [View All Updates →](https://github.com/CGG888/SrcBox/releases)
 
 ## Architecture
 

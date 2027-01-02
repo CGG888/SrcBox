@@ -9,7 +9,7 @@ namespace LibmpvIptvClient.Tests
 {
     /// <summary>
     /// Guards the release-notes condenser used by the upgrade window: the real notes of the current
-    /// v1.1.33 line must yield a concise, marker-free summary plus 1..5 highlights that never come from
+    /// v1.1.34 line (and the previous v1.1.33 line) must yield a concise, marker-free summary plus 1..5 highlights that never come from
     /// upgrade/signing/migration sections or from indented sub-items.
     /// </summary>
     [TestClass]
@@ -50,6 +50,7 @@ namespace LibmpvIptvClient.Tests
         // ------------------------------------------------------------ real release notes
 
         [DataTestMethod]
+        [DataRow("v1.1.34.md", "更新下载体验", "更新下载体验")]
         [DataRow("v1.1.33.md", "实时语音转写 + 翻译字幕", "实时语音转写")]
         [DataRow("v1.1.33-beta.3.md", "多屏播放支持硬件解码", "多屏播放体验修复")]
         public void RealReleaseNotes_AreCondensed(string fileName, string expectedFirstTitle, string expectedSummaryFragment)

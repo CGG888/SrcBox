@@ -2,9 +2,9 @@
 ; SEE THE DOCUMENTATION FOR DETAILS ON CREATING INNO SETUP SCRIPT FILES!
 
 #define MyAppName "SrcBox"
-#define MyAppVersion "1.1.32"
+#define MyAppVersion "1.1.34"
 ; Keep the PE product version numeric and independent of the display version (for example, v1.1.27).
-#define MyAppProductVersion "1.1.32"
+#define MyAppProductVersion "1.1.34"
 #define MyAppPublisher "CGG888"
 #define MyAppExeName "SrcBox.exe"
 
