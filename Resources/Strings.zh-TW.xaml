@@ -1570,7 +1570,7 @@
   <sys:String x:Key="RealtimeTranslation_PresetHint_Azure">Azure Translator F0 每月 200 萬字免費，需區域</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_MyMemory">免 Key，匿名每日約 5000 字元</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_Local">本地 OpenAI 相容服務，無需連網與 Key</sys:String>
-  <sys:String x:Key="RealtimeTranslation_PresetHint_Paid">國內付費介面，請在服務商控制台取得 Key</sys:String>
+  <sys:String x:Key="RealtimeTranslation_PresetHint_Paid">付費 API，請在服務商控制台取得 Key</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_Reserved">專用協定轉接器預留，目前版本暫不可用</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_DeepL">DeepL API 預留，後續版本支援</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_Custom">自訂 OpenAI 相容介面，可填任意 BaseUrl/模型/Key</sys:String>

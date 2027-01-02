@@ -318,6 +318,11 @@ namespace LibmpvIptvClient.Tests
             var aiApi = TranslationProviderPresets.CreateConfig("aiapi-network");
             Assert.AreEqual("https://api.aiapi.network/v1", aiApi.BaseUrl);
             Assert.AreEqual("glm-5.3-flash", aiApi.Model);
+            var aiApiPreset = TranslationProviderPresets.Find("aiapi-network")!;
+            Assert.AreEqual("global", aiApiPreset.Group);
+            Assert.IsTrue(aiApiPreset.PinEndpoint);
+            Assert.IsTrue(aiApiPreset.RequiresKey);
+            Assert.AreEqual("RealtimeTranslation_PresetHint_Paid", aiApiPreset.QuotaHint);
         }
 
         [TestMethod]

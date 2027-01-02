@@ -1570,7 +1570,7 @@
   <sys:String x:Key="RealtimeTranslation_PresetHint_Azure">Azure Translator F0 offers 2M free chars/month; region needed</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_MyMemory">No key; about 5000 anonymous chars/day</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_Local">Local OpenAI-compatible server, offline and keyless</sys:String>
-  <sys:String x:Key="RealtimeTranslation_PresetHint_Paid">Domestic paid API; get the key in the provider console</sys:String>
+  <sys:String x:Key="RealtimeTranslation_PresetHint_Paid">Paid API; get the key in the provider console</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_Reserved">Dedicated protocol adapter reserved; not available yet</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_DeepL">DeepL API reserved for a later release</sys:String>
   <sys:String x:Key="RealtimeTranslation_PresetHint_Custom">Custom OpenAI-compatible endpoint with any BaseUrl/model/key</sys:String>

@@ -234,7 +234,8 @@ namespace LibmpvIptvClient.Services.Translation
             {
                 PresetId = "aiapi-network", DisplayName = "AI API (aiapi.network)", Kind = TranslationProviderKind.OpenAiCompatible,
                 Group = "global", BaseUrl = "https://api.aiapi.network/v1",
-                BaseUrlOpenAI = "https://api.aiapi.network/v1", PinEndpoint = true,
+                BaseUrlOpenAI = "https://api.aiapi.network/v1",
+                BaseUrlAnthropic = "https://api.aiapi.network", PinEndpoint = true,
                 DefaultModel = "glm-5.3-flash",
                 RequiresKey = true, QuotaHint = "RealtimeTranslation_PresetHint_Paid"
             },
